@@ -16,7 +16,7 @@ A nested `AGENTS.md` loads when you work in its directory. Read the pointer line
 
 ## Validate
 
-- A lead runs `make check-fast`: server, contracts, strings, web without e2e, guard, the Apple theme drift and lint, and package tests only when `apple/` differs from `origin/master`. It starts no simulator and no `xcodebuild`.
+- A lead runs `make check-fast`: server, contracts, strings, web without e2e, guard, the Apple theme drift and lint. It starts no simulator, no `xcodebuild` and no `swift test` (CI's `check-apple` runs the package tests on the PR head; `make test-packages` is the one targeted local run).
 - CI runs the full gate on the PR head (`check.yml`, and `apple.yml` on the hosted `xcode-27` image for Apple paths). Run `check-apple`, `snapshots` or `uitest` locally only to reproduce a CI failure, as one targeted run.
 - `make e2e` (needs ffmpeg) runs the pipeline against a fake-booted server; run it for anything on the pipeline. `make merge-guard` runs right before merging a PR.
 - `make help` lists every target in one line; per-target detail, the Apple CI jobs and the uitest subset are in `docs/validate.md`.
