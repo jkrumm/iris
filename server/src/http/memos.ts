@@ -83,7 +83,7 @@ const strictJson =
     return body;
   };
 
-/** `/memos/*`. Takes the guard instance so handlers see the derived `device`. */
+/** `/memos/*`. Takes the guard instance so handlers see the resolved `device`. */
 export function memoRoutes(deps: {
   memos: MemoService;
   auth: ReturnType<typeof deviceAuth>;
@@ -99,7 +99,7 @@ export function memoRoutes(deps: {
         const { memo, created } = memos.createMemo({
           id: body.id,
           mode: body.mode,
-          device: device as string,
+          device,
           startedAt: body.startedAt,
           threadId: body.threadId,
         });
@@ -117,7 +117,7 @@ export function memoRoutes(deps: {
         const { memo } = memos.createTextMemo({
           id: body.id,
           mode: body.mode,
-          device: device as string,
+          device,
           startedAt: body.startedAt,
           text: body.text,
           threadId: body.threadId,

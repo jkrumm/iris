@@ -68,7 +68,7 @@ export function telemetryRoutes(deps: {
           `a batch carries at most ${TELEMETRY_MAX_RECORDS} spans and logs together`,
         );
       }
-      const accepted = relay.relay(batch, device as string);
+      const accepted = relay.relay(batch, device);
       set.status = 202;
       return { accepted };
     },

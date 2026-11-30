@@ -20,6 +20,7 @@ Elysia rules are dotfiles `rules/typescript.md` and `rules/elysia.md` (chain met
 - Elysia mutates the shared TypeBox objects when it composes routes (it adds `additionalProperties: false`), so `src/contracts/export.ts` strips that keyword to stay order-independent.
 - Wire JSON is camelCase. Errors are `{error: <code>, message}` through the single `MemoError` mapping in `http/errors.ts`; routes and codes are in `docs/http-api.md`.
 - `/v1/*` needs `Authorization: Bearer <token>`; `IRIS_DEVICE_TOKENS` is `token=device,token=device` and empty means every call is 401. A device's identity is the name from the token map, never the request body.
+- The guard answers 401 in `onTransform`; `resolve` runs after validation, so it only hands `device` on. An `onParse` hook would void every `parse: "none"`, so `httpErrors` turns an unauthenticated parse failure into 401.
 - `POST /v1/telemetry` reads and validates its own body (`parse: "none"`) so a bad token is 401 before any byte is read and an oversized body is cut at 256 KiB.
 - SSE has no `Last-Event-ID` replay (clients refetch on reconnect). Long polls and SSE call `server.timeout(request, 0)` to escape Bun's idle timeout.
 

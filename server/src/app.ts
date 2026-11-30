@@ -2,7 +2,7 @@ import { Elysia } from "elysia";
 import type { MemoMedia } from "./memo/media.js";
 import type { ReplyProgress } from "./memo/progress.js";
 import type { MemoService } from "./memo/service.js";
-import { deviceAuth } from "./http/auth.js";
+import { deviceAuth, requestDevice } from "./http/auth.js";
 import { deviceRoutes } from "./http/devices.js";
 import { httpErrors } from "./http/errors.js";
 import { eventRoutes } from "./http/events.js";
@@ -42,7 +42,7 @@ export function createApp(deps: AppDeps) {
   const { memos, stats, devices, media, telemetry } = deps;
   return new Elysia()
     .use(requestTelemetry)
-    .use(httpErrors)
+    .use(httpErrors((request) => requestDevice(deps.deviceTokens, request) !== null))
     .get(
       "/health",
       () => ({
@@ -55,9 +55,7 @@ export function createApp(deps: AppDeps) {
     .group("/v1", (v1) =>
       v1
         .use(auth)
-        .get("/whoami", ({ device }) => ({ device: device as string }), {
-          response: WhoamiResponse,
-        })
+        .get("/whoami", ({ device }) => ({ device }), { response: WhoamiResponse })
         .use(memoRoutes({ memos, auth, progress: deps.progress }))
         .use(threadRoutes({ memos, auth }))
         .use(deviceRoutes({ devices, memos, auth }))

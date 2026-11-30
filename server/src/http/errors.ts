@@ -16,10 +16,12 @@ const STATUS: Record<MemoErrorCode, number> = {
  * The single MemoError → HTTP mapping. Body shape is `{error: <code>, message}`, plus `missing`
  * for `missing_segments` and `maxBytes` for `too_large`. Schema and parse failures become
  * `bad_request` too. Anything else (401 from the guard, unknown routes, bugs) keeps Elysia's default.
+ *
+ * Bodies are parsed before the guard runs, so a parse failure of a request that is not `authenticated` is answered 401
+ * here (only `/v1` routes take a body).
  */
-export const httpErrors = new Elysia({ name: "http-errors" }).onError(
-  { as: "global" },
-  ({ code, error, set }) => {
+export const httpErrors = (authenticated: (request: Request) => boolean) =>
+  new Elysia({ name: "http-errors" }).onError({ as: "global" }, ({ code, error, request, set }) => {
     if (error instanceof MemoError) {
       set.status = STATUS[error.code];
       return {
@@ -38,8 +40,11 @@ export const httpErrors = new Elysia({ name: "http-errors" }).onError(
       };
     }
     if (code === "PARSE") {
+      if (!authenticated(request)) {
+        set.status = 401;
+        return "Unauthorized";
+      }
       set.status = 400;
       return { error: "bad_request", message: "unparseable request body" };
     }
-  },
-);
+  });

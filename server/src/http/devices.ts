@@ -30,7 +30,7 @@ export function deviceRoutes(deps: {
       ({ body, device }) =>
         deviceJson(
           configured(devices, "devices").registerDevice({
-            device: device as string,
+            device,
             name: body.name,
             platform: body.platform,
             apnsToken: body.apnsToken,

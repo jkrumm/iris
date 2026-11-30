@@ -56,6 +56,36 @@ describe("/v1 guard", () => {
     expect(await res.json()).toEqual({ device: "iphone" });
   });
 
+  it("401s a wrong token whatever the body, never 400 or 422", async () => {
+    const id = "6f1c1f2e-1b1a-4c3a-9d0e-0a1b2c3d4e5f";
+    const bodies = [
+      // schema-invalid, unparseable, and refused by the route's own parser (PATCH)
+      { method: "POST", path: "/v1/memos", body: '{"id":1}', type: "application/json" },
+      { method: "POST", path: "/v1/memos", body: "{not json", type: "application/json" },
+      { method: "POST", path: "/v1/memos", body: "x", type: "multipart/form-data; boundary=b" },
+      { method: "POST", path: "/v1/devices/register", body: "{}", type: "application/json" },
+      { method: "PATCH", path: `/v1/memos/${id}`, body: '{"dnoe":true}', type: "application/json" },
+      { method: "PATCH", path: `/v1/memos/${id}`, body: "{not json", type: "application/json" },
+    ];
+    for (const { method, path, body, type } of bodies) {
+      const headers = { authorization: "Bearer nope", "content-type": type };
+      const res = await app.handle(
+        new Request(`http://iris.test${path}`, { method, body, headers }),
+      );
+      expect([method, path, body, res.status, await res.text()]).toEqual([
+        method,
+        path,
+        body,
+        401,
+        "Unauthorized",
+      ]);
+    }
+  });
+
+  it("401s a wrong token before query validation", async () => {
+    expect((await get("/v1/stats?days=abc", "Bearer nope")).status).toBe(401);
+  });
+
   it("leaves /health public", async () => {
     const res = await get("/health");
     expect(res.status).toBe(200);

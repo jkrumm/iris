@@ -29,19 +29,32 @@ export function deviceForToken(tokens: Map<string, string>, token: string): stri
   return device;
 }
 
+/** The device whose bearer token the request carries, or null. */
+export function requestDevice(tokens: Map<string, string>, request: Request): string | null {
+  const header = request.headers.get("authorization");
+  const token = header?.startsWith("Bearer ") ? header.slice(7) : "";
+  return token ? deviceForToken(tokens, token) : null;
+}
+
 /**
- * Bearer guard for `/v1/*`. Auth runs in `onTransform` (before schema validation) so an
- * unauthenticated request never reaches the validator. `as: "scoped"` propagates it to sibling
- * plugins mounted after the guard. Derives `device` for downstream handlers.
+ * Bearer guard for `/v1/*`. The token lookup runs in `onTransform`, before schema validation, so an unauthenticated body
+ * never reaches the validator. `resolve` only hands the device on to the handlers: it runs after validation, so it must
+ * never be the guard. A body that fails to parse never gets this far; `httpErrors` answers that 401 too. (An `onParse`
+ * guard is no option: Elysia honors a route's `parse: "none"` only when it is the first parse hook.) `as: "scoped"`
+ * propagates the hooks to sibling plugins mounted after the guard.
  */
 export function deviceAuth(tokens: Map<string, string>) {
+  const identified = new WeakMap<Request, string>();
+
   return new Elysia({ name: "device-auth" })
-    .derive({ as: "scoped" }, ({ request }) => {
-      const header = request.headers.get("authorization");
-      const token = header?.startsWith("Bearer ") ? header.slice(7) : "";
-      return { device: token ? deviceForToken(tokens, token) : null };
-    })
-    .onTransform({ as: "scoped" }, ({ device, status }) => {
+    .onTransform({ as: "scoped" }, ({ request, status }) => {
+      const device = requestDevice(tokens, request);
       if (!device) throw status(401, "Unauthorized");
+      identified.set(request, device);
+    })
+    .resolve({ as: "scoped" }, ({ request, status }) => {
+      const device = identified.get(request);
+      if (!device) throw status(401, "Unauthorized");
+      return { device };
     });
 }

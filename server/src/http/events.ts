@@ -38,7 +38,7 @@ export function eventRoutes(params: {
     server?.timeout(request, 0);
     let cleanup: (reason?: string) => void = noop;
     const openedAt = performance.now();
-    const key = device ?? "";
+    const key = device;
     const reconnect = devicesSeen.has(key);
     devicesSeen.add(key);
     openStreams++;
