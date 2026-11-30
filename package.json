@@ -1,0 +1,7 @@
+{
+  "name": "iris",
+  "private": true,
+  "devDependencies": {
+    "changie": "1.26.0"
+  }
+}

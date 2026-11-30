@@ -1,0 +1,15 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "iris",
+      "devDependencies": {
+        "changie": "1.26.0",
+      },
+    },
+  },
+  "packages": {
+    "changie": ["changie@1.26.0", "", { "bin": { "changie": "npm/changie.js" } }, "sha512-uxNt7qEj5K0m+OzESAABldgUVn3I+KkiMH2gYjDCPJmsr0Qpoc5F6R2udiQkc8SJNsc7vfJBUaoHW8a0emflmg=="],
+  }
+}

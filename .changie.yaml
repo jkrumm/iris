@@ -1,0 +1,20 @@
+# Release notes of the Mac app: one fragment per user-visible change (docs/release-and-ops.md, "Release notes").
+# scripts/version.ts computes the version; changie is always given it, never "auto". No CHANGELOG.md: the GitHub Release is the record.
+changesDir: .changes
+unreleasedDir: unreleased
+changelogPath: CHANGELOG.md
+versionExt: md
+versionFormat: '## {{.Version}} - {{.Time.Format "2006-01-02"}}'
+kindFormat: '### {{.Kind}}'
+changeFormat: '* {{.Body}}'
+kinds:
+  - label: Added
+  - label: Changed
+  - label: Fixed
+  - label: Removed
+  - label: Security
+newlines:
+  afterVersion: 0
+  afterKind: 1
+  beforeKind: 1
+  endOfVersion: 1

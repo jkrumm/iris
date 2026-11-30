@@ -10,8 +10,9 @@
 #
 # Version: MARKETING_VERSION = `bun scripts/version.ts` (0.MINOR.PATCH from git, deterministic for the sha; the TestFlight build of the same sha gets the
 # same number), CURRENT_PROJECT_VERSION = `git rev-list --count HEAD` (what Sparkle compares). The tag is mac-v<version>-<build>. The release notes are
-# the subjects of the apple/ commits since the previous published Mac release (`bun scripts/version.ts notes`): generate_appcast embeds the .html next to
-# the zip as the item's description (Sparkle's update dialog), and the GitHub release body is the same list. DRY_RUN=1 prints version, tag and notes and stops.
+# the changie fragments added since the previous published Mac release (scripts/release-notes.ts; "Maintenance release." when there are none):
+# generate_appcast embeds the .html next to the zip as the item's description (Sparkle's update dialog), and the GitHub release body is
+# the same text as markdown. DRY_RUN=1 prints version, tag and notes and stops.
 #
 # Steps: xcodegen, archive IrisMac (Release), check the signature (team,
 # Hardened Runtime, audio-input, no sandbox), [notarize + staple], ditto zip, appcast through `generate_appcast`, verify the
@@ -57,10 +58,24 @@ UPLOAD="$WORK/upload"
 DERIVED="$PWD/$APPLE_DIR/.dd.noindex"
 JOBS="${SWIFT_JOBS:-2}"  # the same build-jobs cap as the Makefile and apple-proof
 MARKETING="$(bun scripts/version.ts)"
+KEY_FILE=""
+NOTES_TMP="$(mktemp -d)"
+cleanup() { [ -z "$KEY_FILE" ] || rm -f "$KEY_FILE"; rm -rf "$NOTES_TMP"; }
+trap cleanup EXIT
+
+# --- release notes -------------------------------------------------------------------------------------------------------
+
+# Written before the build, so a notes step that fails costs no archive and no notarization.
+if [ -z "${GH_TOKEN:-}" ]; then
+  GH_TOKEN="$(secrets-run read op://mini/github/token 2>/dev/null || true)"
+  if [ -n "$GH_TOKEN" ]; then export GH_TOKEN; else unset GH_TOKEN; fi
+fi
+bun install --frozen-lockfile --silent  # the pinned changie; a release worktree starts without node_modules
+RELEASE_REPO="$REPO" bun scripts/release-notes.ts --version "$MARKETING" --html "$NOTES_TMP/notes.html" >"$NOTES_TMP/notes.md"
 
 if [ "${DRY_RUN:-0}" = 1 ]; then
   echo "  mac-release (dry run): version=$MARKETING build=$BUILD tag=mac-v$MARKETING-$BUILD identity=$IDENTITY publish=$PUBLISH"
-  bun scripts/version.ts notes
+  cat "$NOTES_TMP/notes.md"
   exit 0
 fi
 
@@ -73,10 +88,6 @@ done
 if [ "$PUBLISH" = "release" ]; then
   [ -z "$(git status --porcelain)" ] || { echo "  refusing a release from a dirty tree" >&2; exit 1; }
 fi
-
-KEY_FILE=""
-cleanup() { [ -z "$KEY_FILE" ] || rm -f "$KEY_FILE"; }
-trap cleanup EXIT
 
 # --- secrets -------------------------------------------------------------------------------------------------------------
 
@@ -217,30 +228,8 @@ ZIP="IrisMac-$VERSION-$BUILD.zip"
 # The stapled app is what gets zipped, and the zip is signed last (stapling changes bytes).
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$UPLOAD/$ZIP"
 
-# --- release notes -------------------------------------------------------------------------------------------------------
-
-if [ -z "${GH_TOKEN:-}" ]; then
-  GH_TOKEN="$(secrets-run read op://mini/github/token 2>/dev/null || true)"
-  if [ -n "$GH_TOKEN" ]; then export GH_TOKEN; else unset GH_TOKEN; fi
-fi
-# The previous published Mac release's commit (its release target); the notes are what changed since. Anything missing or not an ancestor
-# (a first release, a rewritten history) falls back to the version script's baseline.
-SINCE=()
-prev_tag="$(gh release list --repo "$REPO" --limit 30 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | select(.tagName | startswith("mac-v"))][0].tagName // empty' 2>/dev/null || true)"
-if [ -n "$prev_tag" ]; then
-  prev_sha="$(gh api "repos/$REPO/releases/tags/$prev_tag" --jq .target_commitish 2>/dev/null || true)"
-  if [ -n "$prev_sha" ] && git merge-base --is-ancestor "$prev_sha" "$SHA" 2>/dev/null; then SINCE=(--since "$prev_sha"); fi
-fi
-NOTES_MD="$WORK/notes.md"
 NOTES_HTML="$UPLOAD/${ZIP%.zip}.html"  # the archive's name: generate_appcast embeds it (no DOCTYPE or body tags) as the item's CDATA description
-bun scripts/version.ts notes ${SINCE[@]+"${SINCE[@]}"} >"$NOTES_MD"
-if [ -s "$NOTES_MD" ]; then
-  bun scripts/version.ts notes ${SINCE[@]+"${SINCE[@]}"} --format html >"$NOTES_HTML"
-else
-  echo "No app changes since the previous release." >"$NOTES_MD"
-  echo "<p>No app changes since the previous release.</p>" >"$NOTES_HTML"
-fi
-echo "  release notes since ${prev_tag:-the baseline}: $(grep -c '^- ' "$NOTES_MD" || true) item(s)"
+cp "$NOTES_TMP/notes.html" "$NOTES_HTML"
 
 # The tools of the pinned Sparkle package (matches the framework in the app); a manual download is the fallback.
 SPARKLE_BIN="${SPARKLE_BIN:-}"
@@ -264,7 +253,7 @@ echo "  appcast signature verifies against $ZIP"
 
 # --- publish -------------------------------------------------------------------------------------------------------------
 
-FLAGS=(--repo "$REPO" --target "$SHA" --title "Iris Mac $VERSION ($BUILD)" --notes-file "$NOTES_MD")
+FLAGS=(--repo "$REPO" --target "$SHA" --title "Iris Mac $VERSION ($BUILD)" --notes-file "$NOTES_TMP/notes.md")
 if [ "$PUBLISH" = "draft" ]; then FLAGS+=(--draft); fi
 gh release create "$TAG" "$UPLOAD/$ZIP" "$APPCAST" "${FLAGS[@]}"
 echo "  released $TAG ($PUBLISH): $ZIP + appcast.xml"

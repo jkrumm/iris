@@ -21,6 +21,7 @@ A nested `AGENTS.md` loads when you work in its directory. Read the pointer line
 - `make e2e` (needs ffmpeg) runs the pipeline against a fake-booted server; run it for anything on the pipeline. `make merge-guard` runs right before merging a PR.
 - `make help` lists every target in one line; per-target detail, the Apple CI jobs and the uitest subset are in `docs/validate.md`.
 - Fix errors in changed files only. `make format` applies oxfmt.
+- A change under `apple/` that a user can notice adds a release-note fragment in the same commit: `bun scripts/release-notes.ts prune`, then `bunx changie new --kind <Added|Changed|Fixed|Removed|Security> --body "<one sentence for the user>" --interactive=false` (after `bun install` at the root). A `feat`/`fix` there without one carries the trailer `Changelog: none`.
 
 ## Time and cost
 

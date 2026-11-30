@@ -1,7 +1,6 @@
 // The marketing version of both Apple apps, computed from git: 0.MINOR.PATCH, deterministic for a commit (no tag, no stored state).
 //
 //   bun scripts/version.ts [--head <rev>] [--baseline <rev>] [--repo <dir>]     prints e.g. 0.4.2
-//   bun scripts/version.ts notes [--since <rev>] [--format md|html] [...]       the release notes: subjects of the apple/ commits since <rev>
 //
 // The commits that count are the non-merge commits reachable from the head and not from the baseline that touch `apple/`
 // (`--full-history`, so a PR's own commits count whatever the merge method). In topological order, newest first:
@@ -15,7 +14,6 @@ import { spawnSync } from "node:child_process";
 export const BASELINE = "280378d66b60e94f2ea9a9fa27fdfc824b23d142";
 
 const FEAT = /^feat(\([^)]*\))?!?:/;
-const NOTES_MAX = 40;
 
 export type Commit = { sha: string; subject: string };
 export type Range = { repo: string; since: string; head?: string | undefined };
@@ -71,44 +69,15 @@ export function computeVersion({
   return `0.${1 + feats}.${patch}`;
 }
 
-const escapeHtml = (s: string) =>
-  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-
-/** Release notes: the subjects since `since`, newest first, capped; "" when nothing changed. */
-export function releaseNotes({
-  format = "md",
-  ...range
-}: Range & { format?: "md" | "html" }): string {
-  const commits = appleCommits(range);
-  if (commits.length === 0) return "";
-  const shown = commits.slice(0, NOTES_MAX).map((c) => c.subject);
-  const more = commits.length - shown.length;
-  if (format === "md") {
-    return (
-      [...shown.map((s) => `- ${s}`), ...(more > 0 ? [`- and ${more} more`] : [])].join("\n") + "\n"
-    );
-  }
-  const items = [...shown.map(escapeHtml), ...(more > 0 ? [`and ${more} more`] : [])];
-  return `<ul>${items.map((s) => `<li>${s}</li>`).join("")}</ul>\n`;
-}
-
 function main(argv: string[]) {
-  const notes = argv[0] === "notes";
-  const args = notes ? argv.slice(1) : argv;
   const opt = (name: string) => {
-    const i = args.indexOf(`--${name}`);
-    return i === -1 ? undefined : args[i + 1];
+    const i = argv.indexOf(`--${name}`);
+    return i === -1 ? undefined : argv[i + 1];
   };
   const repo = opt("repo") ?? process.cwd();
-  const head = opt("head") ?? "HEAD";
-  if (!notes) {
-    console.log(computeVersion({ repo, baseline: opt("baseline") ?? BASELINE, head }));
-    return;
-  }
-  const format = opt("format") ?? "md";
-  if (format !== "md" && format !== "html")
-    throw new Error(`--format must be md or html, not ${format}`);
-  process.stdout.write(releaseNotes({ repo, since: opt("since") ?? BASELINE, format, head }));
+  console.log(
+    computeVersion({ repo, baseline: opt("baseline") ?? BASELINE, head: opt("head") ?? "HEAD" }),
+  );
 }
 
 if (import.meta.main) {

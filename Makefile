@@ -23,7 +23,7 @@ help: ## List targets
 CHECK_APPLE := $(if $(shell command -v xcodebuild 2>/dev/null),check-apple)
 
 .PHONY: check
-check: check-server check-contracts check-strings check-web guard $(CHECK_APPLE) ## Everything CI runs except e2e (check-apple joins where Xcode exists)
+check: check-server check-contracts check-strings check-web guard check-fragment $(CHECK_APPLE) ## Everything CI runs except e2e (check-apple joins where Xcode exists)
 
 # The lead's tier (project.yaml `checks.fast`): everything `check` runs except the simulator-free-but-heavy Apple parts, which CI proves on the exact head
 # (apple.yml: check-apple, snapshots, uitest on hosted xcode-27; `make merge-guard` demands its green run when the branch touches its paths).
@@ -31,7 +31,7 @@ check: check-server check-contracts check-strings check-web guard $(CHECK_APPLE)
 CHECK_FAST_APPLE := $(if $(shell command -v swift 2>/dev/null),check-fast-apple)
 
 .PHONY: check-fast
-check-fast: check-server check-contracts check-strings guard ## Lead tier: server, contracts, strings, web (no e2e), guard, Apple theme drift + lint; CI runs the full gate
+check-fast: check-server check-contracts check-strings guard check-fragment ## Lead tier: server, contracts, strings, web (no e2e), guard, release-note fragment, Apple theme drift + lint; CI runs the full gate
 	$(MAKE) --no-print-directory check-web WEB_E2E=0
 	$(if $(CHECK_FAST_APPLE),$(MAKE) --no-print-directory $(CHECK_FAST_APPLE))
 
@@ -48,7 +48,14 @@ check-server: ## oxlint, oxfmt --check, tsc --noEmit, bun test (server and scrip
 	cd server && bun run format:check
 	cd server && bun run typecheck
 	cd server && bun run test
+	bun install --frozen-lockfile
 	bun test scripts
+
+# CI has no base branch to compare, so there the gate skips itself and the local run is the one that counts.
+.PHONY: check-fragment
+check-fragment: ## Release-notes gate: a feat/fix commit that changes the apps needs a changie fragment
+	bash scripts/check-fragment.test.sh
+	bash scripts/check-fragment.sh origin/master
 
 # --- Web renderer (web/, the page the WebView island loads; AGENTS.md "Web renderer") ---
 # Screenshot baselines are Linux renders: WEB_VISUAL=1 compares them (default on Linux), 0 runs only the non-visual e2e (network, CSP, height).

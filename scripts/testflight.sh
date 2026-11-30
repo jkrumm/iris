@@ -6,7 +6,7 @@
 # 0600 temp file deleted on every exit, nothing secret reaches argv or a log. CFBundleVersion = "<commit count>.<UTC epoch hours>" (passed as CURRENT_PROJECT_VERSION, the Info.plists read it), never committed:
 # App Store Connect rejects a repeated build number, so a same-sha weekly rebuild must still raise it (the second component).
 # The marketing version (CFBundleShortVersionString) is `bun scripts/version.ts` (0.MINOR.PATCH from git, the same number the Mac release of that sha gets),
-# passed as MARKETING_VERSION; the archive's Info.plists are read back and must carry it. DRY_RUN=1 prints version, build and the notes and stops.
+# passed as MARKETING_VERSION; the archive's Info.plists are read back and must carry it. DRY_RUN=1 prints version and build and stops.
 # `make testflight` runs this through scripts/apple-slot like every xcodebuild job (the poller's release hook wraps its make call the same way).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -29,7 +29,6 @@ sha="$(git rev-parse --short HEAD)"
 version="$(bun scripts/version.ts)"
 if [ "${DRY_RUN:-0}" = 1 ]; then
   echo "  testflight (dry run): version=$version build=$build sha=$sha"
-  bun scripts/version.ts notes
   exit 0
 fi
 team="${TEAM:-$(apple_dev_field team-id)}"

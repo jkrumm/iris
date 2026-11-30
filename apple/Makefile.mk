@@ -151,7 +151,7 @@ proof-apple: generate ## A verifier's proof of an Apple change in one slot: iOS 
 # --- TestFlight (Wave 22 P2, skill `apple-dev`). Through scripts/apple-slot like every xcodebuild job (the poller's release hook wraps its whole make call the same way). ---
 # UPLOAD=0 (default until the App Store Connect app record exists): a signed .ipa in .artifacts/testflight/export; UPLOAD=1: export and upload.
 # Team id and the ASC Team key come from op://mini/apple-developer via secrets-run (scripts/apple-signing-key.sh); CFBundleVersion = <commit count>.<UTC epoch hours> (a same-sha rebuild still gets a new number);
-# the marketing version is `bun scripts/version.ts` (the Mac release of the same sha gets the same one). DRY_RUN=1 prints version, build and notes only.
+# the marketing version is `bun scripts/version.ts` (the Mac release of the same sha gets the same one). DRY_RUN=1 prints version and build only.
 UPLOAD ?= 0
 .PHONY: testflight
 testflight: ## Archive Iris (Release), export a signed .ipa (UPLOAD=0, default) or upload to TestFlight (UPLOAD=1)

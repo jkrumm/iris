@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { computeVersion, releaseNotes } from "./version";
+import { computeVersion } from "./version";
 
 let repo: string;
 let baseline: string;
@@ -96,27 +96,5 @@ describe("computeVersion", () => {
 
   it("refuses a baseline the clone does not have", () => {
     expect(() => computeVersion({ repo, baseline: "0".repeat(40) })).toThrow(/not a commit/);
-  });
-});
-
-describe("releaseNotes", () => {
-  it("lists the apple/ subjects since the commit, newest first", async () => {
-    await commit("feat(apple): old", "apple/a.swift");
-    const since = git("rev-parse", "HEAD");
-    await commit("fix(apple): one <b>", "apple/b.swift");
-    await commit("feat(server): not the app", "server/s.ts");
-    await commit("feat(ui): two", "apple/c.swift");
-    expect(releaseNotes({ repo, since })).toBe("- feat(ui): two\n- fix(apple): one <b>\n");
-    expect(releaseNotes({ repo, since, format: "html" })).toBe(
-      "<ul><li>feat(ui): two</li><li>fix(apple): one &lt;b&gt;</li></ul>\n",
-    );
-  });
-
-  it("is empty when nothing changed, and caps a long list", async () => {
-    expect(releaseNotes({ repo, since: baseline })).toBe("");
-    for (let i = 0; i < 43; i++) await commit(`fix(apple): n${i}`, `apple/n${i}.swift`);
-    const lines = releaseNotes({ repo, since: baseline }).trim().split("\n");
-    expect(lines).toHaveLength(41);
-    expect(lines.at(-1)).toBe("- and 3 more");
   });
 });
