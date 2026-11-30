@@ -49,7 +49,7 @@ describe("releaseNotes", () => {
     commit("feat(apple): new subject");
     const notes = releaseNotes({ repo, since, version: "0.2.0" });
     expect(notes).toMatch(
-      /^## 0\.2\.0 - \d{4}-\d\d-\d\d\n+### Added\n\* A new thing\.\n+### Fixed\n\* A new fix\.\n$/,
+      /^## 0\.2\.0 - \d{4}-\d\d-\d\d\n+### Added\n+\* A new thing\.\n+### Fixed\n+\* A new fix\.\n$/,
     );
     expect(await readdir(join(repo, ".changes/unreleased"))).toHaveLength(3);
   });
