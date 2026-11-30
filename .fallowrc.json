@@ -2,7 +2,8 @@
   // The built web bundle, committed.
   "ignorePatterns": ["apple/Packages/*/Sources/*/Resources/Artifact/**"],
   // Entry points the import graph cannot see. Checked by the weekly deadcode probe: `fallow dead-code`.
-  // A script is listed by name, never as scripts/*.ts, so a script that loses its caller is reported again.
+  // Scripts are listed by name, never as scripts/*.ts, so a new one nothing imports or lists is reported.
+  // A listed script stays "used": remove its line when its caller goes.
   "entry": [
     "scripts/*.test.ts", // `bun test scripts` (make check-server)
     "scripts/check-strings.ts", // make check-strings
