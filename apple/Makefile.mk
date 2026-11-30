@@ -181,7 +181,7 @@ _device:
 # --- Mac release (TDD §5 "Updates", skill `apple-dev`). Through scripts/apple-slot like every xcodebuild job. ---
 # IDENTITY=development (Apple Development, no notarization, draft only) | developer-id (notarized + stapled; needs the certificate in the keychain);
 # PUBLISH=draft (never served as releases/latest) | release. SIGNING_ONLY=1 stops after the signature check. DRY_RUN=1 prints the version, the tag
-# and the release notes only. The tag is mac-v<version>-<build>; the notes (the apple/ commit subjects since the previous release) go in the appcast and the release body.
+# and the release notes only. The tag is mac-v<version>-<build>; the notes (the changie fragments added since the previous release) go in the appcast and the release body.
 .PHONY: mac-release
 mac-release: ## Sign, zip and publish a Sparkle release of IrisMac: IDENTITY=development|developer-id [PUBLISH=draft|release]
 	@$(APPLE) scripts/mac-release.sh

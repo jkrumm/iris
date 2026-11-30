@@ -15,7 +15,8 @@ import { computeVersion } from "./version";
 
 const UNRELEASED = ".changes/unreleased";
 const EMPTY = "Maintenance release.";
-const CHANGIE = resolve(import.meta.dir, "../node_modules/.bin/changie");
+// The npm package's JS launcher, run with bun: its shebang would need a node on the release job's PATH.
+const CHANGIE = resolve(import.meta.dir, "../node_modules/changie/npm/changie.js");
 
 type Run = (command: string, args: string[], cwd?: string) => string;
 
@@ -84,7 +85,7 @@ export function releaseNotes({
     mkdirSync(join(dir, UNRELEASED), { recursive: true });
     for (const path of [".changie.yaml", ...fragments])
       writeFileSync(join(dir, path), run("git", ["-C", repo, "show", `${head}:${path}`]));
-    return `${run(changie, ["batch", version, "--dry-run"], dir).trim()}\n`;
+    return `${run(process.execPath, [changie, "batch", version, "--dry-run"], dir).trim()}\n`;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

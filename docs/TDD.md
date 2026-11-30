@@ -1285,7 +1285,7 @@ run shows nothing and never blocks or fails a take.
   the latter to the commit count, so Sparkle always sees a growing build, and the former to `bun scripts/version.ts`:
   `0.MINOR.PATCH` from git (MINOR = 1 + the `feat` commits touching `apple/` since the 0.1.0 baseline, PATCH = the `apple/` commits since the
   newest of them), deterministic per commit, the same number on TestFlight and on the Mac (docs/release-and-ops.md). The appcast item
-  carries the release notes (the `apple/` commit subjects since the previous release), which Sparkle's update dialog shows. "Check for Updates…" is a popover line
+  carries the release notes (the changie fragments added since the previous release), which Sparkle's update dialog shows. "Check for Updates…" is a popover line
   (`MacMenuLine`, id `mac.menu.update`) and a `CheckForUpdatesButton` in Settings > General, both disabled while
   `Updater.canCheckForUpdates` is false and absent without an updater. No custom `NSUpdateSecurityPolicy`.
   Releases: `make mac-release` (`scripts/mac-release.sh`; docs/release-and-ops.md) archives, signs, zips with `ditto`, runs
