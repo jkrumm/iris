@@ -1,5 +1,8 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { MemoError } from "../memo/errors.js";
 import type { MemoPatch, MemoState, ReplyAsset, Step } from "../memo/memo.js";
 import {
@@ -12,7 +15,7 @@ import {
   transition,
 } from "../memo/test-support.js";
 import { manualClock } from "../ports/clock.js";
-import { migrate } from "./sqlite.js";
+import { migrate, openDatabase } from "./sqlite.js";
 import { MIGRATIONS } from "./sqlite-migrations.js";
 
 const input = (id: string) => ({
@@ -20,6 +23,21 @@ const input = (id: string) => ({
   mode: "journal" as const,
   device: "iphone",
   startedAt: "2026-01-01T00:00:00.000Z",
+});
+
+describe("openDatabase", () => {
+  it("opens a file database with WAL, foreign keys and a 10 s busy timeout", () => {
+    const dir = mkdtempSync(join(tmpdir(), "iris-db-"));
+    try {
+      const db = openDatabase(join(dir, "iris.db"));
+      expect(db.query("PRAGMA busy_timeout").get()).toEqual({ timeout: 10_000 });
+      expect(db.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
+      expect(db.query("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+      db.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("createTextMemo", () => {
