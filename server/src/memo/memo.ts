@@ -36,9 +36,9 @@ export interface Summary {
   spoken: string;
 }
 
-export const ASSET_SCHEMES = ["light", "dark"] as const;
+const ASSET_SCHEMES = ["light", "dark"] as const;
 export type AssetScheme = (typeof ASSET_SCHEMES)[number];
-export const ASSET_FORMATS = ["svg", "png"] as const;
+const ASSET_FORMATS = ["svg", "png"] as const;
 export type AssetFormat = (typeof ASSET_FORMATS)[number];
 
 /** One stored file of a rendered reply block; `id` names the file under the memo (`GET /memos/:id/assets/:assetId`). */
@@ -245,7 +245,7 @@ export interface Conversation {
 }
 
 /** First characters of a thread's first transcript. */
-export const THREAD_TITLE_MAX = 60;
+const THREAD_TITLE_MAX = 60;
 
 /** The first ~60 characters of a transcript, whitespace collapsed: a thread's title. */
 export function threadTitle(transcript: string): string {
@@ -412,7 +412,7 @@ export function stateBefore(params: { step: Step; mode: MemoMode }): MemoState {
   return transitionOf(params.step, params.mode).from;
 }
 
-export function stepIndex(step: Step): number {
+function stepIndex(step: Step): number {
   return STEPS.indexOf(step);
 }
 
@@ -443,7 +443,7 @@ export function advance(params: { state: MemoState; step: Step; mode: MemoMode }
 }
 
 /** Longest `kind` the memo keeps, in code points. */
-export const KIND_MAX = 24;
+const KIND_MAX = 24;
 /** Longest headline kept from Hermes's block, in code points (the alert and Live Activity limit). */
 export const HEADLINE_MAX = 60;
 /** Longest summary detail line, in code points (agw `triage`'s `detail` cap, and the clipped transcript `notify` falls back to). */
@@ -451,14 +451,14 @@ export const DETAIL_MAX = 240;
 /** Longest `transcriptGist`, in code points. */
 export const GIST_MAX = 240;
 /** A transcript this long (code points) or shorter is shown whole: it gets no gist. */
-export const GIST_MIN_TRANSCRIPT = 400;
+const GIST_MIN_TRANSCRIPT = 400;
 
 /** Whether `summarize` writes a `transcriptGist` for this transcript. */
 export function needsGist(transcript: string): boolean {
   return Array.from(transcript).length > GIST_MIN_TRANSCRIPT;
 }
 /** The most tool names a memo keeps. */
-export const ACTIONS_MAX = 12;
+const ACTIONS_MAX = 12;
 
 /** Cuts to `max` code points with an ellipsis (trailing space dropped first), never splitting a surrogate pair. */
 export function clipCodePoints(text: string, max: number): string {

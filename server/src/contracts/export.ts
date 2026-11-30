@@ -74,7 +74,7 @@ function expandTypeUnions(value: unknown): unknown {
 }
 
 /** The same file shape for a schema that is plain JSON Schema already: `$schema` and `title` set, keys sorted. */
-export function exportJsonSchema(params: { name: string; schema: object }): string {
+function exportJsonSchema(params: { name: string; schema: object }): string {
   const { $schema: _ignored, title: _title, ...rest } = expandTypeUnions(params.schema) as Node;
   const document = { $schema: DRAFT_2020_12, title: params.name, ...rest };
   return `${JSON.stringify(sortKeys(document), null, 2)}\n`;

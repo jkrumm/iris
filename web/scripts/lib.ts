@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-export const webDir = join(import.meta.dir, "..");
+const webDir = join(import.meta.dir, "..");
 /** Where the app bundle reads the page from; island.{html,css,js} there belong to the spike and are never touched. */
 export const resourceDir = join(
   webDir,

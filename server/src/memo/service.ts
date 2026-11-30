@@ -124,7 +124,7 @@ export interface MemoService {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SEGMENTS = 1_000_000; // matches the six-digit file names of the audio store
 /** The limit on a typed memo's trimmed text, in Unicode code points. */
-export const MAX_TEXT_CHARS = 20_000;
+const MAX_TEXT_CHARS = 20_000;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
 

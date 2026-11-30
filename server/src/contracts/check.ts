@@ -6,7 +6,7 @@ import { Manifest, referencedSchemas, routeKey } from "./manifest.js";
 import { appRoutes } from "./routes.js";
 
 export const SCHEMA_DIR = "schema";
-export const FIXTURE_DIR = "fixtures";
+const FIXTURE_DIR = "fixtures";
 export const MANIFEST_FILE = "manifest.json";
 const HINT = "run `make contracts`, review the diff, update the fixtures";
 
@@ -24,7 +24,7 @@ export function schemaNameOfFixture(stem: string, schemaNames: ReadonlySet<strin
   return schemaNames.has(base) ? base : null;
 }
 
-export interface Fixture {
+interface Fixture {
   /** File stem, e.g. `memos.detail.response.failed`. */
   stem: string;
   /** Schema name it must validate against; null when the name matches none. */

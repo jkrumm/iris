@@ -32,7 +32,7 @@ export function ftsMatch(q: string): string | null | undefined {
 }
 
 /** Lower case without diacritics, the way the index's `unicode61 remove_diacritics 2` tokenizer folds a term. */
-export const fold = (word: string) => word.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const fold = (word: string) => word.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** Edit distance with insert, delete, substitute and adjacent swap; `max + 1` once it is certain to exceed `max`. */
 export function editDistance(a: string, b: string, max: number): number {

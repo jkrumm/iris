@@ -83,7 +83,7 @@ How the pipeline behaves and why. Moved out of the root AGENTS.md; `docs/TDD.md`
 - **Mode `transcribe`** (TDD §3 state machine): the pipeline is `transcribe` → `summarize` → `notify` (`memo.ts` `stepsOf(mode)`; `nextStep`, `advance` and `stateBefore` take the mode), the memo ends
   `notified` with the transcript, the `summarize` headline (and gist for a long transcript) and NULL `kind` and `reply_text`, with no act row on the timeline; the alert headline is the
   summary's, the transcript's start only when `summarize` failed. A typed memo in this mode runs `summarize` and `notify`; `threadId` with it continues a transcript (see Transcript threads); `POST /retry` from a step the mode lacks is 400. Swift: `MemoMode.transcribe`, offered by
-  `MemoMode.voiceModes` (and, as a typed memo, the composer); `PipelineSteps.applicable(to:)` gives such a memo two steps (the optional `summarize` is never drawn). Memos finished before `summarize` joined this mode were titled once by `scripts/backfill-memo-titles.ts`.
+  `MemoMode.voiceModes` (and, as a typed memo, the composer); `PipelineSteps.applicable(to:)` gives such a memo two steps (the optional `summarize` is never drawn). Memos finished before `summarize` joined this mode were titled once by a one-off backfill (removed after it ran; in git history).
 
 - **`act` is at-least-once:** a crash or restart mid-`act` replays the step, which posts a second turn
   into the same Hermes session (and, if the first turn already acted, repeats its side effect). Shutdown keeps the window small: `app.stop(true)`, `runner.stop()` (the

@@ -55,8 +55,8 @@ const THEMES = {
 type Scheme = keyof typeof THEMES;
 
 /** PNGs are rendered at twice the diagram's size, never beyond this many pixels on the long edge. */
-export const PNG_SCALE = 2;
-export const PNG_MAX_PX = 4096;
+const PNG_SCALE = 2;
+const PNG_MAX_PX = 4096;
 
 const variablesOf = (scheme: Scheme) => {
   const t = THEMES[scheme];

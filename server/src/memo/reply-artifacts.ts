@@ -108,11 +108,10 @@ export const ShowSpec = z.discriminatedUnion("type", [
   ListSpec,
   CalloutSpec,
 ]);
-export type ShowSpec = z.infer<typeof ShowSpec>;
 
 export type ArtifactKind = "show" | "doc";
 export type DocFormat = "markdown" | "html";
-export type InvalidReason = "too_large" | "bad_json" | "bad_spec" | "bad_info" | "empty";
+type InvalidReason = "too_large" | "bad_json" | "bad_spec" | "bad_info" | "empty";
 
 export interface ExtractedArtifact {
   /** Position among the reply's fences of this kind, counting invalid ones. */

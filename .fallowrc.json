@@ -1,3 +1,26 @@
 {
-  "ignorePatterns": ["apple/Packages/*/Sources/*/Resources/Artifact/**"]
+  // The built web bundle, committed.
+  "ignorePatterns": ["apple/Packages/*/Sources/*/Resources/Artifact/**"],
+  // Entry points the import graph cannot see. Checked by the weekly deadcode probe: `fallow dead-code`.
+  // A script is listed by name, never as scripts/*.ts, so a script that loses its caller is reported again.
+  "entry": [
+    "scripts/*.test.ts", // `bun test scripts` (make check-server)
+    "scripts/check-strings.ts", // make check-strings
+    "scripts/e2e.ts", // make e2e
+    "scripts/merge-guard.ts", // make merge-guard
+    "scripts/public-guard.ts", // make guard, lefthook pre-commit
+    "scripts/release-notes.ts", // scripts/mac-release.sh, AGENTS.md (prune)
+    "scripts/send-memo.ts", // scripts/smoke.sh, scripts/e2e.ts
+    "scripts/testflight-crashes.ts", // make testflight-crashes, its LaunchAgent
+    "scripts/version.ts", // scripts/testflight.sh, scripts/mac-release.sh
+    "apple/tools/gen-theme.ts", // make theme
+    "apple/tools/gen-app-icons.ts", // make icons
+    "docs/design/gallery.ts", // docs/design/README.md
+    "docs/design/render.ts", // make mockups
+    "docs/design/mockups/gen-tokens.ts", // make mockups
+    "docs/design/mockups/*.{css,js}", // linked by the mockup HTML pages
+    "web/src/dev/harness.ts", // web/harness.html (vite build --mode harness)
+  ],
+  // changie is run by path (scripts/release-notes.ts) and by `bunx changie`, never imported.
+  "ignoreDependencies": ["changie"],
 }

@@ -7,7 +7,7 @@ import { PURGE_AFTER_MS } from "./memo.js";
 import type { MemoStore } from "./store.js";
 
 /** How often the sweeper looks for soft-deleted memos past their undo window. */
-export const PURGE_SWEEP_MS = 60_000;
+const PURGE_SWEEP_MS = 60_000;
 
 export interface Purger {
   /** One pass: every memo deleted at least `PURGE_AFTER_MS` ago loses its files, then its rows. Returns the purged ids. */

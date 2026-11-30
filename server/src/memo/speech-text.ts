@@ -353,7 +353,7 @@ export function isSpokenWhole(reply: string | null): boolean {
  * `variant=summary`: the triage `spoken` line alone, with no "details on screen" suffix; the first sentences of the reply
  * when the memo has none. Never longer than `SPEECH_MAX_CHARS`.
  */
-export function summarySpeech(params: { reply: string | null; spoken: string | null }): string {
+function summarySpeech(params: { reply: string | null; spoken: string | null }): string {
   const reply = params.reply?.trim() ?? "";
   const language = reply === "" ? undefined : detectLanguage(reply);
   const spoken = params.spoken ? markdownToSpeech(params.spoken, language) : "";
@@ -361,7 +361,7 @@ export function summarySpeech(params: { reply: string | null; spoken: string | n
 }
 
 /** `variant=full`: the whole cleaned reply up to `SPEECH_FULL_MAX_CHARS`, cut at a sentence beyond it. Without a reply, the `spoken` line. */
-export function fullSpeech(params: { reply: string | null; spoken: string | null }): string {
+function fullSpeech(params: { reply: string | null; spoken: string | null }): string {
   const reply = params.reply?.trim() ?? "";
   const language = reply === "" ? undefined : detectLanguage(reply);
   const cleaned = reply === "" ? "" : markdownToSpeech(reply, language);

@@ -7,7 +7,7 @@ import type { ReplyArtifact, ReplyAsset } from "./memo.js";
 import { extractReplyArtifacts } from "./reply-artifacts.js";
 import type { MemoStore } from "./store.js";
 
-export { extractFences, type Fence } from "./fences.js";
+export { extractFences } from "./fences.js";
 
 /** More Mermaid fences than this in one reply: the rest stay code blocks (a bound on the work one reply can cause). */
 export const MAX_BLOCKS = 12;
@@ -20,10 +20,10 @@ export function extractMermaidBlocks(markdown: string): string[] {
 }
 
 /** Rows examined per boot sweep: a bound on the render work one start-up can cause. */
-export const BACKFILL_LIMIT = 50;
+const BACKFILL_LIMIT = 50;
 
 /** Memo directories examined per boot sweep: a bound on the file-system work one start-up can cause. */
-export const SWEEP_LIMIT = 200;
+const SWEEP_LIMIT = 200;
 
 export interface ReplyAssets {
   /**

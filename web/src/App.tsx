@@ -5,7 +5,7 @@ import { parsePayload, type Payload } from "./payload";
 import { ShowArtifact } from "./show/ShowArtifact";
 import { parseSpec } from "./spec";
 
-export function Notice() {
+function Notice() {
   return (
     <p className="notice" role="status">
       {messages.unavailable}

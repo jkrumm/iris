@@ -1,4 +1,4 @@
-import type { Scheme, Theme } from "./payload";
+import type { Theme } from "./payload";
 
 /** Sets color-scheme, data-scheme and (when sent) the --iris-* variables on <html>. */
 export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement): void {
@@ -14,5 +14,3 @@ export function cssVar(name: string, fallback: string): string {
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return value || fallback;
 }
-
-export type { Scheme };

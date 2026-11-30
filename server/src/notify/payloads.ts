@@ -9,12 +9,12 @@ import type { ApnsMessage } from "../ports/apns.js";
 
 export const MAX_PAYLOAD_BYTES = 4096;
 /** How long an ended Live Activity stays on the Lock Screen. */
-export const DISMISS_AFTER_MS = 15 * 60 * 1000;
+const DISMISS_AFTER_MS = 15 * 60 * 1000;
 
 const ALERT_BODY_MAX = 200;
 const ROUTE_CHIP_MAX = 30;
 
-export const LIVE_ACTIVITY_PHASES = ["processing", "done", "failed"] as const;
+const LIVE_ACTIVITY_PHASES = ["processing", "done", "failed"] as const;
 export type LiveActivityPhase = (typeof LIVE_ACTIVITY_PHASES)[number];
 
 /**
@@ -27,7 +27,7 @@ export const ContentState = t.Object({
   headline: t.Optional(t.String()),
   hasReply: t.Boolean(),
 });
-export type LiveActivityContentState = typeof ContentState.static;
+type LiveActivityContentState = typeof ContentState.static;
 
 /**
  * The whole alert body: Apple's `aps` dict plus the custom `memo` key (the memo id) the app routes on.
@@ -43,7 +43,7 @@ export const AlertPayload = t.Object({
   }),
   memo: t.String(),
 });
-export type AlertPayloadBody = typeof AlertPayload.static;
+type AlertPayloadBody = typeof AlertPayload.static;
 
 /** Cuts to `max` code points with an ellipsis, never splitting a surrogate pair. */
 export function truncate(text: string, max: number): string {
