@@ -15,12 +15,17 @@ const MODEL = "voxtral-mini-transcribe-3-0";
 const TIMEOUT_MS = 1_800_000;
 const BODY_MAX = 300;
 const STDERR_TAIL = 500;
-// A hang guard per ffmpeg/ffprobe process: a combine of a long memo takes seconds, a wedged one never ends.
-const PROCESS_TIMEOUT_MS = 120_000;
+// Slow is not stuck: on a loaded host a concat that takes seconds can take minutes, so ffmpeg is killed
+// for standing still, with a far ceiling behind that. ffprobe prints nothing until it is done.
+const FFMPEG_IDLE_MS = 60_000;
+const FFMPEG_CEILING_MS = 900_000;
+const FFPROBE_TIMEOUT_MS = 120_000;
 
 export interface ConcatOptions {
-  /** Kills ffmpeg or ffprobe when it runs longer than this; tests shorten it. */
-  timeoutMs?: number;
+  /** Kills ffmpeg when its output position stands still this long; tests shorten it. */
+  idleMs?: number;
+  /** Kills ffmpeg when it runs longer than this, moving or not; tests shorten it. */
+  ceilingMs?: number;
 }
 
 export type ConcatFn = (
@@ -37,26 +42,81 @@ export interface AudioDoorTranscriberOptions {
 
 const TranscriptionResponse = z.object({ text: z.string() });
 
+/**
+ * Reads ffmpeg's `-progress` lines and calls `onMove` when the output position changes. The lines
+ * alone prove nothing: ffmpeg's main thread prints them every 0.5 s also while the pipeline is stalled.
+ */
+function watchProgress(onMove: () => void): (text: string) => void {
+  const seen = new Map<string, string>();
+  let partial = "";
+  return (text) => {
+    const lines = (partial + text).split("\n");
+    partial = lines.pop() ?? "";
+    for (const line of lines) {
+      const [key = "", value = ""] = line.split("=");
+      if (key !== "out_time_us" && key !== "total_size") continue;
+      if (seen.get(key) === value) continue;
+      seen.set(key, value);
+      onMove();
+    }
+  };
+}
+
+async function drain(
+  stream: ReadableStream<Uint8Array>,
+  onText?: (text: string) => void,
+): Promise<string> {
+  const decoder = new TextDecoder();
+  let all = "";
+  for await (const chunk of stream) {
+    const text = decoder.decode(chunk, { stream: true });
+    all += text;
+    onText?.(text);
+  }
+  return all + decoder.decode();
+}
+
+/** With `idleMs` the command must report ffmpeg progress on stdout (`-progress pipe:1`). */
 async function run(
   cmd: string[],
-  timeoutMs: number,
+  { ceilingMs, idleMs }: { ceilingMs: number; idleMs?: number },
 ): Promise<{ code: number; stdout: string; stderr: string }> {
   const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", env: process.env });
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    proc.kill("SIGKILL");
-  }, timeoutMs);
+  let killedBecause: string | undefined;
+  const killAfter = (ms: number, reason: string) =>
+    setTimeout(() => {
+      killedBecause ??= `${cmd[0]} ${reason} ${ms} ms`;
+      proc.kill("SIGKILL");
+    }, ms);
+  const ceiling = killAfter(ceilingMs, "timed out after");
+  const armIdle = () =>
+    idleMs === undefined ? undefined : killAfter(idleMs, "made no progress for");
+  let idle = armIdle();
+  const onProgress = watchProgress(() => {
+    clearTimeout(idle);
+    idle = armIdle();
+  });
   try {
     const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
+      drain(proc.stdout, idleMs === undefined ? undefined : onProgress),
+      drain(proc.stderr),
       proc.exited,
     ]);
-    if (timedOut) throw new Error(`${cmd[0]} timed out after ${timeoutMs} ms`);
+    if (killedBecause) throw new Error(killedBecause);
     return { code, stdout, stderr };
   } finally {
-    clearTimeout(timer);
+    clearTimeout(ceiling);
+    clearTimeout(idle);
+  }
+}
+
+/** Sets `attr` to how long `work` took, also when it throws: a killed run shows its time in the trace. */
+async function timed<T>(span: Span, attr: string, work: () => Promise<T>): Promise<T> {
+  const started = performance.now();
+  try {
+    return await work();
+  } finally {
+    span.setAttributes({ [attr]: Math.round(performance.now() - started) });
   }
 }
 
@@ -79,7 +139,6 @@ async function concatSegments(
   opts: ConcatOptions | undefined,
   span: Span,
 ): Promise<{ bytes: Uint8Array; seconds: number }> {
-  const timeoutMs = opts?.timeoutMs ?? PROCESS_TIMEOUT_MS;
   if (paths.length === 0) throw new Error("concat: no segments given");
   let inputBytes = 0;
   for (const path of paths) {
@@ -96,44 +155,49 @@ async function concatSegments(
     await writeFile(list, `${paths.map(concatLine).join("\n")}\n`);
 
     // The split tells a slow concat apart in the trace: a cold or contended ffmpeg, a slow probe, or the read-back.
-    const ffmpegStarted = performance.now();
-    const ffmpeg = await run(
-      [
-        "ffmpeg",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-y",
-        "-f",
-        "concat",
-        "-safe",
-        "0",
-        "-i",
-        list,
-        "-vn",
-        "-ac",
-        "1",
-        "-ar",
-        "16000",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "32k",
-        "-movflags",
-        "+faststart",
-        out,
-      ],
-      timeoutMs,
+    const ffmpeg = await timed(span, "ffmpeg_ms", () =>
+      run(
+        [
+          "ffmpeg",
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-nostats",
+          "-progress",
+          "pipe:1",
+          "-y",
+          "-f",
+          "concat",
+          "-safe",
+          "0",
+          "-i",
+          list,
+          "-vn",
+          "-ac",
+          "1",
+          "-ar",
+          "16000",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "32k",
+          "-movflags",
+          "+faststart",
+          out,
+        ],
+        {
+          idleMs: opts?.idleMs ?? FFMPEG_IDLE_MS,
+          ceilingMs: opts?.ceilingMs ?? FFMPEG_CEILING_MS,
+        },
+      ),
     );
-    span.setAttributes({ ffmpeg_ms: Math.round(performance.now() - ffmpegStarted) });
     if (ffmpeg.code !== 0) throw failure("ffmpeg", ffmpeg.stderr, ffmpeg.code);
 
-    const probeStarted = performance.now();
-    const probe = await run(
-      ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out],
-      timeoutMs,
+    const probe = await timed(span, "ffprobe_ms", () =>
+      run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out], {
+        ceilingMs: FFPROBE_TIMEOUT_MS,
+      }),
     );
-    span.setAttributes({ ffprobe_ms: Math.round(performance.now() - probeStarted) });
     if (probe.code !== 0) throw failure("ffprobe", probe.stderr, probe.code);
     const seconds = Number.parseFloat(probe.stdout.trim());
     if (!Number.isFinite(seconds)) {

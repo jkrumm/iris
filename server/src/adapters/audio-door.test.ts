@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { captureLogs } from "../memo/test-support.js";
 import { transientKind } from "../ports/transient.js";
 import { _test, type SpanRecord } from "../telemetry/otel.js";
 import { createAudioDoorClient } from "./audio-door-client.js";
-import { createAudioDoorTranscriber, ffmpegConcat, type ConcatFn } from "./audio-door.js";
+import {
+  createAudioDoorTranscriber,
+  ffmpegConcat,
+  type ConcatFn,
+  type ConcatOptions,
+} from "./audio-door.js";
 
 const MEMO_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const AUDIO = new Uint8Array([1, 2, 3, 4]);
@@ -246,6 +251,104 @@ async function ffmpeg(args: string[]) {
 const concatDirs = async () =>
   (await readdir(tmpdir())).filter((name) => name.startsWith("iris-concat-"));
 
+async function exportedSpans<T>(work: () => Promise<T>) {
+  const spans: SpanRecord[] = [];
+  _test.onSpanExport((r) => spans.push(r));
+  try {
+    return { result: await work(), spans };
+  } finally {
+    _test.onSpanExport(null);
+  }
+}
+
+const concatAttrs = (spans: SpanRecord[]) =>
+  Object.fromEntries(
+    (spans.find((s) => s.name === "audio.concat")?.attributes ?? []).map((a) => [
+      a.key,
+      Object.values(a.value)[0],
+    ]),
+  );
+
+describe("ffmpegConcat guard (fake ffmpeg)", () => {
+  let dir: string;
+  let segment: string;
+  const path = process.env["PATH"];
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "iris-fake-"));
+    segment = join(dir, "0.m4a");
+    await writeFile(segment, "x");
+    process.env["PATH"] = `${dir}:${path}`;
+  });
+  afterEach(() => {
+    process.env["PATH"] = path;
+    return rm(dir, { recursive: true, force: true });
+  });
+
+  const fake = (name: string, script: string) =>
+    writeFile(join(dir, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+
+  /** Resolves with the rejection's message and the spans, and bounds how long the kill took. */
+  async function killed(opts: ConcatOptions) {
+    const started = Date.now();
+    const { result, spans } = await exportedSpans(() =>
+      ffmpegConcat([segment], opts).catch((e: Error) => e),
+    );
+    expect(Date.now() - started).toBeLessThan(10_000);
+    return { message: (result as Error).message, attrs: concatAttrs(spans) };
+  }
+
+  it("lets a slow ffmpeg that keeps moving outlive the idle window", async () => {
+    // 20 steps of at least 100 ms: 2 s or more in total, against a 1.5 s idle window.
+    await fake(
+      "ffmpeg",
+      `i=0
+while [ $i -lt 20 ]; do i=$((i+1)); echo "out_time_us=$i"; echo progress=continue; /bin/sleep 0.1; done
+for out; do :; done
+printf audio > "$out"`,
+    );
+    await fake("ffprobe", "echo 2.5");
+
+    const { bytes, seconds } = await ffmpegConcat([segment], { idleMs: 1500 });
+
+    expect(new TextDecoder().decode(bytes)).toBe("audio");
+    expect(seconds).toBe(2.5);
+  });
+
+  it("kills an ffmpeg that goes silent, and the trace keeps its time", async () => {
+    await fake("ffmpeg", "echo out_time_us=1\nexec /bin/sleep 30");
+
+    const { message, attrs } = await killed({ idleMs: 300 });
+
+    expect(message).toBe("ffmpeg made no progress for 300 ms");
+    expect(Number(attrs["ffmpeg_ms"])).toBeGreaterThanOrEqual(250);
+  });
+
+  it("kills a stalled ffmpeg that still prints progress at the same position", async () => {
+    // What the real ffmpeg does while a thread of its pipeline is stuck.
+    await fake(
+      "ffmpeg",
+      `i=0
+while :; do i=$((i+1)); echo total_size=44; echo out_time_us=4887250; echo "speed=$i"; echo progress=continue; /bin/sleep 0.05; done`,
+    );
+
+    const { message } = await killed({ idleMs: 500, ceilingMs: 20_000 });
+
+    expect(message).toBe("ffmpeg made no progress for 500 ms");
+  });
+
+  it("kills a wedged ffmpeg and rejects after the timeout, even while it moves", async () => {
+    await fake(
+      "ffmpeg",
+      `i=0
+while :; do i=$((i+1)); echo "out_time_us=$i"; /bin/sleep 0.05; done`,
+    );
+
+    const { message } = await killed({ idleMs: 5000, ceilingMs: 500 });
+
+    expect(message).toBe("ffmpeg timed out after 500 ms");
+  });
+});
+
 describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("ffmpegConcat (real ffmpeg)", () => {
   let dir: string;
   beforeEach(async () => {
@@ -268,21 +371,11 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("ffmpegConcat (re
     }
     const before = await concatDirs();
 
-    const spans: SpanRecord[] = [];
-    _test.onSpanExport((r) => spans.push(r));
-    let result: Awaited<ReturnType<typeof ffmpegConcat>>;
-    try {
-      result = await ffmpegConcat(segments);
-    } finally {
-      _test.onSpanExport(null);
-    }
+    const { result, spans } = await exportedSpans(() => ffmpegConcat(segments));
     const { bytes, seconds } = result;
 
     // A slow concat is visible in the trace: one span with the segment count, bytes in and out and where the time went.
-    const concatSpan = spans.find((s) => s.name === "audio.concat");
-    const attrs = Object.fromEntries(
-      (concatSpan?.attributes ?? []).map((a) => [a.key, Object.values(a.value)[0]]),
-    );
+    const attrs = concatAttrs(spans);
     expect(attrs).toMatchObject({ segments: "2", output_bytes: String(bytes.length) });
     expect(Number(attrs["input_bytes"])).toBeGreaterThan(0);
     expect(attrs).toHaveProperty("ffmpeg_ms");
@@ -298,25 +391,6 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("ffmpegConcat (re
     expect(text.indexOf("moov")).toBeGreaterThan(0);
     expect(text.indexOf("moov")).toBeLessThan(text.indexOf("mdat"));
     expect(await concatDirs()).toEqual(before);
-  });
-
-  it("kills a wedged ffmpeg and rejects after the timeout", async () => {
-    const segment = join(dir, "0.m4a");
-    await writeFile(segment, "x");
-    const bin = join(dir, "bin");
-    await mkdir(bin);
-    await writeFile(join(bin, "ffmpeg"), "#!/bin/sh\nexec /bin/sleep 30\n", { mode: 0o755 });
-    const path = process.env["PATH"];
-    process.env["PATH"] = `${bin}:${path}`;
-    try {
-      const started = Date.now();
-      await expect(ffmpegConcat([segment], { timeoutMs: 100 })).rejects.toThrow(
-        "ffmpeg timed out after 100 ms",
-      );
-      expect(Date.now() - started).toBeLessThan(5000);
-    } finally {
-      process.env["PATH"] = path;
-    }
   });
 
   it("names a missing segment", async () => {
