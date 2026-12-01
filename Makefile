@@ -64,9 +64,10 @@ check-server: ## oxlint, oxfmt --check, tsc --noEmit, bun test (server and scrip
 
 # CI has no base branch to compare, so there the gate skips itself and the local run is the one that counts.
 .PHONY: check-fragment
-check-fragment: ## Release-notes gate: a feat/fix commit that changes the apps needs a changie fragment
+check-fragment: ## Release-notes gate: a feat/fix commit that changes the apps needs a changie fragment; every pending fragment parses
 	bash scripts/check-fragment.test.sh
 	bash scripts/check-fragment.sh origin/master
+	bun node_modules/changie/npm/changie.js batch 999.0.0 --dry-run >/dev/null
 
 # --- Web renderer (web/, the page the WebView island loads; AGENTS.md "Web renderer") ---
 # Screenshot baselines are Linux renders: WEB_VISUAL=1 compares them (default on Linux), 0 runs only the non-visual e2e (network, CSP, height).
