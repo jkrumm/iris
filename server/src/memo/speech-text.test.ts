@@ -204,7 +204,7 @@ describe("isSpokenWhole", () => {
 });
 
 describe("speechVariant", () => {
-  const long = `${"Das ist ein langer Satz über die Migration. ".repeat(30)}`;
+  const long = "Das ist ein langer Satz über die Migration. ".repeat(30);
 
   it("speaks a short reply cleaned, not the summary", () => {
     expect(speechVariant({ reply: "Das ist **gut**.", spoken: "Gut." })).toBe("Das ist gut.");

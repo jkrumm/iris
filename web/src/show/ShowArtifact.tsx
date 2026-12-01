@@ -18,6 +18,8 @@ function Body({ spec, scheme }: { spec: ShowSpec; scheme: Scheme }) {
       return <ListView spec={spec} />;
     case "callout":
       return <CalloutView spec={spec} />;
+    default:
+      return null;
   }
 }
 

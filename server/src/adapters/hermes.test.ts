@@ -670,9 +670,11 @@ describe("parseIrisBlock", () => {
     });
     const { meta } = parseIrisBlock(FENCE(json));
     expect(meta?.kind).toBe("task item");
+    // oxlint-disable-next-line typescript/no-misused-spread -- the limit counts code points
     expect([...(meta?.headline ?? "")]).toHaveLength(60);
     expect(meta?.headline?.endsWith("…")).toBe(true);
     const long = parseIrisBlock(FENCE(JSON.stringify({ kind: "k".repeat(40), headline: "H" })));
+    // oxlint-disable-next-line typescript/no-misused-spread -- the limit counts code points
     expect([...(long.meta?.kind ?? "")]).toHaveLength(24);
   });
 
@@ -790,7 +792,7 @@ describe("hermes destination, the iris block and tools", () => {
   it("logs hermes.meta_invalid with a reason and never the reply", async () => {
     const secret = "very secret reply";
     const cases: [string, string][] = [
-      [`${secret}`, "missing_block"],
+      [secret, "missing_block"],
       [`${secret}${irisBlock("{broken")}`, "invalid_json"],
       [`${secret}${irisBlock(JSON.stringify({ kind: "k" }))}`, "invalid_shape: headline"],
     ];

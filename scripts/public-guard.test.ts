@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { loadExtraLiterals, scanText } from "./public-guard";
 
+/* oxlint-disable typescript/no-unnecessary-template-expression -- the interpolations split the token shapes below, so this file never trips the guard it tests */
 // Fixtures are assembled at runtime so this file never trips the guard it tests.
 const dot = (...parts: Array<string | number>) => parts.join(".");
 const rules = (text: string, path = "docs/x.md", extras: string[] = []) =>

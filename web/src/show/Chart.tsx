@@ -78,7 +78,7 @@ function buildConfig(spec: ChartSpec): ChartConfiguration {
 
   return {
     type: pie ? "pie" : spec.kind === "bar" ? "bar" : "line",
-    data: { labels, datasets: datasets as never },
+    data: { labels, datasets: datasets },
     options: {
       animation: false,
       responsive: true,
@@ -123,7 +123,7 @@ function buildConfig(spec: ChartSpec): ChartConfiguration {
 export function ChartView({ spec, scheme }: { spec: ChartSpec; scheme: Scheme }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (!canvas.current) return;
+    if (!canvas.current) return undefined;
     const chart = new Chart(canvas.current, buildConfig(spec));
     return () => chart.destroy();
     // `scheme` is not read inside: a change rebuilds the chart so it re-reads the token colors.

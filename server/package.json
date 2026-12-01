@@ -6,10 +6,11 @@
   "scripts": {
     "start": "bun run src/index.ts",
     "dev": "secrets-run run --env-file=../.env.local.tpl -- bun run --hot src/index.ts",
-    "lint": "cd .. && oxlint -c server/.oxlintrc.json server/src scripts",
-    "format": "cd .. && oxfmt -c server/.oxfmtrc.json server/src scripts --write",
-    "format:check": "cd .. && oxfmt -c server/.oxfmtrc.json server/src scripts --check",
+    "lint": "cd .. && OXLINT_TSGOLINT_PATH=server/node_modules/.bin/tsgolint oxlint -c server/.oxlintrc.json --tsconfig server/tsconfig.json --type-aware --deny-warnings server/src scripts",
+    "format": "cd .. && oxfmt -c server/oxfmt.config.ts server/src scripts --write",
+    "format:check": "cd .. && oxfmt -c server/oxfmt.config.ts server/src scripts --check",
     "typecheck": "tsc --noEmit",
+    "pins": "bun node_modules/basalt-config/src/pins.ts",
     "test": "bun test",
     "contracts:export": "bun src/contracts/cli.ts export",
     "contracts:check": "bun src/contracts/cli.ts check"
@@ -27,9 +28,11 @@
   "devDependencies": {
     "@types/bun": "1.4.4",
     "ajv": "8.20.0",
+    "basalt-config": "1.0.0",
     "eslint-plugin-zod": "4.14.2",
-    "oxfmt": "0.75.0",
-    "oxlint": "1.90.0",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2008",
     "typescript": "7.0.2"
   }
 }

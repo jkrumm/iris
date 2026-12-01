@@ -457,6 +457,7 @@ export async function run(deps: Deps, options: Options): Promise<Outcome> {
   }
 
   for (const group of groupReports(reports)) {
+    // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- tsgolint reads no noUncheckedIndexedAccess here; tsc needs the cast
     const signature = signatureOf(group[0] as Report);
     const paths = options.dryRun
       ? new Map<string, string>()

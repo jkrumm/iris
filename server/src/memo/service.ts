@@ -289,6 +289,8 @@ export function createMemoService(deps: {
       }
       const trimmed = text.trim();
       if (trimmed === "") throw new MemoError("bad_request", "text must not be empty");
+      // the limit counts code points, not UTF-16 units
+      // oxlint-disable-next-line typescript/no-misused-spread
       if ([...trimmed].length > MAX_TEXT_CHARS) {
         throw new MemoError("bad_request", `text exceeds ${MAX_TEXT_CHARS} characters`);
       }

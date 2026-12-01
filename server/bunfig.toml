@@ -1,2 +1,4 @@
 [install]
 exact = true
+# First-party package published by the owner's own pipeline: exempt from the global release-age hold. No other package is.
+minimumReleaseAgeExcludes = ["basalt-config"]

@@ -9,10 +9,11 @@
     "build:harness": "vite build --mode harness",
     "sync": "bun scripts/sync.ts",
     "build:check": "bun scripts/build-check.ts",
-    "lint": "cd .. && oxlint -c web/.oxlintrc.json web/src web/scripts web/tests web/vite.config.ts web/playwright.config.ts",
-    "format": "cd .. && oxfmt -c web/.oxfmtrc.json web/src web/scripts web/tests web/fixtures web/vite.config.ts web/playwright.config.ts --write",
-    "format:check": "cd .. && oxfmt -c web/.oxfmtrc.json web/src web/scripts web/tests web/fixtures web/vite.config.ts web/playwright.config.ts --check",
+    "lint": "oxlint --type-aware --deny-warnings src scripts tests vite.config.ts playwright.config.ts",
+    "format": "cd .. && oxfmt -c web/oxfmt.config.ts web/src web/scripts web/tests web/fixtures web/vite.config.ts web/playwright.config.ts --write",
+    "format:check": "cd .. && oxfmt -c web/oxfmt.config.ts web/src web/scripts web/tests web/fixtures web/vite.config.ts web/playwright.config.ts --check",
     "typecheck": "tsc --noEmit",
+    "pins": "bun node_modules/basalt-config/src/pins.ts",
     "test": "bun test src scripts",
     "test:e2e": "bun run build && bun run build:harness && playwright test",
     "test:e2e:update": "bun run build && bun run build:harness && playwright test --update-snapshots"
@@ -37,8 +38,10 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.2.1",
-    "oxfmt": "0.75.0",
-    "oxlint": "1.90.0",
+    "basalt-config": "1.0.0",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2008",
     "typescript": "7.0.2",
     "vite": "8.3.6"
   }

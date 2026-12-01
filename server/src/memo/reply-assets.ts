@@ -317,6 +317,8 @@ export function createReplyAssets(deps: {
     let examined = 0;
     let beforeSeq: number | undefined;
     try {
+      // `stopped` is set by stop() while a page is being worked on
+      // oxlint-disable-next-line eslint/no-unmodified-loop-condition
       while (examined < limit && !stopped) {
         const page = store.listReplyAssetCandidates({ beforeSeq, limit: 100 });
         if (page.length === 0) break;

@@ -25,6 +25,7 @@ type Kind = "alert" | "live_activity_update" | "live_activity_done" | "live_acti
 function describePayload(payload: Record<string, unknown>) {
   const aps = (payload["aps"] ?? {}) as { event?: unknown; alert?: unknown; sound?: unknown };
   const alert = typeof aps.alert === "object" && aps.alert !== null ? aps.alert : null;
+  // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- tsc types `alert` as `object` and needs the cast
   const sound = aps.sound ?? (alert as { sound?: unknown } | null)?.sound ?? null;
   return {
     ...(typeof aps.event === "string" && { event: aps.event }),

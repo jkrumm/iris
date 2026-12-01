@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { markFailed, seedMemo } from "../memo/test-support.js";
-import { captureLogs } from "../memo/test-support.js";
+import { markFailed, seedMemo, captureLogs } from "../memo/test-support.js";
 import { _test, type SpanRecord } from "../telemetry/otel.js";
 import { call, fakeHandlers, testApp } from "./test-support.js";
 

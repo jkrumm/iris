@@ -10,10 +10,14 @@ const swift = readFileSync(
   ),
   "utf8",
 );
-const hostNames = [...swift.matchAll(/"(--iris-[a-z0-9-]+)"/g)].map((m) => m[1]).toSorted();
+// Code-unit order, the one `toSorted()` gives the `Object.keys` below.
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const hostNames = [...swift.matchAll(/"(--iris-[a-z0-9-]+)"/g)]
+  .flatMap((m) => (m[1] ? [m[1]] : []))
+  .toSorted(byCodeUnit);
 
 test("the dev theme has exactly the variables the host emits", () => {
   expect(hostNames.length).toBeGreaterThan(30);
-  expect(Object.keys(devVars("light")).toSorted()).toEqual(hostNames as string[]);
-  expect(Object.keys(devVars("dark")).toSorted()).toEqual(hostNames as string[]);
+  expect(Object.keys(devVars("light")).toSorted()).toEqual(hostNames);
+  expect(Object.keys(devVars("dark")).toSorted()).toEqual(hostNames);
 });

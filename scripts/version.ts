@@ -84,7 +84,7 @@ if (import.meta.main) {
   try {
     main(process.argv.slice(2));
   } catch (error) {
-    console.error(`  version: ${error instanceof Error ? error.message : error}`);
+    console.error(`  version: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);
   }
 }

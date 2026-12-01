@@ -48,7 +48,10 @@ async function waitHealthy(base: string) {
     const res = await fetch(`${base}/health`).catch(() => null);
     if (res?.ok) {
       const body = (await res.json()) as { status: string; degraded: string[] };
-      assert(body.degraded.includes("fakes"), `/health lists "fakes" (got ${body.degraded})`);
+      assert(
+        body.degraded.includes("fakes"),
+        `/health lists "fakes" (got ${body.degraded.join(", ")})`,
+      );
       return;
     }
     await Bun.sleep(200);
@@ -183,7 +186,10 @@ async function probe(base: string) {
   const call = (path: string, init: RequestInit = {}) =>
     fetch(`${base}/v1${path}`, {
       ...init,
-      headers: { authorization: `Bearer ${TOKEN}`, ...init.headers },
+      headers: new Headers({
+        authorization: `Bearer ${TOKEN}`,
+        ...Object.fromEntries(new Headers(init.headers)),
+      }),
     });
   const json = { "content-type": "application/json" };
 

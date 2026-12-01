@@ -47,4 +47,5 @@ export const httpErrors = (authenticated: (request: Request) => boolean) =>
       set.status = 400;
       return { error: "bad_request", message: "unparseable request body" };
     }
+    return undefined;
   });

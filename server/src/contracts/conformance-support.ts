@@ -35,7 +35,7 @@ export function keyDifferences(params: {
     Object.keys(object)
       .filter((k) => !optionalKeys.includes(k))
       .toSorted();
-  const liveKeys = required(live as object);
+  const liveKeys = required(live);
   const fixtureKeys = required(fixture as object);
   const problems = [
     ...liveKeys

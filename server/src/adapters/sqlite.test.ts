@@ -765,10 +765,15 @@ describe("completeStep", () => {
     store.completeStep({ id, step: "summarize", from: "acted", to: "summarized" });
     const startedAt =
       store.listStepRecords(id).find((r) => r.step === "summarize")?.startedAt ?? "";
-    const summary = { headline: "H", detail: "D", spoken: "S" };
+    const lateSummary = { headline: "H", detail: "D", spoken: "S" };
 
     expect(
-      store.completeLate({ id, step: "summarize", startedAt: "other", patch: { summary } }),
+      store.completeLate({
+        id,
+        step: "summarize",
+        startedAt: "other",
+        patch: { summary: lateSummary },
+      }),
     ).toBe(false);
     expect(store.getMemo(id)?.summary).toBeNull();
     expect(
@@ -778,10 +783,10 @@ describe("completeStep", () => {
         startedAt,
         costUsd: 0.2,
         usage: { n: 1 },
-        patch: { summary },
+        patch: { summary: lateSummary },
       }),
     ).toBe(true);
-    expect(store.getMemo(id)?.summary).toEqual(summary);
+    expect(store.getMemo(id)?.summary).toEqual(lateSummary);
     expect(store.listStepRecords(id).find((r) => r.step === "summarize")).toMatchObject({
       status: "done",
       costUsd: 0.2,

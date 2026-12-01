@@ -154,7 +154,7 @@ if (import.meta.main) {
   try {
     main(process.argv.slice(2));
   } catch (error) {
-    console.error(`  release-notes: ${error instanceof Error ? error.message : error}`);
+    console.error(`  release-notes: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);
   }
 }

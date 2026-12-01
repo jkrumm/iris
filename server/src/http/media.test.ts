@@ -203,7 +203,7 @@ describe("GET /v1/memos/:id/audio", () => {
         return combiner.combine(paths);
       },
     };
-    const h = testApp({ combiner: flaky as ReturnType<typeof fakeCombiner> });
+    const h = testApp({ combiner: flaky });
     const id = received(h);
     expect((await audio(h, id)).status).toBe(500);
     expect((await audio(h, id)).status).toBe(200);

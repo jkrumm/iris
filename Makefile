@@ -53,6 +53,7 @@ check-fast-apple:
 .PHONY: check-server
 check-server: ## oxlint, oxfmt --check, tsc --noEmit, bun test (server and scripts)
 	cd server && bun install --frozen-lockfile
+	cd server && bun run pins
 	cd server && bun run lint
 	cd server && bun run format:check
 	cd server && bun run typecheck
@@ -88,6 +89,7 @@ web-build: ## Build web/ and sync it into apple/Packages/IrisUI/.../Resources/Ar
 .PHONY: check-web
 check-web: ## web/: oxlint, oxfmt --check, tsc, unit tests, bundle drift + size budget, Playwright e2e (screenshots only with WEB_VISUAL=1)
 	cd web && bun install --frozen-lockfile
+	cd web && bun run pins
 	cd web && bun run lint
 	cd web && bun run format:check
 	cd web && bun run typecheck

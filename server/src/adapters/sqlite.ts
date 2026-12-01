@@ -298,8 +298,7 @@ const toStepRecord = (row: StepRow): StepRecord => ({
   attempts: row.attempts,
 });
 
-export function createSqliteMemoStore(params: { db: Database; clock: Clock }): MemoStore {
-  const { db, clock } = params;
+export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Clock }): MemoStore {
   db.exec("PRAGMA foreign_keys = ON");
   migrate(db);
 

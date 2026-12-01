@@ -1,24 +1,16 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "promise", "import", "react"],
-  "env": {
-    "node": true,
-    "browser": true
-  },
-  "categories": {
-    "correctness": "error",
-    "suspicious": "warn"
-  },
+  "extends": ["./node_modules/basalt-config/oxlint.json"],
+  "plugins": ["react"],
+  "env": { "node": true, "browser": true },
   "rules": {
-    "typescript/no-explicit-any": "error",
-    "typescript/no-non-null-assertion": "warn",
-    "eslint/no-console": "warn",
+    "typescript/no-unsafe-type-assertion": "off", // 22 findings, casts of page.evaluate and payload values that need runtime guards to fix
+    "typescript/no-non-null-assertion": "error",
+    "eslint/no-console": "error",
     "eslint/no-underscore-dangle": "off",
-    "eslint/no-unused-vars": "error",
-    "eslint/max-depth": ["warn", { "max": 5 }],
+    "eslint/max-depth": ["error", { "max": 5 }],
     "eslint/no-throw-literal": "error",
     "eslint/no-useless-catch": "error",
-    "eslint/no-eval": "error",
     "eslint/no-new-func": "error",
     "import/no-unassigned-import": "off",
     "import/no-named-as-default": "off",

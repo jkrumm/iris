@@ -351,7 +351,7 @@ describe.skipIf(!hasFfmpeg)("sendMemo against a fake server", () => {
   it("uploads all segments 0-based, completes and exits 0 on notified", async () => {
     const { code, server } = await run({ finalState: "notified" });
     expect(code).toBe(0);
-    expect([...server.segments.keys()].toSorted()).toEqual([0, 1, 2]);
+    expect([...server.segments.keys()].toSorted((a, b) => a - b)).toEqual([0, 1, 2]);
     expect(server.created()?.mode).toBe("hermes");
     expect(server.created()?.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(server.log.filter((r) => r === "GET /v1/memos/:id/result")).toHaveLength(2);

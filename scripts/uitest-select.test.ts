@@ -2,9 +2,9 @@ import { describe, expect, it } from "bun:test";
 import { Glob } from "bun";
 import { readdirSync } from "node:fs";
 import map from "./uitest-map.json";
-import { select, type UiTestMap } from "./uitest-select";
+import { select } from "./uitest-select";
 
-const uiTestMap = map as UiTestMap;
+const uiTestMap = map;
 const root = new URL("..", import.meta.url).pathname;
 const tracked = Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exclude-standard"], {
   cwd: root,

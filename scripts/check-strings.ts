@@ -251,16 +251,7 @@ export function lex(src: string): { literals: Lit[]; text: string } {
       lit.resourceDecl = /:\s*LocalizedStringResource\s*=\s*$/.test(before);
       if (top?.open === "(") {
         // the argument the literal belongs to (through a ternary or a `+`): walk back to the unmatched `(` or the top-level `,`
-        let d = 0;
-        let j = lit.start - 1;
-        for (; j >= 0; j--) {
-          const ch = text[j];
-          if (ch === ")" || ch === "]" || ch === "}") d++;
-          else if (ch === "(" || ch === "[" || ch === "{") {
-            if (d === 0) break;
-            d--;
-          } else if (ch === "," && d === 0) break;
-        }
+        const j = argumentStart(text, lit.start - 1);
         const seg = text.slice(j + 1, lit.start);
         const argLabel = /^\s*([A-Za-z_]\w*):/.exec(seg);
         lit.label = argLabel?.[1] ?? null;
@@ -294,6 +285,21 @@ export function lex(src: string): { literals: Lit[]; text: string } {
 }
 
 const hasLetter = (s: string) => /\p{L}/u.test(s.replace(/\uE000/g, ""));
+
+/** The index of the unmatched `(` or the top-level `,` at or before `from`: where the argument a literal belongs to starts (-1 when there is none). */
+function argumentStart(text: string, from: number): number {
+  let d = 0;
+  let j = from;
+  for (; j >= 0; j--) {
+    const ch = text[j];
+    if (ch === ")" || ch === "]" || ch === "}") d++;
+    else if (ch === "(" || ch === "[" || ch === "{") {
+      if (d === 0) break;
+      d--;
+    } else if (ch === "," && d === 0) break;
+  }
+  return j;
+}
 
 const lineOf = (src: string, idx: number) => src.slice(0, idx).split("\n").length;
 

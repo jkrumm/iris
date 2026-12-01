@@ -92,10 +92,9 @@ describe("GET /v1/memos?collapse=thread", () => {
     const { app, store } = testApp();
     turn(store, "talk");
     const other = turn(store, "other");
-    expect(ids(await list(app, "?collapse=thread"))).toEqual([
-      other,
-      ids(await list(app, "?collapse=thread"))[1]!,
-    ]);
+    const listed = ids(await list(app, "?collapse=thread"));
+    expect(listed).toHaveLength(2);
+    expect(listed[0]).toBe(other);
     const reply = turn(store, "talk");
     const after = await list(app, "?collapse=thread");
     expect(after.items).toHaveLength(2);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { createApp } from "../app.js";
 import { parseDeviceTokens } from "./auth.js";
-import { call, testApp, TOKENS, type TestApp } from "./test-support.js";
+import { call, testApp, TOKENS } from "./test-support.js";
 
 describe("GET /v1/stats", () => {
   it("defaults to 30 days and answers an empty window", async () => {
@@ -51,7 +51,7 @@ describe("GET /v1/stats", () => {
 
   it("503s when the app is composed without a stats store", async () => {
     const { memos } = testApp();
-    const app = createApp({ deviceTokens: parseDeviceTokens(TOKENS), memos }) as unknown as TestApp;
+    const app = createApp({ deviceTokens: parseDeviceTokens(TOKENS), memos });
     const res = await call(app, { path: "/v1/stats" });
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: "unavailable", message: "stats is not configured" });

@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { createSecureServer, type Http2Server, type ServerHttp2Stream } from "node:http2";
-import type { IncomingHttpHeaders } from "node:http2";
+import {
+  createSecureServer,
+  type Http2Server,
+  type ServerHttp2Stream,
+  type IncomingHttpHeaders,
+} from "node:http2";
 import type { AddressInfo } from "node:net";
 import type { ApnsMessage } from "../ports/apns.js";
 import { buildAlert, buildLiveActivityUpdate } from "../notify/payloads.js";

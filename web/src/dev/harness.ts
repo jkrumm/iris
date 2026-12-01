@@ -13,9 +13,10 @@ if (!root) throw new Error("missing #root");
 install(root);
 
 const names = Object.keys(fixtures);
+const initialScheme: Scheme = params.get("scheme") === "dark" ? "dark" : "light";
 const state = {
   fixture: params.get("fixture") ?? names[0] ?? "",
-  scheme: (params.get("scheme") === "dark" ? "dark" : "light") as Scheme,
+  scheme: initialScheme,
   width: params.get("width") ?? (params.has("fixture") ? "full" : "390"),
 };
 

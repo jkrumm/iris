@@ -229,7 +229,7 @@ describe("PUT /v1/memos/:id/segments/:n", () => {
         headers: { ...PHONE, "content-type": "audio/mp4", "content-length": "4" },
         body: stream,
         duplex: "half",
-      } as RequestInit),
+      }),
     );
     expect(res.status).toBe(413);
     expect(await res.json()).toMatchObject({ error: "too_large", maxBytes: 8 });

@@ -1,63 +1,44 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [
-    "typescript",
-    "unicorn",
-    "promise",
-    "import"
-  ],
-  "jsPlugins": [
-    "eslint-plugin-zod"
-  ],
-  "env": {
-    "node": true
-  },
-  "categories": {
-    "correctness": "error",
-    "suspicious": "warn"
-  },
+  "extends": ["./node_modules/basalt-config/oxlint.json"],
+  "jsPlugins": ["eslint-plugin-zod"],
+  "env": { "node": true },
   "rules": {
-    "typescript/no-explicit-any": "error",
-    "typescript/no-non-null-assertion": "warn",
-    "eslint/no-console": "warn",
+    // Off, set on adopting the base's type-aware rules (counts over server/src and scripts, 2026-12-01): rules that fire more than about 30 times or whose fix changes behaviour.
+    "typescript/no-unsafe-type-assertion": "off", // 264 findings
+    "typescript/await-thenable": "off", // 59 findings, bun:test `await expect(..).rejects` chains
+    "unicorn/consistent-function-scoping": "off", // 43 findings
+    "typescript/no-redundant-type-constituents": "off", // 4 findings, all in scripts/, which has no tsconfig of its own: Bun and Buffer resolve as error types
+    "typescript/no-base-to-string": "off", // 18 findings, String(x) on unknown inputs
+    "typescript/unbound-method": "off", // 15 findings, a fix changes how the method is called
+    "unicorn/no-array-sort": "off", // 11 findings, a fix copies instead of sorting in place
+    "typescript/no-non-null-assertion": "error",
+    "eslint/no-console": "error",
     "eslint/no-underscore-dangle": "off",
-    "eslint/no-unused-vars": "error",
-    "eslint/max-depth": [
-      "warn",
-      {
-        "max": 5
-      }
-    ],
+    "eslint/max-depth": ["error", { "max": 5 }],
     "eslint/complexity": "off",
     "eslint/no-throw-literal": "error",
     "eslint/no-useless-catch": "error",
     "import/no-unassigned-import": "off",
     "import/no-named-as-default": "off",
-    "promise/no-nesting": "warn",
+    "promise/no-nesting": "error",
     "promise/always-return": "off",
     "zod/no-any-schema": "error",
     "zod/no-optional-and-default-together": "error",
-    "zod/prefer-enum-over-literal-union": "warn",
-    "zod/consistent-import": [
-      "error",
-      {
-        "syntax": "named"
-      }
-    ],
+    "zod/prefer-enum-over-literal-union": "error",
+    "zod/consistent-import": ["error", { "syntax": "named" }],
     "zod/prefer-meta": "off"
   },
-  "ignorePatterns": [
-    "node_modules/**",
-    ".out/**"
-  ],
+  "ignorePatterns": ["node_modules/**", ".out/**"],
   "overrides": [
     {
-      "files": [
-        "src/telemetry/**"
-      ],
-      "rules": {
-        "eslint/no-console": "off"
-      }
+      "files": ["src/telemetry/**"],
+      "rules": { "eslint/no-console": "off" }
+    },
+    {
+      // CLI scripts print their results
+      "files": ["**/scripts/**"],
+      "rules": { "eslint/no-console": "off" }
     }
   ]
 }
