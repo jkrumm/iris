@@ -19,6 +19,15 @@ LINES        ?= 100
 help: ## List targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  make %-14s %s\n", $$1, $$2}'
 
+# The gate's unit-test commands each run in a factory test slot where there is one (CI has none and runs them bare), one slot per
+# command: they sit in three targets with installs, lint and type checks between them, which need no slot. An outer slot makes
+# these nested ones no-ops. FACTORY_STEP_CORES: the factory already holds the slot.
+SLOT_PROJECT = iris
+slot = $(if $(FACTORY_STEP_CORES),,$(if $(shell command -v factory 2>/dev/null),factory slot run --name "$(SLOT_PROJECT) $(1)" --,))
+# JUnit for the factory's test results, one file per bun test run, only when FACTORY_JUNIT_DIR is set. The slot sets it after make
+# has expanded the recipe, so the shell inside the slot expands it (use within sh -c '...').
+junit = $${FACTORY_JUNIT_DIR:+--reporter=junit "--reporter-outfile=$$FACTORY_JUNIT_DIR/$(1).xml"}
+
 # check-apple needs Xcode; it joins `check` only where xcodebuild exists (the Linux CI job has none, apple.yml runs it).
 CHECK_APPLE := $(if $(shell command -v xcodebuild 2>/dev/null),check-apple)
 
@@ -47,9 +56,11 @@ check-server: ## oxlint, oxfmt --check, tsc --noEmit, bun test (server and scrip
 	cd server && bun run lint
 	cd server && bun run format:check
 	cd server && bun run typecheck
-	cd server && bun run test
+	@echo "cd server && bun run test"
+	@cd server && $(call slot,server) sh -c 'bun run test $(call junit,server)'
 	bun install --frozen-lockfile
-	bun test scripts
+	@echo "bun test scripts"
+	@$(call slot,scripts) sh -c 'bun test scripts $(call junit,scripts)'
 
 # CI has no base branch to compare, so there the gate skips itself and the local run is the one that counts.
 .PHONY: check-fragment
@@ -79,7 +90,8 @@ check-web: ## web/: oxlint, oxfmt --check, tsc, unit tests, bundle drift + size 
 	cd web && bun run lint
 	cd web && bun run format:check
 	cd web && bun run typecheck
-	cd web && bun run test
+	@echo "cd web && bun run test"
+	@cd web && $(call slot,web) sh -c 'bun run test $(call junit,web)'
 	cd web && bun run build:check
 	@if [ "$(WEB_E2E)" = "0" ]; then echo "  web e2e skipped (WEB_E2E=0: the CI web job runs it in the Playwright image)"; else \
 	  if [ "$(WEB_VISUAL)" = "0" ]; then echo "  web visual snapshots skipped (WEB_VISUAL=0: baselines are Linux renders; make web-check-linux compares them)"; fi; \
@@ -96,7 +108,8 @@ web-check-linux: ## The Linux build must equal the committed bundle, then the e2
 
 .PHONY: check-strings
 check-strings: ## String catalogs: every key translated to de, none stale, no hard-coded user-facing literal (needs only bun)
-	bun test scripts/check-strings.test.ts
+	@echo "bun test scripts/check-strings.test.ts"
+	@$(call slot,strings) sh -c 'bun test scripts/check-strings.test.ts $(call junit,strings)'
 	bun scripts/check-strings.ts
 
 .PHONY: check-contracts
