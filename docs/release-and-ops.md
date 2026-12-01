@@ -11,7 +11,7 @@ Push to master deploys. LaunchAgent `com.jkrumm.iris` (KeepAlive, `ExitTimeOut` 
 `iris.mini.<domain>` (tailnet), both Caddy in `dotfiles/config/Caddyfile`.
 
 - `com.jkrumm.iris-deploy` polls `scripts/mini-deploy.sh` every 120 s through `jobrun`. It deploys
-  `origin/master` only when the `check` job is green on that SHA and no memo is mid-step
+  `origin/master` only when the `check` job (check run `check` or `check / check`) is green on that SHA and no memo is mid-step
   and no take is being recorded (`/health` `inflight` is 0; it counts memos still `receiving` whose last segment, or
   creation when none yet, is under 120 s old, so a restart never cuts a take and an abandoned one stops blocking after
   two minutes). It restarts only for runtime paths (docs, tests, Makefile and

@@ -29,8 +29,9 @@ LAUNCHD_PENDING_FILE="$HOME/.iris/launchd-pending"
 HEALTH_URL="http://127.0.0.1:7730/health"
 LABEL="com.jkrumm.iris"
 
-# The name of check.yml's job: GitHub creates a check run under this exact name.
-CI_CHECK_NAME="check"
+# The check runs of check.yml's job `check`: GitHub names it `check` for a job with its own steps and `check / check` for a
+# job that calls a reusable workflow. Both count, so a revert between the two forms never wedges the poller that is already deployed.
+CI_CHECK_NAMES='["check", "check / check"]'
 CI_REPO="jkrumm/iris"
 
 EMPTY_TREE_SHA="4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -89,8 +90,8 @@ ci_gate_status() {
     return 0
   fi
 
-  print -r -- "$resp" | jq -r --arg name "$CI_CHECK_NAME" '
-    [.check_runs[]? | select(.name == $name)] as $runs
+  print -r -- "$resp" | jq -r --argjson names "$CI_CHECK_NAMES" '
+    [.check_runs[]? | select(.name as $n | $names | index($n))] as $runs
     | if ($runs | length) == 0 then "unreachable"
       elif ($runs | map(.status) | any(. != "completed")) then "pending"
       elif ($runs | map(.conclusion) | all(. == "success")) then "success"
