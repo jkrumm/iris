@@ -10,7 +10,7 @@
 #
 # Version: MARKETING_VERSION = `bun scripts/version.ts` (0.MINOR.PATCH from git, deterministic for the sha; the TestFlight build of the same sha gets the
 # same number), CURRENT_PROJECT_VERSION = `git rev-list --count HEAD` (what Sparkle compares). The tag is mac-v<version>-<build>. The release notes are
-# the changie fragments added since the previous published Mac release (scripts/release-notes.ts; "Maintenance release." when there are none):
+# the changie fragments added since the previous published Mac release (scripts/release-notes.ts; "Maintenance release." when there are none and no lead):
 # generate_appcast embeds the .html next to the zip as the item's description (Sparkle's update dialog), and the GitHub release body is
 # the same text as markdown. DRY_RUN=1 prints version, tag and notes and stops.
 #
