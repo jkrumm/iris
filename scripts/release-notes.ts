@@ -120,10 +120,11 @@ export function releaseOf({
 }: ReleaseArgs): { markdown: string; name: string } {
   const shipped = new Set(since ? fragmentsAt(repo, since) : []);
   const fragments = fragmentsAt(repo, head).filter((path) => !shipped.has(path));
-  if (fragments.length === 0) return { markdown: `${EMPTY}\n`, name: releaseName(version) };
+  const lead = leadOf(repo, head, since);
+  if (fragments.length === 0 && !lead?.title && !lead?.text)
+    return { markdown: `${EMPTY}\n`, name: releaseName(version) };
   if (!existsSync(changie))
     throw new Error(`no changie at ${changie}: run bun install --frozen-lockfile at the repo root`);
-  const lead = leadOf(repo, head, since);
   // changie batches every fragment of its directory, so it runs on a scratch copy that holds only this release's.
   const dir = mkdtempSync(join(tmpdir(), "iris-notes-"));
   try {

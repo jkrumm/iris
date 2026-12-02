@@ -179,6 +179,17 @@ describe("lead title", () => {
   });
 });
 
+describe("a lead without fragments", () => {
+  it("still titles the release, with its text under the heading", async () => {
+    await lead("# Deploys wait\n\nThe lead text.\n");
+    commit("docs: lead only");
+    const { markdown, name } = releaseOf({ repo, version: "0.2.0" });
+    expect(markdown.split("\n")[0]).toMatch(/^## 0\.2\.0 - \d{4}-\d\d-\d\d — Deploys wait$/);
+    expect(markdown).toContain("The lead text.");
+    expect(name).toBe("v0.2.0 — Deploys wait");
+  });
+});
+
 describe("prune with a lead", () => {
   it("removes the lead the release carried, and not one written after it", async () => {
     await fragment("Fixed-1", "Fixed", "Shipped.");
