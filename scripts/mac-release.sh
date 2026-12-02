@@ -71,10 +71,12 @@ if [ -z "${GH_TOKEN:-}" ]; then
   if [ -n "$GH_TOKEN" ]; then export GH_TOKEN; else unset GH_TOKEN; fi
 fi
 bun install --frozen-lockfile --silent  # the pinned changie; a release worktree starts without node_modules
-RELEASE_REPO="$REPO" bun scripts/release-notes.ts --version "$MARKETING" --html "$NOTES_TMP/notes.html" >"$NOTES_TMP/notes.md"
+RELEASE_REPO="$REPO" bun scripts/release-notes.ts --version "$MARKETING" --html "$NOTES_TMP/notes.html" --name "$NOTES_TMP/name.txt" >"$NOTES_TMP/notes.md"
+# `v<version>`, or `v<version> — <title>` when the lead has a title: the GitHub release name, and the appcast item's title below.
+RELEASE_NAME="$(cat "$NOTES_TMP/name.txt")"
 
 if [ "${DRY_RUN:-0}" = 1 ]; then
-  echo "  mac-release (dry run): version=$MARKETING build=$BUILD tag=mac-v$MARKETING-$BUILD identity=$IDENTITY publish=$PUBLISH"
+  echo "  mac-release (dry run): version=$MARKETING build=$BUILD tag=mac-v$MARKETING-$BUILD name=$RELEASE_NAME identity=$IDENTITY publish=$PUBLISH"
   cat "$NOTES_TMP/notes.md"
   exit 0
 fi
@@ -243,6 +245,7 @@ fi
 "$SPARKLE_BIN/generate_appcast" --ed-key-file "$SPARKLE_KEY_FILE" --embed-release-notes \
   --download-url-prefix "https://github.com/$REPO/releases/download/$TAG/" "$UPLOAD"
 APPCAST="$UPLOAD/appcast.xml"
+bun scripts/release-notes.ts appcast "$APPCAST" "$VERSION" "$RELEASE_NAME"
 SIG="$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' "$APPCAST" | head -n 1)"
 [ -n "$SIG" ] || { echo "  appcast has no sparkle:edSignature" >&2; exit 1; }
 grep -q "sparkle:shortVersionString>$VERSION<" "$APPCAST" || { echo "  appcast short version is not $VERSION" >&2; exit 1; }
@@ -253,7 +256,7 @@ echo "  appcast signature verifies against $ZIP"
 
 # --- publish -------------------------------------------------------------------------------------------------------------
 
-FLAGS=(--repo "$REPO" --target "$SHA" --title "Iris Mac $VERSION ($BUILD)" --notes-file "$NOTES_TMP/notes.md")
+FLAGS=(--repo "$REPO" --target "$SHA" --title "$RELEASE_NAME" --notes-file "$NOTES_TMP/notes.md")
 if [ "$PUBLISH" = "draft" ]; then FLAGS+=(--draft); fi
 gh release create "$TAG" "$UPLOAD/$ZIP" "$APPCAST" "${FLAGS[@]}"
 echo "  released $TAG ($PUBLISH): $ZIP + appcast.xml"

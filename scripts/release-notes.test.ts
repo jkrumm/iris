@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { notesHtml, previousReleaseCommit, prune, releaseNotes } from "./release-notes";
+import {
+  appcastTitle,
+  notesHtml,
+  previousReleaseCommit,
+  prune,
+  releaseNotes,
+  releaseOf,
+} from "./release-notes";
 
 let repo: string;
 
@@ -113,5 +120,102 @@ describe("notesHtml", () => {
       "<h2>1.0.0 - x</h2>\n<h3>Fixed</h3>\n<ul><li>A &lt;b&gt; &amp; <code>code</code>.</li><li>Two.</li></ul>\n",
     );
     expect(notesHtml("Maintenance release.\n")).toBe("<p>Maintenance release.</p>\n");
+  });
+});
+
+const lead = (text: string) => writeFile(join(repo, ".changes/unreleased/lead.md"), text);
+
+describe("lead title", () => {
+  it("moves a titled lead's title onto the version heading and names the release by it", async () => {
+    await fragment("Fixed-1", "Fixed", "A fix.");
+    await lead("# Deploys wait\n\nThe lead text.\n");
+    commit("feat(apple): new");
+    const { markdown, name } = releaseOf({ repo, version: "0.2.0" });
+    expect(markdown.split("\n")[0]).toMatch(/^## 0\.2\.0 - \d{4}-\d\d-\d\d — Deploys wait$/);
+    expect(markdown.split("\n")[1]).toBe("The lead text.");
+    expect(markdown).not.toContain("# Deploys wait");
+    expect(name).toBe("v0.2.0 — Deploys wait");
+  });
+
+  it("keeps the bare heading for an untitled lead, and names the release by its version", async () => {
+    await fragment("Fixed-1", "Fixed", "A fix.");
+    await lead("The lead text.\n");
+    commit("feat(apple): new");
+    const { markdown, name } = releaseOf({ repo, version: "0.2.0" });
+    expect(markdown.split("\n")[0]).toMatch(/^## 0\.2\.0 - \d{4}-\d\d-\d\d$/);
+    expect(markdown.split("\n")[1]).toBe("The lead text.");
+    expect(name).toBe("v0.2.0");
+  });
+
+  it("keeps the bare heading and the bare name for a release without a lead", async () => {
+    await fragment("Fixed-1", "Fixed", "A fix.");
+    commit("feat(apple): new");
+    const { markdown, name } = releaseOf({ repo, version: "0.2.0" });
+    expect(markdown.split("\n")[0]).toMatch(/^## 0\.2\.0 - \d{4}-\d\d-\d\d$/);
+    expect(name).toBe("v0.2.0");
+  });
+
+  it("does not take the lead the previous release carried", async () => {
+    await fragment("Fixed-1", "Fixed", "A fix.");
+    await lead("# Old\n\nOld text.\n");
+    const since = commit("feat(apple): old");
+    await fragment("Fixed-2", "Fixed", "Another fix.");
+    commit("fix: b");
+    const { markdown, name } = releaseOf({ repo, since, version: "0.2.1" });
+    expect(markdown).not.toContain("Old text.");
+    expect(markdown.split("\n")[0]).toMatch(/^## 0\.2\.1 - \d{4}-\d\d-\d\d$/);
+    expect(name).toBe("v0.2.1");
+  });
+
+  it("takes a lead written after the previous release", async () => {
+    await fragment("Fixed-1", "Fixed", "A fix.");
+    await lead("# Old\n\nOld text.\n");
+    const since = commit("feat(apple): old");
+    await lead("# New\n\nNew text.\n");
+    await fragment("Fixed-2", "Fixed", "Another fix.");
+    commit("feat(apple): new");
+    const { name } = releaseOf({ repo, since, version: "0.3.0" });
+    expect(name).toBe("v0.3.0 — New");
+  });
+});
+
+describe("prune with a lead", () => {
+  it("removes the lead the release carried, and not one written after it", async () => {
+    await fragment("Fixed-1", "Fixed", "Shipped.");
+    await lead("# Shipped\n\nText.\n");
+    const since = commit("feat(apple): a");
+    await lead("# Next\n\nNext text.\n");
+    commit("docs: next lead");
+    expect(prune({ repo, since })).toEqual([".changes/unreleased/Fixed-1.yaml"]);
+    expect(await readdir(join(repo, ".changes/unreleased"))).toEqual(["lead.md"]);
+  });
+
+  it("removes a carried lead with its fragments", async () => {
+    await fragment("Fixed-1", "Fixed", "Shipped.");
+    await lead("# Shipped\n\nText.\n");
+    const since = commit("feat(apple): a");
+    commit("chore: nothing");
+    expect(prune({ repo, since })).toEqual([
+      ".changes/unreleased/Fixed-1.yaml",
+      ".changes/unreleased/lead.md",
+    ]);
+  });
+});
+
+describe("appcastTitle", () => {
+  const xml = "<item>\n<title>0.2.0</title>\n</item>";
+
+  it("keeps the bare version without a lead title", () => {
+    expect(appcastTitle(xml, "0.2.0", "v0.2.0")).toBe(xml);
+  });
+
+  it("titles the item with the release name, escaped", () => {
+    expect(appcastTitle(xml, "0.2.0", "v0.2.0 — A & <b>")).toBe(
+      "<item>\n<title>v0.2.0 — A &amp; &lt;b&gt;</title>\n</item>",
+    );
+  });
+
+  it("refuses an appcast without the item title of that version", () => {
+    expect(() => appcastTitle("<rss/>", "0.2.0", "v0.2.0 — X")).toThrow(/item titled 0\.2\.0/);
   });
 });
