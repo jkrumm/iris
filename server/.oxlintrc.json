@@ -1,15 +1,12 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "extends": ["./node_modules/basalt-config/oxlint.json"],
+  "extends": ["./node_modules/basalt-server/oxlint.json"],
   "jsPlugins": ["eslint-plugin-zod"],
   "env": { "node": true },
   "rules": {
     // Off, set on adopting the base's type-aware rules (counts over server/src and scripts, 2026-12-01): rules that fire more than about 30 times or whose fix changes behaviour.
-    "typescript/no-unsafe-type-assertion": "off", // 264 findings
     "typescript/await-thenable": "off", // 59 findings, bun:test `await expect(..).rejects` chains
-    "unicorn/consistent-function-scoping": "off", // 43 findings
     "typescript/no-redundant-type-constituents": "off", // 4 findings, all in scripts/, where tsgolint resolves Bun and Buffer as error types
-    "typescript/no-base-to-string": "off", // 18 findings, String(x) on unknown inputs
     "typescript/unbound-method": "off", // 15 findings, a fix changes how the method is called
     "unicorn/no-array-sort": "off", // 11 findings, a fix copies instead of sorting in place
     "typescript/no-non-null-assertion": "error",
@@ -31,6 +28,13 @@
   },
   "ignorePatterns": ["node_modules/**", ".out/**"],
   "overrides": [
+    {
+      // The contract exporter is a second edge: it reads the route schemas. Restates the preset's telemetry ban.
+      "files": ["**/src/contracts/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "regex": "^@opentelemetry/" }] }]
+      }
+    },
     {
       "files": ["src/telemetry/**"],
       "rules": { "eslint/no-console": "off" }

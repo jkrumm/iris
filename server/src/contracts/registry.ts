@@ -33,7 +33,7 @@ import {
   TooLargeError,
   WhoamiResponse,
 } from "../http/schemas.js";
-import { AlertPayload, ContentState } from "../notify/payloads.js";
+import { AlertPayload, ContentState } from "../http/push-schemas.js";
 
 /**
  * Every JSON contract, by name (`<resource>.<operation>.<request|response|query>`). The name is the

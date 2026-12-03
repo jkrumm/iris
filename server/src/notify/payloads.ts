@@ -1,11 +1,11 @@
-import { t } from "elysia";
+import type { AlertPayload, ContentState } from "../http/push-schemas.js";
 import { HEADLINE_MAX, type Memo, type MemoState, type Summary } from "../memo/memo.js";
 import type { ApnsMessage } from "../ports/apns.js";
 
 // Pure payload builders: no clock, no network. The headline comes from the summary Hermes reported; without one, `notify` passes a
 // transcript-derived one (pipeline/steps.ts), clipped to HEADLINE_MAX. Apple limits both an alert and a Live Activity
-// push to 4 KB; every free-text field is capped far below that. The two TypeBox schemas below are
-// the push shapes the Swift clients decode; `contracts/` exports them.
+// push to 4 KB; every free-text field is capped far below that. The push shapes the Swift clients
+// decode are the TypeBox schemas in `http/push-schemas.ts`.
 
 export const MAX_PAYLOAD_BYTES = 4096;
 /** How long an ended Live Activity stays on the Lock Screen. */
@@ -14,35 +14,8 @@ const DISMISS_AFTER_MS = 15 * 60 * 1000;
 const ALERT_BODY_MAX = 200;
 const ROUTE_CHIP_MAX = 30;
 
-const LIVE_ACTIVITY_PHASES = ["processing", "done", "failed"] as const;
-export type LiveActivityPhase = (typeof LIVE_ACTIVITY_PHASES)[number];
-
-/**
- * The client's `MemoAttributes.ContentState` as plain camelCase JSON (Apple: no custom encoding
- * strategies). `inputName` is deliberately absent: the device knows it and the Swift side declares it optional.
- */
-export const ContentState = t.Object({
-  phase: t.UnionEnum([...LIVE_ACTIVITY_PHASES]),
-  routeChip: t.Optional(t.String()),
-  headline: t.Optional(t.String()),
-  hasReply: t.Boolean(),
-});
+export type LiveActivityPhase = LiveActivityContentState["phase"];
 type LiveActivityContentState = typeof ContentState.static;
-
-/**
- * The whole alert body: Apple's `aps` dict plus the custom `memo` key (the memo id) the app routes on.
- * `MEMO_DONE` announces a finished memo.
- */
-export const AlertPayload = t.Object({
-  aps: t.Object({
-    alert: t.Object({ title: t.String(), body: t.String() }),
-    "mutable-content": t.Literal(1),
-    category: t.Literal("MEMO_DONE"),
-    "thread-id": t.Literal("memo"),
-    sound: t.Literal("default"),
-  }),
-  memo: t.String(),
-});
 type AlertPayloadBody = typeof AlertPayload.static;
 
 /** Cuts to `max` code points with an ellipsis, never splitting a surrogate pair. */
