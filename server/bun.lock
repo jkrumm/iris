@@ -7,7 +7,7 @@
       "dependencies": {
         "@parse/node-apn": "8.1.1",
         "@resvg/resvg-js": "2.6.2",
-        "basalt-server": "1.2.0",
+        "basalt-server": "1.5.1",
         "elysia": "1.4.32",
         "pele": "1.12.0",
         "zod": "4.6.7",
@@ -290,7 +290,7 @@
 
     "basalt-config": ["basalt-config@1.1.0", "", {}, "sha512-uMkaD0iWiyKyL9QDBfVQWqfN0HGrIOMn9A6z21EO3Y3HSKsxgwLd9Z8H4QeohUIK8wjx8wPCl3dVaPSf8mVmIA=="],
 
-    "basalt-server": ["basalt-server@1.2.0", "", { "dependencies": { "@opentelemetry/api": "1.10.0", "@opentelemetry/context-async-hooks": "3.1.1", "@opentelemetry/core": "3.1.1", "@opentelemetry/exporter-logs-otlp-proto": "0.301.2", "@opentelemetry/exporter-metrics-otlp-proto": "0.301.2", "@opentelemetry/exporter-trace-otlp-proto": "0.301.2", "@opentelemetry/resources": "3.1.1", "@opentelemetry/sdk-logs": "3.1.1", "@opentelemetry/sdk-metrics": "3.1.1", "@opentelemetry/sdk-trace": "3.1.1", "basalt-config": "1.1.0", "typebox": "1.4.7" }, "peerDependencies": { "@elysia/openapi": "2.0.0-rc.1", "elysia": "2.0.0-rc.5" }, "optionalPeers": ["@elysia/openapi"], "bin": { "basalt-server": "src/cli.ts" } }, "sha512-jCmd3JmNTPJ5rxmfKKc9iO/JeKlZ9S8SNhHLKWbV2m6CoGpNTlJMQAv61996nCSWOacWxJlRnEcnpatIiHrd8Q=="],
+    "basalt-server": ["basalt-server@1.5.1", "", { "dependencies": { "@opentelemetry/api": "1.10.0", "@opentelemetry/context-async-hooks": "3.1.1", "@opentelemetry/core": "3.1.1", "@opentelemetry/exporter-logs-otlp-proto": "0.301.2", "@opentelemetry/exporter-metrics-otlp-proto": "0.301.2", "@opentelemetry/exporter-trace-otlp-proto": "0.301.2", "@opentelemetry/resources": "3.1.1", "@opentelemetry/sdk-logs": "3.1.1", "@opentelemetry/sdk-metrics": "3.1.1", "@opentelemetry/sdk-trace": "3.1.1", "basalt-config": "1.1.0", "typebox": "1.4.7" }, "peerDependencies": { "@elysia/openapi": "2.0.0-rc.1", "elysia": "2.0.0-rc.5" }, "optionalPeers": ["@elysia/openapi", "elysia"], "bin": { "basalt-server": "src/cli.ts" } }, "sha512-J0hVIu7bxYgAWvwikUWkMdytWiXWgIcGVWdLscF7n2HeokKEerGukyLQ4pNiIXC3+ZTvZa1JWMfxp8I3ysIlLQ=="],
 
     "brace-expansion": ["brace-expansion@5.0.12", "", { "dependencies": { "balanced-match": "^4.0.2" } }, "sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ=="],
 
