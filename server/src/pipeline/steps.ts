@@ -22,7 +22,7 @@ import type { Summarizer } from "../ports/summarizer.js";
 import type { Transcriber } from "../ports/transcriber.js";
 import type { MemoStore } from "../memo/store.js";
 import { log } from "../telemetry/log.js";
-import { getActiveSpan } from "../telemetry/otel.js";
+import { getActiveSpan } from "../telemetry/trace.js";
 
 // Each step is a pure function of (memo, ports): it reads what earlier steps stored on the memo,
 // returns its own result as a patch and never writes the store itself, so it is safe to re-run.

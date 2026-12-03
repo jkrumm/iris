@@ -10,16 +10,28 @@
     "inflight": {
       "type": "integer"
     },
+    "reasons": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "status": {
       "enum": [
         "ok",
-        "degraded"
+        "degraded",
+        "draining"
       ],
+      "type": "string"
+    },
+    "version": {
       "type": "string"
     }
   },
   "required": [
     "status",
+    "version",
+    "reasons",
     "degraded",
     "inflight"
   ],

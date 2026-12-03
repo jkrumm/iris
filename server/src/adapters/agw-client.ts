@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { fetchFailure, hangGuardFailure, httpFailure } from "../ports/transient.js";
 import { log } from "../telemetry/log.js";
-import { withSpan } from "../telemetry/otel.js";
+import { withSpan } from "../telemetry/trace.js";
 import { RUN_ID_ATTR } from "../telemetry/run-id.js";
 
 const RUN_ID_HEADER = "agw-run-id";

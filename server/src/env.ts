@@ -47,11 +47,13 @@ export const Env = z.object({
   // scripts/launch.sh refuses to start with it. Empty = off.
   IRIS_FAKES: z.preprocess(emptyToUndefined, z.stringbool().default(false)),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  // The git sha of the running checkout (scripts/launch.sh exports it at start); the `service.version` of the server's records.
-  IRIS_BUILD_SHA: z.string().default("dev"),
+  // The full git sha of the running checkout (scripts/launch.sh exports it at start): /health answers it as `version`, and the
+  // server's records carry its first seven characters as `service.version`. Required in production once an endpoint is set.
+  GIT_SHA: z.preprocess(emptyToUndefined, z.string().optional()),
+  // `host.name` of the server's records (.env.mini.tpl); empty leaves it unset.
+  IRIS_HOST_NAME: z.string().default(""),
   // Optional with no default: unset keeps local dev and every test console-only.
   OTEL_EXPORTER_OTLP_ENDPOINT: z.preprocess((v) => (v === "" ? undefined : v), z.url().optional()),
-  OTEL_RESOURCE_ATTRIBUTES: z.string().default(""),
   OTEL_SERVICE_NAME: z.string().default("iris-server"),
   OTEL_EXPORTER_OTLP_HEADERS: z.string().default(""),
   OTEL_EXPORTER_OTLP_AUTHORIZATION: z

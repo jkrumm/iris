@@ -1,28 +1,4 @@
-// Pure mapping helpers for shipping `log()` calls to OTel — dependency-free (no `env.js`,
-// no OTel package import) so they're unit-testable without booting the env-parsing chain or
-// starting an exporter. Same split as cost.ts (pure) / usage.ts (env-consuming): the actual
-// wiring — the SDK-free OTLP/HTTP JSON exporter (batched queues over plain `fetch`, no
-// OpenTelemetry packages) and the emit call — lives in otel.ts, which imports these two
-// functions and re-exports them for convenience.
-
-/**
- * `OTEL_EXPORTER_OTLP_HEADERS` → header map; same `key=value,key=value` grammar as
- * `parseResourceAttributesEnv` in otel.ts, except values MAY contain `=` (e.g. a base64
- * token) — only the FIRST `=` splits key from value. Ported from audio-gateway's
- * `parseOtlpHeadersEnv`. A pair with no `=`, an empty key, or an empty value is skipped
- * rather than failing boot.
- */
-export function parseOtlpHeadersEnv(raw: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const pair of raw.split(",")) {
-    const eq = pair.indexOf("=");
-    if (eq <= 0) continue;
-    const key = pair.slice(0, eq).trim();
-    const value = pair.slice(eq + 1).trim();
-    if (key && value) out[key] = value;
-  }
-  return out;
-}
+// Pure mapping helpers for `log()` records: no environment and no telemetry import.
 
 /** `deployment.environment.name` for a `NODE_ENV`: production is `prod`, every other environment is `dev`. */
 export function deploymentEnvironmentName(nodeEnv: string): "prod" | "dev" {

@@ -1,7 +1,7 @@
 import { systemSleep, type Clock, type Sleep } from "../ports/clock.js";
 import { transientKind, type TransientKind } from "../ports/transient.js";
 import { log } from "../telemetry/log.js";
-import { traceIdFromMemoId, withRootSpan, withSpan } from "../telemetry/otel.js";
+import { traceIdFromMemoId, withRootSpan, withSpan } from "../telemetry/trace.js";
 import { MemoError } from "./errors.js";
 import { memoEvent, type MemoEvents } from "./events.js";
 import {

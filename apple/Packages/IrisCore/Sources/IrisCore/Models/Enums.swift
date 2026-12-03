@@ -65,6 +65,8 @@ public enum APNsEnvironment: String, Codable, Hashable, Sendable, CaseIterable {
 public enum HealthStatus: String, Codable, Hashable, Sendable, CaseIterable {
   case ok
   case degraded
+  /// The server was told to stop (503); it answers again once it is back.
+  case draining
 }
 
 /// The phase of the Live Activity. `recording`, `paused` and `uploading` are the client's own, set locally while the take

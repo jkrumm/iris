@@ -1,14 +1,36 @@
-import { emitOtelLog } from "./otel.js";
+import { logs, SeverityNumber } from "basalt-server/telemetry";
+import { severityFor, toLogAttributes, type LogSeverity } from "./log-format.js";
+import { SCOPE } from "./trace.js";
 
 type Fields = Record<string, unknown>;
 
-// Console output stays byte-for-byte what it already was — fetch-bench.ts, dozzle, and every
-// doc-quoted log line in this repo depend on this exact shape. `emitOtelLog` is additive: it
-// no-ops when OTEL_EXPORTER_OTLP_ENDPOINT is unset and never throws (see otel.ts), so wiring
-// it in here is safe by construction — no second try/catch needed at this call site. When the
-// call happens inside a span, the OTLP record is also stamped with the active trace/span id,
-// so the line is reachable from its trace; the console line is unaffected either way.
+const SEVERITY: Record<LogSeverity, { severityNumber: SeverityNumber; severityText: string }> = {
+  info: { severityNumber: SeverityNumber.INFO, severityText: "INFO" },
+  warn: { severityNumber: SeverityNumber.WARN, severityText: "WARN" },
+  error: { severityNumber: SeverityNumber.ERROR, severityText: "ERROR" },
+};
+
+// The console line's shape is what fetch-bench, dozzle and the doc-quoted log lines depend on. The OTLP record is
+// additive (the event name is its body; inside a span it carries the trace and span id) and a no-op without an endpoint.
 export function log(event: string, fields: Fields = {}): void {
   console.log(JSON.stringify({ ts: new Date().toISOString(), event, ...fields }));
-  emitOtelLog(event, fields);
+  logs.getLogger(SCOPE).emit({
+    ...SEVERITY[severityFor(event, fields)],
+    body: event,
+    attributes: toLogAttributes(fields),
+  });
 }
+
+/**
+ * Where the lifecycle writes: its lines keep the server's own record shape, and a crash keeps the event names
+ * `process.uncaughtException` / `process.unhandledRejection`.
+ */
+export const lifecycleConsole = {
+  log(line: string): void {
+    log("process.lifecycle", { line });
+  },
+  error(line: string): void {
+    const crash = /^(uncaughtException|unhandledRejection): /.exec(line)?.[1];
+    log(crash ? `process.${crash}` : "lifecycle.failed", { error: line });
+  },
+};

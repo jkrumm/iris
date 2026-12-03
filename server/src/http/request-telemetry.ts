@@ -1,5 +1,5 @@
 import { Elysia, StatusMap } from "elysia";
-import { recordSpan } from "../telemetry/otel.js";
+import { recordSpan } from "../telemetry/trace.js";
 
 // One server span per HTTP request: method, route template, status and duration, so API load and 4xx/5xx are readable in HyperDX.
 // Attributes are those three only: never a path (it carries memo ids), a query, a header, a body or a device.

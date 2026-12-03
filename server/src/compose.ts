@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { createFsAssetStore } from "./adapters/assets-fs.js";
+import { createOtlpForwarder } from "./adapters/otlp-forwarder.js";
 import { createPeleRenderer } from "./adapters/diagram-pele.js";
 import { createFsSpeechCache } from "./adapters/speech-fs.js";
 import { createAgwClient } from "./adapters/agw-client.js";
@@ -34,7 +35,7 @@ import type { Summarizer } from "./ports/summarizer.js";
 import type { Transcriber } from "./ports/transcriber.js";
 import { fakeOtlpExporter } from "./telemetry/fakes.js";
 import { log } from "./telemetry/log.js";
-import { exportOtlp } from "./telemetry/otel.js";
+import { exportConfig } from "./telemetry/export-config.js";
 import { createTelemetryRelay } from "./telemetry/relay.js";
 
 /** The slice of the parsed env the composition reads; every field optional so tests pass literals. */
@@ -43,7 +44,11 @@ export type ComposeEnv = Partial<
     typeof parsedEnv,
     | "IRIS_FAKES"
     | "IRIS_DEVICE_TOKENS"
+    | "NODE_ENV"
     | "OTEL_EXPORTER_OTLP_ENDPOINT"
+    | "OTEL_EXPORTER_OTLP_HEADERS"
+    | "OTEL_EXPORTER_OTLP_AUTHORIZATION"
+    | "OTEL_EXPORTER_OTLP_AUTH_SCHEME"
     | "AUDIO_DOOR_URL"
     | "AUDIO_DOOR_TOKEN"
     | "AGW_URL"
@@ -167,7 +172,10 @@ export function compose(deps: {
   log("notifier.selected", { kind: selected.kind });
 
   // Always present, never degraded: with no OTLP endpoint (already `otel` in `degraded`) the exporter is a no-op.
-  const telemetry = createTelemetryRelay({ exporter: fakes?.otlp ?? { send: exportOtlp } });
+  const telemetry = createTelemetryRelay({
+    exporter: fakes?.otlp ?? createOtlpForwarder(exportConfig(env)),
+    nodeEnv: env.NODE_ENV ?? "development",
+  });
 
   return {
     ports,

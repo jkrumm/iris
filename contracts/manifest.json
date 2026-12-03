@@ -14,6 +14,10 @@
         "200": {
           "mediaType": "application/json",
           "schema": "health.response"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "health.response"
         }
       }
     },

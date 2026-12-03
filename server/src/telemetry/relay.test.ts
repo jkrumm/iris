@@ -17,7 +17,7 @@ const first = <T>(items: T[]): T => {
 
 describe("buildRelayPayloads", () => {
   it("turns the iOS fixture into OTLP traces and logs under the client's own resource", () => {
-    const { traces, logs } = buildRelayPayloads(fixture("telemetry.request.json"));
+    const { traces, logs } = buildRelayPayloads(fixture("telemetry.request.json"), "development");
 
     const resource = {
       attributes: [
@@ -105,7 +105,7 @@ describe("buildRelayPayloads", () => {
   });
 
   it("emits only the signal the batch has, and iris-macos for a Mac", () => {
-    const payloads = buildRelayPayloads(fixture("telemetry.request.logs-only.json"));
+    const payloads = buildRelayPayloads(fixture("telemetry.request.logs-only.json"), "development");
     expect(payloads.traces).toBeUndefined();
     expect(JSON.stringify(payloads.logs)).toContain(
       '{"key":"service.name","value":{"stringValue":"iris-macos"}}',
@@ -114,7 +114,7 @@ describe("buildRelayPayloads", () => {
 
   it("sets host.name to the device name for iris-macos and not for iris-ios", () => {
     const hostName = (batch: ReturnType<typeof fixture>) =>
-      JSON.stringify(buildRelayPayloads(batch).logs).match(
+      JSON.stringify(buildRelayPayloads(batch, "development").logs).match(
         /"key":"host\.name","value":\{"stringValue":"([^"]*)"/,
       )?.[1];
     const mac = fixture("telemetry.request.logs-only.json");
@@ -142,7 +142,7 @@ describe("buildRelayPayloads", () => {
     const batch = fixture("telemetry.request.logs-only.json");
     const nanos = (timestamp: string) => {
       const logs = [{ ...first(batch.logs), timestamp }];
-      const json = JSON.stringify(buildRelayPayloads({ ...batch, logs }).logs);
+      const json = JSON.stringify(buildRelayPayloads({ ...batch, logs }, "development").logs);
       return /"timeUnixNano":"(\d+)"/.exec(json)?.[1];
     };
     expect(nanos("2026-10-27T12:00:00Z")).toBe("1793102400000000000");
@@ -155,7 +155,9 @@ describe("buildRelayPayloads", () => {
       ...batch,
       spans: [{ ...first(batch.spans), endTime: "2026-13-45T00:00:00Z" }],
     };
-    expect(() => buildRelayPayloads(broken)).toThrow("spans/0/endTime: not a valid timestamp");
+    expect(() => buildRelayPayloads(broken, "development")).toThrow(
+      "spans/0/endTime: not a valid timestamp",
+    );
   });
 });
 
@@ -163,6 +165,7 @@ const setup = (down = false) => {
   const exporter = fakeOtlpExporter({ down });
   const lines: Array<{ event: string; fields: Record<string, unknown> }> = [];
   const relay = createTelemetryRelay({
+    nodeEnv: "development",
     exporter,
     log: (event, fields) => lines.push({ event, fields }),
   });
@@ -204,6 +207,7 @@ describe("createTelemetryRelay", () => {
   it("survives an exporter that throws synchronously", async () => {
     const lines: string[] = [];
     const relay = createTelemetryRelay({
+      nodeEnv: "development",
       exporter: {
         send: () => {
           throw new Error("boom");

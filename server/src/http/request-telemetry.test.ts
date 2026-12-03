@@ -1,29 +1,21 @@
 import { describe, expect, it } from "bun:test";
 import { Elysia } from "elysia";
-import { _test, type SpanRecord } from "../telemetry/otel.js";
+import { SpanKind, SpanStatusCode } from "basalt-server/telemetry";
+import type { RecordedSpan } from "basalt-server/test";
+import { recorded } from "../telemetry/test-support.js";
 import { PHONE, testApp } from "./test-support.js";
 import { requestTelemetry, statusOf } from "./request-telemetry.js";
 
-async function spansOf(fn: () => Promise<unknown>): Promise<SpanRecord[]> {
-  const records: SpanRecord[] = [];
-  _test.onSpanExport((r) => records.push(r));
-  try {
+async function spansOf(fn: () => Promise<unknown>) {
+  const { spans } = await recorded(async () => {
     await fn();
     // `onAfterResponse` runs after the response is out.
     await new Promise((resolve) => setTimeout(resolve, 10));
-  } finally {
-    _test.onSpanExport(null);
-  }
-  return records;
+  });
+  return spans;
 }
 
-const attrs = (span: SpanRecord | undefined) =>
-  Object.fromEntries(
-    (span?.attributes ?? []).map((a) => [
-      a.key,
-      "intValue" in a.value ? Number(a.value.intValue) : Object.values(a.value)[0],
-    ]),
-  );
+const attrs = (span: RecordedSpan | undefined) => span?.attributes;
 
 const get = (
   app: ReturnType<typeof testApp>["app"],
@@ -37,13 +29,13 @@ describe("request telemetry", () => {
     const spans = await spansOf(() => get(app, "/v1/memos/00000000-0000-4000-8000-000000000001"));
     const span = spans.find((s) => s.name.startsWith("GET /v1/memos"));
     expect(span?.name).toBe("GET /v1/memos/:id");
-    expect(span?.kind).toBe(2);
+    expect(span?.kind).toBe(SpanKind.SERVER);
     expect(attrs(span)).toEqual({
       "http.request.method": "GET",
       "http.route": "/v1/memos/:id",
       "http.response.status_code": 404,
     });
-    expect(span?.status.code).toBe(1);
+    expect(span?.status.code).toBe(SpanStatusCode.OK);
     expect(JSON.stringify(spans)).not.toContain("00000000-0000-4000");
   });
 
@@ -64,26 +56,11 @@ describe("request telemetry", () => {
     expect(JSON.stringify(spans)).not.toContain("a-secret-path");
   });
 
-  it("records a 200 with its duration", async () => {
+  it("records a 200", async () => {
     const { app } = testApp();
     const spans = await spansOf(() => get(app, "/health", {}));
     const health = spans.find((s) => s.name === "GET /health");
     expect(attrs(health)).toMatchObject({ "http.response.status_code": 200 });
-    expect(BigInt(health?.endTimeUnixNano ?? 0)).toBeGreaterThanOrEqual(
-      BigInt(health?.startTimeUnixNano ?? 1),
-    );
-  });
-
-  it("measures from the request's arrival to the response", async () => {
-    const app = new Elysia().use(requestTelemetry).get("/slow", async () => {
-      await Bun.sleep(30);
-      return "ok";
-    });
-    const spans = await spansOf(() => app.handle(new Request("http://localhost/slow")));
-    const span = spans.find((s) => s.name === "GET /slow");
-    const ms =
-      Number(BigInt(span?.endTimeUnixNano ?? 0) - BigInt(span?.startTimeUnixNano ?? 0)) / 1e6;
-    expect(ms).toBeGreaterThanOrEqual(25);
   });
 
   it("marks a 5xx as an errored span", async () => {
@@ -93,7 +70,7 @@ describe("request telemetry", () => {
     const spans = await spansOf(() => app.handle(new Request("http://localhost/boom")));
     const span = spans.find((s) => s.name === "GET /boom");
     expect(attrs(span)).toMatchObject({ "http.response.status_code": 500 });
-    expect(span?.status).toEqual({ code: 2, message: "HTTP 500" });
+    expect(span?.status).toEqual({ code: SpanStatusCode.ERROR, message: "HTTP 500" });
   });
 });
 

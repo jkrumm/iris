@@ -106,7 +106,7 @@ The server is a few deep modules behind ports, in email-gateway's style.
 | `pipeline/` | One file per step; each step is a pure function of (memo, ports) | `createStepHandlers({store, audio, transcriber?, destination?, replyAssets?, notifier})`: `transcribe`, `act`, `notify` |
 | `devices/` | Device tokens, APNs and push-to-start tokens, Live Activity tokens | `authenticate`, `register`, `tokensFor` |
 | `notify/` | Payload building (alert, Live Activity), APNs transport | `Notifier` port |
-| `telemetry/` | `otel.ts`, `otel-format.ts`, `log.ts`, `relay.ts` (the client relay) | `withRootSpan`, `withSpan`, `log`, `relay`, `OtlpExporter` |
+| `telemetry/` | `trace.ts`, `log.ts`, `log-format.ts`, `export-config.ts`, `relay.ts` (the client relay) | `withRootSpan`, `withSpan`, `log`, `relay`, `OtlpExporter` |
 
 **Shipped:** `memo/`, `pipeline/` (`steps.ts`), `notify/`, `telemetry/`, `http/`, `adapters/`, `ports/`. Routing is not a module any more: Hermes decides (§Pipeline steps, Retired 2026-11-04). `devices/` is the `DeviceStore` port plus `adapters/sqlite-devices.ts`; `GET /v1/stats` is the read-only `StatsStore` port plus `adapters/sqlite-stats.ts`. The module and
 file map of the code is in `docs/server-design.md` (Module map).
@@ -1371,10 +1371,10 @@ the `IrisCore` dependency when R1 wires them together.
     × n, `mic.switch`, `interruption`, `outbox.retry`;
   - **server:** `memo` with a child per step and per downstream call;
   - **iOS again:** `notify.received`, `play`.
-- **Server:** `withRootSpan`/`withSpan`/`log` from the copied research-gateway
-  files.
+- **Server:** `withRootSpan`/`withSpan` (`telemetry/trace.ts`) and `log` over
+  `basalt-server/telemetry` (OpenTelemetry SDK, OTLP over HTTP protobuf).
   - Resource attributes: `service.namespace=iris`, `service.name=iris-server`,
-    `service.version` (the build's short sha), `host.name=mini` and
+    `service.version` (the build's seven-character sha), `host.name=mini` and
     `deployment.environment.name=prod|dev`.
   - Metrics as named log events: `memo.completed{kind, audio_s, total_ms,
     cost_usd}`, `stt.latency`; the Hermes adapter logs `hermes.meta_invalid{memo_id, reason}` when a reply has no valid `iris` block.
@@ -1399,7 +1399,7 @@ the `IrisCore` dependency when R1 wires them together.
     (signal, record count, error) and the batch is dropped; the client does not retry on it. Delivery
     from the client is at-least-once and the server does not de-duplicate, so a
     resent batch shows twice (`(traceId, spanId)` identifies a span). The export
-    is part of the OTel flush at shutdown. Without `OTEL_EXPORTER_OTLP_ENDPOINT`
+    is waited for by the drain's `client relay` step. Without `OTEL_EXPORTER_OTLP_ENDPOINT`
     the batch is accepted and discarded (`degraded` already lists `otel`).
   - On iOS, MetricKit crash and hang diagnostics are relayed on the next launch (`metrickit.*`, below).
 - **Device events (iOS).** Device testing does not depend on the owner narrating what he saw: every capture, route,

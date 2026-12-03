@@ -16,7 +16,7 @@ import type {
 } from "../ports/destination.js";
 import { fetchFailure, hangGuardFailure, httpFailure } from "../ports/transient.js";
 import { log } from "../telemetry/log.js";
-import { withSpan } from "../telemetry/otel.js";
+import { withSpan } from "../telemetry/trace.js";
 import { SseIdleError, readSseFrames, type SseFrame } from "./sse.js";
 
 const DEFAULT_IDLE_MS = 300_000;

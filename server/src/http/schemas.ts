@@ -346,7 +346,9 @@ export const StatsResponse = t.Object({
 // ── Service ──────────────────────────────────────────────────────────────────
 
 export const HealthResponse = t.Object({
-  status: t.UnionEnum(["ok", "degraded"]),
+  status: t.UnionEnum(["ok", "degraded", "draining"]),
+  version: t.String(),
+  reasons: t.Array(t.String()),
   degraded: t.Array(t.String()),
   inflight: Int,
 });

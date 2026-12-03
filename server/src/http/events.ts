@@ -3,7 +3,7 @@ import { isResultReady } from "../memo/memo.js";
 import type { ReplyProgress } from "../memo/progress.js";
 import type { MemoService } from "../memo/service.js";
 import { log } from "../telemetry/log.js";
-import { recordSpan } from "../telemetry/otel.js";
+import { recordSpan } from "../telemetry/trace.js";
 import type { deviceAuth } from "./auth.js";
 import { activityJson, deltaJson, eventJson } from "./serialize.js";
 
@@ -27,8 +27,10 @@ export function eventRoutes(params: {
   auth: ReturnType<typeof deviceAuth>;
   progress?: ReplyProgress | undefined;
   keepaliveMs?: number | undefined;
+  /** Aborted when the server drains: every open stream ends and the client reconnects. */
+  closing?: AbortSignal | undefined;
 }) {
-  const { memos, auth, progress, keepaliveMs = DEFAULT_KEEPALIVE_MS } = params;
+  const { memos, auth, progress, closing, keepaliveMs = DEFAULT_KEEPALIVE_MS } = params;
   const encoder = new TextEncoder();
   let openStreams = 0;
   const devicesSeen = new Set<string>();
@@ -70,6 +72,7 @@ export function eventRoutes(params: {
         });
         const timer = setInterval(() => send(": keepalive\n\n"), keepaliveMs);
         const onAbort = () => cleanup("abort");
+        const onClosing = () => cleanup("shutdown");
         cleanup = (reason = "closed") => {
           if (closed) return;
           closed = true;
@@ -84,6 +87,7 @@ export function eventRoutes(params: {
           unsubscribeProgress?.();
           clearInterval(timer);
           request.signal.removeEventListener("abort", onAbort);
+          closing?.removeEventListener("abort", onClosing);
           try {
             controller.close();
           } catch {
@@ -91,8 +95,10 @@ export function eventRoutes(params: {
           }
         };
         request.signal.addEventListener("abort", onAbort, { once: true });
+        closing?.addEventListener("abort", onClosing, { once: true });
         if (request.signal.aborted) return cleanup("abort");
         send("event: ready\ndata: {}\n\n");
+        if (closing?.aborted) cleanup("shutdown");
       },
       cancel: () => cleanup("cancel"),
     });

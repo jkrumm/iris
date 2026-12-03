@@ -1,9 +1,6 @@
-import { env } from "../env.js";
 import { MemoError } from "../memo/errors.js";
 import { log as defaultLog } from "./log.js";
-import { SEVERITY_NUMBER, SEVERITY_TEXT, STATUS_CODE, toOtlpAttributes } from "./otel.js";
-import type { LogRecord, SpanRecord, StatusCode } from "./otel.js";
-import { deploymentEnvironmentName, type LogSeverity } from "./otel-format.js";
+import { deploymentEnvironmentName, type LogSeverity } from "./log-format.js";
 
 // The client telemetry relay (TDD §8): a batch of spans and logs from the iOS or macOS app, re-emitted
 // as OTLP JSON with the client's own resource (`service.name=iris-ios|iris-macos`). The memo trace id
@@ -11,6 +8,29 @@ import { deploymentEnvironmentName, type LogSeverity } from "./otel-format.js";
 // is `TelemetryBatch` in `http/schemas.ts`; the types here mirror it (the route passes the validated body).
 
 type Attributes = Record<string, string | number | boolean>;
+
+type StatusCode = "unset" | "ok" | "error";
+// The OTLP proto enums.
+const STATUS_CODE: Record<StatusCode, number> = { unset: 0, ok: 1, error: 2 };
+const SEVERITY_NUMBER: Record<LogSeverity, number> = { info: 9, warn: 13, error: 17 };
+const SEVERITY_TEXT: Record<LogSeverity, string> = { info: "INFO", warn: "WARN", error: "ERROR" };
+
+type OtlpValue =
+  | { stringValue: string }
+  | { intValue: string }
+  | { doubleValue: number }
+  | { boolValue: boolean };
+
+function toOtlpValue(v: string | number | boolean): OtlpValue {
+  if (typeof v === "boolean") return { boolValue: v };
+  if (typeof v === "number") {
+    return Number.isInteger(v) ? { intValue: String(v) } : { doubleValue: v };
+  }
+  return { stringValue: v };
+}
+
+const toOtlpAttributes = (attrs: Attributes) =>
+  Object.entries(attrs).map(([key, value]) => ({ key, value: toOtlpValue(value) }));
 
 export interface RelaySpan {
   traceId: string;
@@ -60,7 +80,7 @@ const nanos = (iso: string, where: string): string => {
   return (BigInt(ms) * 1_000_000n).toString();
 };
 
-function spanRecord(span: RelaySpan, index: number): SpanRecord {
+function spanRecord(span: RelaySpan, index: number) {
   return {
     traceId: span.traceId,
     spanId: span.spanId,
@@ -74,7 +94,7 @@ function spanRecord(span: RelaySpan, index: number): SpanRecord {
   };
 }
 
-function logRecord(entry: RelayLog, index: number): LogRecord {
+function logRecord(entry: RelayLog, index: number) {
   return {
     timeUnixNano: nanos(entry.timestamp, `logs/${index}/timestamp`),
     severityNumber: SEVERITY_NUMBER[entry.severity],
@@ -111,7 +131,7 @@ function resourceOf(resource: RelayBatch["resource"], nodeEnv: string) {
 /** Pure: the OTLP traces and logs payloads of a batch (each absent when the batch has none of that signal). */
 export function buildRelayPayloads(
   batch: RelayBatch,
-  nodeEnv: string = env.NODE_ENV,
+  nodeEnv: string,
 ): { traces?: object; logs?: object } {
   const { scope, resource } = resourceOf(batch.resource, nodeEnv);
   const spans = batch.spans.map(spanRecord);
@@ -128,6 +148,8 @@ export function buildRelayPayloads(
 
 export function createTelemetryRelay(deps: {
   exporter: OtlpExporter;
+  /** The server's `NODE_ENV`: a released build's records take its environment. */
+  nodeEnv: string;
   log?: (event: string, fields: Record<string, unknown>) => void;
 }): TelemetryRelay {
   const { exporter } = deps;
@@ -152,7 +174,7 @@ export function createTelemetryRelay(deps: {
 
   return {
     relay(batch, device) {
-      const payloads = buildRelayPayloads(batch);
+      const payloads = buildRelayPayloads(batch, deps.nodeEnv);
       const { spans, logs } = { spans: batch.spans.length, logs: batch.logs.length };
       if (payloads.traces) ship({ signal: "traces", payload: payloads.traces, records: spans });
       if (payloads.logs) ship({ signal: "logs", payload: payloads.logs, records: logs });

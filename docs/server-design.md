@@ -7,7 +7,7 @@ How the pipeline behaves and why. Moved out of the root AGENTS.md; `docs/TDD.md`
 
 - `server/src/app.ts` — `createApp({deviceTokens, memos, stats?, degraded?, progress?, sseKeepaliveMs?})`: mounts routes, no env/fs.
 - `server/src/index.ts` — entry point: SQLite, audio-fs, runner, service, then `compose()` for the downstream ports,
-  listen, background `driveAll`, signals, DB close, OTel flush.
+  listen, background `driveAll`; `basalt-server/lifecycle` owns signals and the drain steps, `startTelemetry` the export.
 - `server/src/memo/` — domain: `memo.ts` (states, steps, transitions, `runsAct`: every mode but `transcribe` hands the memo to Hermes; `normalizeKind` / `normalizeActions`, `OPTIONAL_STEPS`), `store.ts` (port), `runner.ts`
   (idempotent step runner, concurrency-bounded `driveAll`, `idle()`), `service.ts` (`MemoService`, what HTTP calls), `media.ts`
   (`MemoMedia`: the combined recording and the spoken result, both disk-cached and single-flight), `speech-text.ts` (`speechText` / `speechVariant`: the markdown-free text `/speech` synthesizes, length-capped except `variant=full`, TDD §3), `keyed-queue.ts` (one Hermes thread's turns run one at a time), `events.ts` (in-process
@@ -30,9 +30,8 @@ How the pipeline behaves and why. Moved out of the root AGENTS.md; `docs/TDD.md`
   `request-telemetry.ts` (one span per request), `threads.ts` (`/threads`), `stats.ts`, `events.ts` and `telemetry.ts` (route plugins; `telemetry.ts` reads and validates its own body), `schemas.ts` (every request/response shape as pure TypeBox, exported for the
   contracts), `errors.ts` (the one `MemoError` → status mapping), `serialize.ts` (the one wire-shape mapping, camelCase),
   `test-support.ts` (in-memory app for `app.handle` tests).
-- `server/src/telemetry/` — `otel.ts`, `otel-format.ts`, `log.ts`, copied from research-gateway
-  (hand-rolled OTLP JSON, no SDK). The trace id is the memo UUID with dashes stripped. Added here: `exportOtlp` in `otel.ts`
-  (posts a payload built elsewhere), `relay.ts` (`createTelemetryRelay`: a client `TelemetryBatch` → OTLP traces and logs under the
+- `server/src/telemetry/` — `trace.ts` (span helpers over `basalt-server/telemetry`; the trace id is the memo UUID with dashes stripped), `log.ts` and `log-format.ts` (console line plus OTLP record), `export-config.ts` (endpoint and headers),
+  `relay.ts` (`createTelemetryRelay`: a client `TelemetryBatch` → OTLP traces and logs under the
   client's own resource, through the `OtlpExporter` port), `fakes.ts` (`fakeOtlpExporter`), `limits.ts` (256 KiB, 500 records).
 - `server/src/env.ts` — the only place `process.env` is parsed.
 - `server/src/contracts/` — `registry.ts` (contract name → TypeBox schema), `export.ts` (TypeBox → JSON Schema),
@@ -86,10 +85,11 @@ How the pipeline behaves and why. Moved out of the root AGENTS.md; `docs/TDD.md`
   `MemoMode.voiceModes` (and, as a typed memo, the composer); `PipelineSteps.applicable(to:)` gives such a memo two steps (the optional `summarize` is never drawn). Memos finished before `summarize` joined this mode were titled once by a one-off backfill (removed after it ran; in git history).
 
 - **`act` is at-least-once:** a crash or restart mid-`act` replays the step, which posts a second turn
-  into the same Hermes session (and, if the first turn already acted, repeats its side effect). Shutdown keeps the window small: `app.stop(true)`, `runner.stop()` (the
-  running step finishes, no further step or queued memo starts), `notifyLifecycle.stop()`, `await runner.idle()` + the in-flight
-  Live Activity pushes under one 30 s drain deadline (`shutdown.drain_timeout` logs the in-flight memo ids), the APNs transport `close()`, `db.close()`, then a separate 2 s OTel
-  flush deadline. The LaunchAgent's `ExitTimeOut` is 60 s to cover it.
+  into the same Hermes session (and, if the first turn already acted, repeats its side effect). The drain (steps in `index.ts`, run by `basalt-server/lifecycle`) keeps the window small: first `runner.stop()` (the
+  running step finishes, no further step or queued memo starts) and `notifyLifecycle.stop()`, then the open event streams end, the listener
+  waits up to 10 s for requests in flight, `runner.idle()` + the in-flight Live Activity pushes get 30 s (`shutdown.drain_timeout` logs the
+  in-flight memo ids), the APNs transport `close()`, `db.close()`, the client relay's posts, and `telemetry.shutdown()`. The lifecycle's
+  deadline is 50 s, the LaunchAgent's `ExitTimeOut` 60 s.
 
 - **Devices:** identity is the authenticated device name from the token map, never the body (`name` is a display label).
   `registerDevice` keeps a stored token when the field is omitted or `""` and clears it only on explicit `null`. The

@@ -3,7 +3,9 @@ import { captureLogs } from "../memo/test-support.js";
 import type { MemoMode } from "../memo/memo.js";
 import type { DeliveryProgress } from "../ports/destination.js";
 import { transientKind } from "../ports/transient.js";
-import { _test, type SpanRecord } from "../telemetry/otel.js";
+import { SpanStatusCode } from "basalt-server/telemetry";
+import type { RecordedSpan } from "basalt-server/test";
+import { recorded } from "../telemetry/test-support.js";
 import {
   createHermesDestination,
   IRIS_SYSTEM_MESSAGE,
@@ -407,29 +409,15 @@ describe("hermes destination, continuing a thread", () => {
   });
 });
 
-/** The span records built while `fn` runs, by name. */
-async function captureSpans(fn: () => Promise<unknown>): Promise<Map<string, SpanRecord>> {
-  const records = new Map<string, SpanRecord>();
-  _test.onSpanExport((r) => records.set(r.name, r));
-  try {
-    await fn();
-  } finally {
-    _test.onSpanExport(null);
-  }
-  return records;
+/** The spans emitted while `fn` runs, by name. */
+async function captureSpans(fn: () => Promise<unknown>): Promise<Map<string, RecordedSpan>> {
+  const { spans } = await recorded(fn);
+  return new Map(spans.map((span) => [span.name, span]));
 }
 
-/** A span's attributes as plain values (OTLP ints come as strings). */
-function attributesOf(span: SpanRecord | undefined): Record<string, string | number | boolean> {
-  const out: Record<string, string | number | boolean> = {};
-  for (const { key, value } of span?.attributes ?? []) {
-    if ("intValue" in value) out[key] = Number(value.intValue);
-    else if ("doubleValue" in value) out[key] = value.doubleValue;
-    else if ("boolValue" in value) out[key] = value.boolValue;
-    else out[key] = value.stringValue;
-  }
-  return out;
-}
+const attributesOf = (span: RecordedSpan | undefined): Record<string, unknown> => ({
+  ...span?.attributes,
+});
 
 const HAIKU = "claude-haiku-5-5";
 const runCompletedWithCache = frame("run.completed", {
@@ -471,7 +459,7 @@ describe("hermes destination, timing and usage", () => {
     });
     const spans = await captureSpans(() => deliver(destination).catch(() => undefined));
     const span = spans.get("hermes.chat_stream");
-    expect(span?.status.code).toBe(2);
+    expect(span?.status.code).toBe(SpanStatusCode.ERROR);
     expect(attributesOf(span)["first_frame_ms"]).toBeGreaterThanOrEqual(0);
     expect(attributesOf(span)).not.toHaveProperty("first_token_ms");
   });

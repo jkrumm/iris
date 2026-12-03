@@ -2,7 +2,7 @@ import { MemoError } from "../memo/errors.js";
 import { SPEECH_CHUNK_CHARS, splitForSpeech } from "../memo/speech-text.js";
 import type { Speaker } from "../ports/speaker.js";
 import { log } from "../telemetry/log.js";
-import { withSpan } from "../telemetry/otel.js";
+import { withSpan } from "../telemetry/trace.js";
 import { RUN_ID_ATTR, type AudioDoorClient } from "./audio-door-client.js";
 
 // A hang guard, not a budget: it covers one call, and a call carries at most `SPEECH_CHUNK_CHARS`.

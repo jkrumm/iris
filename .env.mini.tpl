@@ -10,7 +10,7 @@ NODE_ENV=production
 
 # Same service name the server defaults to; host.name says where it runs.
 OTEL_SERVICE_NAME=iris-server
-OTEL_RESOURCE_ATTRIBUTES=host.name=mini
+IRIS_HOST_NAME=mini
 
 # APNs (paid team, 2026-11-04): the team-wide token key from the `apple-developer` item. The .p8 field holds the PEM on
 # one line (1Password turns its newlines into spaces); `normalizePem` rebuilds it. The topic is the app's bundle id.

@@ -1,3 +1,4 @@
+import { createHealth, type Health } from "basalt-server/lifecycle";
 import { Elysia } from "elysia";
 import type { MemoMedia } from "./memo/media.js";
 import type { ReplyProgress } from "./memo/progress.js";
@@ -27,10 +28,14 @@ export interface AppDeps {
   stats?: StatsStore | undefined;
   /** Names of optional subsystems that are not configured; surfaced on /health. */
   degraded?: string[];
+  /** The lifecycle's health (its version and drain state); unset is a build of unknown version. */
+  health?: Health | undefined;
   /** Memos with a step running or a take in progress (see `createBusyCount`); surfaced on /health so the restart gates can wait for idle. */
   inflight?: () => number;
   /** Text and tool progress of a running `act`: `memo.delta` / `memo.activity` events and `partialReply` on the detail. */
   progress?: ReplyProgress | undefined;
+  /** Aborted by the drain: open event streams end, so the listener can close. */
+  closing?: AbortSignal | undefined;
   /** SSE keepalive comment interval; tests shrink it. */
   sseKeepaliveMs?: number | undefined;
 }
@@ -38,6 +43,8 @@ export interface AppDeps {
 /** Composition root: wires adapters into ports and mounts routes. Nothing else. */
 export function createApp(deps: AppDeps) {
   const degraded = deps.degraded ?? [];
+  const health = deps.health ?? createHealth(undefined);
+  for (const name of degraded) health.setReason(name, name);
   const auth = deviceAuth(deps.deviceTokens);
   const { memos, stats, devices, media, telemetry } = deps;
   return new Elysia()
@@ -45,12 +52,14 @@ export function createApp(deps: AppDeps) {
     .use(httpErrors((request) => requestDevice(deps.deviceTokens, request) !== null))
     .get(
       "/health",
-      () => ({
-        status: degraded.length > 0 ? ("degraded" as const) : ("ok" as const),
-        degraded,
-        inflight: deps.inflight?.() ?? 0,
-      }),
-      { response: HealthResponse },
+      ({ set }) => {
+        // The lifecycle body (status, version, reasons; 503 once draining) plus what the deploy gates and apps read.
+        const { status, version, reasons } = health.report();
+        if (status === "draining") set.status = 503;
+        const body = { status, version, reasons: [...reasons], degraded };
+        return { ...body, inflight: deps.inflight?.() ?? 0 };
+      },
+      { response: { 200: HealthResponse, 503: HealthResponse } },
     )
     .group("/v1", (v1) =>
       v1
@@ -63,7 +72,13 @@ export function createApp(deps: AppDeps) {
         .use(mediaRoutes({ media, auth }))
         .use(statsRoutes({ stats, auth }))
         .use(
-          eventRoutes({ memos, auth, progress: deps.progress, keepaliveMs: deps.sseKeepaliveMs }),
+          eventRoutes({
+            memos,
+            auth,
+            progress: deps.progress,
+            closing: deps.closing,
+            keepaliveMs: deps.sseKeepaliveMs,
+          }),
         ),
     );
 }

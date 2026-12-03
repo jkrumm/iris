@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { captureLogs } from "../memo/test-support.js";
 import { transientKind } from "../ports/transient.js";
-import { _test, type SpanRecord } from "../telemetry/otel.js";
+import type { RecordedSpan } from "basalt-server/test";
+import { recorded } from "../telemetry/test-support.js";
 import { createAudioDoorClient } from "./audio-door-client.js";
 import {
   createAudioDoorTranscriber,
@@ -252,22 +253,13 @@ const concatDirs = async () =>
   (await readdir(tmpdir())).filter((name) => name.startsWith("iris-concat-"));
 
 async function exportedSpans<T>(work: () => Promise<T>) {
-  const spans: SpanRecord[] = [];
-  _test.onSpanExport((r) => spans.push(r));
-  try {
-    return { result: await work(), spans };
-  } finally {
-    _test.onSpanExport(null);
-  }
+  const { result, spans } = await recorded(work);
+  return { result, spans };
 }
 
-const concatAttrs = (spans: SpanRecord[]) =>
-  Object.fromEntries(
-    (spans.find((s) => s.name === "audio.concat")?.attributes ?? []).map((a) => [
-      a.key,
-      Object.values(a.value)[0],
-    ]),
-  );
+const concatAttrs = (spans: readonly RecordedSpan[]) => ({
+  ...spans.find((s) => s.name === "audio.concat")?.attributes,
+});
 
 describe("ffmpegConcat guard (fake ffmpeg)", () => {
   let dir: string;
@@ -376,7 +368,7 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("ffmpegConcat (re
 
     // A slow concat is visible in the trace: one span with the segment count, bytes in and out and where the time went.
     const attrs = concatAttrs(spans);
-    expect(attrs).toMatchObject({ segments: "2", output_bytes: String(bytes.length) });
+    expect(attrs).toMatchObject({ segments: 2, output_bytes: bytes.length });
     expect(Number(attrs["input_bytes"])).toBeGreaterThan(0);
     expect(attrs).toHaveProperty("ffmpeg_ms");
     expect(attrs).toHaveProperty("ffprobe_ms");

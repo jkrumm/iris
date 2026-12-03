@@ -10,7 +10,7 @@ Elysia rules are dotfiles `rules/typescript.md` and `rules/elysia.md` (chain met
 - Tests are colocated `*.test.ts` with in-memory SQLite and injected fakes, HTTP through `app.handle(new Request())`. No `mock.module` or `spyOn`: they hide the port boundary. Run `make e2e` (needs ffmpeg) for anything on the pipeline.
 - Migrations in `src/adapters/sqlite-migrations.ts` are append-only (`PRAGMA user_version`): add one, never edit one.
 - `IRIS_FAKES=1` builds every port from fakes. Never set it in production; `scripts/launch.sh` refuses.
-- Resource attributes are `serverResourceAttributes` (`telemetry/otel.ts`): `service.version` is `IRIS_BUILD_SHA` (launch.sh exports the checkout's short sha), `deployment.environment.name` is prod|dev from `NODE_ENV`, `service.namespace=iris`. Client records take the same keys in `telemetry/relay.ts` (plus `host.name` = the device name for `iris-macos` only).
+- The server is on `basalt-server` (read `node_modules/basalt-server/AGENTS.md`): `index.ts` boots and drains through its lifecycle, `startTelemetry` exports, `telemetry/trace.ts` and `log.ts` are the helpers, tests read records with `recorded` (`telemetry/test-support.ts`). `service.version` is `GIT_SHA`'s first seven characters (launch.sh exports the full sha, `/health` `version`). The client relay posts its own OTLP JSON (`adapters/otlp-forwarder.ts`) because the SDK cannot replay an app's ids and timestamps; its resource takes the same keys in `telemetry/relay.ts` (plus `host.name` for `iris-macos` only).
 - Log through `telemetry/log.ts`, never `console.log`, and never a token, transcript or reply text.
 
 ## Wire contract
@@ -29,7 +29,7 @@ Elysia rules are dotfiles `rules/typescript.md` and `rules/elysia.md` (chain met
 - Idempotency: `POST /memos` by id, segments by index and sha256 (same bytes no-op, different bytes 409, the stored file is never overwritten, 409 after `complete`), `complete` repeatable.
 - The memo state machine is pure (`memo/memo.ts`): `receiving → received → transcribed → acted → summarized → notified`, `failed(step)` as a side state. Mode `transcribe` skips `act` only: `transcribed → summarized → notified`, so it has a headline too. Hermes decides what a memo is, so the server has no routing; `routed`, `needs_route` and the `route` step exist only so old rows read.
 - Every transition goes through `MemoStore.completeStep` (one transaction: compare-and-set, step row, patch). A lost compare-and-set writes nothing. A store error there is bookkeeping, not a step failure: it propagates and logs `runner.bookkeeping_failed`.
-- A step handler is a function of (memo, ports) and must be idempotent. `act` is at-least-once: a crash or retry posts another turn into the same Hermes session and repeats its side effects. Keep any new background work behind the shutdown drain (`runner.stop()`, `idle()` before `db.close()`; the LaunchAgent's `ExitTimeOut` of 60 s covers it).
+- A step handler is a function of (memo, ports) and must be idempotent. `act` is at-least-once: a crash or retry posts another turn into the same Hermes session and repeats its side effects. Keep any new background work behind the drain steps in `index.ts` (`stop()` in `new work`, `idle()` in `work`; the lifecycle deadline is 50 s, the LaunchAgent's `ExitTimeOut` 60 s).
 - `summarize` (agw `triage`, plus `llm/summarize` for `transcriptGist`) is optional: when it fails for good the runner calls `store.skipStep` and the memo ends `notified` with no summary. A failing gist call alone is logged (`summarize.gist_failed`) and leaves the summary. The gist, and triage for a Hermes memo with its own headline and a reply spoken whole, run as `StepResult.late` work after the step completes (`docs/server-design.md`): notify never waits for them, and a handler's late piece must not assume the memo is still in the state it started from. Every other step fails the memo.
 - Hermes is the only destination, and Iris reaches the software factory only through Hermes: add no factory API call, push or `FACTORY_*` env. Without Hermes configured a memo waits at `transcribed`.
 - Downstream env pairs are all-or-nothing: `AUDIO_DOOR_URL` + `AUDIO_DOOR_TOKEN`, `HERMES_URL` + `HERMES_TOKEN`, `AGW_URL` + `AGW_API_SECRET` (URLs are https or a loopback host, else the start fails). A missing pair is named in `/health` `degraded`.
@@ -41,7 +41,7 @@ Elysia rules are dotfiles `rules/typescript.md` and `rules/elysia.md` (chain met
 ## Telemetry
 
 - Cost: a downstream's own cost is stored as reported; one it does not report (Hermes, STT) is estimated from `memo/pricing.ts`, the one price table, and marked `cost_estimated` / `usage.costEstimated`. A model with no rate is no cost plus a log line, never a guess. Span and log attributes carry no credential, transcript, reply text, path or device name, except `host.name` of `iris-macos` records (LLM token counts are fine).
-- The trace id is the memo UUID without dashes; root span `memo`, a child per step; hand-rolled OTLP, no SDK. An export that fails is a log line, never an error to the client.
+- The trace id is the memo UUID without dashes; root span `memo`, a child per step. An export that fails is a log line, never an error to the client.
 
 ## Where the detail is
 

@@ -17,7 +17,8 @@ import {
 } from "../ports/fakes.js";
 import { createReplyAssets, type ReplyAssets } from "../memo/reply-assets.js";
 import type { MemoStore } from "../memo/store.js";
-import { _test, withSpan, type SpanRecord } from "../telemetry/otel.js";
+import { recorded } from "../telemetry/test-support.js";
+import { withSpan } from "../telemetry/trace.js";
 import { createStepHandlers } from "./steps.js";
 
 type FakeDestination = ReturnType<typeof fakeDestination>;
@@ -198,19 +199,10 @@ describe("transcribe", () => {
 
 /** The `cost_*` attributes of the span `fn` runs in, as the step handlers set them. */
 async function costAttributesOf(fn: () => Promise<unknown>): Promise<Record<string, unknown>> {
-  let record: SpanRecord | undefined;
-  _test.onSpanExport((r) => {
-    if (r.name === "step") record = r;
-  });
-  try {
-    await withSpan("step", {}, fn);
-  } finally {
-    _test.onSpanExport(null);
-  }
+  const { spans } = await recorded(() => withSpan("step", {}, fn));
+  const step = spans.find((s) => s.name === "step");
   return Object.fromEntries(
-    (record?.attributes ?? [])
-      .filter((a) => a.key.startsWith("cost_"))
-      .map((a) => [a.key, Object.values(a.value)[0]]),
+    Object.entries(step?.attributes ?? {}).filter(([key]) => key.startsWith("cost_")),
   );
 }
 

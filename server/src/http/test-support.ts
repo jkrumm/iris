@@ -27,6 +27,7 @@ export function testApp(
       | ((store: MemoStore) => Partial<Record<HandlerStep, StepHandler>>);
     maxSegmentBytes?: number;
     sseKeepaliveMs?: number;
+    closing?: AbortSignal;
     /** The progress bus; pass the one the handlers' `createStepHandlers` publishes to. Default a fresh one. */
     progress?: ReplyProgress;
     /** `false` leaves speech unconfigured (503). */
@@ -100,6 +101,7 @@ export function testApp(
   const relayLog: Array<{ event: string; fields: Record<string, unknown> }> = [];
   const telemetry = createTelemetryRelay({
     exporter: otlp,
+    nodeEnv: "test",
     log: (event, fields) => relayLog.push({ event, fields }),
   });
   const app = createApp({
@@ -111,6 +113,7 @@ export function testApp(
     telemetry: options.telemetry === false ? undefined : telemetry,
     progress,
     sseKeepaliveMs: options.sseKeepaliveMs,
+    closing: options.closing,
   });
   return {
     app,

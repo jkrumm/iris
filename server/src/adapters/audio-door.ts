@@ -7,7 +7,7 @@ import type { AudioCombiner } from "../ports/audio.js";
 import { fetchFailure, hangGuardFailure, httpFailure, TransientError } from "../ports/transient.js";
 import type { Transcriber, TranscriptionResult } from "../ports/transcriber.js";
 import { log } from "../telemetry/log.js";
-import { withSpan, type Span } from "../telemetry/otel.js";
+import { withSpan, type Span } from "../telemetry/trace.js";
 import { RUN_ID_ATTR, type AudioDoorClient } from "./audio-door-client.js";
 
 const MODEL = "voxtral-mini-transcribe-3-0";

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { markFailed, seedMemo, captureLogs } from "../memo/test-support.js";
-import { _test, type SpanRecord } from "../telemetry/otel.js";
+import type { RecordedSpan } from "basalt-server/test";
+import { recorded } from "../telemetry/test-support.js";
 import { call, fakeHandlers, testApp } from "./test-support.js";
 
 /** Reads decoded chunks from an SSE body until `done` says enough, or the deadline passes. */
@@ -167,17 +168,13 @@ describe("GET /v1/events", () => {
   });
 });
 
-const streamSpans = (records: SpanRecord[]) =>
-  records
-    .filter((r) => r.name === "sse.stream")
-    .map((r) => Object.fromEntries(r.attributes.map((a) => [a.key, Object.values(a.value)[0]])));
+const streamSpans = (spans: readonly RecordedSpan[]) =>
+  spans.filter((s) => s.name === "sse.stream").map((s) => s.attributes);
 
 describe("GET /v1/events telemetry", () => {
   it("counts open streams, marks a second stream of a device a reconnect and records each stream's end", async () => {
     const { app } = testApp({ sseKeepaliveMs: 1000 });
-    const records: SpanRecord[] = [];
-    _test.onSpanExport((r) => records.push(r));
-    try {
+    const { spans } = await recorded(async () => {
       const { lines } = await captureLogs(async () => {
         const first = await call(app, { path: "/v1/events" });
         const second = await call(app, { path: "/v1/events" });
@@ -189,30 +186,37 @@ describe("GET /v1/events telemetry", () => {
         [1, false],
         [2, true],
       ]);
-    } finally {
-      _test.onSpanExport(null);
-    }
-    expect(streamSpans(records)).toEqual([
-      { open_streams: "1", reconnect: false, close_reason: "cancel" },
-      { open_streams: "0", reconnect: true, close_reason: "cancel" },
+    });
+    expect(streamSpans(spans)).toEqual([
+      { open_streams: 1, reconnect: false, close_reason: "cancel" },
+      { open_streams: 0, reconnect: true, close_reason: "cancel" },
     ]);
     // The device's name never reaches a record.
-    expect(JSON.stringify(records)).not.toContain("iphone");
+    expect(JSON.stringify(spans)).not.toContain("iphone");
   });
 
   it("records an aborted request's end as abort", async () => {
     const { app } = testApp({ sseKeepaliveMs: 1000 });
-    const records: SpanRecord[] = [];
-    _test.onSpanExport((r) => records.push(r));
-    try {
+    const { spans } = await recorded(async () => {
       const controller = new AbortController();
       const res = await call(app, { path: "/v1/events", signal: controller.signal });
       controller.abort();
       await Bun.sleep(10);
       await res.body?.cancel().catch(() => undefined);
-    } finally {
-      _test.onSpanExport(null);
-    }
-    expect(streamSpans(records)[0]).toMatchObject({ close_reason: "abort" });
+    });
+    expect(streamSpans(spans)[0]).toMatchObject({ close_reason: "abort" });
+  });
+
+  it("ends every open stream when the server drains", async () => {
+    const closing = new AbortController();
+    const { app } = testApp({ sseKeepaliveMs: 1000, closing: closing.signal });
+    const { spans } = await recorded(async () => {
+      const res = await call(app, { path: "/v1/events" });
+      closing.abort();
+      expect(await res.text()).toBe("event: ready\ndata: {}\n\n");
+    });
+    expect(streamSpans(spans)).toEqual([
+      { open_streams: 0, reconnect: false, close_reason: "shutdown" },
+    ]);
   });
 });
