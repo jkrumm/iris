@@ -25,10 +25,9 @@ import { deploymentEnvironmentName } from "./telemetry/log-format.js";
 
 // Production composition: the one place adapters meet ports is `compose`; this file is process concerns.
 
-// The drain: the listener gets LISTENER_BOUND_MS for the requests in flight, then the running step and pushes get
-// DRAIN_DEADLINE_MS. The lifecycle's own deadline covers both plus the telemetry flush, and the LaunchAgent's
-// ExitTimeOut (launchd/*.plist.template, 60 s) must stay above it.
-const LISTENER_BOUND_MS = 10_000;
+// The drain: the listener drains within basalt-server's own bounds (5 s with admission open, then 5 s to close), then the
+// running step and pushes get DRAIN_DEADLINE_MS. The lifecycle's own deadline covers both plus the telemetry flush, and the
+// LaunchAgent's ExitTimeOut (launchd/*.plist.template, 60 s) must stay above it.
 const DRAIN_DEADLINE_MS = 30_000;
 const LIFECYCLE_DEADLINE_MS = 50_000;
 
@@ -154,7 +153,7 @@ lifecycle.onDrain("new work", () => {
 lifecycle.onDrain("event streams", () => closing.abort());
 lifecycle.onDrain("listener", async () => {
   // A long poll (`/result`) can outlast the bound: it is cut, and the client polls again.
-  if (app.server) await Promise.race([drainListener(app.server), Bun.sleep(LISTENER_BOUND_MS)]);
+  if (app.server) await drainListener(app.server);
   await app.stop(true);
 });
 lifecycle.onDrain("work", async () => {

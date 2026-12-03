@@ -87,7 +87,7 @@ How the pipeline behaves and why. Moved out of the root AGENTS.md; `docs/TDD.md`
 - **`act` is at-least-once:** a crash or restart mid-`act` replays the step, which posts a second turn
   into the same Hermes session (and, if the first turn already acted, repeats its side effect). The drain (steps in `index.ts`, run by `basalt-server/lifecycle`) keeps the window small: first `runner.stop()` (the
   running step finishes, no further step or queued memo starts) and `notifyLifecycle.stop()`, then the open event streams end, the listener
-  waits up to 10 s for requests in flight, `runner.idle()` + the in-flight Live Activity pushes get 30 s (`shutdown.drain_timeout` logs the
+  gets 5 s for requests in flight with admission open, then 5 s to close (`drainListener`), `runner.idle()` + the in-flight Live Activity pushes get 30 s (`shutdown.drain_timeout` logs the
   in-flight memo ids), the APNs transport `close()`, `db.close()`, the client relay's posts, and `telemetry.shutdown()`. The lifecycle's
   deadline is 50 s, the LaunchAgent's `ExitTimeOut` 60 s.
 
