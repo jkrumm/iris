@@ -43,7 +43,7 @@ fixtures together; the Apple mapping may follow in its own commit.
 
 ## Debug
 
-- `bun test <path>` for one file (from `server/`). HTTP is tested with `createApp({...})` from `http/test-support.ts` and `app.handle(new Request(...))`.
+- `bun test <path>` for one file (from `server/`; the coverage floor in `bunfig.toml` applies per loaded file, so a partial run can exit 1 with no message although every test passed). HTTP is tested with `createApp({...})` from `http/test-support.ts` and `app.handle(new Request(...))`.
 - `bun scripts/send-memo.ts <audio> --mode hermes --wait 120` drives a real server (needs `IRIS_URL`, `IRIS_TOKEN`); `make smoke` does it against
   production with the German recording. A failing memo: skill `memo-debug`. Stuck means `transcribed` (Hermes unconfigured) or `failed(act)`; retry with `POST /retry {from: "act"}`.
 - Never start a dev server by hand to "look"; `make e2e` boots and kills its own.

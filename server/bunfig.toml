@@ -2,3 +2,11 @@
 exact = true
 # First-party packages published by the owner's own pipeline: exempt from the global release-age hold. No other package is.
 minimumReleaseAgeExcludes = ["basalt-config", "basalt-server"]
+
+# Per-file floor (a fraction: 0.5 is 50 %), the lowest file when it was set; it only rises. A file under it makes
+# `bun test` exit 1 with no message: read the report's lowest line.
+[test]
+coverage = true
+coverageReporter = ["text", "lcov"]
+coverageSkipTestFiles = true
+coverageThreshold = { functions = 0.5, lines = 0.81 }
