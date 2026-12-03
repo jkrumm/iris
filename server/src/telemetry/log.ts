@@ -22,8 +22,8 @@ export function log(event: string, fields: Fields = {}): void {
 }
 
 /**
- * Where the lifecycle writes: its lines keep the server's own record shape, and a crash keeps the event names
- * `process.uncaughtException` / `process.unhandledRejection`.
+ * Where the lifecycle writes: its lines keep the server's own record shape, a crash keeps the event names
+ * `process.uncaughtException` / `process.unhandledRejection` and a failed or stuck drain `shutdown.failed`.
  */
 export const lifecycleConsole = {
   log(line: string): void {
@@ -31,6 +31,7 @@ export const lifecycleConsole = {
   },
   error(line: string): void {
     const crash = /^(uncaughtException|unhandledRejection): /.exec(line)?.[1];
-    log(crash ? `process.${crash}` : "lifecycle.failed", { error: line });
+    const other = line.startsWith("drain: ") ? "shutdown.failed" : "lifecycle.failed";
+    log(crash ? `process.${crash}` : other, { error: line });
   },
 };

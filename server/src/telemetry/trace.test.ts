@@ -98,11 +98,13 @@ describe("log", () => {
       lifecycleConsole.error("uncaughtException: boom");
       lifecycleConsole.error("unhandledRejection: boom");
       lifecycleConsole.error('drain: step "work" failed: boom');
+      lifecycleConsole.error('boot failed at "listener": boom');
       lifecycleConsole.log("SIGTERM: draining");
     });
     expect(logs.map((l) => [l.body, l.severityText])).toEqual([
       ["process.uncaughtException", "ERROR"],
       ["process.unhandledRejection", "ERROR"],
+      ["shutdown.failed", "ERROR"],
       ["lifecycle.failed", "ERROR"],
       ["process.lifecycle", "INFO"],
     ]);

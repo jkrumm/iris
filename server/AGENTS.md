@@ -1,12 +1,12 @@
 # server/ (iris-server: Bun + Elysia + bun:sqlite)
 
-Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pipeline step, adapter or route. Generic TypeScript and
-Elysia rules are dotfiles `rules/typescript.md` and `rules/elysia.md` (chain methods for types; mount the auth guard with `as: "scoped"` so it reaches sibling plugins).
+Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pipeline step, adapter or route. Generic rules are dotfiles
+`rules/typescript.md` and `rules/elysia.md` (chain methods for types; mount the auth guard with `as: "scoped"` so it reaches sibling plugins).
 
 ## Structure and tests
 
 - A downstream is a port in `src/ports/` with an in-memory fake in `ports/fakes.ts`; its adapter lives in `src/adapters/`. A new port is one entry in `src/compose.ts`, which is the only place a port is chosen (fake under `IRIS_FAKES=1`, real when its env is set, else absent and named in `degraded`), its fake in `fakePorts`, and its env var in `src/env.ts`.
-- `src/app.ts` is pure composition (no env, no fs), `src/index.ts` wires the process, and `process.env` is read only in `src/env.ts`.
+- `src/app.ts` is pure composition (no env, no fs), `src/index.ts` wires the process, and `process.env` is read only in `src/env.ts` (`index.ts` also reads `GIT_SHA`).
 - Tests are colocated `*.test.ts` with in-memory SQLite and injected fakes, HTTP through `app.handle(new Request())`. No `mock.module` or `spyOn`: they hide the port boundary. Run `make e2e` (needs ffmpeg) for anything on the pipeline.
 - Migrations in `src/adapters/sqlite-migrations.ts` are append-only (`PRAGMA user_version`): add one, never edit one.
 - `IRIS_FAKES=1` builds every port from fakes. Never set it in production; `scripts/launch.sh` refuses.

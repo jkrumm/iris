@@ -26,7 +26,7 @@ What failure looks like here:
 - **The wire contract drifts.** `http/schemas.ts` is the one shape source; a route change needs `make contracts`, a fixture, a
   `manifest.json` entry, and the Swift decoder. Wire JSON is camelCase, errors are `{error, message}` through the one `MemoError` map.
 - **A downstream is reached around its port.** Ports in `ports/` with a fake in `ports/fakes.ts`; `compose.ts` is the only place a port is
-  chosen and `env.ts` the only reader of `process.env`. One door client, one agw client; no redirects, a hang guard, caller headers set.
+  chosen and `env.ts` the only reader of `process.env` (`index.ts` reads `GIT_SHA` for the lifecycle). One door client, one agw client; no redirects, a hang guard, caller headers set.
 - **Auth or data exposure.** The device-token guard in `http/auth.ts` covers every route; a memo of another device is 409/404, never
   readable; soft-deleted memos stay hidden and purge only after the undo window; `IRIS_FAKES` never runs in production.
 - **A migration breaks the database.** `sqlite-migrations.ts` is `PRAGMA user_version`-gated and forward-only; a changed past

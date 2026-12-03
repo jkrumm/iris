@@ -4,7 +4,7 @@ What each target runs and where, the Apple CI jobs, the machine budget and simul
 
 | Target | Runs | Where |
 |-|-|-|
-| `make check` | `check-server` (the basalt-config pin compare, `basalt-server doctor`, `bun test` with a per-file coverage floor, type-aware oxlint at zero warnings, `oxfmt --check`, `tsc --noEmit`, `bun test`), `check-contracts`, `check-strings`, `check-web`, `guard`, and `check-apple` wherever `xcodebuild` exists | mini, CI (`check.yml`, no Apple on Linux) |
+| `make check` | `check-server` (the basalt-config pin compare, `basalt-server doctor`, `bun test` with a per-file coverage floor, type-aware oxlint at zero warnings, `oxfmt --check`, `tsc --noEmit`), `check-contracts`, `check-strings`, `check-web`, `guard`, and `check-apple` wherever `xcodebuild` exists | mini, CI (`check.yml`, no Apple on Linux) |
 | `make e2e` | the pipeline against a fake-booted server (needs ffmpeg) | mini, CI after `check` |
 | `make check-web` | `web/`: the pin compare, type-aware oxlint, `oxfmt --check`, `tsc`, unit tests, `build:check` (committed bundle = fresh build, gzip budget), Playwright e2e (installs Chromium itself; network, CSP, height; screenshots only with `WEB_VISUAL=1`, the Linux default; `WEB_E2E=0` skips the e2e) | mini, CI (`check.yml`: `check` job, a call of basalt-server's reusable check workflow, with `WEB_E2E=0`; job `web` in the Playwright image with `WEB_VISUAL=1`) |
 | `make web-build` / `make web-snapshots` / `make web-check-linux` | rebuild and sync the bundle (commit it) / re-record the Linux baselines in the pinned Playwright image / run the e2e with screenshot comparison in that image | mini (docker via Makefile only) |

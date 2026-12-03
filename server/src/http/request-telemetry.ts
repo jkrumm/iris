@@ -27,24 +27,27 @@ export function statusOf(response: unknown, setStatus: unknown): number {
  * Mount before the routes it measures. `GET /v1/events` is a stream: its request span ends when the headers are sent, the
  * stream's own lifetime is the `sse.stream` span (`http/events.ts`).
  */
-export const requestTelemetry = new Elysia({ name: "request-telemetry" })
-  .onRequest(({ request }) => {
-    startedAt.set(request, performance.now());
-  })
-  .onAfterResponse({ as: "global" }, ({ request, route, response, set }) => {
-    const started = startedAt.get(request);
-    startedAt.delete(request);
-    const status = statusOf(response, set.status);
-    const template = route === "" || route === undefined ? UNMATCHED : route;
-    recordSpan({
-      name: `${request.method} ${template}`,
-      kind: "server",
-      durationMs: started === undefined ? 0 : performance.now() - started,
-      attrs: {
-        "http.request.method": request.method,
-        "http.route": template,
-        "http.response.status_code": status,
-      },
-      ...(status >= 500 && { error: `HTTP ${status}` }),
+export const createRequestTelemetry = (record: typeof recordSpan) =>
+  new Elysia({ name: "request-telemetry" })
+    .onRequest(({ request }) => {
+      startedAt.set(request, performance.now());
+    })
+    .onAfterResponse({ as: "global" }, ({ request, route, response, set }) => {
+      const started = startedAt.get(request);
+      startedAt.delete(request);
+      const status = statusOf(response, set.status);
+      const template = route === "" || route === undefined ? UNMATCHED : route;
+      record({
+        name: `${request.method} ${template}`,
+        kind: "server",
+        durationMs: started === undefined ? 0 : performance.now() - started,
+        attrs: {
+          "http.request.method": request.method,
+          "http.route": template,
+          "http.response.status_code": status,
+        },
+        ...(status >= 500 && { error: `HTTP ${status}` }),
+      });
     });
-  });
+
+export const requestTelemetry = createRequestTelemetry(recordSpan);

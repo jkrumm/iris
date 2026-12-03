@@ -4,7 +4,7 @@ import { SpanKind, SpanStatusCode } from "basalt-server/telemetry";
 import type { RecordedSpan } from "basalt-server/test";
 import { recorded } from "../telemetry/test-support.js";
 import { PHONE, testApp } from "./test-support.js";
-import { requestTelemetry, statusOf } from "./request-telemetry.js";
+import { createRequestTelemetry, requestTelemetry, statusOf } from "./request-telemetry.js";
 
 async function spansOf(fn: () => Promise<unknown>) {
   const { spans } = await recorded(async () => {
@@ -61,6 +61,19 @@ describe("request telemetry", () => {
     const spans = await spansOf(() => get(app, "/health", {}));
     const health = spans.find((s) => s.name === "GET /health");
     expect(attrs(health)).toMatchObject({ "http.response.status_code": 200 });
+  });
+
+  it("measures from the request's arrival to the response", async () => {
+    const durations: number[] = [];
+    const app = new Elysia()
+      .use(createRequestTelemetry(({ durationMs }) => durations.push(durationMs)))
+      .get("/slow", async () => {
+        await Bun.sleep(30);
+        return "ok";
+      });
+    await spansOf(() => app.handle(new Request("http://localhost/slow")));
+    expect(durations).toHaveLength(1);
+    expect(durations[0]).toBeGreaterThanOrEqual(25);
   });
 
   it("marks a 5xx as an errored span", async () => {
