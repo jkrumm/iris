@@ -14,9 +14,9 @@ Push to master deploys. LaunchAgent `com.jkrumm.iris` (KeepAlive, `ExitTimeOut` 
   `origin/master` only when the `check` job (check run `check` or `check / check`) is green on that SHA and no memo is mid-step
   and no take is being recorded (`/health` `inflight` is 0; it counts memos still `receiving` whose last segment, or
   creation when none yet, is under 120 s old, so a restart never cuts a take and an abandoned one stops blocking after
-  two minutes). It restarts only for runtime paths (docs, tests, Makefile and
+  two minutes). It restarts only for runtime paths (docs, tests, Makefile, `apple/` and
   `launchd/` do not; `launchd/` prints a warning), and writes `~/.iris/deployed-sha` once the new
-  pid answers `/health`. `make deploy` runs one tick now.
+  pid answers `/health`. A tick that does not restart writes it at once, so `/health` `version` keeps the sha of the last start until the next restart (`make version` moves now). `make deploy` runs one tick now.
 
 - First install or a changed `launchd/` template: `make mini-setup` / `make launchd-install` on the mini.
 
