@@ -30,8 +30,9 @@ struct ArtifactIslandTests {
   // on both.
   #if os(macOS)
 
-    /// The whole package's tests share one process: the Prose benchmarks hold the main actor for about 90 s, and a page's first load
-    /// (a cold WebContent process) waits behind them. A broken island fails the test long before this.
+    /// The package's tests share one process: other suites hold the main actor for tens of seconds (`ChunkHeightTests`), and a page's
+    /// first load (a cold WebContent process) waits behind them. The Prose benchmark, which holds it for minutes, runs in a process of
+    /// its own (`make test-packages`).
     private static let ceiling: Duration = .seconds(180)
 
     /// Polls `condition` every 50 ms until it holds or the ceiling passes.

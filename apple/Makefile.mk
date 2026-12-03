@@ -41,9 +41,14 @@ icons: ## Render the iOS and Mac app icons from apple/branding/logo.svg
 lint-apple: ## swift format lint --strict over every Swift source
 	swift format lint --strict -r $(SWIFT_DIRS)
 
+# The Prose benchmark holds the main actor for minutes, and every real-WebPage test of its process waits behind it (a slow hosted
+# runner passed the island tests' ceiling, Issue 4628). So it runs in a `swift test` of its own; it is enabled by CI or IRIS_BENCH=1.
+BENCH_TEST := ProseBenchmarkTests/benchmark
+
 .PHONY: test-packages
-test-packages: ## swift test per package (macOS host; the iOS-only snapshot tests run in `snapshots`)
-	@$(APPLE) sh -c 'for p in $(PACKAGES); do echo "== $$p"; (cd $(APPLE_DIR)/Packages/$$p && swift test --jobs $(SWIFT_JOBS)) || exit 1; done'
+test-packages: ## swift test per package, then the Prose benchmark on its own (macOS host; iOS-only snapshot tests run in `snapshots`)
+	@$(APPLE) sh -c 'for p in $(PACKAGES); do echo "== $$p"; (cd $(APPLE_DIR)/Packages/$$p && swift test --jobs $(SWIFT_JOBS) --skip $(BENCH_TEST)) || exit 1; done; \
+	  echo "== IrisUI benchmark"; cd $(APPLE_DIR)/Packages/IrisUI && swift test --jobs $(SWIFT_JOBS) --filter $(BENCH_TEST)'
 
 .PHONY: build-apple
 build-apple: generate ## xcodebuild build of every app scheme (Iris incl. both extensions on the simulator, IrisMac)
