@@ -51,9 +51,10 @@ check-fast-apple:
 	@echo "  swift test of the packages is CI's (make test-packages for one targeted local run)"
 
 .PHONY: check-server
-check-server: ## oxlint, oxfmt --check, tsc --noEmit, bun test (server and scripts)
+check-server: ## basalt-server doctor, oxlint, oxfmt --check, tsc --noEmit, bun test (server and scripts)
 	cd server && bun install --frozen-lockfile
 	cd server && bun run pins
+	cd server && bunx --no-install basalt-server doctor .
 	cd server && bun run lint
 	cd server && bun run format:check
 	cd server && bun run typecheck

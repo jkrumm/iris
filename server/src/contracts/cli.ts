@@ -22,10 +22,11 @@ if (command === "export") {
   for (const problem of problems) err(`contracts: ${problem}`);
   if (problems.length > 0) {
     err(`contracts: ${problems.length} problem(s)`);
-    process.exit(1);
+    process.exitCode = 1;
+  } else {
+    out("contracts: ok");
   }
-  out("contracts: ok");
 } else {
   err("usage: bun src/contracts/cli.ts export|check");
-  process.exit(2);
+  process.exitCode = 2;
 }
