@@ -1,7 +1,8 @@
 import { Database } from "bun:sqlite";
 import { createSqliteMemoStore } from "../adapters/sqlite.js";
 import { bytesRecording, type AudioStore } from "../ports/audio.js";
-import { manualClock, type Clock } from "../ports/clock.js";
+import { manualClock } from "basalt-server/test";
+import type { Clock } from "../ports/clock.js";
 import type { Memo, MemoState, Step } from "./memo.js";
 import type { MemoStore } from "./store.js";
 
@@ -49,7 +50,7 @@ export function sqliteTestStore(params: { db: Database; clock: Clock }): MemoSto
 }
 
 export function testStore() {
-  const clock = manualClock();
+  const clock = manualClock("2026-01-01T00:00:00.000Z");
   const db = new Database(":memory:");
   return { db, clock, store: sqliteTestStore({ db, clock }) };
 }

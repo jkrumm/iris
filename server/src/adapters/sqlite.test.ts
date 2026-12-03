@@ -14,7 +14,7 @@ import {
   testStore,
   transition,
 } from "../memo/test-support.js";
-import { manualClock } from "../ports/clock.js";
+import { manualClock } from "basalt-server/test";
 import { migrate, openDatabase } from "./sqlite.js";
 import { MIGRATIONS } from "./sqlite-migrations.js";
 
@@ -1045,7 +1045,7 @@ describe("migrations", () => {
     migrate(db);
     expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: MIGRATIONS.length });
     expect(db.query("PRAGMA legacy_alter_table").get()).toEqual({ legacy_alter_table: 0 });
-    const store = sqliteTestStore({ db, clock: manualClock() });
+    const store = sqliteTestStore({ db, clock: manualClock("2026-01-01T00:00:00.000Z") });
     const id = seedMemo(store, "transcribed").id;
     expect(store.startTranscriptThread({ id, title: "Wochenmarkt" })).toBe(true);
     expect(store.listMemos({ limit: 5, q: "wochenmarkt" }).memos.map((m) => m.id)).toEqual([id]);

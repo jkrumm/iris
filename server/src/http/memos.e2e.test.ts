@@ -9,7 +9,7 @@ import { createRunner } from "../memo/runner.js";
 import { createMemoService } from "../memo/service.js";
 import { fakeAudio, seedMemo, sqliteTestStore } from "../memo/test-support.js";
 import type { StepHandler } from "../memo/runner.js";
-import { manualClock } from "../ports/clock.js";
+import { manualClock } from "basalt-server/test";
 import { parseDeviceTokens } from "./auth.js";
 import { call, fakeHandlers, PHONE, TOKENS, testApp } from "./test-support.js";
 
@@ -271,7 +271,7 @@ describe("restart recovery", () => {
   it("resumes a mid-pipeline memo from a file-backed database", async () => {
     dir = mkdtempSync(join(tmpdir(), "iris-restart-"));
     const file = join(dir, "iris.db");
-    const clock = manualClock();
+    const clock = manualClock("2026-01-01T00:00:00.000Z");
 
     const before = openDatabase(file);
     const id = seedMemo(sqliteTestStore({ db: before, clock }), "transcribed").id;
