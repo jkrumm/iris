@@ -169,7 +169,9 @@ describe("GET /v1/events", () => {
 });
 
 const streamSpans = (spans: readonly RecordedSpan[]) =>
-  spans.filter((s) => s.name === "sse.stream").map((s) => s.attributes);
+  spans
+    .filter((s) => s.name === "GET /v1/events" && "close_reason" in s.attributes)
+    .map((s) => s.attributes);
 
 describe("GET /v1/events telemetry", () => {
   it("counts open streams, marks a second stream of a device a reconnect and records each stream's end", async () => {
@@ -188,8 +190,20 @@ describe("GET /v1/events telemetry", () => {
       ]);
     });
     expect(streamSpans(spans)).toEqual([
-      { open_streams: 1, reconnect: false, close_reason: "cancel" },
-      { open_streams: 0, reconnect: true, close_reason: "cancel" },
+      {
+        "http.request.method": "GET",
+        "http.route": "/v1/events",
+        open_streams: 1,
+        reconnect: false,
+        close_reason: "cancel",
+      },
+      {
+        "http.request.method": "GET",
+        "http.route": "/v1/events",
+        open_streams: 0,
+        reconnect: true,
+        close_reason: "cancel",
+      },
     ]);
     // The device's name never reaches a record.
     expect(JSON.stringify(spans)).not.toContain("iphone");
@@ -216,7 +230,13 @@ describe("GET /v1/events telemetry", () => {
       expect(await res.text()).toBe("event: ready\ndata: {}\n\n");
     });
     expect(streamSpans(spans)).toEqual([
-      { open_streams: 0, reconnect: false, close_reason: "shutdown" },
+      {
+        "http.request.method": "GET",
+        "http.route": "/v1/events",
+        open_streams: 0,
+        reconnect: false,
+        close_reason: "shutdown",
+      },
     ]);
   });
 });

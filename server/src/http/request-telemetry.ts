@@ -25,7 +25,7 @@ export function statusOf(response: unknown, setStatus: unknown): number {
 
 /**
  * Mount before the routes it measures. `GET /v1/events` is a stream: its request span ends when the headers are sent, the
- * stream's own lifetime is the `sse.stream` span (`http/events.ts`).
+ * stream's own lifetime is a second `GET /v1/events` span, recorded on close (`http/events.ts`).
  */
 export const createRequestTelemetry = (record: typeof recordSpan) =>
   new Elysia({ name: "request-telemetry" })

@@ -19,7 +19,8 @@ const noop = (_reason?: string) => {};
  * once, whether the client cancels the stream or the request aborts.
  *
  * Telemetry: `sse.opened` (a log line) says how many streams are open now and whether the device has opened one before in this
- * process (a reconnect); `sse.stream` (a span, recorded on close) has the stream's lifetime, the count left open and why it ended.
+ * process (a reconnect); the stream's span, named `GET /v1/events` like the request span, is recorded on close with its lifetime,
+ * the count left open and why it ended.
  * The device name only keys that in-memory memory of reconnects, it is never an attribute.
  */
 export function eventRoutes(params: {
@@ -35,7 +36,7 @@ export function eventRoutes(params: {
   let openStreams = 0;
   const devicesSeen = new Set<string>();
 
-  return new Elysia().use(auth).get("/events", ({ request, server, device }) => {
+  return new Elysia().use(auth).get("/events", ({ request, server, device, route }) => {
     // SSE is idle by design; the keepalive, not Bun's idle timeout, decides when it is dead.
     server?.timeout(request, 0);
     let cleanup: (reason?: string) => void = noop;
@@ -78,10 +79,16 @@ export function eventRoutes(params: {
           closed = true;
           openStreams--;
           recordSpan({
-            name: "sse.stream",
+            name: `${request.method} ${route}`,
             kind: "server",
             durationMs: performance.now() - openedAt,
-            attrs: { open_streams: openStreams, reconnect, close_reason: reason },
+            attrs: {
+              "http.request.method": request.method,
+              "http.route": route,
+              open_streams: openStreams,
+              reconnect,
+              close_reason: reason,
+            },
           });
           unsubscribe();
           unsubscribeProgress?.();
