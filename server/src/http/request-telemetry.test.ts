@@ -4,7 +4,7 @@ import { SpanKind, SpanStatusCode } from "basalt-server/telemetry";
 import type { RecordedSpan } from "basalt-server/test";
 import { recorded } from "../telemetry/test-support.js";
 import { PHONE, testApp } from "./test-support.js";
-import { createRequestTelemetry, requestTelemetry, statusOf } from "./request-telemetry.js";
+import { requestTelemetry, statusOf } from "./request-telemetry.js";
 
 async function spansOf(fn: () => Promise<unknown>) {
   const { spans } = await recorded(async () => {
@@ -16,6 +16,12 @@ async function spansOf(fn: () => Promise<unknown>) {
 }
 
 const attrs = (span: RecordedSpan | undefined) => span?.attributes;
+
+// The span's own start and end, as the SDK clock reads them: [seconds, nanoseconds].
+const durationMs = (span: RecordedSpan | undefined) =>
+  span
+    ? (span.endTime[0] - span.startTime[0]) * 1e3 + (span.endTime[1] - span.startTime[1]) / 1e6
+    : Number.NaN;
 
 const get = (
   app: ReturnType<typeof testApp>["app"],
@@ -64,16 +70,12 @@ describe("request telemetry", () => {
   });
 
   it("measures from the request's arrival to the response", async () => {
-    const durations: number[] = [];
-    const app = new Elysia()
-      .use(createRequestTelemetry(({ durationMs }) => durations.push(durationMs)))
-      .get("/slow", async () => {
-        await Bun.sleep(30);
-        return "ok";
-      });
-    await spansOf(() => app.handle(new Request("http://localhost/slow")));
-    expect(durations).toHaveLength(1);
-    expect(durations[0]).toBeGreaterThanOrEqual(25);
+    const app = new Elysia().use(requestTelemetry).get("/slow", async () => {
+      await Bun.sleep(30);
+      return "ok";
+    });
+    const spans = await spansOf(() => app.handle(new Request("http://localhost/slow")));
+    expect(durationMs(spans.find((s) => s.name === "GET /slow"))).toBeGreaterThanOrEqual(25);
   });
 
   it("marks a 5xx as an errored span", async () => {
