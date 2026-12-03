@@ -18,6 +18,7 @@
   "dependencies": {
     "@parse/node-apn": "8.1.1",
     "@resvg/resvg-js": "2.6.2",
+    "basalt-server": "1.2.0",
     "elysia": "1.4.32",
     "pele": "1.12.0",
     "zod": "4.6.7"
@@ -28,7 +29,7 @@
   "devDependencies": {
     "@types/bun": "1.4.4",
     "ajv": "8.20.0",
-    "basalt-config": "1.0.0",
+    "basalt-config": "1.1.0",
     "eslint-plugin-zod": "4.14.2",
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",

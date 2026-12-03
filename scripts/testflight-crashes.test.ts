@@ -50,7 +50,7 @@ const keyPair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
 const credentials: AscCredentials = {
   keyId: "KEY123",
   issuerId: "issuer-1",
-  keyPem: keyPair.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+  keyPem: keyPair.privateKey.export({ type: "pkcs8", format: "pem" }) as string,
 };
 
 let reports: FakeReport[] = [];
