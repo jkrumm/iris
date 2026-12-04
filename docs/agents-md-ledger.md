@@ -163,3 +163,14 @@ Bytes loaded by instruction files. Before: the root file (127,848) plus the two 
 | `.claude/rules/apple.md`, `server.md` | 3,843 and 2,881 before, deleted (merged into the nested files) | - |
 
 Loaded on every turn: 127,848 bytes before, 6868 after.
+
+## Nested split: server/AGENTS.md (2026-12-04)
+
+`server/AGENTS.md` was 8,028 bytes, over the nested budget of 8,000. Its `## Pipeline` section moved verbatim to `server/src/memo/AGENTS.md`; the root server file keeps a pointer that names the work.
+
+| Block | Bytes | Now in |
+|-|-|-|
+| `## Pipeline` | 3,237 | `server/src/memo/AGENTS.md` (verbatim, under a new heading) |
+| `server/AGENTS.md` after the split | 4988 | the pointer names `src/memo/` and `src/pipeline/` work |
+
+Reach: a plain Read of `server/src/memo/store.ts` in a session did not surface the nested file, and two subagent reads did not either. The explicit pointer in `server/AGENTS.md` is what reaches the moved text.

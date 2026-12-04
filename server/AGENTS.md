@@ -26,17 +26,7 @@ Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pip
 
 ## Pipeline
 
-- Idempotency: `POST /memos` by id, segments by index and sha256 (same bytes no-op, different bytes 409, the stored file is never overwritten, 409 after `complete`), `complete` repeatable.
-- The memo state machine is pure (`memo/memo.ts`): `receiving → received → transcribed → acted → summarized → notified`, `failed(step)` as a side state. Mode `transcribe` skips `act` only: `transcribed → summarized → notified`, so it has a headline too. Hermes decides what a memo is, so the server has no routing; `routed`, `needs_route` and the `route` step exist only so old rows read.
-- Every transition goes through `MemoStore.completeStep` (one transaction: compare-and-set, step row, patch). A lost compare-and-set writes nothing. A store error there is bookkeeping, not a step failure: it propagates and logs `runner.bookkeeping_failed`.
-- A step handler is a function of (memo, ports) and must be idempotent. `act` is at-least-once: a crash or retry posts another turn into the same Hermes session and repeats its side effects. Keep any new background work behind the drain steps in `index.ts` (`stop()` in `new work`, `idle()` in `work`; the lifecycle deadline is 50 s, the LaunchAgent's `ExitTimeOut` 60 s).
-- `summarize` (agw `triage`, plus `llm/summarize` for `transcriptGist`) is optional: when it fails for good the runner calls `store.skipStep` and the memo ends `notified` with no summary. A failing gist call alone is logged (`summarize.gist_failed`) and leaves the summary. The gist, and triage for a Hermes memo with its own headline and a reply spoken whole, run as `StepResult.late` work after the step completes (`docs/server-design.md`): notify never waits for them, and a handler's late piece must not assume the memo is still in the state it started from. Every other step fails the memo.
-- Hermes is the only destination, and Iris reaches the software factory only through Hermes: add no factory API call, push or `FACTORY_*` env. Without Hermes configured a memo waits at `transcribed`.
-- Downstream env pairs are all-or-nothing: `AUDIO_DOOR_URL` + `AUDIO_DOOR_TOKEN`, `HERMES_URL` + `HERMES_TOKEN`, `AGW_URL` + `AGW_API_SECRET` (URLs are https or a loopback host, else the start fails). A missing pair is named in `/health` `degraded`.
-- APNs runs only when `APNS_KEY_P8`, `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_TOPIC` are all set, else the log notifier runs. That state is deliberately not in `degraded`, because a degraded `/health` fails `make verify`.
-- Audio-door and agw calls carry `agw-run-id` on every answer; log it and set `agw.run_id` on the span. A hang guard (STT 30 min, speech 2 min, agw 30 min) is not retried: one window, then `POST /retry`. A 401 from a downstream is final, not transient.
-- Mermaid blocks and `iris-show` / `iris-doc` fences of a reply are rendered or stored after `act`; a failure there is a log line (`reply.render_failed`, `reply.artifact_invalid`), never a step failure.
-- Push: a rejected token never fails the memo (`BadDeviceToken` and 410 clear the stored token only if it is still the one sent to); a transient failure throws `TransientError` so the runner retries. Alerts carry `apns-collapse-id` = memo id and never transcript or reply text.
+- Before changing anything under `src/memo/` or `src/pipeline/`, Read `src/memo/AGENTS.md`: the memo state machine, the store, the runner, the step handlers and the downstream rules.
 
 ## Telemetry
 
