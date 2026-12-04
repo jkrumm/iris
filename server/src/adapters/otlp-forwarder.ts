@@ -36,7 +36,7 @@ export function createOtlpForwarder(params: {
           throw new Error(`collector did not accept the ${signal} batch: ${result.status}`);
         case "timeout":
         case "unreachable":
-          throw new Error(`${signal} export failed: ${result.outcome}`);
+          throw new Error(`${signal} export failed: ${result.outcome}: ${result.error}`);
         default:
           throw new Error(
             `${signal} export failed: unknown sender outcome ${JSON.stringify(result)}`,

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { until } from "basalt-server/test";
+import { createTelemetryRelay } from "../telemetry/relay.js";
 import { createOtlpForwarder, MAX_IN_FLIGHT } from "./otlp-forwarder.js";
 
 // The sender posts with the platform's fetch, which takes no injected double: each test posts to a loopback server it owns.
@@ -51,6 +52,38 @@ describe("createOtlpForwarder", () => {
     const down = createOtlpForwarder({ endpoint: `http://127.0.0.1:${closed.port}` });
     await closed.stop(true);
     await expect(down.send("traces", {})).rejects.toThrow("unreachable");
+  });
+
+  it("carries the sender's cause in the rejection when the collector is unreachable", async () => {
+    const closed = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
+    const port = closed.port;
+    await closed.stop(true);
+    const lines: Array<{ event: string; fields: Record<string, unknown> }> = [];
+    const relay = createTelemetryRelay({
+      nodeEnv: "development",
+      exporter: createOtlpForwarder({ endpoint: `http://127.0.0.1:${port}` }),
+      log: (event, fields) => lines.push({ event, fields }),
+    });
+    relay.relay(
+      {
+        resource: { serviceName: "iris-macos", deviceName: "mac", appVersion: "dev" },
+        spans: [],
+        logs: [
+          {
+            timestamp: "2026-12-04T00:00:00.000Z",
+            severity: "info",
+            body: "relay probe",
+            attributes: {},
+          },
+        ],
+        dropped: 0,
+      },
+      "macbook",
+    );
+    await relay.idle();
+    const failed = lines.filter((line) => line.event === "telemetry.relay_failed");
+    expect(failed).toHaveLength(1);
+    expect(failed[0]?.fields["error"]).toMatch(/^logs export failed: unreachable: \S/);
   });
 
   it("rejects without a request once the cap is outstanding, and recovers when they settle", async () => {
