@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { SpanKind } from "basalt-server/telemetry";
+import { recorded } from "../telemetry/test-support.js";
 import { MemoError } from "./errors.js";
 import { createMemoEvents, type MemoEvent } from "./events.js";
 import type { HandlerStep } from "./memo.js";
@@ -38,6 +40,13 @@ function setup(overrides: Partial<Record<HandlerStep, StepHandler>> = {}) {
 }
 
 describe("drive", () => {
+  it("records the memo pass as an internal span: a background pass, not an inbound request", async () => {
+    const { store, runner } = setup();
+    const { id } = seedMemo(store, "received");
+    const { spans } = await recorded(() => runner.drive(id));
+    expect(spans.find((s) => s.name === "memo")?.kind).toBe(SpanKind.INTERNAL);
+  });
+
   it("runs a received memo to notified, recording the timeline and an event per step", async () => {
     const { store, runner, calls, emitted } = setup({
       transcribe: async () => ({ usage: { seconds: 12 }, costUsd: 0.02 }),

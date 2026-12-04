@@ -360,6 +360,7 @@ export function createRunner(deps: {
       {
         traceId: traceIdFromMemoId(id),
         name: "memo",
+        kind: "internal",
         attrs: { memo_id: id, mode: first.memo.mode, device: first.memo.device },
       },
       async () => {
