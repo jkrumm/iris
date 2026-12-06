@@ -10,11 +10,11 @@ cd apple/tools && bun install --frozen-lockfile && bun gen-theme.ts          # r
 cd apple/tools && bun install --frozen-lockfile && bun gen-theme.ts --check  # CI gate: exit 1 on drift
 ```
 
-- **Install approach:** `basalt-ui` declares React, Mantine and many more as peer dependencies, and bun installs
-  peers by default (70 MB). `bunfig.toml` sets `[install] peer = false`, so only `basalt-ui` itself lands in
-  `node_modules` (12 MB, ~1 s). The script imports only `basalt-ui/tokens`, which is Mantine and React free.
+- **Install approach:** `bunfig.toml` sets `[install] peer = false`, so basalt-ui's peer dependencies (React, Mantine
+  and more) stay out of `node_modules`. Its regular dependencies (shiki, react-markdown, @base-ui/react and more) still
+  install. The script imports only `basalt-ui/tokens`.
 - **Source of values:** the script reads `buildPaletteCss()` (public API) with a `data-theme` scheme selector and
-  parses the light and dark `--vx-*` blocks, so the Swift tokens match what the web renders. Hex and `rgb()` values
+  parses the light and dark `--basalt-*` blocks, so the Swift tokens match what the web renders. Hex and `rgb()` values
   are converted to sRGB components; any other color format fails the run instead of being guessed.
 - **Bumping basalt-ui:** change the version in `package.json`, `bun install`, `bun gen-theme.ts`, commit the lockfile
   and the regenerated Swift file together.
