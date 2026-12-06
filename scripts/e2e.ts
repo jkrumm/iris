@@ -221,11 +221,9 @@ async function probe(base: string) {
   });
   assert(activity.status === 204, `PUT activity-token 204 (got ${activity.status})`);
 
+  // Audio is not kept once the memo is notified: the runner released it, so the recording route has nothing to serve.
   const audio = await call(`/memos/${id}/audio`, { headers: { range: "bytes=0-99" } });
-  const range = audio.headers.get("content-range");
-  assert(audio.status === 206, `GET /audio with Range 206 (got ${audio.status})`);
-  assert(range?.startsWith("bytes 0-99/"), `Content-Range for bytes 0-99 (got ${range})`);
-  assert((await audio.arrayBuffer()).byteLength === 100, "GET /audio returns 100 bytes");
+  assert(audio.status === 404, `GET /audio of a notified memo 404 (got ${audio.status})`);
 
   const speech = await call(`/memos/${id}/speech`);
   const type = speech.headers.get("content-type");
