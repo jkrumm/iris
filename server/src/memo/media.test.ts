@@ -65,6 +65,22 @@ describe("recording", () => {
     expect(combiner.calls).toEqual([]);
   });
 
+  it("answers not_found for a notified memo whose audio was released, without combining", async () => {
+    const { store } = testStore();
+    const combiner = fakeCombiner();
+    const media = createMemoMedia({
+      store,
+      audio: fakeAudio(),
+      combiner,
+      speechCache: fakeSpeechCache(),
+      assets: fakeAssetStore(),
+    });
+    const { id } = seedMemo(store, "notified");
+    const error = await media.recording(id).catch((err: unknown) => err);
+    expect(error).toMatchObject({ code: "not_found" });
+    expect(combiner.calls).toEqual([]);
+  });
+
   it("combines only the segments below the memo's segment count", async () => {
     const { store } = testStore();
     const combiner = fakeCombiner();

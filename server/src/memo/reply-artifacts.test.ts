@@ -12,6 +12,7 @@ import {
   parseDocInfo,
 } from "./reply-artifacts.js";
 import { PURGE_AFTER_MS } from "./memo.js";
+import { createAudioRetention } from "./audio-retention.js";
 import { createPurger } from "./purge.js";
 import { createReplyAssets, extractFences } from "./reply-assets.js";
 import {
@@ -310,11 +311,13 @@ describe("artifact lifecycle", () => {
     await render(show(TABLE));
     store.markDeleted({ id, at: clock.now().toISOString() });
     clock.advance(PURGE_AFTER_MS);
+    const audio = fakeAudio();
     const purger = createPurger({
       store,
-      audio: fakeAudio(),
+      audio,
       speechCache: fakeSpeechCache(),
       assets,
+      retention: createAudioRetention({ store, audio, clock }),
       clock,
     });
     expect(await purger.sweep()).toEqual([id]);

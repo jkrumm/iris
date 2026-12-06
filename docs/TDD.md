@@ -174,7 +174,7 @@ mode transcribe:  received ──> transcribed ──summarize──> summarized
 - **Retry rules:** `POST /retry` works on `failed` memos only and only for a step of the memo's pipeline (`stepsOf(mode)`); a retry from `act` posts a second turn into the same Hermes session (`act` is at-least-once).
   An old `failed(route)` memo counts as failed at `act` (`canRetryFrom`), so it retries from `act`.
 - **Optional steps:** `summarize` is optional (`OPTIONAL_STEPS`). When it fails for good the runner calls `store.skipStep`: the step row stays `failed` (error and attempts kept), the memo moves `acted` → `summarized` without becoming `failed`, `notify` runs and the memo ends `notified` with `summary` null (`step.skipped` log, a `memo.updated` for step `summarize`). `POST /retry {from: "summarize"}` also resets such a `notified` memo (a failed `summarize` row) to `acted` and re-runs summarize and notify. Every other step fails the memo.
-- **Retention:** audio is deleted 30 days after `notified`; rows are kept.
+- **Retention:** audio is not kept once transcribed. The runner removes a memo's audio (segments and the combined recording) as it commits `notified` (`onNotified` → `memo/audio-retention.ts`); a `failed` memo keeps its audio for 7 days (`FAILED_AUDIO_KEPT_MS`) so `POST /retry` from `transcribe` still has it. The purger's pass (on boot, then every 60 s) also sweeps every live memo that is `notified` or failed 7 days ago, so audio left by a crash or from before the rule goes too; it logs `memo.audio_swept` with the memo count and bytes. Rows and transcripts are kept; `GET /audio` of a notified memo is 404 `not_found`. The speech cache is the spoken reply, not the recording, and stays.
 
 ### Data model (SQLite, WAL, append-only migrations in `server/src/adapters/sqlite-migrations.ts`, `PRAGMA user_version`)
 
@@ -276,7 +276,7 @@ the exported JSON Schema matches `contracts/schema`.
 
 Three runner steps: `transcribe` (includes the concat below), `act` and `notify`. `act` runs for every mode but `transcribe` (`runsAct(mode)`, `memo/memo.ts`). The timeouts
 follow `agent-limits.md` (idle watchdogs and 30-minute hang guards, not the budgets sketched earlier). Transient failures are retried automatically (§Memo state
-machine, Retries); retention (audio deleted 30 days after `notified`) is not built. Recover a `failed` memo with `POST /retry`.
+machine, Retries); audio retention is in §Retention. Recover a `failed` memo with `POST /retry`.
 
 1. **concat:** `ffmpeg -f concat` over the segments → decode → mono 16 kHz
    AAC. Records `audio_seconds`.

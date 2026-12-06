@@ -16,8 +16,12 @@ export interface AudioStore {
   path(params: { id: string; index: number }): string;
   /** Drops one segment file (a write whose row was refused). Unknown ones are a no-op. */
   removeSegment(params: { id: string; index: number }): Promise<void>;
-  /** Drops every segment of a memo, and its combined recording. Unknown ids are a no-op. */
-  remove(id: string): Promise<void>;
+  /** Drops every segment of a memo, and its combined recording. Returns the bytes freed; an unknown id is a no-op (0). */
+  remove(id: string): Promise<number>;
+  /** Whether any audio file of the memo is stored. */
+  has(id: string): Promise<boolean>;
+  /** Ids of every memo that has audio stored. */
+  ids(): Promise<string[]>;
   /** The cached combined recording, or null when none was stored yet. */
   readCombined(id: string): Promise<Recording | null>;
   /** Atomic like `put`. */

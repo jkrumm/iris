@@ -156,6 +156,20 @@ export interface Memo {
 /** How long a soft-deleted memo stays restorable before the sweeper purges it. The one definition. */
 export const PURGE_AFTER_MS = 10 * 60 * 1000;
 
+/** How long a failed memo keeps its audio, so `POST /retry` from `transcribe` still has it. A notified memo keeps none. */
+export const FAILED_AUDIO_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Whether a memo's audio may be gone: it was transcribed and notified, or it failed `FAILED_AUDIO_KEPT_MS` ago. A soft-deleted memo is the purger's. */
+export function isAudioExpired(params: {
+  memo: Pick<Memo, "state" | "updatedAt" | "deletedAt">;
+  nowMs: number;
+}): boolean {
+  const { memo, nowMs } = params;
+  if (memo.deletedAt !== null) return false;
+  if (memo.state === "notified") return true;
+  return memo.state === "failed" && Date.parse(memo.updatedAt) + FAILED_AUDIO_KEPT_MS <= nowMs;
+}
+
 /** A `receiving` memo whose last segment (or creation) is younger than this is a take in progress; /health counts it busy. */
 export const TAKE_ACTIVE_MS = 120_000;
 

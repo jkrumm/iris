@@ -31,6 +31,19 @@ describe("fs AudioStore", () => {
     await audio.remove(id);
   });
 
+  it("reports the bytes a removal freed, whether a memo has audio and which memos do", async () => {
+    const audio = createFsAudioStore(root);
+    expect(await audio.has(id)).toBe(false);
+    expect(await audio.ids()).toEqual([]);
+    await audio.put({ id, index: 0, bytes: new Uint8Array([1, 2, 3]) });
+    await audio.putCombined({ id, bytes: new Uint8Array([1, 2, 3, 4, 5]) });
+    expect(await audio.has(id)).toBe(true);
+    expect(await audio.ids()).toEqual([id]);
+    expect(await audio.remove(id)).toBe(8);
+    expect(await audio.remove(id)).toBe(0);
+    expect(await audio.has(id)).toBe(false);
+  });
+
   it("removes one segment and leaves the others; an unknown one is a no-op", async () => {
     const audio = createFsAudioStore(root);
     await audio.put({ id, index: 0, bytes: new Uint8Array([1]) });

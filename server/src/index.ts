@@ -11,6 +11,7 @@ import { createMemoEvents } from "./memo/events.js";
 import { createReplyProgress } from "./memo/progress.js";
 import { createMemoMedia } from "./memo/media.js";
 import { createBusyCount } from "./memo/busy.js";
+import { createAudioRetention } from "./memo/audio-retention.js";
 import { createPurger } from "./memo/purge.js";
 import { createRunner } from "./memo/runner.js";
 import { createReplyAssets } from "./memo/reply-assets.js";
@@ -87,7 +88,14 @@ const server = await lifecycle.boot("composition", () => {
     progress,
   });
   log("runner.handlers_registered", { steps: Object.keys(handlers) });
-  const runner = createRunner({ store, handlers, events, clock });
+  const retention = createAudioRetention({ store, audio, clock });
+  const runner = createRunner({
+    store,
+    handlers,
+    events,
+    clock,
+    onNotified: (id) => retention.release(id),
+  });
   const notifyLifecycle = createNotifyLifecycle({
     phases: bindPhaseUpdates({ events, store, devices, notifier }),
     closeTransport,
@@ -106,6 +114,7 @@ const server = await lifecycle.boot("composition", () => {
     audio,
     speechCache: ports.speechCache,
     assets: ports.assets,
+    retention,
     clock,
   });
   const media = createMemoMedia({

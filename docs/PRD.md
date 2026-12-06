@@ -158,7 +158,7 @@ the action was.
 | Start latency | Control press → recording in < 1.5 s |
 | Audio loss | ≤ 10 s on a crash, 0 when offline (an outbox) |
 | Result latency | A 2-min journal memo: done card < 20 s after [Stop]; Hermes: STT + Hermes time + < 5 s |
-| Privacy | Tailnet only; audio kept 30 days after done; transcripts kept indefinitely on the mini |
+| Privacy | Tailnet only; audio deleted once transcribed (a failed memo keeps it 7 days for a retry); transcripts kept indefinitely on the mini |
 | Cost | Visible per memo; no hidden model calls |
 | Availability | Capture works with the server down (queued); results need the mini |
 

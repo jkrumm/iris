@@ -27,8 +27,21 @@ export function fakeAudio(): FakeAudio {
       files.delete(key(params));
     },
     async remove(id) {
-      for (const k of Array.from(files.keys())) if (k.startsWith(`${id}/`)) files.delete(k);
+      let freed = combined.get(id)?.byteLength ?? 0;
+      for (const [k, bytes] of Array.from(files)) {
+        if (!k.startsWith(`${id}/`)) continue;
+        freed += bytes.byteLength;
+        files.delete(k);
+      }
       combined.delete(id);
+      return freed;
+    },
+    async has(id) {
+      return combined.has(id) || Array.from(files.keys()).some((k) => k.startsWith(`${id}/`));
+    },
+    async ids() {
+      const fromFiles = Array.from(files.keys(), (k) => k.slice(0, k.indexOf("/")));
+      return [...new Set([...fromFiles, ...combined.keys()])];
     },
     async readCombined(id) {
       const bytes = combined.get(id);

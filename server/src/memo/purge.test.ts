@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { fakeAssetStore, fakeSpeechCache } from "../ports/fakes.js";
+import { createAudioRetention } from "./audio-retention.js";
 import { PURGE_AFTER_MS } from "./memo.js";
 import { createPurger } from "./purge.js";
 import { captureLogs, fakeAudio, seedMemo, testStore } from "./test-support.js";
@@ -16,6 +17,7 @@ function setup() {
     audio,
     speechCache,
     assets,
+    retention: createAudioRetention({ store: ctx.store, audio, clock: ctx.clock }),
     clock: ctx.clock,
     intervalMs: 20,
   });
@@ -63,6 +65,15 @@ describe("sweep", () => {
     expect(db.query("SELECT * FROM memo_steps WHERE memo_id = ?").all(id)).toEqual([]);
   });
 
+  it("drops the audio of a live notified memo in the same pass and keeps its rows", async () => {
+    const { store, audio, purger } = setup();
+    const { id } = seedMemo(store, "notified");
+    await audio.put({ id, index: 0, bytes });
+    expect(await purger.sweep()).toEqual([]);
+    expect(audio.files.size).toBe(0);
+    expect(store.getMemo(id)).not.toBeNull();
+  });
+
   it("does not purge a restored memo", async () => {
     const { store, clock, audio, purger, deletedMemo } = setup();
     const id = await deletedMemo();
@@ -71,7 +82,8 @@ describe("sweep", () => {
     clock.advance(PURGE_AFTER_MS);
     expect(await purger.sweep()).toEqual([]);
     expect(store.getMemo(id)).not.toBeNull();
-    expect(audio.files.size).toBe(1);
+    // Restored, it is a live notified memo: the retention pass of the same sweep takes its audio, not the purge.
+    expect(audio.files.size).toBe(0);
   });
 
   it("leaves the rows when removing the files fails, retries next pass and goes on with the others", async () => {
@@ -81,7 +93,7 @@ describe("sweep", () => {
     const remove = audio.remove;
     audio.remove = async (id) => {
       if (id === broken) throw new Error("disk gone");
-      await remove(id);
+      return remove(id);
     };
     clock.advance(PURGE_AFTER_MS);
     const { result, lines } = await captureLogs(() => purger.sweep());
@@ -121,6 +133,7 @@ describe("a pass that cannot list", () => {
       audio,
       speechCache,
       assets: fakeAssetStore(),
+      retention: createAudioRetention({ store: failing, audio, clock }),
       clock,
       intervalMs: 20,
     });

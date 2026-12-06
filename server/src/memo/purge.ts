@@ -3,6 +3,7 @@ import type { AudioStore } from "../ports/audio.js";
 import type { Clock } from "../ports/clock.js";
 import type { SpeechCache } from "../ports/speaker.js";
 import { log } from "../telemetry/log.js";
+import type { AudioRetention } from "./audio-retention.js";
 import { PURGE_AFTER_MS } from "./memo.js";
 import type { MemoStore } from "./store.js";
 
@@ -30,14 +31,19 @@ export function createPurger(deps: {
   audio: AudioStore;
   speechCache: SpeechCache;
   assets: AssetStore;
+  /** Its `sweep` runs at the start of every pass: audio of memos that are done, or failed long ago, goes with the pass. */
+  retention: AudioRetention;
   clock: Clock;
   intervalMs?: number | undefined;
 }): Purger {
-  const { store, audio, speechCache, assets, clock, intervalMs = PURGE_SWEEP_MS } = deps;
+  const { store, audio, speechCache, assets, retention, clock, intervalMs = PURGE_SWEEP_MS } = deps;
   let timer: ReturnType<typeof setInterval> | undefined;
   let running: Promise<string[]> | undefined;
 
   async function run(): Promise<string[]> {
+    await retention
+      .sweep()
+      .catch((err: unknown) => log("memo.audio_sweep_failed", { error: String(err) }));
     const cutoff = new Date(clock.now().getTime() - PURGE_AFTER_MS).toISOString();
     const purged: string[] = [];
     for (const id of store.listPurgeable(cutoff)) {

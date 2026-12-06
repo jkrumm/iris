@@ -73,6 +73,13 @@ export function createMemoMedia(deps: {
       return once(`recording/${id}`, async () => {
         const cached = await audio.readCombined(id);
         if (cached) return cached;
+        // A transcribed memo's audio is not kept (`audio-retention.ts`): there is nothing left to combine.
+        if (memo.state === "notified" && !(await audio.has(id))) {
+          throw new MemoError(
+            "not_found",
+            `memo ${id} has no audio: it is not kept once transcribed`,
+          );
+        }
         const segmentPaths = store
           .listSegmentIndices(id)
           .filter((index) => memo.segmentCount === null || index < memo.segmentCount)

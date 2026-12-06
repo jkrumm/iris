@@ -118,8 +118,10 @@ export function createRunner(deps: {
   clock: Clock;
   /** Waits out a retry's backoff; tests inject an instant one. */
   sleep?: Sleep;
+  /** Called once a memo is committed as `notified`; it holds `idle()` and must not throw. */
+  onNotified?: (id: string) => Promise<void>;
 }): Runner {
-  const { store, handlers, events, clock, sleep = systemSleep } = deps;
+  const { store, handlers, events, clock, sleep = systemSleep, onNotified } = deps;
   const inflight = new Map<string, Promise<void>>();
   const driveAlls = new Set<Promise<void>>();
   /** Late work of completed steps; it holds `idle()`, so a shutdown lets it land before the database closes. */
@@ -349,6 +351,14 @@ export function createRunner(deps: {
       return false;
     }
     publish(memo.id, step);
+    if (to === "notified" && onNotified) {
+      const task: Promise<void> = onNotified(memo.id)
+        .catch((err: unknown) =>
+          log("runner.on_notified_failed", { memo_id: memo.id, error: errorMessage(err) }),
+        )
+        .finally(() => background.delete(task));
+      background.add(task);
+    }
     if (result.late?.length) startLate(memo, step, result.late);
     return true;
   }

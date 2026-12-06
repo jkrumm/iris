@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { PURGE_AFTER_MS } from "../memo/memo.js";
+import { createAudioRetention } from "../memo/audio-retention.js";
 import { createPurger } from "../memo/purge.js";
 import { legacyParkedMemo, markFailed, seedMemo, transition } from "../memo/test-support.js";
 import { fakeSpeechCache } from "../ports/fakes.js";
@@ -213,7 +214,15 @@ describe("DELETE /v1/memos/:id while receiving (a cancelled take)", () => {
     expect(audio.files.size).toBe(1);
     await del(app, id);
     clock.advance(PURGE_AFTER_MS);
-    const purger = createPurger({ store, audio, speechCache: fakeSpeechCache(), assets, clock });
+    const retention = createAudioRetention({ store, audio, clock });
+    const purger = createPurger({
+      store,
+      audio,
+      speechCache: fakeSpeechCache(),
+      assets,
+      retention,
+      clock,
+    });
     expect(await purger.sweep()).toEqual([id]);
     expect(audio.files.size).toBe(0);
     expect(db.query("SELECT id FROM memos WHERE id = ?").all(id)).toEqual([]);
@@ -267,7 +276,15 @@ describe("POST /v1/memos/:id/restore", () => {
     await audio.put({ id, index: 0, bytes: new Uint8Array([1]) });
     await del(app, id);
     clock.advance(PURGE_AFTER_MS);
-    const purger = createPurger({ store, audio, speechCache: fakeSpeechCache(), assets, clock });
+    const retention = createAudioRetention({ store, audio, clock });
+    const purger = createPurger({
+      store,
+      audio,
+      speechCache: fakeSpeechCache(),
+      assets,
+      retention,
+      clock,
+    });
     expect(await purger.sweep()).toEqual([id]);
 
     expect((await restore(app, id)).status).toBe(404);

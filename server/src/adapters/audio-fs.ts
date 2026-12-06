@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { AudioStore } from "../ports/audio.js";
 import { writeAtomic } from "./fs-atomic.js";
@@ -19,6 +19,7 @@ export function createFsAudioStore(root: string): AudioStore {
   };
 
   const combinedOf = (id: string) => join(dirOf(id), "combined.m4a");
+  const namesIn = (dir: string) => readdir(dir).catch(() => [] as string[]);
 
   return {
     async put({ id, index, bytes }) {
@@ -36,7 +37,23 @@ export function createFsAudioStore(root: string): AudioStore {
       await writeAtomic(combinedOf(id), bytes);
     },
     async remove(id) {
-      await rm(dirOf(id), { recursive: true, force: true });
+      const dir = dirOf(id);
+      const sizes = await Promise.all(
+        (await namesIn(dir)).map((name) =>
+          stat(join(dir, name)).then(
+            (s) => s.size,
+            () => 0,
+          ),
+        ),
+      );
+      await rm(dir, { recursive: true, force: true });
+      return sizes.reduce((sum, size) => sum + size, 0);
+    },
+    async has(id) {
+      return (await namesIn(dirOf(id))).length > 0;
+    },
+    async ids() {
+      return (await namesIn(root)).filter((name) => SAFE_ID.test(name));
     },
   };
 }
