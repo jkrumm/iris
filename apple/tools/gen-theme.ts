@@ -3,7 +3,7 @@
 //   cd apple/tools && bun install --frozen-lockfile && bun gen-theme.ts [--check]
 //
 // Only `basalt-ui/tokens` is imported (Mantine/React free). Values are read from the public
-// `buildPaletteCss()` output, so the Swift tokens resolve exactly like the web `--vx-*` variables.
+// `buildPaletteCss()` output, so the Swift tokens resolve exactly like the web `--basalt-*` variables.
 import { buildPaletteCss } from "basalt-ui/tokens";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -65,25 +65,25 @@ const root = declarations(":root");
 
 // [swift name, css variable]
 const colorTokens: [string, string][] = [
-  ["surfaceBg", "vx-surface-bg"],
-  ["surfacePanel", "vx-surface-panel"],
-  ["surfaceElevated", "vx-surface-elevated"],
-  ["surfaceSubtle", "vx-surface-subtle"],
-  ["surfaceBorder", "vx-surface-border"],
-  ["surfaceHairline", "vx-surface-hairline"],
-  ["ink", "vx-ink"],
-  ["ink2", "vx-ink2"],
-  ["muted", "vx-muted"],
-  ["faint", "vx-faint"],
-  ["accent", "vx-accent"],
-  ["accentFill", "vx-accent-fill"],
-  ["onAccent", "vx-on-accent"],
-  ["divider", "vx-divider"],
-  ["statusExcellent", "vx-status-excellent"],
-  ["statusGood", "vx-status-good"],
-  ["statusWarn", "vx-status-warn"],
-  ["statusBad", "vx-status-bad"],
-  ["statusNeutral", "vx-status-neutral"],
+  ["surfaceBg", "basalt-surface-bg"],
+  ["surfacePanel", "basalt-surface-panel"],
+  ["surfaceElevated", "basalt-surface-elevated"],
+  ["surfaceSubtle", "basalt-surface-subtle"],
+  ["surfaceBorder", "basalt-surface-border"],
+  ["surfaceHairline", "basalt-surface-hairline"],
+  ["ink", "basalt-ink"],
+  ["ink2", "basalt-ink2"],
+  ["muted", "basalt-muted"],
+  ["faint", "basalt-faint"],
+  ["accent", "basalt-accent"],
+  ["accentFill", "basalt-accent-fill"],
+  ["onAccent", "basalt-on-accent"],
+  ["divider", "basalt-divider"],
+  ["statusExcellent", "basalt-status-excellent"],
+  ["statusGood", "basalt-status-good"],
+  ["statusWarn", "basalt-status-warn"],
+  ["statusBad", "basalt-status-bad"],
+  ["statusNeutral", "basalt-status-neutral"],
 ];
 
 const px = (map: Map<string, string>, name: string): number => {
@@ -108,7 +108,7 @@ const constLines = (names: string[], prefix: string, map: Map<string, string>) =
   names.map((n) => `    static let ${lowerFirst(camel(n))}: Double = ${num(px(map, `${prefix}${n}`))}`);
 
 const swift = `// GENERATED FILE. DO NOT EDIT.
-// Source: basalt-ui ${version} (the \`--vx-*\` tokens, read via \`basalt-ui/tokens\`).
+// Source: basalt-ui ${version} (the \`--basalt-*\` tokens, read via \`basalt-ui/tokens\`).
 // Regenerate: cd apple/tools && bun install --frozen-lockfile && bun gen-theme.ts
 // CI gate:    cd apple/tools && bun gen-theme.ts --check
 
@@ -135,17 +135,17 @@ ${colorLines.join("\n")}
 
   /// Corner radii in points.
   enum Radius {
-${constLines(radiusNames, "vx-radius-", root).join("\n")}
+${constLines(radiusNames, "basalt-radius-", root).join("\n")}
   }
 
-  /// Stack rhythm in points (\`--vx-space-stack-*\`).
+  /// Stack rhythm in points (\`--basalt-space-stack-*\`).
   enum Spacing {
-${constLines(spaceNames, "vx-space-stack-", root).join("\n")}
+${constLines(spaceNames, "basalt-space-stack-", root).join("\n")}
   }
 
-  /// Type scale in points (\`--vx-text-*\`).
+  /// Type scale in points (\`--basalt-text-*\`).
   enum TextSize {
-${constLines(textNames, "vx-text-", root).join("\n")}
+${constLines(textNames, "basalt-text-", root).join("\n")}
   }
 }
 `;
