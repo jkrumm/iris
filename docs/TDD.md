@@ -247,7 +247,7 @@ Shipped; the authoritative list is `contracts/manifest.json` and the table in `d
 | `GET /v1/memos/:id/result?wait=<s>` | Long-poll until result-ready (≤ 600 s) |
 | `GET /v1/threads?limit&cursor` | `{items: Thread[], nextCursor}`, newest `updatedAt` first; `Thread = {id, kind, title, createdAt, updatedAt, lastMemoId}`. The cursor is the last row's `(updated_at, id)`, so it stays valid as threads are added or updated. A malformed cursor is 400. `Thread.kind` stays on the shape (`hermes`; `chat` on old rows) but is no longer a filter |
 | `GET /v1/threads/:id` | `{thread, memos, messages}`: the memos that ran in the thread (oldest first) and the conversation built from them, `messages: [{memoId, role: user\|assistant, content (markdown), createdAt}]`: per memo its `transcript` (`user`, dated by the memo's `createdAt`) and its `reply_text` (`assistant`, dated by the end of its `act` step; omitted while empty). Iris's own record: Hermes is not consulted, so the response never depends on it. Read in a fixed number of queries (the thread, its memos, the `act` finish times), however long the thread is. Unknown thread 404 |
-| `GET /v1/memos/:id/audio` | The concatenated audio for the scrubber (`Range`); 409 `bad_state` for a soft-deleted memo |
+| `GET /v1/memos/:id/audio` | The concatenated audio for the scrubber (`Range`); 409 `bad_state` for a soft-deleted memo; 404 `not_found` for a `notified` memo, whose audio is not kept (§Retention) |
 | `GET /v1/memos/:id/speech` | TTS of the speech-ready variant of the answer (below), cached as an mp3; 409 `bad_state` for a soft-deleted memo |
 | `GET /v1/memos/:id/assets/:assetId` | One rendered file of a reply's Mermaid block (ids from the memo's `replyBlocks`): `image/svg+xml` (with `content-security-policy: default-src 'none'; style-src 'unsafe-inline'`) or `image/png`; or a reply artifact (ids from `replyArtifacts`): `application/json`, `text/markdown; charset=utf-8` or `text/html; charset=utf-8` (html with `content-security-policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:`; §Reply artifacts), `cache-control: private, max-age=31536000, immutable` (an id is never reused), `x-content-type-options: nosniff`; 404 for an unknown memo or asset, 409 `bad_state` for a soft-deleted memo, 503 without media |
 | `GET /v1/events` | SSE: `ready`, `memo.updated`, `memo.done`, and while `act` runs `memo.delta` `{id, attempt, seq, text}` and `memo.activity` `{id, attempt, tool}` (for the Mac and the foreground iOS app) |
@@ -490,7 +490,7 @@ player, Details, Retry). A History row of any Hermes memo pushes `ThreadView` an
 IrisCore's `ConversationTimeline` (`entries(of: ThreadDetail)` / `entries(of: Memo)`): a user turn per memo with a transcript, an assistant turn per reply, and for a memo that
 has no reply yet either a **pending** turn (the step dashes from the memo's state, a caption) or, for `failed`, the server's error. The app maps an entry to IrisUI's
 `ConversationTurn` (Mermaid assets, step progress, captions) and both platforms render it with `ConversationTurnList` (`Style.phone` / `Style.mac`); on the phone the last turn of
-each memo carries a **Details** button that opens `MemoDetailsSheet` for that memo: kind chip, day · time · cost, the error, the recording's player and Play reply, the step
+each memo carries a **Details** button that opens `MemoDetailsSheet` for that memo: kind chip, day · time · cost, the error, the recording's player (a `notified` memo's recording is gone, §Retention: the player has nothing to load until the client stops offering it) and Play reply, the step
 waterfall (expanded on a failed memo) with [Retry from step], copy rows, the actions line, the ids, and the Retry bar (`MemoDetailsSection` is shared with `MemoDetailView`).
 `ThreadModel` loads `GET /v1/threads/:id` once the anchor has a `threadId`; before that it refreshes the anchor (`GET /v1/memos/:id`) and shows its own turns, which a thread
 that cannot be read also leaves on screen. A `memo.updated` event for the anchor or any memo of the thread bumps History's revision of it, the screen reloads, and the pending
@@ -575,7 +575,7 @@ highlighting is in the `ReplyFlowReviewUITests` renders (`docs/design/README.md`
 
 Chosen: the download. A memo is a voice note of seconds to a few minutes (AAC, tens of KB per second at most), the first play waiting for it is
 acceptable on the tailnet, and the second play is instant. `MediaDownloader` writes `Caches/iris-media/<memo>.audio.m4a` and
-`<memo>.speech.mp3`. The recording is immutable and kept (`MediaRequest.isReusable`); the speech is derived per call from the current reply and
+`<memo>.speech.mp3`. The recording is immutable (`MediaRequest.isReusable`) but the server deletes it once the memo is `notified` (§Retention), so only a downloaded copy outlives that; the speech is derived per call from the current reply and
 fetched again on every load, replacing the file. The OS may purge `Caches`; a missing file is simply downloaded again. A non-2xx answer throws
 and leaves no file. Revisit the resource loader only if recordings grow past a few minutes.
 
