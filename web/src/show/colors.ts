@@ -2,13 +2,13 @@ import { cssVar } from "../theme";
 
 /** Series order: accent first, then the status colors, then the neutrals. Eight distinct entries. */
 const SERIES_TOKENS: [name: string, fallback: string][] = [
-  ["--iris-accent", "#4574a6"],
-  ["--iris-status-good", "#2f774b"],
-  ["--iris-status-warn", "#93600a"],
-  ["--iris-status-bad", "#b5403d"],
+  ["--iris-accent", "#4374a6"],
+  ["--iris-status-good", "#2c7549"],
+  ["--iris-status-warn", "#8f5c00"],
+  ["--iris-status-bad", "#b43f3d"],
   ["--iris-status-neutral", "#71717a"],
   ["--iris-status-excellent", "#29a634"],
-  ["--iris-faint", "#69696c"],
+  ["--iris-faint", "#656569"],
   ["--iris-ink-2", "#404043"],
 ];
 

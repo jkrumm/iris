@@ -103,7 +103,7 @@ body {
 }
 
 .table td.empty {
-  color: var(--iris-faint, #696969);
+  color: var(--iris-faint, #656569);
 }
 
 /* Chart */
@@ -158,11 +158,11 @@ body {
 }
 
 .stat-delta.good {
-  color: var(--iris-status-good, #2f774b);
+  color: var(--iris-status-good, #2c7549);
 }
 
 .stat-delta.bad {
-  color: var(--iris-status-bad, #b5403d);
+  color: var(--iris-status-bad, #b43f3d);
 }
 
 .stat-delta.flat {
@@ -171,7 +171,7 @@ body {
 
 .stat-hint {
   margin-top: var(--iris-space-xs, 4px);
-  color: var(--iris-faint, #696969);
+  color: var(--iris-faint, #656569);
   font-size: var(--iris-text-micro, 11px);
 }
 
@@ -242,27 +242,27 @@ body {
 
 /* The tone lives on the card (which paints bar and tint) and on the inner block. */
 .show-callout:has(.callout.success) {
-  --tone: var(--iris-status-good, #2f774b);
+  --tone: var(--iris-status-good, #2c7549);
 }
 
 .show-callout:has(.callout.warning) {
-  --tone: var(--iris-status-warn, #93600a);
+  --tone: var(--iris-status-warn, #8f5c00);
 }
 
 .show-callout:has(.callout.danger) {
-  --tone: var(--iris-status-bad, #b5403d);
+  --tone: var(--iris-status-bad, #b43f3d);
 }
 
 .callout.success {
-  --tone: var(--iris-status-good, #2f774b);
+  --tone: var(--iris-status-good, #2c7549);
 }
 
 .callout.warning {
-  --tone: var(--iris-status-warn, #93600a);
+  --tone: var(--iris-status-warn, #8f5c00);
 }
 
 .callout.danger {
-  --tone: var(--iris-status-bad, #b5403d);
+  --tone: var(--iris-status-bad, #b43f3d);
 }
 
 /* Documents */
@@ -459,7 +459,7 @@ body {
 
 .hljs-comment,
 .hljs-quote {
-  color: var(--iris-faint, #696969);
+  color: var(--iris-faint, #656569);
   font-style: italic;
 }
 
@@ -474,7 +474,7 @@ body {
 .hljs-regexp,
 .hljs-addition,
 .hljs-template-variable {
-  color: var(--iris-status-good, #2f774b);
+  color: var(--iris-status-good, #2c7549);
 }
 
 .hljs-number,
@@ -483,7 +483,7 @@ body {
 .hljs-bullet,
 .hljs-built_in,
 .hljs-type {
-  color: var(--iris-status-warn, #93600a);
+  color: var(--iris-status-warn, #8f5c00);
 }
 
 .hljs-title,
@@ -499,7 +499,7 @@ body {
 }
 
 .hljs-deletion {
-  color: var(--iris-status-bad, #b5403d);
+  color: var(--iris-status-bad, #b43f3d);
 }
 
 .hljs-meta,
