@@ -48,7 +48,7 @@ struct ArtifactThemeTests {
   @Test("Known values")
   func knownValues() {
     let light = ArtifactTheme.variables(for: .light)
-    #expect(light["--iris-bg"] == "rgb(242, 242, 245)")
+    #expect(light["--iris-bg"] == "rgb(239, 239, 243)")
     #expect(light["--iris-divider"] == "rgba(38, 38, 41, 0.09)")
     #expect(light["--iris-radius-card"] == "10px")
     #expect(light["color-scheme"] == "light")
