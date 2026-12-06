@@ -1,0 +1,3 @@
+kind: Changed
+body: The recording player is gone for finished memos, whose audio is no longer kept; the transcript and the reply are unchanged, and a failed memo still plays its recording.
+time: 2026-12-06T18:00:00.00000+01:00

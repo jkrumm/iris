@@ -125,7 +125,7 @@ struct MemoMediaSourceTests {
   func authenticated() throws {
     let source = AuthenticatedMediaSource(
       baseURL: try #require(URL(string: "https://example.com")), bearerToken: "token")
-    let audio = try #require(source.audio(for: MemoFactory.memo("abc")))
+    let audio = try #require(source.audio(for: MemoFactory.memo("abc", state: .failed)))
     #expect(audio.url.absoluteString == "https://example.com/v1/memos/abc/audio")
     #expect(audio.headers == ["Authorization": "Bearer token"])
     #expect(audio.cacheName == "abc.audio.m4a" && audio.isReusable)
@@ -133,6 +133,18 @@ struct MemoMediaSourceTests {
     #expect(speech.url.path == "/v1/memos/abc/speech")
     #expect(speech.cacheName == "abc.speech.mp3" && !speech.isReusable)
     #expect(source.speech(for: MemoFactory.memo("abc")) == nil)
+  }
+
+  @Test("the authenticated source offers no recording for a finished memo, whose audio the server deleted")
+  func noRecordingForNotified() throws {
+    let source = AuthenticatedMediaSource(
+      baseURL: try #require(URL(string: "https://example.com")), bearerToken: "token")
+    #expect(source.audio(for: MemoFactory.memo("n", state: .notified)) == nil)
+    #expect(source.audio(for: MemoFactory.memo("r", state: .receiving)) == nil)
+    #expect(source.audio(for: MemoFactory.memo("t", typed: true)) == nil)
+    for state in [MemoState.received, .acted, .summarized, .failed, .needsRoute] {
+      #expect(source.audio(for: MemoFactory.memo("m", state: state)) != nil)
+    }
   }
 
   @Test("the speech request carries the variant as a query item and keeps each form in its own file")

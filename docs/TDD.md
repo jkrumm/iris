@@ -490,7 +490,7 @@ player, Details, Retry). A History row of any Hermes memo pushes `ThreadView` an
 IrisCore's `ConversationTimeline` (`entries(of: ThreadDetail)` / `entries(of: Memo)`): a user turn per memo with a transcript, an assistant turn per reply, and for a memo that
 has no reply yet either a **pending** turn (the step dashes from the memo's state, a caption) or, for `failed`, the server's error. The app maps an entry to IrisUI's
 `ConversationTurn` (Mermaid assets, step progress, captions) and both platforms render it with `ConversationTurnList` (`Style.phone` / `Style.mac`); on the phone the last turn of
-each memo carries a **Details** button that opens `MemoDetailsSheet` for that memo: kind chip, day · time · cost, the error, the recording's player (a `notified` memo's recording is gone, §Retention: the player has nothing to load until the client stops offering it) and Play reply, the step
+each memo carries a **Details** button that opens `MemoDetailsSheet` for that memo: kind chip, day · time · cost, the error, the recording's player (only while the recording exists: a `notified` memo's audio is deleted, §Retention, so `AuthenticatedMediaSource.audio(for:)` is `nil` and no player or request appears; a `failed` memo still plays) and Play reply, the step
 waterfall (expanded on a failed memo) with [Retry from step], copy rows, the actions line, the ids, and the Retry bar (`MemoDetailsSection` is shared with `MemoDetailView`).
 `ThreadModel` loads `GET /v1/threads/:id` once the anchor has a `threadId`; before that it refreshes the anchor (`GET /v1/memos/:id`) and shows its own turns, which a thread
 that cannot be read also leaves on screen. A `memo.updated` event for the anchor or any memo of the thread bumps History's revision of it, the screen reloads, and the pending
@@ -575,7 +575,7 @@ highlighting is in the `ReplyFlowReviewUITests` renders (`docs/design/README.md`
 
 Chosen: the download. A memo is a voice note of seconds to a few minutes (AAC, tens of KB per second at most), the first play waiting for it is
 acceptable on the tailnet, and the second play is instant. `MediaDownloader` writes `Caches/iris-media/<memo>.audio.m4a` and
-`<memo>.speech.mp3`. The recording is immutable (`MediaRequest.isReusable`) but the server deletes it once the memo is `notified` (§Retention), so only a downloaded copy outlives that; the speech is derived per call from the current reply and
+`<memo>.speech.mp3`. The recording is immutable (`MediaRequest.isReusable`) but the server deletes it once the memo is `notified` (§Retention), so the real source offers no recording for a `notified` memo and requests nothing (a copy downloaded earlier is not offered either); the speech is derived per call from the current reply and
 fetched again on every load, replacing the file. The OS may purge `Caches`; a missing file is simply downloaded again. A non-2xx answer throws
 and leaves no file. Revisit the resource loader only if recordings grow past a few minutes.
 

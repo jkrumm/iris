@@ -29,13 +29,15 @@ extension MemoMediaSource {
 
 /// The server's media routes with the device token in the `Authorization` header (``MediaDownloader`` sends it; the
 /// player only ever sees the downloaded file). The speech route answers 409 when the memo has no reply, so it is only
-/// offered for a speakable memo. The recording is immutable and kept; the speech is derived per call and fetched fresh.
+/// offered for a speakable memo. The recording route answers 404 for a `notified` memo (the server deletes the audio once
+/// the memo is transcribed and answered, TDD §Retention), so a finished memo has no recording to offer; a `failed` memo
+/// keeps its audio for 7 days and still plays. The speech is derived per call and fetched fresh.
 nonisolated struct AuthenticatedMediaSource: MemoMediaSource {
   let baseURL: URL
   let bearerToken: String
 
   func audio(for memo: Memo) -> MediaRequest? {
-    guard !memo.isTyped, memo.state != .receiving, !memo.isDeleted else { return nil }
+    guard !memo.isTyped, memo.state != .receiving, memo.state != .notified, !memo.isDeleted else { return nil }
     return request(memo, "audio", fileExtension: "m4a", isReusable: true)
   }
 
