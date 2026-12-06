@@ -1,27 +1,27 @@
 // DEV ONLY. Mirrors what the host emits (apple/Packages/IrisUI/Sources/IrisUI/Components/Artifact/ArtifactTheme.swift),
-// with the resolved values of BasaltTokens.generated.swift (basalt-ui 2.29.0). The real host sets these on <html> itself and
+// with the resolved values of BasaltTokens.generated.swift (basalt-ui 3.13.0). theme.test.ts compares every value to it. The real host sets these on <html> itself and
 // never sends `vars`; the harness and the tests do. theme.test.ts fails when the key set drifts from ArtifactTheme.swift.
 import type { Scheme, Theme } from "../payload";
 
 const light = {
-  "--iris-bg": "rgb(242, 242, 245)",
-  "--iris-panel": "rgb(250, 250, 253)",
-  "--iris-elevated": "rgb(255, 255, 255)",
-  "--iris-subtle": "rgb(244, 244, 248)",
-  "--iris-border": "rgb(226, 226, 229)",
-  "--iris-hairline": "rgb(234, 234, 238)",
+  "--iris-bg": "rgb(239, 239, 243)",
+  "--iris-panel": "rgb(246, 246, 250)",
+  "--iris-elevated": "rgb(248, 248, 252)",
+  "--iris-subtle": "rgb(242, 242, 246)",
+  "--iris-border": "rgb(222, 222, 226)",
+  "--iris-hairline": "rgb(232, 232, 236)",
   "--iris-divider": "rgba(38, 38, 41, 0.09)",
   "--iris-ink": "rgb(38, 38, 41)",
   "--iris-ink-2": "rgb(64, 64, 67)",
   "--iris-muted": "rgb(82, 82, 85)",
-  "--iris-faint": "rgb(105, 105, 108)",
+  "--iris-faint": "rgb(101, 101, 105)",
   "--iris-accent": "rgb(67, 116, 166)",
   "--iris-accent-fill": "rgb(67, 116, 166)",
   "--iris-on-accent": "rgb(255, 255, 255)",
   "--iris-status-excellent": "rgb(41, 166, 52)",
-  "--iris-status-good": "rgb(47, 119, 75)",
-  "--iris-status-warn": "rgb(147, 95, 0)",
-  "--iris-status-bad": "rgb(181, 64, 61)",
+  "--iris-status-good": "rgb(44, 117, 73)",
+  "--iris-status-warn": "rgb(143, 92, 0)",
+  "--iris-status-bad": "rgb(180, 63, 61)",
   "--iris-status-neutral": "rgb(113, 113, 122)",
 };
 

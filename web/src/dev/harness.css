@@ -1,5 +1,5 @@
 html {
-  background: var(--iris-bg, #f2f2f5);
+  background: var(--iris-bg);
 }
 
 #chrome {

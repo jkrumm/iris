@@ -8,7 +8,7 @@ One static page (Vite, React 19, strict TypeScript, bun) that the iOS and Mac We
 - Builds are byte-reproducible (exact dependency pins, `bun.lock`, no path or time embedded), so the Linux build equals the macOS one; keep it so.
 - Screenshot baselines in `tests/__screenshots__/` are Linux renders. Re-record only with `make web-snapshots`; the Playwright image tag is `PLAYWRIGHT_VERSION` in the Makefile and must move with the pinned `@playwright/test`.
 - `WEB_E2E=0` skips the Playwright e2e in `make check-web` (the lead tier does); screenshots compare only with `WEB_VISUAL=1`.
-- `bun run dev` serves a harness (never in the bundle) that renders every `contracts/` fixture plus `web/fixtures/`. `src/dev/theme.ts` mirrors the host's token values, and a test compares its key set with `ArtifactTheme.swift`.
+- `bun run dev` serves a harness (never in the bundle) that renders every `contracts/` fixture plus `web/fixtures/`. `src/dev/theme.ts` mirrors the host's token values; a test compares its key set with `ArtifactTheme.swift` and every colour and size with `BasaltTokens.generated.swift`.
 
 ## Rules of the page
 
