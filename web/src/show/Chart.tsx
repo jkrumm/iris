@@ -38,8 +38,8 @@ Chart.register(
 function buildConfig(spec: ChartSpec): ChartConfiguration {
   const colors = seriesColors();
   const muted = cssVar("--iris-muted", "#525255");
-  const grid = cssVar("--iris-hairline", "#eaeaee");
-  const panel = cssVar("--iris-panel", "#fafafd");
+  const grid = cssVar("--iris-hairline", "#e8e8ec");
+  const panel = cssVar("--iris-panel", "#f6f6fa");
   const font = {
     family: cssVar("--iris-font-body", "-apple-system, system-ui, sans-serif"),
     size: 11,

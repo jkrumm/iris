@@ -31,8 +31,8 @@ body {
 .card {
   display: flow-root;
   padding: var(--iris-space-md, 12px);
-  background: var(--iris-panel, #fafafd);
-  border: 1px solid var(--iris-border, #e2e2e5);
+  background: var(--iris-panel, #f6f6fa);
+  border: 1px solid var(--iris-border, #dedee2);
   border-radius: var(--iris-radius-card, 10px);
 }
 
@@ -48,8 +48,8 @@ body {
 .notice {
   margin: 0;
   padding: var(--iris-space-md, 12px);
-  background: var(--iris-subtle, #f4f4f8);
-  border: 1px solid var(--iris-border, #e2e2e5);
+  background: var(--iris-subtle, #f2f2f6);
+  border: 1px solid var(--iris-border, #dedee2);
   border-radius: var(--iris-radius-card, 10px);
   color: var(--iris-muted, #525255);
   font-size: var(--iris-text-sm, 13px);
@@ -70,7 +70,7 @@ body {
   padding: var(--iris-space-sm, 8px) var(--iris-space-sm, 8px);
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid var(--iris-hairline, #eaeaee);
+  border-bottom: 1px solid var(--iris-hairline, #e8e8ec);
 }
 
 .table th:first-child,
@@ -94,7 +94,7 @@ body {
   color: var(--iris-muted, #525255);
   font-size: var(--iris-text-xs, 12px);
   font-weight: 600;
-  border-bottom-color: var(--iris-border, #e2e2e5);
+  border-bottom-color: var(--iris-border, #dedee2);
 }
 
 .table .num {
@@ -103,7 +103,7 @@ body {
 }
 
 .table td.empty {
-  color: var(--iris-faint, #696969);
+  color: var(--iris-faint, #656569);
 }
 
 /* Chart */
@@ -125,8 +125,8 @@ body {
 .stat-tile {
   min-width: 0;
   padding: var(--iris-space-md, 12px);
-  background: var(--iris-subtle, #f4f4f8);
-  border: 1px solid var(--iris-hairline, #eaeaee);
+  background: var(--iris-subtle, #f2f2f6);
+  border: 1px solid var(--iris-hairline, #e8e8ec);
   border-radius: var(--iris-radius-ctrl, 6px);
   overflow-wrap: anywhere;
 }
@@ -158,11 +158,11 @@ body {
 }
 
 .stat-delta.good {
-  color: var(--iris-status-good, #2f774b);
+  color: var(--iris-status-good, #2c7549);
 }
 
 .stat-delta.bad {
-  color: var(--iris-status-bad, #b5403d);
+  color: var(--iris-status-bad, #b43f3d);
 }
 
 .stat-delta.flat {
@@ -171,7 +171,7 @@ body {
 
 .stat-hint {
   margin-top: var(--iris-space-xs, 4px);
-  color: var(--iris-faint, #696969);
+  color: var(--iris-faint, #656569);
   font-size: var(--iris-text-micro, 11px);
 }
 
@@ -201,12 +201,12 @@ body {
 /* Callout */
 
 .show-callout {
-  --tone: var(--iris-accent, #4574a6);
+  --tone: var(--iris-accent, #4374a6);
   position: relative;
   padding-left: calc(var(--iris-space-md, 12px) + 3px);
   overflow: hidden;
-  background: color-mix(in srgb, var(--tone) 10%, var(--iris-panel, #fafafd));
-  border-color: color-mix(in srgb, var(--tone) 28%, var(--iris-border, #e2e2e5));
+  background: color-mix(in srgb, var(--tone) 10%, var(--iris-panel, #f6f6fa));
+  border-color: color-mix(in srgb, var(--tone) 28%, var(--iris-border, #dedee2));
 }
 
 .show-callout::before {
@@ -222,7 +222,7 @@ body {
 }
 
 .callout.info {
-  --tone: var(--iris-accent, #4574a6);
+  --tone: var(--iris-accent, #4374a6);
 }
 
 .callout-tone {
@@ -242,27 +242,27 @@ body {
 
 /* The tone lives on the card (which paints bar and tint) and on the inner block. */
 .show-callout:has(.callout.success) {
-  --tone: var(--iris-status-good, #2f774b);
+  --tone: var(--iris-status-good, #2c7549);
 }
 
 .show-callout:has(.callout.warning) {
-  --tone: var(--iris-status-warn, #93600a);
+  --tone: var(--iris-status-warn, #8f5c00);
 }
 
 .show-callout:has(.callout.danger) {
-  --tone: var(--iris-status-bad, #b5403d);
+  --tone: var(--iris-status-bad, #b43f3d);
 }
 
 .callout.success {
-  --tone: var(--iris-status-good, #2f774b);
+  --tone: var(--iris-status-good, #2c7549);
 }
 
 .callout.warning {
-  --tone: var(--iris-status-warn, #93600a);
+  --tone: var(--iris-status-warn, #8f5c00);
 }
 
 .callout.danger {
-  --tone: var(--iris-status-bad, #b5403d);
+  --tone: var(--iris-status-bad, #b43f3d);
 }
 
 /* Documents */
@@ -360,25 +360,25 @@ body {
 
 .markdown .task-list-item input {
   margin: 0 var(--iris-space-sm, 8px) 0 0;
-  accent-color: var(--iris-accent-fill, #4574a6);
+  accent-color: var(--iris-accent-fill, #4374a6);
 }
 
 .markdown a {
-  color: var(--iris-accent, #4574a6);
+  color: var(--iris-accent, #4374a6);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .markdown blockquote {
   padding: 2px 0 2px var(--iris-space-md, 12px);
-  border-left: 3px solid var(--iris-border, #e2e2e5);
+  border-left: 3px solid var(--iris-border, #dedee2);
   color: var(--iris-muted, #525255);
 }
 
 .markdown hr {
   margin: var(--iris-space-lg, 16px) 0;
   border: 0;
-  border-top: 1px solid var(--iris-hairline, #eaeaee);
+  border-top: 1px solid var(--iris-hairline, #e8e8ec);
 }
 
 .markdown img {
@@ -395,7 +395,7 @@ body {
 
 .markdown code {
   padding: 1px 5px;
-  background: var(--iris-subtle, #f4f4f8);
+  background: var(--iris-subtle, #f2f2f6);
   border-radius: var(--iris-radius-fine, 4px);
   font-family: var(--iris-font-mono, ui-monospace, Menlo, monospace);
   font-size: 0.88em;
@@ -403,8 +403,8 @@ body {
 
 .markdown pre {
   padding: var(--iris-space-md, 12px);
-  background: var(--iris-subtle, #f4f4f8);
-  border: 1px solid var(--iris-hairline, #eaeaee);
+  background: var(--iris-subtle, #f2f2f6);
+  border: 1px solid var(--iris-hairline, #e8e8ec);
   border-radius: var(--iris-radius-ctrl, 6px);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -430,14 +430,14 @@ body {
 .markdown td {
   overflow-wrap: anywhere;
   padding: var(--iris-space-xs, 4px) var(--iris-space-sm, 8px);
-  border: 1px solid var(--iris-hairline, #eaeaee);
+  border: 1px solid var(--iris-hairline, #e8e8ec);
   text-align: left;
   vertical-align: top;
 }
 
 .markdown th {
   overflow-wrap: break-word;
-  background: var(--iris-subtle, #f4f4f8);
+  background: var(--iris-subtle, #f2f2f6);
   font-weight: 600;
 }
 
@@ -459,7 +459,7 @@ body {
 
 .hljs-comment,
 .hljs-quote {
-  color: var(--iris-faint, #696969);
+  color: var(--iris-faint, #656569);
   font-style: italic;
 }
 
@@ -467,14 +467,14 @@ body {
 .hljs-selector-tag,
 .hljs-doctag,
 .hljs-name {
-  color: var(--iris-accent, #4574a6);
+  color: var(--iris-accent, #4374a6);
 }
 
 .hljs-string,
 .hljs-regexp,
 .hljs-addition,
 .hljs-template-variable {
-  color: var(--iris-status-good, #2f774b);
+  color: var(--iris-status-good, #2c7549);
 }
 
 .hljs-number,
@@ -483,7 +483,7 @@ body {
 .hljs-bullet,
 .hljs-built_in,
 .hljs-type {
-  color: var(--iris-status-warn, #93600a);
+  color: var(--iris-status-warn, #8f5c00);
 }
 
 .hljs-title,
@@ -499,7 +499,7 @@ body {
 }
 
 .hljs-deletion {
-  color: var(--iris-status-bad, #b5403d);
+  color: var(--iris-status-bad, #b43f3d);
 }
 
 .hljs-meta,
