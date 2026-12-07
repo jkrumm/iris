@@ -118,16 +118,13 @@ class IrisUITestCase: XCTestCase {
   func revealRow(containing text: String, in app: XCUIApplication) -> XCUIElement {
     let row = historyRow(containing: text, in: app)
     let list = app.descendants(matching: .any)["history.list"]
+    // Bounded by swipes, never by the clock: a swipe on a loaded runner can leave the list where it was, and the timed-out
+    // queries before it must not use up the chance to swipe again (run 47798510187: 80 s without an answer, then one swipe
+    // that moved nothing). Swipe only on a confirmed absence; a probe that never got an answer (nil) ends the loop.
     var scrolls = 0
-    let deadline = Date().addingTimeInterval(60)
-    // Swipe only on a confirmed absence: an inconclusive probe (the queries timed out) asks again without moving the list.
-    while scrolls < 8, Date() < deadline {
-      let found = presence(of: row, within: 2)
-      if found == true { break }
-      if found == false {
-        list.swipeUp()
-        scrolls += 1
-      }
+    while scrolls < 8, presence(of: row, within: 2) == false {
+      list.swipeUp()
+      scrolls += 1
     }
     XCTAssertTrue(waitForPresence(row, timeout: 10), "no History row containing \(text)")
     row.scrollIntoClearBand(of: list, app: app)
