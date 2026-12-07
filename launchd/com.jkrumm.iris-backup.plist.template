@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.jkrumm.iris-backup</string>
+  <!-- Daily 03:10: scripts/db-backup.ts dumps iris.db, keeps 14 dailies and mirrors them to the backups share, ahead of the
+       share's offsite run. Runs from the deploy clone like the poller; wrapped in `jobrun` (recorded in ~/.local/state/jobs,
+       graded by `jobs-grade`). The flags here and the Makefile `backup` target must stay in step. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__HOME__/.local/bin/jobrun</string>
+    <string>com.jkrumm.iris-backup</string>
+    <string>--owner</string><string>iris</string>
+    <string>--every</string><string>86400</string>
+    <string>--timeout</string><string>600</string>
+    <string>--</string>
+    <string>bun</string>
+    <string>__HOME__/.iris/app/scripts/db-backup.ts</string>
+  </array>
+  <!-- launchd has no PATH: jobrun lives in ~/.local/bin, bun in ~/.bun/bin; rsync and ssh are the system's. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>__HOME__/.local/bin:__HOME__/.bun/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+    <key>HOME</key><string>__HOME__</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>3</integer>
+    <key>Minute</key><integer>10</integer>
+  </dict>
+  <key>RunAtLoad</key><false/>
+  <key>WorkingDirectory</key><string>__HOME__/.iris/app</string>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/iris-backup.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/iris-backup.log</string>
+</dict>
+</plist>
