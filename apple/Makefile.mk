@@ -1,5 +1,6 @@
 # --- Apple (apple/project.yml, apple/Packages/*); toolchain recipes: .claude/skills/apple-dev ---
 # The pinned simulator: snapshots only match on the runtime that recorded them (TDD §9). Change both together and re-record.
+# A host that lists the pinned runtime as Unavailable (a `simctl list devices` line) gets it back with `xcodebuild -downloadPlatform iOS -buildVersion 27.0 -exportPath <empty dir> -architectureVariant arm64` (8 GB); then delete that export dir.
 SIM_NAME   ?= iPhone 17
 SIM_OS     ?= 27.0
 SIM_DEST   := platform=iOS Simulator,name=$(SIM_NAME),OS=$(SIM_OS)
