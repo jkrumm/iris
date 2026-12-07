@@ -95,7 +95,10 @@ export function runBackup({ dataDir, backupDir, dest, now }: BackupOptions): Bac
   const file = join(backupDir, `iris-${day(now)}.db`);
   // Dumped beside the final name, so a failed run leaves an earlier dump of the same day as it was.
   const partial = `${file}.partial`;
-  rmSync(partial, { force: true });
+  // A killed run leaves its unverified copy behind; none of them may reach the share.
+  for (const name of readdirSync(backupDir)) {
+    if (name.includes(".db.partial")) rmSync(join(backupDir, name));
+  }
   let memos: number;
   try {
     const [before, after] = dump(join(dataDir, "iris.db"), partial);

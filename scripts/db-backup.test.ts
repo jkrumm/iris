@@ -92,6 +92,14 @@ describe("db-backup", () => {
     expect(readdirSync(dest).toSorted()).toEqual(expected);
   });
 
+  it("removes what a killed run left behind", () => {
+    mkdirSync(backupDir);
+    writeFileSync(join(backupDir, "iris-2026-12-06.db.partial"), "half a dump");
+
+    run();
+    expect(readdirSync(dest)).toEqual([DUMP]);
+  });
+
   it("fails and writes no dump when there is no database", () => {
     dataDir = join(root, "nowhere");
 
