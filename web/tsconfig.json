@@ -1,7 +1,7 @@
 {
   "extends": "basalt-config/tsconfig.base.json",
   "compilerOptions": {
-    // The renderer predates these three base flags (13 errors across src, tests and vite.config.ts); it keeps its looser setting.
+    // The renderer keeps its looser setting (13 errors across src, tests and vite.config.ts). basalt-config 1.1.1 no longer sets the last two flags below; they stay off as a guard if the base sets them again.
     "noImplicitOverride": false,
     "noPropertyAccessFromIndexSignature": false,
     "exactOptionalPropertyTypes": false,
