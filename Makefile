@@ -167,14 +167,16 @@ launchd-install: ## Render the plist templates (__HOME__ substituted) and (re)lo
 	@sed "s|__HOME__|$(HOME)|g" "$(LAUNCHD_DIR)/$(LABEL_DEPLOY).plist.template" > "$(LAUNCHAGENTS)/$(LABEL_DEPLOY).plist"
 	@sed "s|__HOME__|$(HOME)|g" "$(LAUNCHD_DIR)/$(LABEL_CRASHES).plist.template" > "$(LAUNCHAGENTS)/$(LABEL_CRASHES).plist"
 	@sed "s|__HOME__|$(HOME)|g" "$(LAUNCHD_DIR)/$(LABEL_BACKUP).plist.template" > "$(LAUNCHAGENTS)/$(LABEL_BACKUP).plist"
-	@launchctl bootout "gui/$$(id -u)/$(LABEL)" 2>/dev/null || true
-	@launchctl bootstrap "gui/$$(id -u)" "$(LAUNCHAGENTS)/$(LABEL).plist"
-	@launchctl bootout "gui/$$(id -u)/$(LABEL_DEPLOY)" 2>/dev/null || true
-	@launchctl bootstrap "gui/$$(id -u)" "$(LAUNCHAGENTS)/$(LABEL_DEPLOY).plist"
-	@launchctl bootout "gui/$$(id -u)/$(LABEL_CRASHES)" 2>/dev/null || true
-	@launchctl bootstrap "gui/$$(id -u)" "$(LAUNCHAGENTS)/$(LABEL_CRASHES).plist"
-	@launchctl bootout "gui/$$(id -u)/$(LABEL_BACKUP)" 2>/dev/null || true
-	@launchctl bootstrap "gui/$$(id -u)" "$(LAUNCHAGENTS)/$(LABEL_BACKUP).plist"
+	@domain="gui/$$(id -u)"; \
+	for label in $(LABEL) $(LABEL_DEPLOY) $(LABEL_CRASHES) $(LABEL_BACKUP); do \
+	  launchctl bootout "$$domain/$$label" 2>/dev/null || true; \
+	  attempts=0; \
+	  until launchctl bootstrap "$$domain" "$(LAUNCHAGENTS)/$$label.plist"; do \
+	    attempts=$$((attempts + 1)); \
+	    if [ "$$attempts" -ge 70 ]; then echo "failed to bootstrap $$label after $$attempts attempts" >&2; exit 1; fi; \
+	    sleep 1; \
+	  done; \
+	done
 	@rm -f "$(HOME)/.iris/launchd-pending"
 	@echo "installed $(LABEL), $(LABEL_DEPLOY), $(LABEL_CRASHES), $(LABEL_BACKUP)"
 
