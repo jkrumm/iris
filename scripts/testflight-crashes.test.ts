@@ -64,6 +64,7 @@ let baseUrl = "";
 beforeAll(() => {
   server = Bun.serve({
     port: 0,
+    hostname: "127.0.0.1",
     fetch(request) {
       const url = new URL(request.url);
       const token = request.headers.get("authorization")?.replace("Bearer ", "") ?? "";

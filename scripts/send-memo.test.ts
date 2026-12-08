@@ -228,6 +228,7 @@ function startFake(fake: FakeOptions) {
 
   const server = Bun.serve({
     port: 0,
+    hostname: "127.0.0.1",
     async fetch(request) {
       const url = new URL(request.url);
       const route = `${request.method} ${url.pathname.replace(/[0-9a-f-]{36}/, ":id")}`;

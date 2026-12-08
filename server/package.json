@@ -18,7 +18,7 @@
   "dependencies": {
     "@parse/node-apn": "8.1.1",
     "@resvg/resvg-js": "2.6.2",
-    "basalt-server": "1.7.0",
+    "basalt-server": "1.11.0",
     "elysia": "1.4.32",
     "pele": "1.12.0",
     "zod": "4.6.7"
