@@ -59,9 +59,19 @@ check-server: ## basalt-server doctor, oxlint, oxfmt --check, tsc --noEmit, bun 
 	cd server && bun run lint
 	cd server && bun run format:check
 	cd server && bun run typecheck
+	$(MAKE) --no-print-directory test-server
+	bun install --frozen-lockfile
+	$(MAKE) --no-print-directory test-scripts
+
+# The four test steps of project.yaml `steps:`, each one slot named `iris <step>`. The factory runs them on a Linux step host
+# (`remote: true`), installs first and starts the step without a network; there it holds the slot (FACTORY_STEP_CORES), so these run bare.
+.PHONY: test-server test-scripts test-web test-strings
+test-server: ## server/ unit and integration tests (bun test, coverage floor); installs its own deps (a no-op once installed)
+	cd server && bun install --frozen-lockfile
 	@echo "cd server && bun run test"
 	@cd server && $(call slot,server) sh -c 'bun run test $(call junit,server)'
-	bun install --frozen-lockfile
+
+test-scripts: ## scripts/ tests (bun test scripts)
 	@echo "bun test scripts"
 	@$(call slot,scripts) sh -c 'bun test scripts $(call junit,scripts)'
 
@@ -95,8 +105,7 @@ check-web: ## web/: oxlint, oxfmt --check, tsc, unit tests, bundle drift + size 
 	cd web && bun run lint
 	cd web && bun run format:check
 	cd web && bun run typecheck
-	@echo "cd web && bun run test"
-	@cd web && $(call slot,web) sh -c 'bun run test $(call junit,web)'
+	$(MAKE) --no-print-directory test-web
 	cd web && bun run build:check
 	@if [ "$(WEB_E2E)" = "0" ]; then echo "  web e2e skipped (WEB_E2E=0: the CI web job runs it in the Playwright image)"; else \
 	  if [ "$(WEB_VISUAL)" = "0" ]; then echo "  web visual snapshots skipped (WEB_VISUAL=0: baselines are Linux renders; make web-check-linux compares them)"; fi; \
@@ -111,10 +120,18 @@ web-snapshots: ## Re-record the Linux screenshot baselines (web/tests/__screensh
 web-check-linux: ## The Linux build must equal the committed bundle, then the e2e with screenshot comparison, in the pinned Playwright image
 	$(WEB_DOCKER) bun run build:check && WEB_VISUAL=1 bun run test:e2e'
 
-.PHONY: check-strings
-check-strings: ## String catalogs: every key translated to de, none stale, no hard-coded user-facing literal (needs only bun)
+test-web: ## web/ unit tests (bun test src scripts); installs its own deps (a no-op once installed)
+	cd web && bun install --frozen-lockfile
+	@echo "cd web && bun run test"
+	@cd web && $(call slot,web) sh -c 'bun run test $(call junit,web)'
+
+test-strings: ## String-catalog gate tests (bun test scripts/check-strings.test.ts)
 	@echo "bun test scripts/check-strings.test.ts"
 	@$(call slot,strings) sh -c 'bun test scripts/check-strings.test.ts $(call junit,strings)'
+
+.PHONY: check-strings
+check-strings: ## String catalogs: every key translated to de, none stale, no hard-coded user-facing literal (needs only bun)
+	$(MAKE) --no-print-directory test-strings
 	bun scripts/check-strings.ts
 
 .PHONY: check-contracts

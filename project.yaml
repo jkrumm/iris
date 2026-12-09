@@ -15,3 +15,35 @@ signals:
   github:
     author: jkrumm # the owner's new issues come in
     since: 2026-11-07T06:30:00Z # cut-over: older backlog is never filed
+# Six steps. The four `bun test` runs of the gate are Makefile targets through `$(call slot,<step>)`; `check-fast` and `check` are the
+# whole gates a lead runs bare. `remote: true` means the step passed in the step image on the VPS (Ubuntu 24.04, bun 1.4.5): the install of
+# the root lockfile runs with a network and the step without one, so `server` and `web` (own lockfiles, own node_modules) say `needs: [network]`
+# and install themselves first. Each reads the worktree and writes only a temp dir or coverage/ (they ran with HOME=/tmp
+# and no home-directory file). `server` skips its 3 real-ffmpeg tests there (the image has no ffmpeg; CI and the
+# mini run them). `bun` is pinned because iris has no packageManager.
+steps:
+  server:
+    make: test-server
+    needs: [network]
+    bun: 1.4.5
+    remote: true
+  web:
+    make: test-web
+    needs: [network]
+    bun: 1.4.5
+    remote: true
+  strings:
+    make: test-strings
+    bun: 1.4.5
+    remote: true
+  # Stays on the mini: db-backup tests need rsync, send-memo's need ffmpeg, release-hooks' need zsh and BSD lockf (5 red and 21 skipped in the image).
+  scripts:
+    make: test-scripts
+    remote: false
+  # Stay on the mini: `guard` reads the untracked ~/.config/iris/guard-extra.txt, the fragment gate diffs against origin/master, the Apple lint needs swift.
+  check-fast:
+    make: check-fast
+    remote: false
+  check:
+    make: check
+    remote: false
