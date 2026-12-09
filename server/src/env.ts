@@ -4,14 +4,21 @@ const emptyToUndefined = (v: unknown) => (v === "" ? undefined : v);
 
 const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/;
 
+const httpsOrLoopback = (v: string) => {
+  // zod runs the refinement after a failed `url()` too.
+  if (!URL.canParse(v)) return false;
+  const { protocol, hostname } = new URL(v);
+  return protocol === "https:" || (protocol === "http:" && LOOPBACK_HOST.test(hostname));
+};
+
 /** The bearer travels with every call, so a downstream is reached over TLS or on this machine only. */
 const bearerUrl = (name: string) =>
-  z.url().refine((v) => {
-    // zod runs the refinement after a failed `url()` too.
-    if (!URL.canParse(v)) return false;
-    const { protocol, hostname } = new URL(v);
-    return protocol === "https:" || (protocol === "http:" && LOOPBACK_HOST.test(hostname));
-  }, `${name} must be https or a loopback host (127.0.0.1, localhost, [::1]): the bearer token is sent with every request`);
+  z
+    .url()
+    .refine(
+      httpsOrLoopback,
+      `${name} must be https or a loopback host (127.0.0.1, localhost, [::1]): the bearer token is sent with every request`,
+    );
 
 export const Env = z.object({
   PORT: z.coerce.number().default(7730),
@@ -37,6 +44,21 @@ export const Env = z.object({
   // The Hermes API server and its key: the one destination, where every memo but a `transcribe` one goes. Both are required for `act` to register.
   HERMES_URL: z.preprocess(emptyToUndefined, z.url().optional()),
   HERMES_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+  // The software factory's read of an artifact (`iris-doc artifact=<id>`): its server on this machine (`http://127.0.0.1:7793`), its
+  // read token (`op://mini/software-factory/FACTORY_READ_TOKEN`) and the Console's base for the "Open in the Console" link. All three
+  // are required for the `factory` port to register.
+  FACTORY_URL: z.preprocess(emptyToUndefined, bearerUrl("FACTORY_URL").optional()),
+  FACTORY_READ_TOKEN: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+  FACTORY_CONSOLE_URL: z.preprocess(
+    emptyToUndefined,
+    z
+      .url()
+      .refine(
+        httpsOrLoopback,
+        "FACTORY_CONSOLE_URL must be https or a loopback host (127.0.0.1, localhost, [::1])",
+      )
+      .optional(),
+  ),
   // APNs credentials. The APNs notifier needs all four (else the log notifier runs, which is not
   // `degraded`). `APNS_KEY_P8` is the .p8 PEM, literal `\n` escapes allowed; `APNS_TOPIC` the bundle id.
   APNS_KEY_P8: z.preprocess(emptyToUndefined, z.string().optional()),

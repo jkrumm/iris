@@ -76,7 +76,12 @@ const server = await lifecycle.boot("composition", () => {
     telemetry: relay,
   } = compose({ env, db, devices, clock, dataDir: env.IRIS_DATA });
 
-  const replyAssets = createReplyAssets({ store, assets: ports.assets, renderer: ports.diagrams });
+  const replyAssets = createReplyAssets({
+    store,
+    assets: ports.assets,
+    renderer: ports.diagrams,
+    ...(ports.factory && { factory: ports.factory }),
+  });
   const handlers = createStepHandlers({
     store,
     audio,

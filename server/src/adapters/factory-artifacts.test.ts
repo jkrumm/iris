@@ -1,0 +1,154 @@
+import { afterAll, describe, expect, it } from "bun:test";
+import { captureLogs } from "../memo/test-support.js";
+import type { FactoryDocument } from "../ports/factory-artifacts.js";
+import { createFactoryArtifacts } from "./factory-artifacts.js";
+
+const TOKEN = "factory-read-token-0123456789abcdef";
+const MAX = 1000;
+
+interface Seen {
+  path: string;
+  authorization: string | null;
+}
+const seen: Seen[] = [];
+let respond: (path: string) => Response | Promise<Response> = () =>
+  new Response("", { status: 500 });
+
+const server = Bun.serve({
+  port: 0,
+  hostname: "127.0.0.1",
+  fetch(req) {
+    const path = new URL(req.url).pathname;
+    seen.push({ path, authorization: req.headers.get("authorization") });
+    return respond(path);
+  },
+});
+afterAll(() => server.stop(true));
+
+const answer = (content: string, artifact: Record<string, unknown> = {}) =>
+  Response.json({
+    artifact: { title: "Report", format: "html", ...artifact },
+    revision: 1,
+    content,
+    imageHosts: [],
+  });
+
+function setup(timeoutMs?: number) {
+  seen.length = 0;
+  return createFactoryArtifacts({
+    url: `http://127.0.0.1:${server.port}/`,
+    token: TOKEN,
+    consoleUrl: "https://console.example.com/",
+    ...(timeoutMs !== undefined && { timeoutMs }),
+  });
+}
+
+describe("factory artifacts", () => {
+  it("reads an html artifact with the read token", async () => {
+    const factory = setup();
+    respond = () => answer("<h1>Hi</h1>");
+    const doc = (await factory.read("artifact_abc", { maxBytes: MAX })) as FactoryDocument;
+    expect(doc.title).toBe("Report");
+    expect(doc.format).toBe("html");
+    expect(new TextDecoder().decode(doc.bytes)).toBe("<h1>Hi</h1>");
+    expect(seen).toEqual([
+      { path: "/v1/artifacts/artifact_abc", authorization: `Bearer ${TOKEN}` },
+    ]);
+  });
+
+  it("reads markdown and counts the content in UTF-8 bytes", async () => {
+    const factory = setup();
+    respond = () => answer("é".repeat(MAX / 2), { format: "markdown" });
+    const doc = await factory.read("artifact_abc", { maxBytes: MAX });
+    expect(doc).toMatchObject({ format: "markdown", title: "Report" });
+    respond = () => answer("é".repeat(MAX / 2 + 1), { format: "markdown" });
+    expect(await factory.read("artifact_abc", { maxBytes: MAX })).toEqual({
+      tooLarge: true,
+      title: "Report",
+      bytes: MAX + 2,
+    });
+  });
+
+  it("answers tooLarge with the title and size when the content is over the cap", async () => {
+    const factory = setup();
+    respond = () => answer("x".repeat(MAX + 1));
+    expect(await factory.read("artifact_abc", { maxBytes: MAX })).toEqual({
+      tooLarge: true,
+      title: "Report",
+      bytes: MAX + 1,
+    });
+  });
+
+  it("stops reading a body that outgrows the cap plus the envelope and answers tooLarge without a title", async () => {
+    const factory = setup();
+    respond = () => answer("x".repeat(MAX + 64 * 1024 + 10));
+    const doc = await factory.read("artifact_abc", { maxBytes: MAX });
+    expect(doc).toMatchObject({ tooLarge: true, title: "" });
+    expect((doc as { bytes: number }).bytes).toBeGreaterThan(MAX + 64 * 1024);
+  });
+
+  it("carries a long title whole: capping it is the caller's", async () => {
+    const factory = setup();
+    const title = "T".repeat(250);
+    respond = () => answer("# x", { title, format: "markdown" });
+    const doc = (await factory.read("artifact_abc", { maxBytes: MAX })) as FactoryDocument;
+    expect(doc.title).toBe(title);
+  });
+
+  it.each([401, 403, 404, 500])("answers null on %d", async (status) => {
+    const factory = setup();
+    respond = () => new Response("nope", { status });
+    expect(await factory.read("artifact_abc", { maxBytes: MAX })).toBeNull();
+  });
+
+  it("answers null for a format Iris does not serve, a missing content and a body that is not JSON", async () => {
+    const factory = setup();
+    respond = () => answer("<svg/>", { format: "svg" });
+    expect(await factory.read("artifact_abc", { maxBytes: MAX })).toBeNull();
+    respond = () => Response.json({ artifact: { title: "t", format: "html" }, content: null });
+    expect(await factory.read("artifact_abc", { maxBytes: MAX })).toBeNull();
+    respond = () => new Response("<html>");
+    expect(await factory.read("artifact_abc", { maxBytes: MAX })).toBeNull();
+  });
+
+  it("answers null when the server hangs", async () => {
+    const factory = setup(50);
+    respond = () => new Promise<Response>(() => {});
+    expect(await factory.read("artifact_abc", { maxBytes: MAX })).toBeNull();
+  });
+
+  it("answers null when nothing listens", async () => {
+    const factory = createFactoryArtifacts({
+      url: "http://127.0.0.1:1",
+      token: TOKEN,
+      consoleUrl: "https://console.example.com",
+    });
+    expect(await factory.read("artifact_abc", { maxBytes: MAX })).toBeNull();
+  });
+
+  it("logs a reason for a failure and never the token or the content", async () => {
+    const factory = setup();
+    const secret = "SECRET-CONTENT-MARKER";
+    const { lines } = await captureLogs(async () => {
+      respond = () => new Response(secret, { status: 403 });
+      await factory.read("artifact_abc", { maxBytes: MAX });
+      respond = () => answer(secret, { format: "svg" });
+      await factory.read("artifact_abc", { maxBytes: MAX });
+      respond = () => answer(secret);
+      await factory.read("artifact_abc", { maxBytes: MAX });
+    });
+    expect(lines.map((l) => [l["event"], l["reason"]])).toEqual([
+      ["factory.artifact_unavailable", 403],
+      ["factory.artifact_unavailable", "unexpected_shape"],
+    ]);
+    const all = JSON.stringify(lines);
+    expect(all).not.toContain(TOKEN);
+    expect(all).not.toContain(secret);
+  });
+
+  it("builds the Console link from the base and the id", () => {
+    expect(setup().consoleUrl("artifact_abc")).toBe(
+      "https://console.example.com/artifacts/artifact_abc",
+    );
+  });
+});

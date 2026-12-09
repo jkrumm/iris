@@ -5,6 +5,7 @@ import { createOtlpForwarder } from "./adapters/otlp-forwarder.js";
 import { createPeleRenderer } from "./adapters/diagram-pele.js";
 import { createFsSpeechCache } from "./adapters/speech-fs.js";
 import { createAgwClient } from "./adapters/agw-client.js";
+import { createFactoryArtifacts } from "./adapters/factory-artifacts.js";
 import { createAgwSummarizer } from "./adapters/agw.js";
 import { createAudioDoorClient } from "./adapters/audio-door-client.js";
 import { createAudioDoorSpeaker } from "./adapters/audio-door-speaker.js";
@@ -18,11 +19,13 @@ import type { AudioCombiner } from "./ports/audio.js";
 import type { Clock } from "./ports/clock.js";
 import type { DeviceStore } from "./ports/devices.js";
 import type { Destination } from "./ports/destination.js";
+import type { FactoryArtifacts } from "./ports/factory-artifacts.js";
 import {
   FAKE_ARTIFACTS,
   fakeAssetStore,
   fakeDiagramRenderer,
   fakeDestination,
+  fakeFactoryArtifacts,
   fakeNotifier,
   fakeSpeaker,
   fakeSpeechCache,
@@ -55,6 +58,9 @@ export type ComposeEnv = Partial<
     | "AGW_API_SECRET"
     | "HERMES_URL"
     | "HERMES_TOKEN"
+    | "FACTORY_URL"
+    | "FACTORY_READ_TOKEN"
+    | "FACTORY_CONSOLE_URL"
     | "APNS_KEY_P8"
     | "APNS_KEY_ID"
     | "APNS_TEAM_ID"
@@ -79,6 +85,7 @@ const fakePorts = () => ({
     },
   }),
   summarizer: fakeSummarizer(),
+  factory: fakeFactoryArtifacts(),
   notifier: fakeNotifier(),
   speaker: fakeSpeaker({ result: { bytes: MP3_FRAME } }),
   speechCache: fakeSpeechCache(),
@@ -153,6 +160,16 @@ export function compose(deps: {
     ),
     speaker: choose<Speaker>("speech", fakes?.speaker, () =>
       audioDoor ? createAudioDoorSpeaker({ client: audioDoor }) : undefined,
+    ),
+    // The one factory call: a read of an artifact for an `iris-doc artifact=<id>` fence. Without it such a fence stays a code block.
+    factory: choose<FactoryArtifacts>("factory", fakes?.factory, () =>
+      env.FACTORY_URL && env.FACTORY_READ_TOKEN && env.FACTORY_CONSOLE_URL
+        ? createFactoryArtifacts({
+            url: env.FACTORY_URL,
+            token: env.FACTORY_READ_TOKEN,
+            consoleUrl: env.FACTORY_CONSOLE_URL,
+          })
+        : undefined,
     ),
     // Always present, never degraded.
     combiner: deps.combiner ?? ffmpegCombiner,

@@ -4,6 +4,7 @@ import type { AssetStore } from "./assets.js";
 import type { AudioCombiner } from "./audio.js";
 import type { DiagramRenderer, RenderedDiagram } from "./diagram.js";
 import type { Delivery, DeliveryMeta, Destination } from "./destination.js";
+import type { FactoryArtifacts, FactoryDocument } from "./factory-artifacts.js";
 import type { Notifier } from "./notifier.js";
 import type { Speaker, Speech, SpeechCache } from "./speaker.js";
 import type { Summarization, Summarizer } from "./summarizer.js";
@@ -298,5 +299,34 @@ export function fakeAssetStore(): AssetStore & { files: Map<string, Uint8Array> 
       for (const key of files.keys()) if (key.startsWith(`${memoId}/`)) files.delete(key);
       changed.delete(memoId);
     },
+  };
+}
+
+export interface FakeFactoryArtifacts extends FactoryArtifacts {
+  /** The documents it serves, by artifact id; an id it lacks reads as null. */
+  docs: Map<string, FactoryDocument>;
+  /** The ids read, in order. */
+  reads: string[];
+}
+
+/** An in-memory `FactoryArtifacts`: serves `docs`, answers `tooLarge` past `maxBytes` like the real port. */
+export function fakeFactoryArtifacts(
+  docs: Record<string, FactoryDocument> = {},
+): FakeFactoryArtifacts {
+  const map = new Map(Object.entries(docs));
+  const reads: string[] = [];
+  return {
+    docs: map,
+    reads,
+    async read(id, { maxBytes }) {
+      reads.push(id);
+      const doc = map.get(id);
+      if (!doc) return null;
+      if (doc.bytes.byteLength > maxBytes) {
+        return { tooLarge: true, title: doc.title, bytes: doc.bytes.byteLength };
+      }
+      return doc;
+    },
+    consoleUrl: (id) => `https://console.example/artifacts/${id}`,
   };
 }

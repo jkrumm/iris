@@ -171,6 +171,7 @@ describe("compose", () => {
       "act",
       "summarize",
       "speech",
+      "factory",
     ]);
     expect(composed.notifierKind).toBe("log");
     expect(composed.deviceTokens.size).toBe(0);
@@ -187,6 +188,7 @@ describe("compose", () => {
       "combiner",
       "destination",
       "diagrams",
+      "factory",
       "speaker",
       "speechCache",
       "summarizer",
@@ -204,9 +206,12 @@ describe("compose", () => {
       AGW_API_SECRET: "agw-secret",
       HERMES_URL: "http://127.0.0.1:1",
       HERMES_TOKEN: "token",
+      FACTORY_URL: "http://127.0.0.1:1",
+      FACTORY_READ_TOKEN: "factory-read",
+      FACTORY_CONSOLE_URL: "https://console.example.com",
     });
-    const { transcriber, destination, summarizer, speaker } = composed.ports;
-    for (const port of [transcriber, destination, summarizer, speaker]) {
+    const { transcriber, destination, summarizer, speaker, factory } = composed.ports;
+    for (const port of [transcriber, destination, summarizer, speaker, factory]) {
       expect(port).toBeDefined();
     }
     expect(composed.degraded).toEqual([]);
@@ -249,6 +254,25 @@ describe("compose", () => {
     const { composed } = build({ HERMES_URL: "http://127.0.0.1:1", HERMES_TOKEN: "t" });
     expect(composed.ports.destination).toBeDefined();
     expect(composed.degraded).not.toContain("act");
+  });
+
+  it("the factory read needs its URL, its token and the Console's base, else factory is degraded", () => {
+    const all = {
+      FACTORY_URL: "http://127.0.0.1:1",
+      FACTORY_READ_TOKEN: "t",
+      FACTORY_CONSOLE_URL: "https://console.example.com",
+    };
+    for (const missing of Object.keys(all) as (keyof typeof all)[]) {
+      const { [missing]: _, ...partial } = all;
+      const { composed } = build(partial);
+      expect(composed.ports.factory).toBeUndefined();
+      expect(composed.degraded).toContain("factory");
+    }
+    const { composed } = build(all);
+    expect(composed.ports.factory?.consoleUrl("artifact_x")).toBe(
+      "https://console.example.com/artifacts/artifact_x",
+    );
+    expect(composed.degraded).not.toContain("factory");
   });
 
   it("fakes mode lists only its own degraded entries", () => {

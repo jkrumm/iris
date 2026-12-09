@@ -16,6 +16,12 @@ AUDIO_DOOR_URL=http://127.0.0.1:7792/v1
 AGW_URL=http://127.0.0.1:7791
 AGW_API_SECRET=op://mini/agent-workflows/API_SECRET
 
+# The software factory's read of an artifact (iris-doc artifact=<id>): loopback, its read token (read-only by policy) and the
+# Console's base for the "Open in the Console" link (a hostname: it lives in 1Password only).
+FACTORY_URL=http://127.0.0.1:7793
+FACTORY_READ_TOKEN=op://mini/software-factory/FACTORY_READ_TOKEN
+FACTORY_CONSOLE_URL=op://mini/iris/factory-console-url
+
 # Hermes API server. scripts/launch.sh composes HERMES_URL from host + port (templates
 # substitute whole values only).
 HERMES_HOST=op://hermes/gateway/host
