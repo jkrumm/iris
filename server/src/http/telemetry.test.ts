@@ -35,7 +35,11 @@ async function invalid(change: (batch: RelayBatch) => unknown) {
   const { app, otlp } = testApp();
   const res = await post(app, change(fixture("telemetry.request.json")));
   expect(res.status).toBe(400);
-  expect(((await res.json()) as { error: string }).error).toBe("bad_request");
+  const body = (await res.json()) as { error: string; message: string };
+  expect(body.error).toBe("bad_request");
+  // The message names the field and the reason, not the fallback for an empty error list.
+  expect(body.message).toMatch(/^\S+: .+/);
+  expect(body.message).not.toBe("invalid request");
   expect(otlp.sent).toEqual([]);
 }
 

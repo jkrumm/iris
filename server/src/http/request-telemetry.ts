@@ -1,4 +1,4 @@
-import { Elysia, StatusMap } from "elysia";
+import { Elysia, NotFound, StatusMap } from "elysia";
 import { recordSpan } from "../telemetry/trace.js";
 
 // One server span per HTTP request: method, route template, status and duration, so API load and 4xx/5xx are readable in HyperDX.
@@ -34,6 +34,12 @@ export const requestTelemetry = new Elysia({ name: "request-telemetry" })
     startedAt.set(request, performance.now());
   })
   .onTransform("global", ({ request, route, path }) => {
+    matched.set(request, route ?? path);
+  })
+  // A body that fails to parse (or has a content type no parser reads) errors before `onTransform`, after routing: only an
+  // unmatched path raises `NotFound`.
+  .onError("global", ({ error, request, route, path }) => {
+    if (error instanceof NotFound || matched.has(request)) return;
     matched.set(request, route ?? path);
   })
   .onAfterResponse("global", ({ request, responseValue, set }) => {

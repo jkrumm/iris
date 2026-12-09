@@ -62,6 +62,27 @@ describe("request telemetry", () => {
     expect(JSON.stringify(spans)).not.toContain("a-secret-path");
   });
 
+  it("names the span of a request whose body fails to parse by its route", async () => {
+    const { app } = testApp();
+    const spans = await spansOf(async () => {
+      await app.handle(
+        new Request("http://localhost/v1/memos", {
+          method: "POST",
+          headers: { ...PHONE, "content-type": "application/json" },
+          body: "{",
+        }),
+      );
+      await app.handle(
+        new Request("http://localhost/v1/memos", {
+          method: "POST",
+          headers: { ...PHONE, "content-type": "text/plain" },
+          body: "x",
+        }),
+      );
+    });
+    expect(spans.map((s) => s.name)).toEqual(["POST /v1/memos", "POST /v1/memos"]);
+  });
+
   it("records a 200", async () => {
     const { app } = testApp();
     const spans = await spansOf(() => get(app, "/health", {}));
