@@ -10,6 +10,7 @@ import {
   buildLiveActivityDone,
   buildLiveActivityEnd,
   buildLiveActivityUpdate,
+  buildNotice,
 } from "../notify/payloads.js";
 import type { ApnsMessage, ApnsResult, ApnsTransport } from "../ports/apns.js";
 import type { Clock } from "../ports/clock.js";
@@ -19,7 +20,12 @@ import { TransientError } from "../ports/transient.js";
 import { log } from "../telemetry/log.js";
 
 type Failure = ApnsFailure;
-type Kind = "alert" | "live_activity_update" | "live_activity_done" | "live_activity_end";
+type Kind =
+  | "alert"
+  | "notice"
+  | "live_activity_update"
+  | "live_activity_done"
+  | "live_activity_end";
 
 /** What the device was told, for the log: the Live Activity `event` and whether an alert and its sound went out (never their text). */
 function describePayload(payload: Record<string, unknown>) {
@@ -50,16 +56,20 @@ export function createApnsNotifier(deps: {
   const { transport, devices, topic, clock } = deps;
   const logger = deps.logger ?? log;
 
+  /** What a log line names: a memo's push carries its id, a notice has none. */
+  type Subject = { memo_id?: string; device: string };
+  const memoSubject = (memo: Memo): Subject => ({ memo_id: memo.id, device: memo.device });
+
   async function push(params: {
     kind: Kind;
-    memo: Memo;
+    subject: Subject;
     token: string;
     message: ApnsMessage;
     clearToken: () => void;
   }): Promise<ApnsResult> {
-    const { kind, memo, token, message, clearToken } = params;
+    const { kind, subject, token, message, clearToken } = params;
     // An unregistered environment is pushed to the sandbox as a guess; see `isEnvironmentMismatch`.
-    const apnsEnv: ApnsEnv | null = devices.getDevice(memo.device)?.apnsEnv ?? null;
+    const apnsEnv: ApnsEnv | null = devices.getDevice(subject.device)?.apnsEnv ?? null;
     const result = await transport.send({
       ...message,
       environment: apnsEnv ?? "sandbox",
@@ -67,8 +77,7 @@ export function createApnsNotifier(deps: {
     });
     if (result.ok) {
       logger("notify.apns_sent", {
-        memo_id: memo.id,
-        device: memo.device,
+        ...subject,
         kind,
         push_type: message.headers.pushType,
         priority: message.headers.priority,
@@ -79,8 +88,7 @@ export function createApnsNotifier(deps: {
       return result;
     }
     const fields = {
-      memo_id: memo.id,
-      device: memo.device,
+      ...subject,
       kind,
       status: result.status,
       reason: result.reason,
@@ -127,7 +135,7 @@ export function createApnsNotifier(deps: {
       if (activityToken) {
         const done = await push({
           kind: "live_activity_done",
-          memo,
+          subject: memoSubject(memo),
           token: activityToken,
           message: buildLiveActivityDone({ topic, memo, summary, now }),
           clearToken: clearActivityToken(memo, activityToken),
@@ -137,7 +145,7 @@ export function createApnsNotifier(deps: {
           results.push(
             await push({
               kind: "live_activity_end",
-              memo,
+              subject: memoSubject(memo),
               token: activityToken,
               message: buildLiveActivityEnd({ topic, memo, summary, now }),
               clearToken: clearActivityToken(memo, activityToken),
@@ -151,7 +159,7 @@ export function createApnsNotifier(deps: {
         results.push(
           await push({
             kind: "alert",
-            memo,
+            subject: memoSubject(memo),
             token: alertToken,
             message: buildAlert({ topic, memo, summary }),
             clearToken: clearDeviceToken(memo, alertToken),
@@ -165,13 +173,41 @@ export function createApnsNotifier(deps: {
       }
     },
 
+    async announce({ title, body, key }) {
+      let delivered = 0;
+      const message = buildNotice({ topic, title, body, ...(key !== undefined && { key }) });
+      for (const device of devices.listDevices()) {
+        const token = device.apnsToken;
+        if (!token) continue;
+        try {
+          const result = await push({
+            kind: "notice",
+            subject: { device: device.device },
+            token,
+            message,
+            clearToken: () => {
+              devices.clearApnsToken({ device: device.device, expected: token });
+            },
+          });
+          if (result.ok) delivered++;
+        } catch (err) {
+          logger("notify.apns_transient", {
+            device: device.device,
+            kind: "notice",
+            error: String(err),
+          });
+        }
+      }
+      return { delivered };
+    },
+
     async phase({ memo }) {
       try {
         const token = devices.getActivityToken(memo.id);
         if (!token) return;
         await push({
           kind: "live_activity_update",
-          memo,
+          subject: memoSubject(memo),
           token,
           message: buildLiveActivityUpdate({ topic, memo, now: clock.now() }),
           clearToken: clearActivityToken(memo, token),

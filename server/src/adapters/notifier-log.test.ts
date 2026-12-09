@@ -29,6 +29,17 @@ describe("log notifier", () => {
     ]);
   });
 
+  it("logs a notice without its text and delivers nothing", async () => {
+    const lines: { event: string; fields: Record<string, unknown> }[] = [];
+    const notifier = createLogNotifier({
+      logger: (event, fields) => lines.push({ event, fields: fields ?? {} }),
+    });
+    expect(await notifier.announce({ title: "secret title", body: "secret body" })).toEqual({
+      delivered: 0,
+    });
+    expect(lines).toEqual([{ event: "notify.notice", fields: {} }]);
+  });
+
   it("logs nothing for a phase change", async () => {
     const { store } = testStore();
     const lines: string[] = [];

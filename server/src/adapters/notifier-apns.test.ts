@@ -337,6 +337,74 @@ describe("notify", () => {
   });
 });
 
+describe("announce", () => {
+  it("sends the notice to every device with a token, each in its own environment, and skips one without", async () => {
+    const { notifier, transport, devices, lines } = setup({ apnsEnv: "production" });
+    devices.registerDevice({ ...phone, apnsToken: "aa11" });
+    devices.registerDevice({
+      device: "ipad",
+      name: "iPad",
+      platform: "ios",
+      apnsToken: "bb22",
+      apnsEnv: null,
+    });
+    devices.registerDevice({ device: "mac", name: "Mac", platform: "macos" });
+
+    const result = await notifier.announce({
+      title: "Session done",
+      body: "All green",
+      key: "s-1",
+    });
+
+    expect(result).toEqual({ delivered: 2 });
+    expect(
+      transport.calls.map((c) => [c.deviceToken, c.environment, c.headers.collapseId]),
+    ).toEqual([
+      ["aa11", "production", "s-1"],
+      ["bb22", "sandbox", "s-1"],
+    ]);
+    expect(transport.calls[0]?.payload).toMatchObject({
+      aps: { alert: { title: "Session done", body: "All green" }, "thread-id": "notice" },
+    });
+    expect(lines.map((l) => l.fields["kind"])).toEqual(["notice", "notice"]);
+    expect(JSON.stringify(lines)).not.toContain("All green");
+  });
+
+  it("delivers zero and sends nothing when no device has a token", async () => {
+    const { notifier, transport } = setup();
+    expect(await notifier.announce({ title: "t", body: "b" })).toEqual({ delivered: 0 });
+    expect(transport.calls).toEqual([]);
+  });
+
+  it("clears a dead token and does not count it", async () => {
+    const { notifier, devices, lines } = setup({
+      results: [{ ok: false, status: 410, reason: "Unregistered" }],
+    });
+    devices.registerDevice({ ...phone, apnsToken: "aa11" });
+    expect(await notifier.announce({ title: "t", body: "b" })).toEqual({ delivered: 0 });
+    expect(devices.getDevice("iphone")?.apnsToken).toBeNull();
+    expect(events(lines)).toEqual(["notify.apns_rejected"]);
+    expect(lines[0]?.fields).toMatchObject({ device: "iphone", status: 410 });
+  });
+
+  it("never throws on a transient failure or a thrown send, and delivers the other devices", async () => {
+    const { notifier, transport, devices, lines } = setup({
+      results: [{ ok: false, status: 503, reason: "ServiceUnavailable" }],
+    });
+    devices.registerDevice({ ...phone, apnsToken: "aa11" });
+    devices.registerDevice({ device: "ipad", name: "iPad", platform: "ios", apnsToken: "bb22" });
+
+    expect(await notifier.announce({ title: "t", body: "b" })).toEqual({ delivered: 1 });
+    expect(devices.getDevice("iphone")?.apnsToken).toBe("aa11");
+    expect(events(lines)).toEqual(["notify.apns_transient", "notify.apns_sent"]);
+
+    transport.send = async () => {
+      throw new Error("boom");
+    };
+    expect(await notifier.announce({ title: "t", body: "b" })).toEqual({ delivered: 0 });
+  });
+});
+
 describe("phase", () => {
   it("does nothing without an activity token", async () => {
     const { notifier, memo, transport } = setup();

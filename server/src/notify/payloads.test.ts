@@ -6,6 +6,7 @@ import {
   buildLiveActivityDone,
   buildLiveActivityEnd,
   buildLiveActivityUpdate,
+  buildNotice,
   MAX_PAYLOAD_BYTES,
   phaseOf,
   kindChip,
@@ -66,6 +67,56 @@ describe("alert", () => {
     const memo = memoWith({ kind: "𝒳".repeat(500) });
     const huge = { headline: "\u0001𝒳".repeat(5000), detail: "d".repeat(9000), spoken: "s" };
     const { payload } = buildAlert({ topic: TOPIC, memo, summary: huge });
+    expect(bytes(payload)).toBeLessThan(MAX_PAYLOAD_BYTES);
+  });
+});
+
+describe("notice", () => {
+  it("is a plain alert: title, body, sound, its own thread and nothing to deep-link to", () => {
+    expect(
+      buildNotice({ topic: TOPIC, title: "Session done", body: "Tests are green", key: "s-1" }),
+    ).toEqual({
+      headers: { topic: TOPIC, pushType: "alert", priority: 10, collapseId: "s-1" },
+      payload: {
+        aps: {
+          alert: { title: "Session done", body: "Tests are green" },
+          sound: "default",
+          "thread-id": "notice",
+        },
+      },
+    });
+  });
+
+  it("omits the collapse id without a key", () => {
+    const { headers } = buildNotice({ topic: TOPIC, title: "t", body: "b" });
+    expect(headers).toEqual({ topic: TOPIC, pushType: "alert", priority: 10 });
+  });
+
+  it("truncates the title to 100 and the body to 200 code points without splitting a surrogate pair", () => {
+    const { payload } = buildNotice({
+      topic: TOPIC,
+      title: "𝒳".repeat(150),
+      body: "𝒳".repeat(300),
+    });
+    const { alert } = payload["aps"] as { alert: { title: string; body: string } };
+    expect(Array.from(alert.title)).toHaveLength(100);
+    expect(alert.title.endsWith("…")).toBe(true);
+    expect(Array.from(alert.body)).toHaveLength(200);
+    expect(alert.title).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+  });
+
+  it("clips the collapse id to 64 bytes on a code point boundary", () => {
+    const { headers } = buildNotice({ topic: TOPIC, title: "t", body: "b", key: "𝒳".repeat(40) });
+    expect(new TextEncoder().encode(headers.collapseId).length).toBeLessThanOrEqual(64);
+    expect(headers.collapseId).toBe("𝒳".repeat(16));
+  });
+
+  it("stays under 4 KB for hostile input", () => {
+    const { payload } = buildNotice({
+      topic: TOPIC,
+      title: "𝒳".repeat(5000),
+      body: "𝒳".repeat(9000),
+    });
     expect(bytes(payload)).toBeLessThan(MAX_PAYLOAD_BYTES);
   });
 });

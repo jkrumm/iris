@@ -12,6 +12,9 @@ export const MAX_PAYLOAD_BYTES = 4096;
 const DISMISS_AFTER_MS = 15 * 60 * 1000;
 
 const ALERT_BODY_MAX = 200;
+const NOTICE_TITLE_MAX = 100;
+/** The APNs limit on `apns-collapse-id`. */
+const COLLAPSE_ID_MAX_BYTES = 64;
 const ROUTE_CHIP_MAX = 30;
 
 export type LiveActivityPhase = LiveActivityContentState["phase"];
@@ -158,5 +161,47 @@ export function buildAlert(params: { topic: string; memo: Memo; summary: Summary
   return {
     headers: { topic, pushType: "alert", priority: 10, collapseId: memo.id },
     payload,
+  };
+}
+
+/** Cuts to at most `maxBytes` UTF-8 bytes on a code point boundary. */
+function clipBytes(text: string, maxBytes: number): string {
+  const encoder = new TextEncoder();
+  let out = "";
+  let size = 0;
+  for (const point of text) {
+    size += encoder.encode(point).length;
+    if (size > maxBytes) break;
+    out += point;
+  }
+  return out;
+}
+
+/**
+ * A banner that belongs to no memo: title and body only, no category, no custom key, so a tap just opens the app. `thread-id` groups
+ * these apart from the memo banners. `key` becomes the collapse id (clipped to APNs' 64 bytes) so a re-send replaces the banner.
+ */
+export function buildNotice(params: {
+  topic: string;
+  title: string;
+  body: string;
+  key?: string;
+}): ApnsMessage {
+  const { topic, title, body, key } = params;
+  const collapseId = key === undefined ? "" : clipBytes(key, COLLAPSE_ID_MAX_BYTES);
+  return {
+    headers: {
+      topic,
+      pushType: "alert",
+      priority: 10,
+      ...(collapseId && { collapseId }),
+    },
+    payload: {
+      aps: {
+        alert: { title: truncate(title, NOTICE_TITLE_MAX), body: truncate(body, ALERT_BODY_MAX) },
+        sound: "default",
+        "thread-id": "notice",
+      },
+    },
   };
 }

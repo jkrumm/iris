@@ -134,21 +134,29 @@ export function fakeSummarizer(
   };
 }
 
-/** `calls` records `notify`, `phaseCalls` `phase`; `failWith` fails `notify` only. */
-export function fakeNotifier(
-  options: { failWith?: Error } = {},
-): Notifier & Calls<{ memo: Memo; summary: Summary }> & { phaseCalls: { memo: Memo }[] } {
+/** `calls` records `notify`, `phaseCalls` `phase`, `announceCalls` `announce`; `failWith` fails `notify` only. */
+export function fakeNotifier(options: { failWith?: Error } = {}): Notifier &
+  Calls<{ memo: Memo; summary: Summary }> & {
+    phaseCalls: { memo: Memo }[];
+    announceCalls: Parameters<Notifier["announce"]>[0][];
+  } {
   const calls: { memo: Memo; summary: Summary }[] = [];
   const phaseCalls: { memo: Memo }[] = [];
+  const announceCalls: Parameters<Notifier["announce"]>[0][] = [];
   return {
     calls,
     phaseCalls,
+    announceCalls,
     async notify(params) {
       calls.push(params);
       if (options.failWith) throw options.failWith;
     },
     async phase(params) {
       phaseCalls.push(params);
+    },
+    async announce(params) {
+      announceCalls.push(params);
+      return { delivered: 0 };
     },
   };
 }

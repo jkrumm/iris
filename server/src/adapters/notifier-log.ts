@@ -14,5 +14,9 @@ export function createLogNotifier(opts: { logger?: typeof log } = {}): Notifier 
       });
     },
     async phase() {},
+    async announce() {
+      logger("notify.notice", {});
+      return { delivered: 0 };
+    },
   };
 }
