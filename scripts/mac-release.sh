@@ -260,3 +260,9 @@ FLAGS=(--repo "$REPO" --target "$SHA" --title "$RELEASE_NAME" --notes-file "$NOT
 if [ "$PUBLISH" = "draft" ]; then FLAGS+=(--draft); fi
 gh release create "$TAG" "$UPLOAD/$ZIP" "$APPCAST" "${FLAGS[@]}"
 echo "  released $TAG ($PUBLISH): $ZIP + appcast.xml"
+
+# --- prune ---------------------------------------------------------------------------------------------------------------
+
+# Every build leaves a ~125 MB archive + zip; the release is on GitHub, so only this build's dir stays (a failed or notary-timed-out run keeps its dir for
+# RESUME_BUILD until the next success). Without this `~/.iris` grew past its disk-budget cap.
+find "$PWD/.artifacts/mac-release" -mindepth 1 -maxdepth 1 -type d -not -name "$BUILD" -exec rm -rf {} + 2>/dev/null || true
