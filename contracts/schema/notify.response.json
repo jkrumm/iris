@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "delivered": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "delivered"
+  ],
+  "title": "notify.response",
+  "type": "object"
+}

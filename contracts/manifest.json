@@ -354,6 +354,29 @@
     },
     {
       "method": "POST",
+      "path": "/v1/notify",
+      "auth": "bearer",
+      "request": {
+        "mediaType": "application/json",
+        "schema": "notify.request"
+      },
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "notify.response"
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "POST",
       "path": "/v1/telemetry",
       "auth": "bearer",
       "request": {

@@ -135,6 +135,7 @@ const server = await lifecycle.boot("composition", () => {
     stats,
     devices,
     media,
+    notifier,
     telemetry: relay,
     progress,
     closing: closing.signal,

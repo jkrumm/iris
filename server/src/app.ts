@@ -9,12 +9,14 @@ import { httpErrors } from "./http/errors.js";
 import { eventRoutes } from "./http/events.js";
 import { mediaRoutes } from "./http/media.js";
 import { memoRoutes } from "./http/memos.js";
+import { notifyRoutes } from "./http/notify.js";
 import { requestTelemetry } from "./http/request-telemetry.js";
 import { threadRoutes } from "./http/threads.js";
 import { HealthResponse, WhoamiResponse } from "./http/schemas.js";
 import { statsRoutes } from "./http/stats.js";
 import { telemetryRoutes } from "./http/telemetry.js";
 import type { DeviceStore } from "./ports/devices.js";
+import type { Notifier } from "./ports/notifier.js";
 import type { StatsStore } from "./ports/stats.js";
 import type { TelemetryRelay } from "./telemetry/relay.js";
 
@@ -24,6 +26,8 @@ export interface AppDeps {
   /** Unset routes answer 503 `unavailable`; their subsystem is then listed in `degraded`. */
   devices?: DeviceStore | undefined;
   media?: MemoMedia | undefined;
+  /** Unset: `POST /v1/notify` answers 503. */
+  notifier?: Notifier | undefined;
   telemetry?: TelemetryRelay | undefined;
   stats?: StatsStore | undefined;
   /** Names of optional subsystems that are not configured; surfaced on /health. */
@@ -46,7 +50,7 @@ export function createApp(deps: AppDeps) {
   const health = deps.health ?? createHealth(undefined);
   for (const name of degraded) health.setReason(name, name);
   const auth = deviceAuth(deps.deviceTokens);
-  const { memos, stats, devices, media, telemetry } = deps;
+  const { memos, stats, devices, media, telemetry, notifier } = deps;
   return new Elysia()
     .use(requestTelemetry)
     .use(httpErrors((request) => requestDevice(deps.deviceTokens, request) !== null))
@@ -68,6 +72,7 @@ export function createApp(deps: AppDeps) {
         .use(memoRoutes({ memos, auth, progress: deps.progress }))
         .use(threadRoutes({ memos, auth }))
         .use(deviceRoutes({ devices, memos, auth }))
+        .use(notifyRoutes({ notifier, auth }))
         .use(telemetryRoutes({ telemetry, auth }))
         .use(mediaRoutes({ media, auth }))
         .use(statsRoutes({ stats, auth }))

@@ -67,7 +67,8 @@ let fixtureTypes: [String: RoundTrip] = [
 /// `everySchemaIsMapped` does not ask for a type, but still requires the schema file to exist.
 ///
 /// - `telemetry.*` (`POST /v1/telemetry`): `IrisTelemetry`, its `FixtureConformanceTests`.
-let decodedElsewhere: Set<String> = ["telemetry.request", "telemetry.response"]
+/// - `notify.*` (`POST /v1/notify`): server-only, sent by agents, never by an app.
+let decodedElsewhere: Set<String> = ["telemetry.request", "telemetry.response", "notify.request", "notify.response"]
 
 @Suite("Contract fixtures")
 struct FixtureConformanceTests {

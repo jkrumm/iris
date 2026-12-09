@@ -405,3 +405,15 @@ export const TelemetryBatch = t.Object({
 export const TelemetryResponse = t.Object({
   accepted: t.Object({ spans: Int, logs: Int }),
 });
+
+// ── Notify ───────────────────────────────────────────────────────────────────
+
+/** `POST /v1/notify`: a banner that belongs to no memo, sent by an agent. The caps are the push payload's (`notify/payloads.ts`). */
+export const NotifyBody = t.Object({
+  title: t.String({ minLength: 1, maxLength: 100 }),
+  body: t.String({ minLength: 1, maxLength: 200 }),
+  /** Replaces an earlier banner with the same key (the APNs collapse id, at most 64 bytes). */
+  key: t.Optional(t.String({ minLength: 1, maxLength: 64, pattern: "^[A-Za-z0-9._:-]+$" })),
+});
+
+export const NotifyResponse = t.Object({ delivered: Int });
