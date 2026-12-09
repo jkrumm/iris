@@ -1,4 +1,4 @@
-import { Elysia } from "elysia";
+import { Elysia, NotFound, ParseError, ValidationError } from "elysia";
 import { MemoError, type MemoErrorCode } from "../memo/errors.js";
 
 const STATUS: Record<MemoErrorCode, number> = {
@@ -12,6 +12,10 @@ const STATUS: Record<MemoErrorCode, number> = {
   destination_unavailable: 409,
 };
 
+/** A body whose content type no parser reads: Elysia 2 throws a bare 415 status, not an `Error`. */
+const isUnsupportedMediaType = (error: unknown) =>
+  typeof error === "object" && error !== null && "status" in error && error.status === 415;
+
 /**
  * The single MemoError → HTTP mapping. Body shape is `{error: <code>, message}`, plus `missing`
  * for `missing_segments` and `maxBytes` for `too_large`. Schema and parse failures become
@@ -21,7 +25,7 @@ const STATUS: Record<MemoErrorCode, number> = {
  * here (only `/v1` routes take a body).
  */
 export const httpErrors = (authenticated: (request: Request) => boolean) =>
-  new Elysia({ name: "http-errors" }).onError({ as: "global" }, ({ code, error, request, set }) => {
+  new Elysia({ name: "http-errors" }).onError("global", ({ error, request, set }) => {
     if (error instanceof MemoError) {
       set.status = STATUS[error.code];
       return {
@@ -31,21 +35,31 @@ export const httpErrors = (authenticated: (request: Request) => boolean) =>
         ...(error.payload.maxBytes !== undefined && { maxBytes: error.payload.maxBytes }),
       };
     }
-    if (code === "VALIDATION") {
-      const detail = error.valueError;
+    if (error instanceof ValidationError) {
+      const detail = error.errors[0];
       set.status = 400;
       return {
         error: "bad_request",
-        message: detail ? `${detail.path || "request"}: ${detail.message}` : "invalid request",
+        message: detail
+          ? `${detail.instancePath || "request"}: ${detail.message}`
+          : "invalid request",
       };
     }
-    if (code === "PARSE") {
+    if (error instanceof NotFound) {
+      set.status = 404;
+      return "NOT_FOUND";
+    }
+    if (error instanceof ParseError || isUnsupportedMediaType(error)) {
       if (!authenticated(request)) {
         set.status = 401;
         return "Unauthorized";
       }
       set.status = 400;
-      return { error: "bad_request", message: "unparseable request body" };
+      return {
+        error: "bad_request",
+        message:
+          error instanceof ParseError ? "unparseable request body" : "unsupported content type",
+      };
     }
     return undefined;
   });

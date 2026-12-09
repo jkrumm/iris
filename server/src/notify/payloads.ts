@@ -1,3 +1,4 @@
+import type { Static } from "typebox";
 import type { AlertPayload, ContentState } from "../http/push-schemas.js";
 import { HEADLINE_MAX, type Memo, type MemoState, type Summary } from "../memo/memo.js";
 import type { ApnsMessage } from "../ports/apns.js";
@@ -18,8 +19,8 @@ const COLLAPSE_ID_MAX_BYTES = 64;
 const ROUTE_CHIP_MAX = 30;
 
 export type LiveActivityPhase = LiveActivityContentState["phase"];
-type LiveActivityContentState = typeof ContentState.static;
-type AlertPayloadBody = typeof AlertPayload.static;
+type LiveActivityContentState = Static<typeof ContentState>;
+type AlertPayloadBody = Static<typeof AlertPayload>;
 
 /** Cuts to `max` code points with an ellipsis, never splitting a surrogate pair. */
 export function truncate(text: string, max: number): string {

@@ -15,17 +15,19 @@ export function notifyRoutes(deps: {
 }) {
   const { notifier, auth } = deps;
 
-  return new Elysia().use(auth).post(
-    "/notify",
-    async ({ body, device }) => {
-      const { delivered } = await configured(notifier, "notifier").announce({
-        title: body.title,
-        body: body.body,
-        ...(body.key !== undefined && { key: body.key }),
-      });
-      log("notify.notice_request", { device, delivered });
-      return { delivered };
-    },
-    { body: NotifyBody, response: { 200: NotifyResponse, 400: ErrorBody, 503: ErrorBody } },
-  );
+  return new Elysia()
+    .use(auth)
+    .post(
+      "/notify",
+      { body: NotifyBody, response: { 200: NotifyResponse, 400: ErrorBody, 503: ErrorBody } },
+      async ({ body, device }) => {
+        const { delivered } = await configured(notifier, "notifier").announce({
+          title: body.title,
+          body: body.body,
+          ...(body.key !== undefined && { key: body.key }),
+        });
+        log("notify.notice_request", { device, delivered });
+        return { delivered };
+      },
+    );
 }

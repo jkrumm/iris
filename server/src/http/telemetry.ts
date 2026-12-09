@@ -1,12 +1,12 @@
 import { Elysia } from "elysia";
-import { TypeCompiler } from "elysia/type-system";
+import { Compile } from "typebox/compile";
 import { configured, MemoError } from "../memo/errors.js";
 import { TELEMETRY_MAX_BYTES, TELEMETRY_MAX_RECORDS } from "../telemetry/limits.js";
 import type { TelemetryRelay } from "../telemetry/relay.js";
 import type { deviceAuth } from "./auth.js";
 import { ErrorBody, TelemetryBatch, TelemetryResponse, TooLargeError } from "./schemas.js";
 
-const checkBatch = TypeCompiler.Compile(TelemetryBatch);
+const checkBatch = Compile(TelemetryBatch);
 
 /** Reads the body up to `max` bytes, stopping the stream as soon as it is over. */
 async function readBounded(request: Request, max: number): Promise<string> {
@@ -37,10 +37,10 @@ function parseBatch(text: string) {
     throw new MemoError("bad_request", "unparseable request body");
   }
   if (!checkBatch.Check(json)) {
-    const detail = checkBatch.Errors(json).First();
+    const [detail] = checkBatch.Errors(json);
     throw new MemoError(
       "bad_request",
-      detail ? `${detail.path || "request"}: ${detail.message}` : "invalid request",
+      detail ? `${detail.instancePath || "request"}: ${detail.message}` : "invalid request",
     );
   }
   return json;
@@ -59,6 +59,11 @@ export function telemetryRoutes(deps: {
 
   return new Elysia().use(auth).post(
     "/telemetry",
+    {
+      // The handler streams and validates the body itself (see above).
+      parse: "none",
+      response: { 202: TelemetryResponse, 400: ErrorBody, 413: TooLargeError, 503: ErrorBody },
+    },
     async ({ request, device, set }) => {
       const relay = configured(telemetry, "telemetry");
       const batch = parseBatch(await readBounded(request, TELEMETRY_MAX_BYTES));
@@ -71,11 +76,6 @@ export function telemetryRoutes(deps: {
       const accepted = relay.relay(batch, device);
       set.status = 202;
       return { accepted };
-    },
-    {
-      // The handler streams and validates the body itself (see above).
-      parse: "none",
-      response: { 202: TelemetryResponse, 400: ErrorBody, 413: TooLargeError, 503: ErrorBody },
     },
   );
 }

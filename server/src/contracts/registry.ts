@@ -1,4 +1,5 @@
-import { t, type TSchema } from "elysia";
+import { t } from "elysia";
+import type { TSchema } from "typebox";
 import { z } from "zod";
 import { ShowSpec } from "../memo/reply-artifacts.js";
 import {

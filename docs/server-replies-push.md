@@ -36,7 +36,7 @@ Mermaid and artifact replies, APNs notify rules and transport, the Live Activity
   `routeChip?` (the memo's `kind`, capitalised), `headline?` (≤ 60), `hasReply`. `inputName` is never sent: the client keeps it device-side and must declare it
   optional. Alerts carry the kind chip (title, "Iris" without a kind) + headline only (never transcript or reply), `category: MEMO_DONE`, `thread-id: memo`, `mutable-content: 1` and a top-level `memo` id.
 
-- **Telemetry relay** (`POST /v1/telemetry`, TDD §8): the route reads and validates its own body (`parse: "none"`, `TypeCompiler` over
+- **Telemetry relay** (`POST /v1/telemetry`, TDD §8): the route reads and validates its own body (`parse: "none"`, typebox `Compile` over
   `TelemetryBatch`) so a bad token is 401 before any byte is read and an oversized body is cut off at 256 KiB (413 `too_large`).
   `compose()` always builds it (a `fakeOtlpExporter` under `IRIS_FAKES`, else `createOtlpForwarder` (`adapters/otlp-forwarder.ts`), a no-op without `OTEL_EXPORTER_OTLP_ENDPOINT`).
   An export that fails, or is refused because `MAX_IN_FLIGHT` (4) posts are already outstanding (no fetch), is a `telemetry.relay_failed` log line carrying the cause (the sender's `unreachable` or `timeout` error text), never an error to the client; the drain's `client relay` step

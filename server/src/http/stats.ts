@@ -13,11 +13,13 @@ export function statsRoutes(deps: {
 }) {
   const { stats, auth } = deps;
 
-  return new Elysia().use(auth).get(
-    "/stats",
-    ({ query }) => {
-      return configured(stats, "stats").summary({ days: query.days ?? DEFAULT_DAYS });
-    },
-    { query: StatsQuery, response: { 200: StatsResponse, 400: ErrorBody, 503: ErrorBody } },
-  );
+  return new Elysia()
+    .use(auth)
+    .get(
+      "/stats",
+      { query: StatsQuery, response: { 200: StatsResponse, 400: ErrorBody, 503: ErrorBody } },
+      ({ query }) => {
+        return configured(stats, "stats").summary({ days: query.days ?? DEFAULT_DAYS });
+      },
+    );
 }

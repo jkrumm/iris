@@ -75,15 +75,16 @@ export function mediaRoutes(deps: {
     .use(auth)
     .get(
       "/:id/audio",
+      { params: MemoIdParams, response: errors },
       async ({ params, request, server }) => {
         server?.timeout(request, BUILD_TIMEOUT_SECONDS);
         const body = await configured(media, "media").recording(params.id);
         return rangedResponse({ request, body, type: "audio/mp4" });
       },
-      { params: MemoIdParams, response: errors },
     )
     .get(
       "/:id/speech",
+      { params: MemoIdParams, query: SpeechQuery, response: { ...errors, 400: ErrorBody } },
       async ({ params, query, request, server }) => {
         server?.timeout(request, BUILD_TIMEOUT_SECONDS);
         const bytes = await configured(media, "media").speech(params.id, query.variant);
@@ -91,31 +92,26 @@ export function mediaRoutes(deps: {
           headers: { "content-type": "audio/mpeg", "content-length": String(bytes.byteLength) },
         });
       },
-      { params: MemoIdParams, query: SpeechQuery, response: { ...errors, 400: ErrorBody } },
     )
-    .get(
-      "/:id/assets/:assetId",
-      async ({ params }) => {
-        const { bytes, type } = await configured(media, "media").asset(params.id, params.assetId);
-        return new Response(bytes, {
-          headers: {
-            "content-type": type,
-            "content-length": String(bytes.byteLength),
-            // An asset id is never reused (a new reply renders under new ids), so the file never changes.
-            "cache-control": "private, max-age=31536000, immutable",
-            "x-content-type-options": "nosniff",
-            // An SVG opened on its own must not run script or load anything; Pele's inline styles are all it needs.
-            ...(type === "image/svg+xml" && {
-              "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
-            }),
-            // An HTML document opened on its own runs in a sandbox: no script, no network, no navigation, inline styles and data: images only.
-            ...(type.startsWith("text/html") && {
-              "content-security-policy":
-                "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
-            }),
-          },
-        });
-      },
-      { params: AssetParams, response: errors },
-    );
+    .get("/:id/assets/:assetId", { params: AssetParams, response: errors }, async ({ params }) => {
+      const { bytes, type } = await configured(media, "media").asset(params.id, params.assetId);
+      return new Response(bytes, {
+        headers: {
+          "content-type": type,
+          "content-length": String(bytes.byteLength),
+          // An asset id is never reused (a new reply renders under new ids), so the file never changes.
+          "cache-control": "private, max-age=31536000, immutable",
+          "x-content-type-options": "nosniff",
+          // An SVG opened on its own must not run script or load anything; Pele's inline styles are all it needs.
+          ...(type === "image/svg+xml" && {
+            "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+          }),
+          // An HTML document opened on its own runs in a sandbox: no script, no network, no navigation, inline styles and data: images only.
+          ...(type.startsWith("text/html") && {
+            "content-security-policy":
+              "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+          }),
+        },
+      });
+    });
 }

@@ -27,6 +27,10 @@ export function deviceRoutes(deps: {
     .use(auth)
     .post(
       "/devices/register",
+      {
+        body: RegisterDeviceBody,
+        response: { 200: Device, 400: ErrorBody, 503: ErrorBody },
+      },
       ({ body, device }) =>
         deviceJson(
           configured(devices, "devices").registerDevice({
@@ -38,23 +42,19 @@ export function deviceRoutes(deps: {
             pushToStartToken: body.pushToStartToken,
           }),
         ),
-      {
-        body: RegisterDeviceBody,
-        response: { 200: Device, 400: ErrorBody, 503: ErrorBody },
-      },
     )
     .put(
       "/memos/:id/activity-token",
+      {
+        params: MemoIdParams,
+        body: ActivityTokenBody,
+        response: { 400: ErrorBody, 404: ErrorBody, 503: ErrorBody },
+      },
       ({ params, body, set }) => {
         const store = configured(devices, "devices");
         memos.get(params.id); // 404 for an unknown memo
         store.setActivityToken({ memoId: params.id, token: body.token });
         set.status = 204;
-      },
-      {
-        params: MemoIdParams,
-        body: ActivityTokenBody,
-        response: { 400: ErrorBody, 404: ErrorBody, 503: ErrorBody },
       },
     );
 }

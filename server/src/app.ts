@@ -1,5 +1,6 @@
 import { createHealth, type Health } from "basalt-server/lifecycle";
 import { Elysia } from "elysia";
+import { autoHead } from "elysia/auto-head";
 import type { MemoMedia } from "./memo/media.js";
 import type { ReplyProgress } from "./memo/progress.js";
 import type { MemoService } from "./memo/service.js";
@@ -54,21 +55,18 @@ export function createApp(deps: AppDeps) {
   return new Elysia()
     .use(requestTelemetry)
     .use(httpErrors((request) => requestDevice(deps.deviceTokens, request) !== null))
-    .get(
-      "/health",
-      ({ set }) => {
-        // The lifecycle body (status, version, reasons; 503 once draining) plus what the deploy gates and apps read.
-        const { status, version, reasons } = health.report();
-        if (status === "draining") set.status = 503;
-        const body = { status, version, reasons: [...reasons], degraded };
-        return { ...body, inflight: deps.inflight?.() ?? 0 };
-      },
-      { response: { 200: HealthResponse, 503: HealthResponse } },
-    )
+    .use(autoHead())
+    .get("/health", { response: { 200: HealthResponse, 503: HealthResponse } }, ({ set }) => {
+      // The lifecycle body (status, version, reasons; 503 once draining) plus what the deploy gates and apps read.
+      const { status, version, reasons } = health.report();
+      if (status === "draining") set.status = 503;
+      const body = { status, version, reasons: [...reasons], degraded };
+      return { ...body, inflight: deps.inflight?.() ?? 0 };
+    })
     .group("/v1", (v1) =>
       v1
         .use(auth)
-        .get("/whoami", ({ device }) => ({ device }), { response: WhoamiResponse })
+        .get("/whoami", { response: WhoamiResponse }, ({ device }) => ({ device }))
         .use(memoRoutes({ memos, auth, progress: deps.progress }))
         .use(threadRoutes({ memos, auth }))
         .use(deviceRoutes({ devices, memos, auth }))

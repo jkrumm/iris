@@ -38,21 +38,21 @@ export function requestDevice(tokens: Map<string, string>, request: Request): st
 
 /**
  * Bearer guard for `/v1/*`. The token lookup runs in `onTransform`, before schema validation, so an unauthenticated body
- * never reaches the validator. `resolve` only hands the device on to the handlers: it runs after validation, so it must
+ * never reaches the validator. `derive` only hands the device on to the handlers: it runs after validation, so it must
  * never be the guard. A body that fails to parse never gets this far; `httpErrors` answers that 401 too. (An `onParse`
- * guard is no option: Elysia honors a route's `parse: "none"` only when it is the first parse hook.) `as: "scoped"`
+ * guard is no option: Elysia honors a route's `parse: "none"` only when it is the first parse hook.) The `"plugin"` scope
  * propagates the hooks to sibling plugins mounted after the guard.
  */
 export function deviceAuth(tokens: Map<string, string>) {
   const identified = new WeakMap<Request, string>();
 
   return new Elysia({ name: "device-auth" })
-    .onTransform({ as: "scoped" }, ({ request, status }) => {
+    .onTransform("plugin", ({ request, status }) => {
       const device = requestDevice(tokens, request);
       if (!device) throw status(401, "Unauthorized");
       identified.set(request, device);
     })
-    .resolve({ as: "scoped" }, ({ request, status }) => {
+    .derive("plugin", ({ request, status }) => {
       const device = identified.get(request);
       if (!device) throw status(401, "Unauthorized");
       return { device };

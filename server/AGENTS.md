@@ -1,7 +1,7 @@
 # server/ (iris-server: Bun + Elysia + bun:sqlite)
 
 Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pipeline step, adapter or route. Generic rules are dotfiles
-`rules/typescript.md` and `rules/elysia.md` (chain methods for types; mount the auth guard with `as: "scoped"` so it reaches sibling plugins).
+`rules/typescript.md` and `rules/elysia.md` (chain methods for types; mount the auth guard with the `"plugin"` scope so it reaches sibling plugins). Elysia is the pin `basalt-server/versions.json` names: a verb method takes its options before the handler, `.get(path, { response }, handler)`.
 
 ## Structure and tests
 
@@ -20,7 +20,7 @@ Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pip
 - Elysia mutates the shared TypeBox objects when it composes routes (it adds `additionalProperties: false`), so `src/contracts/export.ts` strips that keyword to stay order-independent.
 - Wire JSON is camelCase. Errors are `{error: <code>, message}` through the single `MemoError` mapping in `http/errors.ts`; routes and codes are in `docs/http-api.md`.
 - `/v1/*` needs `Authorization: Bearer <token>`; `IRIS_DEVICE_TOKENS` is `token=device,token=device` and empty means every call is 401; it also carries the agent callers of `POST /v1/notify` (entry `agent`). A device's identity is the name from the token map, never the request body.
-- The guard answers 401 in `onTransform`; `resolve` runs after validation, so it only hands `device` on. An `onParse` hook would void every `parse: "none"`, so `httpErrors` turns an unauthenticated parse failure into 401.
+- The guard answers 401 in `onTransform` (a throw, so a path no route matches stays 404); `derive` runs after validation, so it only hands `device` on. An `onParse` hook would void every `parse: "none"`, so `httpErrors` turns an unauthenticated parse failure, and a content type no parser reads (Elysia 2 throws a bare 415), into 401, and an authenticated one into 400. It answers 404 as the text `NOT_FOUND`, as Elysia 1 did. `autoHead()` keeps `HEAD` answering for every `GET`.
 - `POST /v1/telemetry` reads and validates its own body (`parse: "none"`) so a bad token is 401 before any byte is read and an oversized body is cut at 256 KiB.
 - SSE has no `Last-Event-ID` replay (clients refetch on reconnect). Long polls and SSE call `server.timeout(request, 0)` to escape Bun's idle timeout.
 

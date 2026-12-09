@@ -12,6 +12,7 @@ export function threadRoutes(deps: { memos: MemoService; auth: ReturnType<typeof
     .use(auth)
     .get(
       "/",
+      { query: ThreadListQuery, response: { 200: ThreadList, 400: ErrorBody } },
       ({ query }) => {
         const { threads, nextCursor } = memos.listThreads({
           ...(query.limit !== undefined && { limit: query.limit }),
@@ -19,10 +20,13 @@ export function threadRoutes(deps: { memos: MemoService; auth: ReturnType<typeof
         });
         return { items: threads.map(threadJson), nextCursor };
       },
-      { query: ThreadListQuery, response: { 200: ThreadList, 400: ErrorBody } },
     )
-    .get("/:id", ({ params }) => threadDetailJson(memos.getThread(params.id)), {
-      params: ThreadIdParams,
-      response: { 200: ThreadDetail, 404: ErrorBody },
-    });
+    .get(
+      "/:id",
+      {
+        params: ThreadIdParams,
+        response: { 200: ThreadDetail, 404: ErrorBody },
+      },
+      ({ params }) => threadDetailJson(memos.getThread(params.id)),
+    );
 }

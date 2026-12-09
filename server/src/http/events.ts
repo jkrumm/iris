@@ -36,9 +36,10 @@ export function eventRoutes(params: {
   let openStreams = 0;
   const devicesSeen = new Set<string>();
 
-  return new Elysia().use(auth).get("/events", ({ request, server, device, route }) => {
+  return new Elysia().use(auth).get("/events", ({ request, server, device, route, path }) => {
     // SSE is idle by design; the keepalive, not Bun's idle timeout, decides when it is dead.
     server?.timeout(request, 0);
+    const template = route ?? path;
     let cleanup: (reason?: string) => void = noop;
     const openedAt = performance.now();
     const key = device;
@@ -79,12 +80,12 @@ export function eventRoutes(params: {
           closed = true;
           openStreams--;
           recordSpan({
-            name: `${request.method} ${route}`,
+            name: `${request.method} ${template}`,
             kind: "server",
             durationMs: performance.now() - openedAt,
             attrs: {
               "http.request.method": request.method,
-              "http.route": route,
+              "http.route": template,
               open_streams: openStreams,
               reconnect,
               close_reason: reason,

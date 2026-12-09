@@ -95,6 +95,10 @@ export function memoRoutes(deps: {
     .use(auth)
     .post(
       "/",
+      {
+        body: CreateMemoBody,
+        response: { 200: Memo, 201: Memo, 400: ErrorBody, 404: ErrorBody, 409: ErrorBody },
+      },
       ({ body, device, set }) => {
         const { memo, created } = memos.createMemo({
           id: body.id,
@@ -106,13 +110,13 @@ export function memoRoutes(deps: {
         set.status = created ? 201 : 200;
         return memoJson(memo);
       },
-      {
-        body: CreateMemoBody,
-        response: { 200: Memo, 201: Memo, 400: ErrorBody, 404: ErrorBody, 409: ErrorBody },
-      },
     )
     .post(
       "/text",
+      {
+        body: CreateTextMemoBody,
+        response: { 202: Memo, 400: ErrorBody, 404: ErrorBody, 409: ErrorBody },
+      },
       ({ body, device, set }) => {
         const { memo } = memos.createTextMemo({
           id: body.id,
@@ -125,13 +129,15 @@ export function memoRoutes(deps: {
         set.status = 202;
         return memoJson(memo);
       },
-      {
-        body: CreateTextMemoBody,
-        response: { 202: Memo, 400: ErrorBody, 404: ErrorBody, 409: ErrorBody },
-      },
     )
     .put(
       "/:id/segments/:n",
+      {
+        // Raw bytes: no JSON/form parser may touch the body, the handler streams it itself.
+        parse: "none",
+        params: SegmentParams,
+        response: { 400: ErrorBody, 404: ErrorBody, 409: ErrorBody, 413: TooLargeError },
+      },
       async ({ params, request, set }) => {
         const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
         if (type && !SEGMENT_TYPES.has(type)) {
@@ -141,20 +147,9 @@ export function memoRoutes(deps: {
         await memos.putSegment({ id: params.id, index: Number(params.n), bytes });
         set.status = 200;
       },
-      {
-        // Raw bytes: no JSON/form parser may touch the body, the handler streams it itself.
-        parse: "none",
-        params: SegmentParams,
-        response: { 400: ErrorBody, 404: ErrorBody, 409: ErrorBody, 413: TooLargeError },
-      },
     )
     .post(
       "/:id/complete",
-      ({ params, body, set }) => {
-        const memo = memos.complete({ id: params.id, segmentCount: body.segmentCount });
-        set.status = 202;
-        return memoJson(memo);
-      },
       {
         params: MemoIdParams,
         body: CompleteBody,
@@ -166,53 +161,56 @@ export function memoRoutes(deps: {
           422: MissingSegmentsError,
         },
       },
-    )
-    .post(
-      "/:id/retry",
       ({ params, body, set }) => {
-        const memo = memos.retry({ id: params.id, from: body.from });
+        const memo = memos.complete({ id: params.id, segmentCount: body.segmentCount });
         set.status = 202;
         return memoJson(memo);
       },
+    )
+    .post(
+      "/:id/retry",
       {
         params: MemoIdParams,
         body: RetryBody,
         response: { 202: Memo, 400: ErrorBody, 404: ErrorBody, 409: ErrorBody },
       },
-    )
-    .get(
-      "/",
-      ({ query }) => {
-        const {
-          memos: items,
-          nextCursor,
-          conversations,
-        } = memos.list({
-          ...(query.limit !== undefined && { limit: query.limit }),
-          cursor: query.cursor,
-          q: query.q,
-          state: query.state,
-          favorite: query.favorite === "true" ? true : undefined,
-          archived: query.archived === "true" ? true : undefined,
-          kind: query.kind,
-          thread: query.thread === "true" ? true : undefined,
-          collapse: query.collapse === "thread" ? true : undefined,
-        });
-        return {
-          items: items.map((memo) => collapsedMemoJson(memo, conversations.get(memo.id))),
-          nextCursor,
-        };
+      ({ params, body, set }) => {
+        const memo = memos.retry({ id: params.id, from: body.from });
+        set.status = 202;
+        return memoJson(memo);
       },
-      { query: ListQuery, response: { 200: MemoList, 400: ErrorBody } },
     )
-    .get("/:id", ({ params }) => detailJson(memos.get(params.id), progress?.partial(params.id)), {
-      params: MemoIdParams,
-      response: { 200: MemoDetail, 404: ErrorBody },
+    .get("/", { query: ListQuery, response: { 200: MemoList, 400: ErrorBody } }, ({ query }) => {
+      const {
+        memos: items,
+        nextCursor,
+        conversations,
+      } = memos.list({
+        ...(query.limit !== undefined && { limit: query.limit }),
+        cursor: query.cursor,
+        q: query.q,
+        state: query.state,
+        favorite: query.favorite === "true" ? true : undefined,
+        archived: query.archived === "true" ? true : undefined,
+        kind: query.kind,
+        thread: query.thread === "true" ? true : undefined,
+        collapse: query.collapse === "thread" ? true : undefined,
+      });
+      return {
+        items: items.map((memo) => collapsedMemoJson(memo, conversations.get(memo.id))),
+        nextCursor,
+      };
     })
+    .get(
+      "/:id",
+      {
+        params: MemoIdParams,
+        response: { 200: MemoDetail, 404: ErrorBody },
+      },
+      ({ params }) => detailJson(memos.get(params.id), progress?.partial(params.id)),
+    )
     .patch(
       "/:id",
-      ({ params, query, body }) =>
-        memoJson(memos.setFlags({ id: params.id, thread: query.scope === "thread", ...body })),
       {
         parse: strictJson(["done", "favorite", "archived"]),
         params: MemoIdParams,
@@ -220,29 +218,36 @@ export function memoRoutes(deps: {
         body: FlagsBody,
         response: { 200: Memo, 400: ErrorBody, 404: ErrorBody, 409: ErrorBody },
       },
+      ({ params, query, body }) =>
+        memoJson(memos.setFlags({ id: params.id, thread: query.scope === "thread", ...body })),
     )
     .delete(
       "/:id",
-      ({ params, query }) =>
-        memoJson(memos.delete(params.id, { thread: query.scope === "thread" })),
       {
         params: MemoIdParams,
         query: ScopeQuery,
         response: { 200: Memo, 404: ErrorBody, 409: ErrorBody },
       },
+      ({ params, query }) =>
+        memoJson(memos.delete(params.id, { thread: query.scope === "thread" })),
     )
     .post(
       "/:id/restore",
-      ({ params, query }) =>
-        memoJson(memos.restore(params.id, { thread: query.scope === "thread" })),
       {
         params: MemoIdParams,
         query: ScopeQuery,
         response: { 200: Memo, 404: ErrorBody, 409: ErrorBody },
       },
+      ({ params, query }) =>
+        memoJson(memos.restore(params.id, { thread: query.scope === "thread" })),
     )
     .get(
       "/:id/result",
+      {
+        params: MemoIdParams,
+        query: ResultQuery,
+        response: { 200: Memo, 202: Memo, 404: ErrorBody },
+      },
       async ({ params, query, request, server, set }) => {
         // Bun's idle timeout would cut a long poll; the wait timer bounds it instead.
         server?.timeout(request, 0);
@@ -253,11 +258,6 @@ export function memoRoutes(deps: {
         });
         set.status = ready ? 200 : 202;
         return memoJson(memo);
-      },
-      {
-        params: MemoIdParams,
-        query: ResultQuery,
-        response: { 200: Memo, 202: Memo, 404: ErrorBody },
       },
     );
 }

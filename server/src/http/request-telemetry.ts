@@ -5,6 +5,8 @@ import { recordSpan } from "../telemetry/trace.js";
 // Attributes are those three only: never a path (it carries memo ids), a query, a header, a body or a device.
 
 const startedAt = new WeakMap<Request, number>();
+/** The route template of a request that matched a route. Elysia 2 leaves `route` unset for a static route, whose path is its template. */
+const matched = new WeakMap<Request, string>();
 
 /** What a route that matched nothing is called, so a scanner's paths cannot make a span name per URL. */
 const UNMATCHED = "unmatched";
@@ -31,11 +33,15 @@ export const requestTelemetry = new Elysia({ name: "request-telemetry" })
   .onRequest(({ request }) => {
     startedAt.set(request, performance.now());
   })
-  .onAfterResponse({ as: "global" }, ({ request, route, response, set }) => {
+  .onTransform("global", ({ request, route, path }) => {
+    matched.set(request, route ?? path);
+  })
+  .onAfterResponse("global", ({ request, responseValue, set }) => {
     const started = startedAt.get(request);
     startedAt.delete(request);
-    const status = statusOf(response, set.status);
-    const template = route === "" || route === undefined ? UNMATCHED : route;
+    const status = statusOf(responseValue, set.status);
+    const template = matched.get(request) ?? UNMATCHED;
+    matched.delete(request);
     recordSpan({
       name: `${request.method} ${template}`,
       kind: "server",
