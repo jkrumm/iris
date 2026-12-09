@@ -156,6 +156,9 @@ export interface Memo {
 /** How long a soft-deleted memo stays restorable before the sweeper purges it. The one definition. */
 export const PURGE_AFTER_MS = 10 * 60 * 1000;
 
+/** How long a conversation is kept from its last memo; a favorite (or a thread with a favorite turn) is kept for ever. The one definition. */
+export const MEMO_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
 /** How long a failed memo keeps its audio, so `POST /retry` from `transcribe` still has it. A notified memo keeps none. */
 export const FAILED_AUDIO_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 

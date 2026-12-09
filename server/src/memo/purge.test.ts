@@ -1,9 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import { fakeAssetStore, fakeSpeechCache } from "../ports/fakes.js";
 import { createAudioRetention } from "./audio-retention.js";
-import { PURGE_AFTER_MS } from "./memo.js";
+import { MEMO_RETENTION_MS, PURGE_AFTER_MS, type MemoState } from "./memo.js";
 import { createPurger } from "./purge.js";
-import { captureLogs, fakeAudio, seedMemo, testStore } from "./test-support.js";
+import {
+  captureLogs,
+  fakeAudio,
+  markFailed,
+  seedMemo,
+  testStore,
+  transition,
+} from "./test-support.js";
 
 const bytes = new Uint8Array([1, 2, 3]);
 
@@ -174,5 +181,128 @@ describe("start and stop", () => {
     await Bun.sleep(60);
     await purger.idle();
     expect(store.getMemo(after)).not.toBeNull();
+  });
+});
+
+describe("retention", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  function retentionSetup() {
+    const ctx = setup();
+    const { store, db, clock, audio, speechCache, assets } = ctx;
+    // Far enough from the epoch that every age below is a real date.
+    clock.advance(100 * DAY);
+    /** A memo with files, created `days` ago, optionally in a thread, starred or in another state. */
+    const aged = async (params: {
+      days: number;
+      thread?: string;
+      state?: MemoState;
+      favorite?: boolean;
+    }) => {
+      const { id } = seedMemo(store, "transcribed");
+      if (params.thread) {
+        store.markStepStarted({ id, step: "act" });
+        store.completeStep({
+          id,
+          step: "act",
+          from: "transcribed",
+          to: "acted",
+          patch: { thread: { id: params.thread, kind: "hermes", title: "title" } },
+        });
+        transition(store, { id, from: "acted", to: "notified" });
+      } else {
+        transition(store, { id, from: "transcribed", to: "acted" });
+        transition(store, { id, from: "acted", to: "notified" });
+      }
+      if (params.state === "failed") markFailed(store, { id, step: "act", error: "x" });
+      if (params.state === "needs_route") {
+        transition(store, { id, from: "notified", to: "needs_route" });
+      }
+      if (params.favorite) store.setFlags({ id, favorite: true });
+      const createdAt = new Date(clock.now().getTime() - params.days * DAY).toISOString();
+      db.query("UPDATE memos SET created_at = ? WHERE id = ?").run(createdAt, id);
+      await speechCache.put({ memoId: id, text: "hi", bytes });
+      await assets.put({ memoId: id, assetId: `a-${id}`, bytes });
+      await audio.putCombined({ id, bytes });
+      return id;
+    };
+    return { ...ctx, aged };
+  }
+
+  it("removes a 31-day memo with its audio, speech, assets and rows, and logs memo.expired", async () => {
+    const { store, purger, aged, audio, speechCache, assets } = retentionSetup();
+    const old = await aged({ days: 31 });
+    const { result, lines } = await captureLogs(() => purger.sweep());
+    expect(result).toEqual([old]);
+    expect(lines.filter((l) => l["event"] === "memo.expired")).toEqual([
+      expect.objectContaining({ memo_id: old }),
+    ]);
+    expect(store.getMemo(old)).toBeNull();
+    expect(audio.combined.size).toBe(0);
+    expect(speechCache.entries.size).toBe(0);
+    expect(assets.files.size).toBe(0);
+  });
+
+  it("keeps a 29-day memo and a favorite", async () => {
+    const { store, purger, aged } = retentionSetup();
+    const young = await aged({ days: 29 });
+    const starred = await aged({ days: 90, favorite: true });
+    expect(await purger.sweep()).toEqual([]);
+    expect(store.getMemo(young)).not.toBeNull();
+    expect(store.getMemo(starred)).not.toBeNull();
+  });
+
+  it("keeps an old turn of a thread that has a favorite turn", async () => {
+    const { store, purger, aged } = retentionSetup();
+    const first = await aged({ days: 60, thread: "starred" });
+    const second = await aged({ days: 50, thread: "starred", favorite: true });
+    expect(await purger.sweep()).toEqual([]);
+    expect(store.getMemo(first)).not.toBeNull();
+    expect(store.getMemo(second)).not.toBeNull();
+  });
+
+  it("keeps an old turn of a thread whose newest turn is 5 days old, and expires a thread that is old throughout", async () => {
+    const { store, purger, aged } = retentionSetup();
+    const first = await aged({ days: 60, thread: "active" });
+    const latest = await aged({ days: 5, thread: "active" });
+    const oldA = await aged({ days: 60, thread: "dead" });
+    const oldB = await aged({ days: 45, thread: "dead" });
+    expect((await purger.sweep()).sort()).toEqual([oldA, oldB].sort());
+    expect(store.getMemo(first)).not.toBeNull();
+    expect(store.getMemo(latest)).not.toBeNull();
+  });
+
+  it("expires an archived and a failed memo, not one still in the pipeline", async () => {
+    const { store, purger, aged, db } = retentionSetup();
+    const archived = await aged({ days: 40 });
+    store.setFlags({ id: archived, archived: true });
+    const failed = await aged({ days: 40, state: "failed" });
+    const running = seedMemo(store, "transcribed").id;
+    db.query("UPDATE memos SET created_at = ? WHERE id = ?").run(
+      "2026-01-01T00:00:00.000Z",
+      running,
+    );
+    expect((await purger.sweep()).sort()).toEqual([archived, failed].sort());
+    expect(store.getMemo(running)).not.toBeNull();
+  });
+
+  it("is a no-op on the second sweep", async () => {
+    const { purger, aged } = retentionSetup();
+    const old = await aged({ days: 31 });
+    expect(await purger.sweep()).toEqual([old]);
+    const { result, lines } = await captureLogs(() => purger.sweep());
+    expect(result).toEqual([]);
+    expect(lines.filter((l) => l["event"] === "memo.expired")).toEqual([]);
+  });
+
+  it("measures the cutoff from MEMO_RETENTION_MS", async () => {
+    const { store, clock, db, purger, aged } = retentionSetup();
+    const id = await aged({ days: 31 });
+    db.query("UPDATE memos SET created_at = ? WHERE id = ?").run(
+      new Date(clock.now().getTime() - MEMO_RETENTION_MS + 1_000).toISOString(),
+      id,
+    );
+    expect(await purger.sweep()).toEqual([]);
+    expect(store.getMemo(id)).not.toBeNull();
   });
 });

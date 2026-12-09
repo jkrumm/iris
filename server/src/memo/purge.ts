@@ -4,14 +4,14 @@ import type { Clock } from "../ports/clock.js";
 import type { SpeechCache } from "../ports/speaker.js";
 import { log } from "../telemetry/log.js";
 import type { AudioRetention } from "./audio-retention.js";
-import { PURGE_AFTER_MS } from "./memo.js";
+import { MEMO_RETENTION_MS, PURGE_AFTER_MS } from "./memo.js";
 import type { MemoStore } from "./store.js";
 
 /** How often the sweeper looks for soft-deleted memos past their undo window. */
 const PURGE_SWEEP_MS = 60_000;
 
 export interface Purger {
-  /** One pass: every memo deleted at least `PURGE_AFTER_MS` ago loses its files, then its rows. Returns the purged ids. */
+  /** One pass: memos past `MEMO_RETENTION_MS` are soft-deleted, then every memo deleted at least `PURGE_AFTER_MS` ago loses its files, then its rows. Returns the purged ids. */
   sweep(): Promise<string[]>;
   /** Sweeps now and then every `PURGE_SWEEP_MS`; a second call is a no-op. */
   start(): void;
@@ -44,7 +44,17 @@ export function createPurger(deps: {
     await retention
       .sweep()
       .catch((err: unknown) => log("memo.audio_sweep_failed", { error: String(err) }));
-    const cutoff = new Date(clock.now().getTime() - PURGE_AFTER_MS).toISOString();
+    const nowMs = clock.now().getTime();
+    // Memos past retention are soft-deleted with the undo window already over, so the loop below removes them in this pass.
+    const expiredAt = new Date(nowMs - PURGE_AFTER_MS).toISOString();
+    for (const id of store.listExpired(new Date(nowMs - MEMO_RETENTION_MS).toISOString())) {
+      try {
+        if (store.markDeleted({ id, at: expiredAt })) log("memo.expired", { memo_id: id });
+      } catch (err) {
+        log("memo.purge_failed", { memo_id: id, error: String(err) });
+      }
+    }
+    const cutoff = expiredAt;
     const purged: string[] = [];
     for (const id of store.listPurgeable(cutoff)) {
       try {

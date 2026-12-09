@@ -898,6 +898,21 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
         .map((row) => row.id);
     },
 
+    listExpired(cutoff) {
+      return db
+        .query<{ id: string }, [string]>(
+          `SELECT memos.id FROM memos
+           WHERE memos.deleted_at IS NULL
+             AND memos.state IN ('receiving', 'notified', 'failed', 'needs_route')
+             AND NOT ${ANY_FAVORITE_OF_THREAD}
+             AND COALESCE((SELECT max(n.created_at) FROM memos n WHERE n.thread_id = memos.thread_id AND n.deleted_at IS NULL),
+                          memos.created_at) <= ?
+           ORDER BY memos.created_at, memos.seq`,
+        )
+        .all(cutoff)
+        .map((row) => row.id);
+    },
+
     purge(id) {
       const purged = purge(id);
       const staged = stagedAssets.get(id);
