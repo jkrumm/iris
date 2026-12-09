@@ -8,8 +8,18 @@ export const MAX_ARTIFACTS = 12;
 /** Raw `iris-show` fence body, in UTF-8 bytes, checked before `JSON.parse`. */
 export const MAX_SHOW_BYTES = 64 * 1024;
 
-/** `iris-doc` fence body, in UTF-8 bytes. */
+/** `iris-doc` fence body, in UTF-8 bytes: what the model types. */
 export const MAX_DOC_BYTES = 200 * 1024;
+
+/**
+ * A factory document an `iris-doc artifact=<id>` fence names, in bytes: 1 MiB. The sampled factory reports are 49, 224, 729
+ * and 967 KB (inline screenshots as data: images), so all pass and a typical report shows in full. The file is stored under the
+ * asset directory and listed by size only, so it does not grow the memo JSON. Larger: a stub with a Console link.
+ */
+export const MAX_FACTORY_DOC_BYTES = 1024 * 1024;
+
+/** The id of a factory artifact in an `artifact=` key. */
+const ARTIFACT_ID = /^artifact_[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const title = z.string().min(1).max(200);
 const unit = z.string().max(16);
@@ -113,21 +123,38 @@ export type ArtifactKind = "show" | "doc";
 export type DocFormat = "markdown" | "html";
 type InvalidReason = "too_large" | "bad_json" | "bad_spec" | "bad_info" | "empty";
 
-export interface ExtractedArtifact {
-  /** Position among the reply's fences of this kind, counting invalid ones. */
-  index: number;
-  kind: ArtifactKind;
-  title: string | null;
-  format: DocFormat | null;
-  bytes: Uint8Array;
-}
+/**
+ * One valid fence of a reply: its own content (`bytes`), or, for `iris-doc artifact=<id>`, the factory artifact it names
+ * (`ref`, no bytes: `ReplyAssets` resolves it through the `FactoryArtifacts` port).
+ */
+export type ExtractedArtifact =
+  | {
+      /** Position among the reply's fences of this kind, counting invalid ones. */
+      index: number;
+      kind: ArtifactKind;
+      title: string | null;
+      format: DocFormat | null;
+      bytes: Uint8Array;
+      ref?: undefined;
+    }
+  | {
+      index: number;
+      kind: "doc";
+      ref: string;
+      title?: undefined;
+      format?: undefined;
+      bytes?: undefined;
+    };
 
 /**
  * The info string of an ```` ```iris-doc ```` fence: `key=value` pairs, a value optionally in double quotes (no escapes),
- * keys `title` (1..200 chars) and `format` (`markdown` | `html`, default `markdown`). Null: unknown or repeated key,
- * unknown format, empty title or a malformed pair.
+ * keys `title` (1..200 chars) and `format` (`markdown` | `html`, default `markdown`), or `artifact` alone: the id of a
+ * factory artifact (`artifact_<uuid>`), whose title and format come from the factory. Null: unknown or repeated key, unknown
+ * format, empty title, `artifact` with another key or a malformed id, or a malformed pair.
  */
-export function parseDocInfo(info: string): { title: string | null; format: DocFormat } | null {
+export function parseDocInfo(
+  info: string,
+): { title: string | null; format: DocFormat } | { artifact: string } | null {
   const pair = /([A-Za-z][A-Za-z0-9_-]*)=(?:"([^"]*)"|([^\s"]+))/y;
   const seen = new Map<string, string>();
   let pos = 0;
@@ -145,6 +172,10 @@ export function parseDocInfo(info: string): { title: string | null; format: DocF
     if (pos < info.length && !/\s/.test(info[pos] as string)) return null;
     if (seen.has(key)) return null;
     seen.set(key, quoted ?? bare ?? "");
+  }
+  const ref = seen.get("artifact");
+  if (ref !== undefined) {
+    return seen.size === 1 && ARTIFACT_ID.test(ref) ? { artifact: ref } : null;
   }
   const keys = new Set(seen.keys());
   keys.delete("title");
@@ -167,8 +198,10 @@ export function artifactContentType(params: {
 }
 
 type Outcome =
-  | { ok: true; artifact: Omit<ExtractedArtifact, "index" | "kind"> }
+  | { ok: true; artifact: DistributiveOmit<ExtractedArtifact, "index" | "kind"> }
   | { ok: false; reason: InvalidReason; issues?: { path: string; code: string }[] };
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 const encoder = new TextEncoder();
 
@@ -201,6 +234,8 @@ function readShow(source: string): Outcome {
 function readDoc(info: string, source: string): Outcome {
   const parsedInfo = parseDocInfo(info);
   if (!parsedInfo) return { ok: false, reason: "bad_info" };
+  // The body of a reference is ignored: the factory has the document.
+  if ("artifact" in parsedInfo) return { ok: true, artifact: { ref: parsedInfo.artifact } };
   const bytes = encoder.encode(source);
   if (bytes.byteLength > MAX_DOC_BYTES) return { ok: false, reason: "too_large" };
   if (source.trim() === "") return { ok: false, reason: "empty" };
@@ -215,12 +250,12 @@ export function readArtifact(params: {
 }): { title: string | null } | null {
   const outcome =
     params.kind === "show" ? readShow(params.source) : readDoc(params.info, params.source);
-  return outcome.ok ? { title: outcome.artifact.title } : null;
+  return outcome.ok ? { title: outcome.artifact.title ?? null } : null;
 }
 
 /**
  * The valid artifacts of a reply: its top-level `iris-show` and `iris-doc` fences (kind, then document order). An invalid
- * fence stays a code block and logs `reply.artifact_invalid`; past `MAX_ARTIFACTS` per kind the rest are ignored
+ * fence stays a code block and logs `reply.artifact_invalid`; an `iris-doc artifact=<id>` fence comes back as a `ref` entry; past `MAX_ARTIFACTS` per kind the rest are ignored
  * (`reply.artifacts_capped`). Pure apart from logging.
  */
 export function extractReplyArtifacts(params: {
@@ -255,7 +290,12 @@ export function extractReplyArtifacts(params: {
         });
         continue;
       }
-      out.push({ index, kind, ...outcome.artifact });
+      const { artifact } = outcome;
+      out.push(
+        artifact.ref === undefined
+          ? { index, kind, ...artifact }
+          : { index, kind: "doc", ...artifact },
+      );
     }
   }
   return out;

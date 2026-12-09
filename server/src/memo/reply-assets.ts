@@ -1,10 +1,11 @@
 import type { AssetStore } from "../ports/assets.js";
 import type { DiagramRenderer } from "../ports/diagram.js";
+import type { FactoryArtifacts } from "../ports/factory-artifacts.js";
 import { log } from "../telemetry/log.js";
 import { extractFences } from "./fences.js";
 import { createKeyedQueue } from "./keyed-queue.js";
 import type { ReplyArtifact, ReplyAsset } from "./memo.js";
-import { extractReplyArtifacts } from "./reply-artifacts.js";
+import { MAX_FACTORY_DOC_BYTES, extractReplyArtifacts } from "./reply-artifacts.js";
 import type { MemoStore } from "./store.js";
 
 export { extractFences } from "./fences.js";
@@ -62,8 +63,10 @@ export function createReplyAssets(deps: {
   store: MemoStore;
   assets: AssetStore;
   renderer: DiagramRenderer;
+  /** Resolves `iris-doc artifact=<id>` fences; without it such a fence stays a code block. */
+  factory?: FactoryArtifacts;
 }): ReplyAssets {
-  const { store, assets, renderer } = deps;
+  const { store, assets, renderer, factory } = deps;
   // Passes for one memo run one after another: a later pass's prune must not delete the files an earlier one just stored.
   const perMemo = createKeyedQueue();
   const running = new Set<Promise<unknown>>();
@@ -134,10 +137,65 @@ export function createReplyAssets(deps: {
     return { stored, blocks: Math.min(sources.length, MAX_BLOCKS), rejected };
   }
 
-  /** Stores the reply's valid artifacts under fresh ids; one that cannot be stored (`reply.store_failed`) is dropped alone. */
+  /**
+   * The content of an `artifact=<id>` fence: the factory's document as is, or, over the cap or when the factory cannot be
+   * read, a markdown stub with the Console link, so the owner always has the way to the page. Null: no factory is wired.
+   * Never throws.
+   */
+  async function resolveRef(params: { memoId: string; index: number; ref: string }) {
+    const { memoId, index, ref } = params;
+    if (!factory) {
+      log("reply.artifact_invalid", { memo_id: memoId, kind: "doc", index, reason: "unavailable" });
+      return null;
+    }
+    const stub = (docTitle: string | null, note: string) => {
+      const heading = docTitle === null ? "" : `# ${docTitle}\n\n`;
+      const text = `${heading}${note}\n\n[Open in the Console](${factory.consoleUrl(ref)})\n`;
+      return {
+        title: docTitle,
+        format: "markdown" as const,
+        bytes: new TextEncoder().encode(text),
+      };
+    };
+    const cleanTitle = (raw: string) => raw.replace(/\s+/g, " ").trim().slice(0, 200) || null;
+    const tooLarge = (docTitle: string, size: number) =>
+      stub(
+        cleanTitle(docTitle),
+        `This document is ${Math.ceil(size / 1024)} KB, too large to show here.`,
+      );
+    let found;
+    try {
+      found = await factory.read(ref, { maxBytes: MAX_FACTORY_DOC_BYTES });
+    } catch (err) {
+      log("reply.artifact_fetch_failed", { memo_id: memoId, ref, reason: String(err) });
+      return stub(null, "This document could not be loaded.");
+    }
+    if (found === null) {
+      log("reply.artifact_fetch_failed", { memo_id: memoId, ref, reason: "unavailable" });
+      return stub(null, "This document could not be loaded.");
+    }
+    if ("tooLarge" in found) return tooLarge(found.title, found.bytes);
+    // A port that ignores `maxBytes` must not put a larger file under the asset directory.
+    if (found.bytes.byteLength > MAX_FACTORY_DOC_BYTES) {
+      return tooLarge(found.title, found.bytes.byteLength);
+    }
+    return { title: cleanTitle(found.title), format: found.format, bytes: found.bytes };
+  }
+
+  /**
+   * Stores the reply's valid artifacts under fresh ids, a factory reference as the document it names (or its stub); one that
+   * cannot be stored (`reply.store_failed`) is dropped alone.
+   */
   async function storeArtifacts(memoId: string, replyText: string) {
     const stored: ReplyArtifact[] = [];
-    for (const artifact of extractReplyArtifacts({ memoId, replyText })) {
+    for (const extracted of extractReplyArtifacts({ memoId, replyText })) {
+      const artifact =
+        extracted.ref === undefined
+          ? extracted
+          : await resolveRef({ memoId, index: extracted.index, ref: extracted.ref }).then(
+              (doc) => doc && { ...doc, index: extracted.index, kind: "doc" as const },
+            );
+      if (!artifact) continue;
       const id = crypto.randomUUID();
       try {
         await assets.put({ memoId, assetId: id, bytes: artifact.bytes });

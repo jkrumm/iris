@@ -1,15 +1,18 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import type { FactoryArtifacts } from "../ports/factory-artifacts.js";
 import { fakeAssetStore, fakeDiagramRenderer, fakeSpeechCache } from "../ports/fakes.js";
 import {
   MAX_ARTIFACTS,
   MAX_DOC_BYTES,
+  MAX_FACTORY_DOC_BYTES,
   MAX_SHOW_BYTES,
   ShowSpec,
   artifactContentType,
   extractReplyArtifacts,
   parseDocInfo,
+  readArtifact,
 } from "./reply-artifacts.js";
 import { PURGE_AFTER_MS } from "./memo.js";
 import { createAudioRetention } from "./audio-retention.js";
@@ -18,6 +21,7 @@ import { createReplyAssets, extractFences } from "./reply-assets.js";
 import {
   captureLogs,
   fakeAudio,
+  fakeFactoryArtifacts,
   markFailed,
   seedMemo,
   testStore,
@@ -131,6 +135,33 @@ describe("parseDocInfo", () => {
   });
 });
 
+const REF = "artifact_01a2b3c4-0123-4abc-8def-0123456789ab";
+const REF_2 = "artifact_11111111-2222-4333-8444-555555555555";
+
+describe("parseDocInfo artifact=", () => {
+  it("accepts an artifact id alone", () => {
+    expect(parseDocInfo(`artifact=${REF}`)).toEqual({ artifact: REF });
+    expect(parseDocInfo(`artifact="${REF}"`)).toEqual({ artifact: REF });
+  });
+
+  it("rejects a malformed id and artifact with title or format", () => {
+    for (const info of [
+      "artifact=",
+      "artifact=artifact_1234",
+      "artifact=01a2b3c4-0123-4abc-8def-0123456789ab",
+      `artifact=${REF.toUpperCase()}`,
+      `artifact=${REF}0`,
+      `artifact=x${REF}`,
+      `artifact=${REF} format=html`,
+      `artifact=${REF} format=markdown`,
+      `title=T artifact=${REF}`,
+      `artifact=${REF} artifact=${REF}`,
+    ]) {
+      expect([info, parseDocInfo(info)]).toEqual([info, null]);
+    }
+  });
+});
+
 describe("artifactContentType", () => {
   it("maps kind and format", () => {
     expect(artifactContentType({ kind: "show", format: null })).toBe("application/json");
@@ -196,6 +227,44 @@ describe("extractReplyArtifacts", () => {
     expect(JSON.stringify(lines)).not.toContain("do-not-log");
   });
 
+  it("returns an artifact fence as a ref entry without bytes, whatever its body, and logs nothing", async () => {
+    const reply = [
+      fence(`iris-doc artifact=${REF}`, ""),
+      fence(`iris-doc artifact=${REF_2}`, "ignored text"),
+    ].join("\n\n");
+    const { result, lines } = await captureLogs(async () => extract(reply));
+    expect(lines).toEqual([]);
+    expect(result).toEqual([
+      { index: 0, kind: "doc", ref: REF },
+      { index: 1, kind: "doc", ref: REF_2 },
+    ]);
+  });
+
+  it("logs bad_info for a malformed id or artifact with a format, and keeps the index of later fences", async () => {
+    const reply = [
+      fence("iris-doc artifact=nope", ""),
+      fence(`iris-doc artifact=${REF} format=html`, ""),
+      fence(`iris-doc artifact=${REF}`, ""),
+    ].join("\n\n");
+    const { result, lines } = await captureLogs(async () => extract(reply));
+    expect(result).toEqual([{ index: 2, kind: "doc", ref: REF }]);
+    expect(
+      lines
+        .filter((l) => l["event"] === "reply.artifact_invalid")
+        .map((l) => [l["index"], l["reason"]]),
+    ).toEqual([
+      [0, "bad_info"],
+      [1, "bad_info"],
+    ]);
+  });
+
+  it("readArtifact accepts a ref fence with an empty body and no title", () => {
+    expect(readArtifact({ kind: "doc", info: `artifact=${REF}`, source: "" })).toEqual({
+      title: null,
+    });
+    expect(readArtifact({ kind: "doc", info: "artifact=bad", source: "" })).toBeNull();
+  });
+
   it("counts the index among the fences of its kind, invalid ones included", async () => {
     const reply = [show({ type: "bad" }), fence("iris-doc", "ok"), show(TABLE)].join("\n\n");
     const { result } = await captureLogs(async () => extract(reply));
@@ -229,10 +298,15 @@ describe("extractReplyArtifacts", () => {
   });
 });
 
-function setup() {
+function setup(factory?: FactoryArtifacts) {
   const { store, db, clock } = testStore();
   const assets = fakeAssetStore();
-  const replies = createReplyAssets({ store, assets, renderer: fakeDiagramRenderer() });
+  const replies = createReplyAssets({
+    store,
+    assets,
+    renderer: fakeDiagramRenderer(),
+    ...(factory && { factory }),
+  });
   const { id } = seedMemo(store, "acted");
   const artifacts = () => store.getMemo(id)?.replyArtifacts ?? [];
   const render = async (replyText: string) => {
@@ -350,5 +424,120 @@ describe("artifact lifecycle", () => {
     expect(artifacts()).toEqual([]);
     expect(store.getMemo(id)?.replyBlocks).toHaveLength(1);
     expect(assets.files.size).toBe(4);
+  });
+});
+
+describe("factory artifact references", () => {
+  const bytesOf = (n: number) => new Uint8Array(n).fill(0x61);
+  const ref = (id = REF) => fence(`iris-doc artifact=${id}`, "");
+  const html = (n: number) => ({ title: "Report", format: "html" as const, bytes: bytesOf(n) });
+
+  it("stores an 803 KB html artifact whole, listed by size with the factory's title and format", async () => {
+    const factory = fakeFactoryArtifacts({ [REF]: { ...html(803_161), title: "Run report" } });
+    const { id, render, artifacts, assets } = setup(factory);
+    await render(ref());
+    expect(factory.reads).toEqual([REF]);
+    const [doc] = artifacts();
+    expect(doc).toMatchObject({
+      index: 0,
+      kind: "doc",
+      title: "Run report",
+      format: "html",
+      bytes: 803_161,
+    });
+    expect((await assets.read({ memoId: id, assetId: doc?.id ?? "" }))?.byteLength).toBe(803_161);
+  });
+
+  it("cuts the factory's title to 200 characters", async () => {
+    const factory = fakeFactoryArtifacts({ [REF]: { ...html(10), title: "t".repeat(300) } });
+    const { render, artifacts } = setup(factory);
+    await render(ref());
+    expect(artifacts()[0]?.title).toBe("t".repeat(200));
+  });
+
+  it("stores exactly the cap and a stub with the Console link one byte over", async () => {
+    const factory = fakeFactoryArtifacts({
+      [REF]: html(MAX_FACTORY_DOC_BYTES),
+      [REF_2]: html(MAX_FACTORY_DOC_BYTES + 1),
+    });
+    const { id, render, artifacts, assets } = setup(factory);
+    await render([ref(), ref(REF_2)].join("\n\n"));
+    const [whole, stub] = artifacts();
+    expect(whole).toMatchObject({ index: 0, format: "html", bytes: MAX_FACTORY_DOC_BYTES });
+    expect(stub).toMatchObject({ index: 1, title: "Report", format: "markdown" });
+    const text = decode(
+      (await assets.read({ memoId: id, assetId: stub?.id ?? "" })) ?? new Uint8Array(),
+    );
+    expect(text).toContain("# Report");
+    expect(text).toContain("This document is 1025 KB, too large to show here.");
+    expect(text).toContain(`[Open in the Console](https://console.example/artifacts/${REF_2})`);
+    expect(text).not.toContain("aaaa");
+  });
+
+  it("stores the could-not-be-loaded stub for an unknown id and logs the failure without content", async () => {
+    const factory = fakeFactoryArtifacts();
+    const { id, render, artifacts, assets } = setup(factory);
+    const { lines } = await captureLogs(() => render(ref()));
+    const [stub] = artifacts();
+    expect(stub).toMatchObject({ index: 0, title: null, format: "markdown" });
+    const text = decode(
+      (await assets.read({ memoId: id, assetId: stub?.id ?? "" })) ?? new Uint8Array(),
+    );
+    expect(text).toContain("This document could not be loaded.");
+    expect(text).toContain(`[Open in the Console](https://console.example/artifacts/${REF})`);
+    expect(lines.find((l) => l["event"] === "reply.artifact_fetch_failed")).toMatchObject({
+      memo_id: id,
+      ref: REF,
+      reason: "unavailable",
+    });
+  });
+
+  it("treats a port that throws like an unreadable factory and never fails the reply", async () => {
+    const factory: FactoryArtifacts = {
+      read: async () => {
+        throw new Error("down");
+      },
+      consoleUrl: (x) => `https://console.example/artifacts/${x}`,
+    };
+    const { render, artifacts } = setup(factory);
+    const { lines } = await captureLogs(() => render([ref(), show(TABLE)].join("\n\n")));
+    expect(artifacts().map((a) => a.kind)).toEqual(["show", "doc"]);
+    expect(lines.find((l) => l["event"] === "reply.artifact_fetch_failed")).toMatchObject({
+      ref: REF,
+    });
+  });
+
+  it("enforces the cap itself when a port ignores maxBytes", async () => {
+    const factory: FactoryArtifacts = {
+      read: async () => html(MAX_FACTORY_DOC_BYTES + 5),
+      consoleUrl: (x) => `https://console.example/artifacts/${x}`,
+    };
+    const { render, artifacts } = setup(factory);
+    await render(ref());
+    expect(artifacts()[0]).toMatchObject({ format: "markdown" });
+    expect(artifacts()[0]?.bytes).toBeLessThan(1000);
+  });
+
+  it("leaves the fence a code block when no port is wired", async () => {
+    const { id, render, artifacts } = setup();
+    const { lines } = await captureLogs(() => render(ref()));
+    expect(artifacts()).toEqual([]);
+    expect(lines.find((l) => l["event"] === "reply.artifact_invalid")).toMatchObject({
+      memo_id: id,
+      kind: "doc",
+      index: 0,
+      reason: "unavailable",
+    });
+  });
+
+  it("keeps both indexes in a reply with a typed fence and a ref fence", async () => {
+    const factory = fakeFactoryArtifacts({ [REF]: html(100) });
+    const { render, artifacts } = setup(factory);
+    await render([fence("iris-doc title=Typed", "# typed"), ref(), show(TABLE)].join("\n\n"));
+    expect(artifacts().map((a) => [a.kind, a.index, a.title, a.format])).toEqual([
+      ["show", 0, null, null],
+      ["doc", 0, "Typed", "markdown"],
+      ["doc", 1, "Report", "html"],
+    ]);
   });
 });

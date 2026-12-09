@@ -3,6 +3,7 @@ import { createSqliteMemoStore } from "../adapters/sqlite.js";
 import { bytesRecording, type AudioStore } from "../ports/audio.js";
 import { manualClock } from "basalt-server/test";
 import type { Clock } from "../ports/clock.js";
+import type { FactoryArtifacts, FactoryDocument } from "../ports/factory-artifacts.js";
 import type { Memo, MemoState, Step } from "./memo.js";
 import type { MemoStore } from "./store.js";
 
@@ -50,6 +51,35 @@ export function fakeAudio(): FakeAudio {
     async putCombined({ id, bytes }) {
       combined.set(id, bytes);
     },
+  };
+}
+
+export interface FakeFactoryArtifacts extends FactoryArtifacts {
+  /** The documents it serves, by artifact id; an id it lacks reads as null. */
+  docs: Map<string, FactoryDocument>;
+  /** The ids read, in order. */
+  reads: string[];
+}
+
+/** An in-memory `FactoryArtifacts`: serves `docs`, answers `tooLarge` past `maxBytes` like the real port. */
+export function fakeFactoryArtifacts(
+  docs: Record<string, FactoryDocument> = {},
+): FakeFactoryArtifacts {
+  const map = new Map(Object.entries(docs));
+  const reads: string[] = [];
+  return {
+    docs: map,
+    reads,
+    async read(id, { maxBytes }) {
+      reads.push(id);
+      const doc = map.get(id);
+      if (!doc) return null;
+      if (doc.bytes.byteLength > maxBytes) {
+        return { tooLarge: true, title: doc.title, bytes: doc.bytes.byteLength };
+      }
+      return doc;
+    },
+    consoleUrl: (id) => `https://console.example/artifacts/${id}`,
   };
 }
 
