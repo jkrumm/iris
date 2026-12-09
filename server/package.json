@@ -16,10 +16,11 @@
     "contracts:check": "bun src/contracts/cli.ts check"
   },
   "dependencies": {
+    "@elysia/openapi": "2.0.0-rc.1",
     "@parse/node-apn": "8.1.1",
     "@resvg/resvg-js": "2.6.2",
     "basalt-server": "1.14.0",
-    "elysia": "1.4.32",
+    "elysia": "2.0.0-rc.5",
     "pele": "1.12.0",
     "zod": "4.6.7"
   },
