@@ -21,9 +21,9 @@ How the pipeline behaves and why. Moved out of the root AGENTS.md; `docs/TDD.md`
   and `apns-node.ts` (the transport on `@parse/node-apn`; `apns-test-support.ts` generates test keys and certs).
 - `server/src/ports/` — `audio.ts` (`AudioStore`, `AudioCombiner`, `Recording`), `clock.ts` (system, fixed and manual clocks),
   `transcriber.ts`, `speaker.ts` (+ `SpeechCache`), `devices.ts` (`DeviceStore`: devices, APNs tokens, Live Activity tokens), `diagram.ts` (`DiagramRenderer`), `assets.ts` (`AssetStore`),
-  `stats.ts` (`StatsStore`), `summarizer.ts` (`Summarizer`), `destination.ts` (`Destination`: the Hermes port, `Delivery` + `DeliveryMeta` + `DeliveryProgress` / `onProgress`), `notifier.ts` (`notify` + best-effort `phase`),
+  `stats.ts` (`StatsStore`), `summarizer.ts` (`Summarizer`), `destination.ts` (`Destination`: the Hermes port, `Delivery` + `DeliveryMeta` + `DeliveryProgress` / `onProgress`), `notifier.ts` (`notify`, best-effort `phase`, and `announce`: a banner that belongs to no memo),
   `apns.ts` (`ApnsTransport`), `fakes.ts` (in-memory fakes of the ports, incl. `fakeApnsTransport`).
-- `server/src/notify/` — `payloads.ts` (pure alert / Live Activity builders), `phases.ts` (`bindPhaseUpdates`: memo events →
+- `server/src/notify/` — `payloads.ts` (pure alert / notice / Live Activity builders), `phases.ts` (`bindPhaseUpdates`: memo events →
   `notifier.phase`), `select.ts` (`selectNotifier`: APNs or log, plus the transport's `close`), `apns-result.ts` (`isTransient` / `isDeadToken` / `isEnvironmentMismatch`, shared by the memo notifier),
   `lifecycle.ts` (`createNotifyLifecycle`: stop / idle / close for shutdown).
 - `server/src/http/` — `auth.ts` (device-token guard), `memos.ts`, `devices.ts`, `media.ts` (audio + speech, `Range`; reply assets),
