@@ -8,7 +8,9 @@ import { log } from "../telemetry/log.js";
 
 /**
  * The body cap is memory protection, not the content cap: the JSON wraps the content (title, revision, image hosts) and
- * escapes it (a quote, a backslash or a newline is two bytes), so it holds twice the content cap plus room for the envelope.
+ * escapes it. It holds twice the content cap plus room for the envelope, which covers the ordinary escapes (a quote, a
+ * backslash and a newline are two bytes). A document of mostly control characters (six bytes each) can outgrow it and then
+ * reads as `tooLarge` without a title: the stub still links the Console.
  */
 const ENVELOPE_BYTES = 64 * 1024;
 const DEFAULT_TIMEOUT_MS = 10_000;
