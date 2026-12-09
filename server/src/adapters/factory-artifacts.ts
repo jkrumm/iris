@@ -6,7 +6,10 @@ import type {
 } from "../ports/factory-artifacts.js";
 import { log } from "../telemetry/log.js";
 
-/** The JSON wraps the content (title, revision, image hosts): room for the envelope on top of the content cap. */
+/**
+ * The body cap is memory protection, not the content cap: the JSON wraps the content (title, revision, image hosts) and
+ * escapes it (a quote, a backslash or a newline is two bytes), so it holds twice the content cap plus room for the envelope.
+ */
 const ENVELOPE_BYTES = 64 * 1024;
 const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -55,7 +58,7 @@ async function readCapped(res: Response, limit: number) {
 
 /**
  * Iris's one call to the software factory: a read of an artifact's content with the read token. A document over `maxBytes`
- * is `tooLarge` (its title, its size, no content); a body that outgrows `maxBytes` plus the envelope is cut off and
+ * is `tooLarge` (its title, its size, no content); a body that outgrows twice `maxBytes` plus the envelope is cut off and
  * answers `tooLarge` without a title. Unknown, forbidden, unreachable, slow, not markdown or html: null. A failure logs
  * its reason (a status or a name), never the token, the content or a response body. `id` is validated by the fence
  * parser; nothing else goes into the path.
@@ -84,7 +87,7 @@ export function createFactoryArtifacts(opts: FactoryArtifactsOptions): FactoryAr
           await res.body?.cancel();
           return unavailable(id, res.status);
         }
-        body = await readCapped(res, maxBytes + ENVELOPE_BYTES);
+        body = await readCapped(res, 2 * maxBytes + ENVELOPE_BYTES);
       } catch (err) {
         return unavailable(id, err instanceof Error ? err.name : "error");
       }

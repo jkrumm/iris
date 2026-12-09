@@ -445,7 +445,7 @@ The research gateway was down for this item (503), so the facts above come from 
 | `OTEL_*` | Telemetry export |
 
 `env.ts` parses only these. `HERDR_SOCKET`, `HC_BIN`, `HC_SOCKET` and `BRAIN_DIR` were removed with the routing (Wave 21 S1). `/health` `degraded` lists
-only `otel` (no OTLP endpoint), `fakes`, `device-tokens` (empty map), `transcribe`, `act`, `summarize` and `speech` (a missing port); APNs falls back to the log notifier without being listed.
+only `otel` (no OTLP endpoint), `fakes`, `device-tokens` (empty map), `transcribe`, `act`, `summarize`, `speech` and `factory` (a missing port); APNs falls back to the log notifier without being listed.
 
 **Iris is a Hermes client, with one factory read (Issue 403, amended).** Its only call to the software factory is the read of an artifact's content for an `iris-doc artifact=<id>` fence, with the factory's read token; it sends no factory push and writes nothing. A voice request reaches the factory through Hermes, and the factory's own surfaces (asks, answers, health) live in the Console. The earlier `/v1/factory` routes, the decision-ask watcher, the Decisions tab and `FACTORY_URL` / `FACTORY_TOKEN` (the old write token) are removed; migration 16 drops `factory_ask_pushes`.
 

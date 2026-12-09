@@ -20,7 +20,7 @@ make format       # oxfmt
 1. Port in `server/src/ports/<name>.ts` (small interface, no vendor types), fake in `ports/fakes.ts`.
 2. Adapter in `server/src/adapters/<name>.ts`, tested against a fake HTTP/unix server, never the real downstream.
 3. Optional env var in `env.ts` (empty = unset); choose it in `compose()` (`src/compose.ts`: real adapter, plus its fake in `fakePorts`) and pass it on from `index.ts`. A port that is left out means
-   no handler: the memo waits at the step's input state (`transcribed` without `act`) and `/health` lists the step in `degraded` (`transcribe`, `act`, `summarize`, `speech`, `otel`, `fakes`, `device-tokens`); `summarize` is the exception, it always has a handler and a failure is skipped (`OPTIONAL_STEPS`).
+   no handler: the memo waits at the step's input state (`transcribed` without `act`) and `/health` lists the step in `degraded` (`transcribe`, `act`, `summarize`, `speech`, `factory`, `otel`, `fakes`, `device-tokens`); `summarize` is the exception, it always has a handler and a failure is skipped (`OPTIONAL_STEPS`).
 
 ## Add or change a step
 

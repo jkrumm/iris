@@ -79,12 +79,21 @@ describe("factory artifacts", () => {
     });
   });
 
-  it("stops reading a body that outgrows the cap plus the envelope and answers tooLarge without a title", async () => {
+  it("reads content under the cap whose JSON escaping outgrows the cap plus the envelope", async () => {
     const factory = setup();
-    respond = () => answer("x".repeat(MAX + 64 * 1024 + 10));
+    // Every newline travels as two bytes: 100,000 of them are about 200 KB on the wire, past 100,000 + 64 KiB.
+    const max = 100_000;
+    respond = () => answer("\n".repeat(max));
+    const doc = (await factory.read("artifact_abc", { maxBytes: max })) as FactoryDocument;
+    expect(doc.bytes.byteLength).toBe(max);
+  });
+
+  it("stops reading a body that outgrows twice the cap plus the envelope and answers tooLarge without a title", async () => {
+    const factory = setup();
+    respond = () => answer("x".repeat(2 * MAX + 64 * 1024 + 10));
     const doc = await factory.read("artifact_abc", { maxBytes: MAX });
     expect(doc).toMatchObject({ tooLarge: true, title: "" });
-    expect((doc as { bytes: number }).bytes).toBeGreaterThan(MAX + 64 * 1024);
+    expect((doc as { bytes: number }).bytes).toBeGreaterThan(2 * MAX + 64 * 1024);
   });
 
   it("carries a long title whole: capping it is the caller's", async () => {
