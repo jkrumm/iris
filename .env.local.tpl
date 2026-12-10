@@ -5,7 +5,7 @@
 
 PORT=7730
 
-# `token=device,token=device`; the `smoke` entry is what `make smoke` uses.
+# `token=device,token=device` (token: 32+ characters, else the boot fails); the `smoke` entry is what `make smoke` uses.
 IRIS_DEVICE_TOKENS=op://mini/iris/device-tokens
 
 # agent-workflows audio door (STT + TTS): loopback, with the version segment. The caller token is not

@@ -4,7 +4,7 @@ import { createAudioRetention } from "../memo/audio-retention.js";
 import { createPurger } from "../memo/purge.js";
 import { legacyParkedMemo, markFailed, seedMemo, transition } from "../memo/test-support.js";
 import { fakeSpeechCache } from "../ports/fakes.js";
-import { call, fakeHandlers, MAC, testApp } from "./test-support.js";
+import { call, fakeHandlers, MAC, testApp, PHONE } from "./test-support.js";
 
 type Ctx = ReturnType<typeof testApp>;
 type Json = Record<string, unknown>;
@@ -19,7 +19,7 @@ const put = (app: Ctx["app"], id: string, n: number) =>
   call(app, {
     method: "PUT",
     path: `/v1/memos/${id}/segments/${n}`,
-    headers: { authorization: "Bearer tok-phone", "content-type": "audio/mp4" },
+    headers: { ...PHONE, "content-type": "audio/mp4" },
     body: new Uint8Array([1, 2, 3]),
   });
 const complete = (app: Ctx["app"], id: string, segmentCount = 1) =>

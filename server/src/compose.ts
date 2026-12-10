@@ -124,7 +124,7 @@ export function compose(deps: {
   }
 
   const deviceTokens = parseDeviceTokens(env.IRIS_DEVICE_TOKENS ?? "");
-  if (deviceTokens.size === 0) degraded.push("device-tokens");
+  if (deviceTokens.length === 0) degraded.push("device-tokens");
 
   /** The fake in fakes mode, else `real()`; a missing port is recorded in `degraded` under `name`. */
   const choose = <T>(name: string, fake: T | undefined, real: () => T | undefined) => {

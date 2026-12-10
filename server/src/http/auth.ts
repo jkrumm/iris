@@ -1,36 +1,31 @@
+import { matchToken, parseTokens, type NamedToken } from "basalt-server/tokens";
 import { Elysia } from "elysia";
-import { createHash, timingSafeEqual } from "node:crypto";
-
-/** Parse `token=device,token=device` into a token → device-name map. Blank entries are skipped. */
-export function parseDeviceTokens(raw: string): Map<string, string> {
-  const tokens = new Map<string, string>();
-  for (const pair of raw.split(",")) {
-    const eq = pair.indexOf("=");
-    if (eq <= 0) continue;
-    const token = pair.slice(0, eq).trim();
-    const device = pair.slice(eq + 1).trim();
-    if (token && device) tokens.set(token, device);
-  }
-  return tokens;
-}
-
-const digest = (s: string) => createHash("sha256").update(s).digest();
 
 /**
- * Resolve a bearer token to its device name. Every candidate is compared in constant time over
- * a SHA-256 digest, so differing lengths do not leak the token length.
+ * Parse `token=device,token=device` into basalt-server's named tokens. Blank entries are skipped; an entry
+ * `parseTokens` refuses throws with its position and never its value, so a typo fails the boot instead of locking
+ * one device out.
  */
-export function deviceForToken(tokens: Map<string, string>, token: string): string | null {
-  const probe = digest(token);
-  let device: string | null = null;
-  for (const [known, name] of tokens) {
-    if (timingSafeEqual(probe, digest(known))) device = name;
-  }
-  return device;
+export function parseDeviceTokens(raw: string): NamedToken[] {
+  const pairs = raw.split(",").filter((pair) => pair.trim() !== "");
+  if (pairs.length === 0) return [];
+  const entries = pairs.map((pair) => {
+    const eq = pair.indexOf("=");
+    const device = pair.slice(eq + 1).trim();
+    // `:` alone is an empty name, which is refused. So is a pair without `=`, and a `:` in a device name would move the cut.
+    if (eq < 0 || device.includes(":")) return ":";
+    return `${device}:${pair.slice(0, eq).trim()}`;
+  });
+  return parseTokens(entries.join(","), "IRIS_DEVICE_TOKENS");
+}
+
+/** Resolve a bearer token to its device name, in constant time. */
+export function deviceForToken(tokens: NamedToken[], token: string): string | null {
+  return matchToken(tokens, token) ?? null;
 }
 
 /** The device whose bearer token the request carries, or null. */
-export function requestDevice(tokens: Map<string, string>, request: Request): string | null {
+export function requestDevice(tokens: NamedToken[], request: Request): string | null {
   const header = request.headers.get("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice(7) : "";
   return token ? deviceForToken(tokens, token) : null;
@@ -43,7 +38,7 @@ export function requestDevice(tokens: Map<string, string>, request: Request): st
  * guard is no option: Elysia honors a route's `parse: "none"` only when it is the first parse hook.) The `"plugin"` scope
  * propagates the hooks to sibling plugins mounted after the guard.
  */
-export function deviceAuth(tokens: Map<string, string>) {
+export function deviceAuth(tokens: NamedToken[]) {
   const identified = new WeakMap<Request, string>();
 
   return new Elysia({ name: "device-auth" })

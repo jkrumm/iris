@@ -8,7 +8,7 @@ describe("/health inflight counts a take in progress", () => {
   const setup = () => {
     const { store, clock } = testStore();
     const busy = createBusyCount({ stepsRunning: () => 0, store, clock });
-    const app = createApp({ deviceTokens: new Map(), memos: {} as never, inflight: busy });
+    const app = createApp({ deviceTokens: [], memos: {} as never, inflight: busy });
     const inflight = async () =>
       (
         (await (await app.handle(new Request("http://iris.test/health"))).json()) as {

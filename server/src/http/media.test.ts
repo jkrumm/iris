@@ -6,7 +6,7 @@ import { createReplyAssets } from "../memo/reply-assets.js";
 import { fakeAssetStore, fakeCombiner, fakeDiagramRenderer, fakeSpeaker } from "../ports/fakes.js";
 import { parseDeviceTokens } from "./auth.js";
 import { parseRange } from "./media.js";
-import { call, TOKENS, testApp } from "./test-support.js";
+import { call, TOKENS, testApp, PHONE } from "./test-support.js";
 
 type Harness = ReturnType<typeof testApp>;
 
@@ -22,7 +22,7 @@ function received(h: Harness) {
 const audio = (h: Harness, id: string, range?: string) =>
   call(h.app, {
     path: `/v1/memos/${id}/audio`,
-    headers: { authorization: "Bearer tok-phone", ...(range && { range }) },
+    headers: { ...PHONE, ...(range && { range }) },
   });
 
 const BYTES = Array.from({ length: 100 }, (_, i) => i);

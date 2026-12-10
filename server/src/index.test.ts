@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { freePort, until } from "basalt-server/test";
+import { PHONE_TOKEN } from "./http/test-support.js";
 
 // The one test of the entry file: boot the real process with fake downstreams, then drain it with a signal.
 
@@ -21,7 +22,7 @@ describe("the server process", () => {
         PORT: String(port),
         IRIS_DATA: dataDir,
         IRIS_FAKES: "1",
-        IRIS_DEVICE_TOKENS: "tok-boot=boot",
+        IRIS_DEVICE_TOKENS: `${PHONE_TOKEN}=boot`,
         GIT_SHA: "0123456789abcdef",
       },
       stdout: "pipe",
@@ -38,7 +39,7 @@ describe("the server process", () => {
         version: "0123456789abcdef",
       });
       const stream = await fetch(`${base}/v1/events`, {
-        headers: { authorization: "Bearer tok-boot" },
+        headers: { authorization: `Bearer ${PHONE_TOKEN}` },
       });
       server.kill("SIGTERM");
       expect(await stream.text()).toContain("event: ready");

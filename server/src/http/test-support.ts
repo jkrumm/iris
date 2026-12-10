@@ -14,9 +14,11 @@ import { fakeOtlpExporter } from "../telemetry/fakes.js";
 import { createTelemetryRelay } from "../telemetry/relay.js";
 import { parseDeviceTokens } from "./auth.js";
 
-export const TOKENS = "tok-phone=iphone,tok-mac=macbook";
-export const PHONE = { authorization: "Bearer tok-phone" };
-export const MAC = { authorization: "Bearer tok-mac" };
+export const PHONE_TOKEN = "tok-phone-0123456789abcdef0123456789";
+export const MAC_TOKEN = "tok-mac-0123456789abcdef0123456789";
+export const TOKENS = `${PHONE_TOKEN}=iphone,${MAC_TOKEN}=macbook`;
+export const PHONE = { authorization: `Bearer ${PHONE_TOKEN}` };
+export const MAC = { authorization: `Bearer ${MAC_TOKEN}` };
 
 /** The whole server over in-memory SQLite, a fake audio store and a manual clock. */
 export function testApp(

@@ -28,7 +28,8 @@ export const Env = z.object({
   IRIS_DATA: z.string().default("./data"),
   // Per-segment upload cap; a 10 s m4a segment is well under 1 MB.
   IRIS_MAX_SEGMENT_BYTES: z.coerce.number().int().positive().default(5_000_000),
-  // `token=device,token=device` — see `parseDeviceTokens`. Empty means every /v1/* call is 401.
+  // `token=device,token=device` — see `parseDeviceTokens`: a token needs 32 characters, a bad entry fails the boot.
+  // Empty means every /v1/* call is 401.
   IRIS_DEVICE_TOKENS: z.string().default(""),
   // Downstream adapters. Each is optional: unset leaves its step without a handler (memos wait)
   // and shows up in /health `degraded`.

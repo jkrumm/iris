@@ -1,4 +1,5 @@
 import { createHealth, type Health } from "basalt-server/lifecycle";
+import type { NamedToken } from "basalt-server/tokens";
 import { Elysia } from "elysia";
 import { autoHead } from "elysia/auto-head";
 import type { MemoMedia } from "./memo/media.js";
@@ -22,7 +23,7 @@ import type { StatsStore } from "./ports/stats.js";
 import type { TelemetryRelay } from "./telemetry/relay.js";
 
 export interface AppDeps {
-  deviceTokens: Map<string, string>;
+  deviceTokens: NamedToken[];
   memos: MemoService;
   /** Unset routes answer 503 `unavailable`; their subsystem is then listed in `degraded`. */
   devices?: DeviceStore | undefined;

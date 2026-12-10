@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fakeOtlpExporter } from "../telemetry/fakes.js";
 import { TELEMETRY_MAX_BYTES } from "../telemetry/limits.js";
 import type { RelayBatch } from "../telemetry/relay.js";
-import { call, MAC, testApp } from "./test-support.js";
+import { call, MAC, testApp, PHONE } from "./test-support.js";
 
 const FIXTURES = join(import.meta.dir, "../../../contracts/fixtures");
 const fixture = (name: string): RelayBatch =>
@@ -128,7 +128,7 @@ describe("POST /v1/telemetry", () => {
         method: "POST",
         path: "/v1/telemetry",
         headers: {
-          authorization: "Bearer tok-phone",
+          ...PHONE,
           "content-length": String(TELEMETRY_MAX_BYTES + 1),
         },
         body: new Uint8Array(8),

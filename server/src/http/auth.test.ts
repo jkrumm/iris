@@ -2,9 +2,9 @@ import { createHealth } from "basalt-server/lifecycle";
 import { describe, expect, it } from "bun:test";
 import { createApp } from "../app.js";
 import { deviceForToken, parseDeviceTokens } from "./auth.js";
-import { testApp } from "./test-support.js";
+import { MAC_TOKEN, PHONE_TOKEN, testApp, TOKENS } from "./test-support.js";
 
-const tokens = parseDeviceTokens("tok-phone=iphone, tok-mac=macbook");
+const tokens = parseDeviceTokens(TOKENS);
 const { memos, app } = testApp();
 const get = (path: string, auth?: string) =>
   app.handle(
@@ -12,23 +12,44 @@ const get = (path: string, auth?: string) =>
   );
 
 describe("parseDeviceTokens", () => {
-  it("parses pairs and skips malformed entries", () => {
-    const parsed = parseDeviceTokens("a=one,,=x,b=,noeq, c = three=3 ");
-    expect([...parsed]).toEqual([
-      ["a", "one"],
-      ["c", "three=3"],
-    ]);
+  it("parses trimmed pairs and skips blank ones", () => {
+    const parsed = parseDeviceTokens(` ${PHONE_TOKEN} = iphone ,, ${MAC_TOKEN}=macbook,`);
+    expect(parsed.map((token) => token.name)).toEqual(["iphone", "macbook"]);
   });
 
-  it("returns an empty map for an empty string", () => {
-    expect(parseDeviceTokens("").size).toBe(0);
+  it("returns no tokens for an empty string", () => {
+    expect(parseDeviceTokens("")).toEqual([]);
+  });
+
+  it("throws on a malformed entry with its position and no value", () => {
+    const malformed = [
+      MAC_TOKEN,
+      "short=macbook",
+      `${MAC_TOKEN} x=macbook`,
+      `=macbook`,
+      `${MAC_TOKEN}=`,
+      `${MAC_TOKEN}=mac book`,
+      `${MAC_TOKEN}=macbook:${MAC_TOKEN}`,
+      `${MAC_TOKEN}=iphone`,
+    ];
+    for (const entry of malformed) {
+      let message = "";
+      try {
+        parseDeviceTokens(`${PHONE_TOKEN}=iphone,${entry}`);
+      } catch (error) {
+        message = String(error);
+      }
+      expect(message).toStartWith("Error: IRIS_DEVICE_TOKENS entry 2");
+      expect(message).not.toContain(MAC_TOKEN);
+      expect(message).not.toContain("short");
+    }
   });
 });
 
 describe("deviceForToken", () => {
   it("resolves known tokens and rejects unknown ones of any length", () => {
-    expect(deviceForToken(tokens, "tok-mac")).toBe("macbook");
-    expect(deviceForToken(tokens, "tok-mac-and-more")).toBeNull();
+    expect(deviceForToken(tokens, MAC_TOKEN)).toBe("macbook");
+    expect(deviceForToken(tokens, `${MAC_TOKEN}-and-more`)).toBeNull();
     expect(deviceForToken(tokens, "")).toBeNull();
   });
 });
@@ -40,11 +61,11 @@ describe("/v1 guard", () => {
 
   it("401s with a wrong token or wrong scheme", async () => {
     expect((await get("/v1/whoami", "Bearer nope")).status).toBe(401);
-    expect((await get("/v1/whoami", "Basic tok-phone")).status).toBe(401);
+    expect((await get("/v1/whoami", `Basic ${PHONE_TOKEN}`)).status).toBe(401);
   });
 
   it("401s everything when no tokens are configured", async () => {
-    const open = createApp({ deviceTokens: new Map(), memos });
+    const open = createApp({ deviceTokens: [], memos });
     const res = await open.handle(
       new Request("http://iris.test/v1/whoami", { headers: { authorization: "Bearer " } }),
     );
@@ -52,7 +73,7 @@ describe("/v1 guard", () => {
   });
 
   it("passes a valid token and names the device", async () => {
-    const res = await get("/v1/whoami", "Bearer tok-phone");
+    const res = await get("/v1/whoami", `Bearer ${PHONE_TOKEN}`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ device: "iphone" });
   });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { createSqliteDeviceStore } from "./adapters/sqlite-devices.js";
 import { createApp } from "./app.js";
 import { compose, type ComposeEnv } from "./compose.js";
-import { call, PHONE } from "./http/test-support.js";
+import { call, PHONE, PHONE_TOKEN } from "./http/test-support.js";
 import { createMemoEvents } from "./memo/events.js";
 import { createMemoMedia } from "./memo/media.js";
 import { createRunner } from "./memo/runner.js";
@@ -11,7 +11,7 @@ import { fakeAudio, testStore } from "./memo/test-support.js";
 import { createStepHandlers } from "./pipeline/steps.js";
 import { fakeCombiner, type fakeNotifier } from "./ports/fakes.js";
 
-const DEVICE_TOKENS = "tok-phone=iphone";
+const DEVICE_TOKENS = `${PHONE_TOKEN}=iphone`;
 
 function build(env: ComposeEnv, combiner = fakeCombiner()) {
   const { store, clock, db } = testStore();
@@ -174,7 +174,7 @@ describe("compose", () => {
       "factory",
     ]);
     expect(composed.notifierKind).toBe("log");
-    expect(composed.deviceTokens.size).toBe(0);
+    expect(composed.deviceTokens).toEqual([]);
   });
 
   it("composes no routing port: no herd, decider or other destination", () => {
