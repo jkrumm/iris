@@ -67,9 +67,8 @@ check-server: ## basalt-server doctor, oxlint, oxfmt --check, tsc --noEmit, bun 
 # (`remote: true`), installs first and starts the step without a network; there it holds the slot (FACTORY_STEP_CORES), so these run bare.
 .PHONY: test-server test-scripts test-web test-strings
 test-server: ## server/ unit and integration tests (bun test, coverage floor); installs its own deps (a no-op once installed)
-	cd server && bun install --frozen-lockfile
 	@echo "cd server && bun run test"
-	@cd server && $(call slot,server) sh -c 'bun run test $(call junit,server)'
+	@cd server && $(call slot,server) sh -c 'bun install --frozen-lockfile && bun run test $(call junit,server)'
 
 test-scripts: ## scripts/ tests (bun test scripts)
 	@echo "bun test scripts"
@@ -121,9 +120,8 @@ web-check-linux: ## The Linux build must equal the committed bundle, then the e2
 	$(WEB_DOCKER) bun run build:check && WEB_VISUAL=1 bun run test:e2e'
 
 test-web: ## web/ unit tests (bun test src scripts); installs its own deps (a no-op once installed)
-	cd web && bun install --frozen-lockfile
 	@echo "cd web && bun run test"
-	@cd web && $(call slot,web) sh -c 'bun run test $(call junit,web)'
+	@cd web && $(call slot,web) sh -c 'bun install --frozen-lockfile && bun run test $(call junit,web)'
 
 test-strings: ## String-catalog gate tests (bun test scripts/check-strings.test.ts)
 	@echo "bun test scripts/check-strings.test.ts"
