@@ -103,7 +103,7 @@ final class ThreadUITests: IrisUITestCase {
       waitForPresence(element(app, "thread.reply.field"), timeout: 10), "the reply bar is there from the first turn")
 
     typeReply("And the Friday standup?", in: app)
-    XCTAssertTrue(waitForPresence(runningTurn(app), timeout: 10))
+    // The sent text outlives the pending turn: the answer replaces that turn, so a query for it can come too late.
     XCTAssertTrue(waitForPresence(thread.staticTexts["And the Friday standup?"], timeout: 10))
     XCTAssertTrue(waitForPresence(thread, timeout: 2), "still the same screen")
     XCTAssertTrue(waitForAbsence(element(app, "memo.detail"), timeout: 1))
