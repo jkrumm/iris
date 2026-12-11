@@ -1,4 +1,11 @@
-import { context, SpanKind, SpanStatusCode, startRootSpan, trace } from "basalt-server/telemetry";
+import {
+  context,
+  SpanKind,
+  SpanStatusCode,
+  startRootSpan,
+  trace,
+  withSpan as startChildSpan,
+} from "basalt-server/telemetry";
 import type { Span as OtelSpan } from "basalt-server/telemetry";
 
 // The server's span helpers over the API `basalt-server/telemetry` registers; the entry file starts the exporters.
@@ -39,7 +46,34 @@ export function getActiveSpan(): Span {
   return facade(trace.getActiveSpan());
 }
 
-function run<T>(span: OtelSpan, fn: (span: Span) => Promise<T>): Promise<T> {
+/**
+ * Runs `fn` inside a child of the active span (basalt-server's `withSpan`): a throw records the exception, marks the
+ * span errored without a status message and re-throws.
+ */
+export function withSpan<T>(
+  name: string,
+  attrs: SpanAttributes,
+  fn: (span: Span) => Promise<T>,
+  kind: Kind = "internal",
+): Promise<T> {
+  return startChildSpan(name, { kind: KINDS[kind], attributes: present(attrs) }, (span) =>
+    fn(facade(span)),
+  );
+}
+
+/**
+ * Runs `fn` inside a new root span on the given trace id (a memo's, see `traceIdFromMemoId`). basalt-server's
+ * `withSpan` only starts children, so the root keeps its own wrapper.
+ */
+export function withRootSpan<T>(
+  params: { traceId: string; name: string; attrs?: SpanAttributes; kind?: Kind },
+  fn: (span: Span) => Promise<T>,
+): Promise<T> {
+  const span = startRootSpan(tracer(), params.name, {
+    traceId: params.traceId,
+    kind: KINDS[params.kind ?? "server"],
+    attributes: present(params.attrs),
+  });
   return context.with(trace.setSpan(context.active(), span), async () => {
     try {
       const result = await fn(facade(span));
@@ -56,29 +90,6 @@ function run<T>(span: OtelSpan, fn: (span: Span) => Promise<T>): Promise<T> {
       span.end();
     }
   });
-}
-
-/** Runs `fn` inside a child of the active span; a throw marks the span errored, records it and re-throws. */
-export function withSpan<T>(
-  name: string,
-  attrs: SpanAttributes,
-  fn: (span: Span) => Promise<T>,
-  kind: Kind = "internal",
-): Promise<T> {
-  return run(tracer().startSpan(name, { kind: KINDS[kind], attributes: present(attrs) }), fn);
-}
-
-/** Runs `fn` inside a new root span on the given trace id (a memo's, see `traceIdFromMemoId`). */
-export function withRootSpan<T>(
-  params: { traceId: string; name: string; attrs?: SpanAttributes; kind?: Kind },
-  fn: (span: Span) => Promise<T>,
-): Promise<T> {
-  const span = startRootSpan(tracer(), params.name, {
-    traceId: params.traceId,
-    kind: KINDS[params.kind ?? "server"],
-    attributes: present(params.attrs),
-  });
-  return run(span, fn);
 }
 
 /** When a span that has already ended started and ended, in epoch milliseconds. */

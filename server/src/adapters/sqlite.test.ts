@@ -30,9 +30,10 @@ describe("openDatabase", () => {
     const dir = mkdtempSync(join(tmpdir(), "iris-db-"));
     try {
       const db = openDatabase(join(dir, "iris.db"));
-      expect(db.query("PRAGMA busy_timeout").get()).toEqual({ timeout: 10_000 });
-      expect(db.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
-      expect(db.query("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+      const pragma = (name: string) => db.query(`PRAGMA ${name}`).get();
+      expect(pragma("busy_timeout")).toEqual({ timeout: 10_000 });
+      expect(pragma("journal_mode")).toEqual({ journal_mode: "wal" });
+      expect(pragma("foreign_keys")).toEqual({ foreign_keys: 1 });
       db.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

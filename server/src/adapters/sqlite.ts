@@ -1,4 +1,5 @@
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
+import { openSqlite } from "basalt-server/sqlite";
 import { z } from "zod";
 import { MemoError } from "../memo/errors.js";
 import {
@@ -26,19 +27,9 @@ import { MIGRATIONS } from "./sqlite-migrations.js";
 import { correctedMatch, ftsMatch, type VocabTerm } from "./fts-search.js";
 import { createSqliteThreadStore } from "./sqlite-threads.js";
 
-/** How long a statement on the data file waits for another process's lock before it fails with `SQLITE_BUSY`. */
-const BUSY_TIMEOUT_MS = 10_000;
-
-/** Opens the data file with WAL, a busy timeout and foreign keys on. Tests pass `:memory:`. */
+/** Opens the data file with WAL, a 10 s busy timeout and foreign keys on. Tests pass `:memory:`. */
 export function openDatabase(path: string): Database {
-  const db = new Database(path, { create: true });
-  if (path !== ":memory:") {
-    // First, so the switch to WAL already waits for a lock.
-    db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
-    db.exec("PRAGMA journal_mode = WAL");
-  }
-  db.exec("PRAGMA foreign_keys = ON");
-  return db;
+  return openSqlite(path);
 }
 
 /** Applies the migrations beyond `PRAGMA user_version`, each in its own transaction. */

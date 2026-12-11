@@ -19,7 +19,7 @@
     "@elysia/openapi": "2.0.0-rc.1",
     "@parse/node-apn": "8.1.1",
     "@resvg/resvg-js": "2.6.2",
-    "basalt-server": "1.16.0",
+    "basalt-server": "2.0.0",
     "elysia": "2.0.0-rc.5",
     "exact-mirror": "1.2.8",
     "openapi-types": "12.1.3",

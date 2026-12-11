@@ -48,7 +48,7 @@ describe("spans", () => {
       }),
     );
     expect(spans[0]?.attributes).toEqual({ a: 1, d: "x" });
-    expect(spans[0]?.status.code).toBe(SpanStatusCode.OK);
+    expect(spans[0]?.status.code).toBe(SpanStatusCode.UNSET);
   });
 
   it("marks a throw errored, records the exception and re-throws", async () => {
@@ -59,8 +59,26 @@ describe("spans", () => {
         }),
       ).rejects.toThrow("kaboom");
     });
-    expect(spans[0]?.status).toEqual({ code: SpanStatusCode.ERROR, message: "kaboom" });
+    expect(spans[0]?.status).toEqual({ code: SpanStatusCode.ERROR });
+    expect(spans[0]?.attributes["error.type"]).toBe("Error");
     expect(spans[0]?.events[0]?.attributes["exception.message"]).toBe("kaboom");
+  });
+
+  it("gives the memo root span its status, with the message of a throw", async () => {
+    const root = (fn: () => Promise<void>) =>
+      withRootSpan({ traceId: traceIdFromMemoId(MEMO), name: "memo" }, fn);
+    const { spans } = await recorded(async () => {
+      await root(async () => {});
+      await expect(
+        root(async () => {
+          throw new Error("kaboom");
+        }),
+      ).rejects.toThrow("kaboom");
+    });
+    expect(spans.map((s) => s.status)).toEqual([
+      { code: SpanStatusCode.OK },
+      { code: SpanStatusCode.ERROR, message: "kaboom" },
+    ]);
   });
 
   it("records an ended span with its status", async () => {
