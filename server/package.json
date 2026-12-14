@@ -50,13 +50,7 @@
     "typescript": "7.0.2"
   },
   "basaltServer": {
-    "strict": {
-      "exactOptionalPropertyTypes": true,
-      "noPropertyAccessFromIndexSignature": true,
-      "no-base-to-string": true,
-      "effect": true,
-      "no-unsafe-type-assertion": true
-    },
+    "strict": true,
     "doctor": {
       "allow": {
         "strict:effect": "src has 153 async functions, 72 try blocks and 15 Date reads (rg counts) and no Effect yet: the Effect move, more than a day",
