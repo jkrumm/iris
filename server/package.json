@@ -54,11 +54,13 @@
       "exactOptionalPropertyTypes": true,
       "noPropertyAccessFromIndexSignature": true,
       "no-base-to-string": true,
-      "effect": true
+      "effect": true,
+      "no-unsafe-type-assertion": true
     },
     "doctor": {
       "allow": {
-        "strict:effect": "src has 153 async functions, 72 try blocks and 15 Date reads (rg counts) and no Effect yet: the Effect move, more than a day"
+        "strict:effect": "src has 153 async functions, 72 try blocks and 15 Date reads (rg counts) and no Effect yet: the Effect move, more than a day",
+        "strict:no-unsafe-type-assertion": "72 casts in 19 files of src and scripts (SQLite rows cast to unions, parsed JSON, upstream bodies and any from agw): a guard changes which stored and live answers are accepted, more than a day"
       }
     }
   }
