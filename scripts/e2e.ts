@@ -718,7 +718,8 @@ try {
 }
 
 if (failure) {
-  err(`e2e FAILED: ${failure instanceof Error ? failure.message : String(failure)}`);
+  const reason = failure instanceof Error ? failure.message : JSON.stringify(failure);
+  err(`e2e FAILED: ${reason}`);
   err(`--- server output (last ${TAIL_LINES} lines) ---`);
   err(output.join("").split("\n").slice(-TAIL_LINES).join("\n"));
   process.exit(1);

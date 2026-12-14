@@ -10,6 +10,7 @@
     "typescript/unbound-method": "off", // 15 findings, a fix changes how the method is called
     "unicorn/no-array-sort": "off", // 11 findings, a fix copies instead of sorting in place
     "typescript/no-non-null-assertion": "error",
+    "typescript/no-base-to-string": "error",
     "eslint/no-console": "error",
     "eslint/no-underscore-dangle": "off",
     "eslint/max-depth": ["error", { "max": 5 }],
@@ -38,6 +39,10 @@
     {
       "files": ["src/telemetry/**"],
       "rules": { "eslint/no-console": "off" }
+    },
+    {
+      "files": ["**/*.test.ts"],
+      "rules": { "typescript/no-base-to-string": "off" }
     },
     {
       // CLI scripts print their results
