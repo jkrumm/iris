@@ -213,7 +213,15 @@ final class ModesUITests: IrisUITestCase {
     scrollSettings(to: toggle, in: app)
     XCTAssertEqual(toggle.value as? String, "0")
     // The switch sits at the row's trailing edge; a tap in the middle of the row would hit its label.
-    toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-    XCTAssertEqual(app.switches["settings.spokenReplies"].value as? String, "1")
+    let on = app.switches.matching(NSPredicate(format: "identifier == 'settings.spokenReplies' AND value == '1'"))
+      .firstMatch
+    // A loaded simulator now and then drops a tap (run 49347875108: on the switch, on a still screen, and it never moved).
+    // Tapped again only while a query has confirmed it is still off, so a tap that was only slow is never flipped back.
+    var taps = 0
+    repeat {
+      toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+      taps += 1
+    } while taps < 3 && presence(of: on, within: 5) == false
+    XCTAssertTrue(waitForPresence(on, timeout: 10), "tapping settings.spokenReplies did not turn it on")
   }
 }
