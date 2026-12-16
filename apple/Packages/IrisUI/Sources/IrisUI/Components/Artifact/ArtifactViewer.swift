@@ -17,12 +17,15 @@ public struct ArtifactViewer: View {
   @State private var isRefused = false
   @State private var shareFile: URL?
   @State private var copied = false
+  @State private var zoomed: ZoomedImage?
+  @AppStorage("artifactTextSize") private var textSizeRaw = ArtifactTextSize.standard.rawValue
 
   public init(request: ArtifactViewerRequest) {
     self.request = request
   }
 
   private var asset: ArtifactAsset { request.asset }
+  private var textSize: ArtifactTextSize { ArtifactTextSize(rawValue: textSizeRaw) ?? .standard }
 
   public var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.md) {
@@ -35,6 +38,7 @@ public struct ArtifactViewer: View {
       .frame(minWidth: 640, minHeight: 480)
     #endif
     .background(Theme.Surface.background)
+    .modifier(ArtifactZoomPresentation(zoomed: $zoomed))
     .task(id: asset.ref) { await store?.load(asset.ref) }
     .task(id: loadedData) {
       guard let loadedData else { return }
@@ -53,7 +57,7 @@ public struct ArtifactViewer: View {
     HStack(spacing: Theme.Spacing.cozy) {
       VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
         Group {
-          if let title = asset.title {
+          if let title = ArtifactDocumentTitle.title(for: asset, data: loadedData) {
             Text(verbatim: title)
           } else {
             Text("Document", bundle: #bundle, comment: "Title of an untitled document artifact in a reply")
@@ -67,6 +71,7 @@ public struct ArtifactViewer: View {
           .foregroundStyle(Theme.Ink.muted)
       }
       Spacer(minLength: 0)
+      if asset.kind == .doc { textSizeMenu }
       Button(action: copy) {
         Label {
           if copied {
@@ -106,6 +111,25 @@ public struct ArtifactViewer: View {
     .themeFont(.body)
   }
 
+  private var textSizeMenu: some View {
+    Menu {
+      Picker(selection: $textSizeRaw) {
+        ForEach(ArtifactTextSize.allCases, id: \.rawValue) { size in
+          size.label.tag(size.rawValue)
+        }
+      } label: {
+        Text("Text size", bundle: #bundle, comment: "Menu in the artifact viewer: the size of a document's text")
+      }
+    } label: {
+      Image(systemName: "textformat.size")
+    }
+    .help(Text("Text size", bundle: #bundle, comment: "Menu in the artifact viewer: the size of a document's text"))
+    .accessibilityLabel(
+      Text("Text size", bundle: #bundle, comment: "Menu in the artifact viewer: the size of a document's text")
+    )
+    .accessibilityIdentifier("artifact.viewer.textsize")
+  }
+
   @ViewBuilder private var content: some View {
     switch phase {
     case .loading:
@@ -114,7 +138,9 @@ public struct ArtifactViewer: View {
       ScrollView { ArtifactFallbackView(source: request.source, textRole: .callout, retry: retry) }
     case .loaded(let data):
       if !isRefused, let artifact = ArtifactContent(asset: asset, data: data, scheme: colorScheme) {
-        ArtifactViewerPage(artifact: artifact) { isRefused = true }
+        ArtifactViewerPage(
+          artifact: artifact, textScale: textSize.scale, onImage: { zoomed = ZoomedImage(image: $0) },
+          onRefused: { isRefused = true })
       } else {
         ScrollView { ArtifactFallbackView(source: request.source, textRole: .callout, retry: retry) }
       }
@@ -145,6 +171,8 @@ public struct ArtifactViewer: View {
 /// The viewer's island: the whole document, scrolling inside the web view.
 private struct ArtifactViewerPage: View {
   let artifact: ArtifactContent
+  let textScale: Double
+  let onImage: (CGImage) -> Void
   let onRefused: () -> Void
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.openURL) private var openURL
@@ -156,6 +184,7 @@ private struct ArtifactViewerPage: View {
       if let island {
         ArtifactIslandView(island: island, fixedHeight: false)
           .onChange(of: colorScheme) { _, scheme in island.setScheme(scheme) }
+          .onChange(of: textScale) { _, scale in island.setTextScale(scale) }
           .onChange(of: artifact.payloadJSON) { _, json in if let json { island.render(payloadJSON: json) } }
           .onChange(of: island.failure) { _, failure in if failure != nil { onRefused() } }
           .onChange(of: island.renderCount) { if island.isRefused { onRefused() } }
@@ -168,7 +197,53 @@ private struct ArtifactViewerPage: View {
       let open = openURL
       island = ArtifactIsland(
         entry: artifact.entry, payloadJSON: artifact.payloadJSON ?? "null", colorScheme: colorScheme, scrollable: true,
-        openExternal: { open($0) })
+        textScale: textScale, openExternal: { open($0) })
+      let show = onImage
+      island?.onImageTap = { source in
+        if let image = ArtifactImageData.decode(source) { show(image) }
+      }
     }
+  }
+}
+
+/// The size of a document's text in the viewer, kept across launches.
+enum ArtifactTextSize: String, CaseIterable {
+  case small
+  case standard
+  case large
+
+  /// The factor on the document's 17 px text (`--iris-doc-scale`).
+  var scale: Double {
+    switch self {
+    case .small: 0.9
+    case .standard: 1
+    case .large: 1.2
+    }
+  }
+
+  @MainActor @ViewBuilder var label: some View {
+    switch self {
+    case .small: Text("Small", bundle: #bundle, comment: "Text size choice in the artifact viewer menu")
+    case .standard:
+      Text("Default", bundle: #bundle, comment: "Text size choice in the artifact viewer menu: the usual size")
+    case .large: Text("Large", bundle: #bundle, comment: "Text size choice in the artifact viewer menu")
+    }
+  }
+}
+
+/// A picture of the document, full screen on iOS and a sheet on the Mac.
+private struct ArtifactZoomPresentation: ViewModifier {
+  @Binding var zoomed: ZoomedImage?
+
+  func body(content: Content) -> some View {
+    #if os(iOS)
+      content.fullScreenCover(item: $zoomed) { item in
+        ArtifactImageViewer(zoomed: item) { zoomed = nil }
+      }
+    #else
+      content.sheet(item: $zoomed) { item in
+        ArtifactImageViewer(zoomed: item) { zoomed = nil }
+      }
+    #endif
   }
 }

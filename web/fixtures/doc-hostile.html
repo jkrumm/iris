@@ -1,0 +1,14 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Hostile</title>
+  </head>
+  <body>
+    <h1>Hostile document</h1>
+    <img id="remote" src="https://example.com/picture.png" alt="remote" width="40" height="40" />
+    <script>
+      document.body.insertAdjacentHTML("beforeend", '<p id="ran">SCRIPT RAN</p>');
+      fetch("https://example.com/beacon");
+    </script>
+  </body>
+</html>

@@ -542,8 +542,8 @@ body {
 }
 
 .markdown {
-  font-size: var(--iris-text-md, 15px);
-  line-height: 1.5;
+  margin: 0;
+  padding: 0;
   overflow-wrap: anywhere;
 }
 
@@ -553,55 +553,6 @@ body {
 
 .markdown > :last-child {
   margin-bottom: 0;
-}
-
-.markdown h1,
-.markdown h2,
-.markdown h3,
-.markdown h4,
-.markdown h5,
-.markdown h6 {
-  margin: var(--iris-space-lg, 16px) 0 var(--iris-space-sm, 8px);
-  line-height: 1.25;
-  font-weight: 600;
-}
-
-.markdown h1 {
-  font-size: var(--iris-text-h1, 26px);
-}
-
-.markdown h2 {
-  font-size: var(--iris-text-h2, 21px);
-}
-
-.markdown h3 {
-  font-size: var(--iris-text-xl, 18px);
-}
-
-.markdown h4,
-.markdown h5,
-.markdown h6 {
-  font-size: var(--iris-text-md, 15px);
-}
-
-.markdown p,
-.markdown ul,
-.markdown ol,
-.markdown blockquote,
-.markdown pre,
-.markdown table {
-  margin: 0 0 var(--iris-space-md, 12px);
-}
-
-.markdown ul,
-.markdown ol {
-  padding-left: var(--iris-space-xl, 24px);
-}
-
-.markdown li > ul,
-.markdown li > ol,
-.markdown li > p {
-  margin-bottom: var(--iris-space-xs, 4px);
 }
 
 .markdown ul.contains-task-list {
@@ -614,29 +565,8 @@ body {
   accent-color: var(--iris-accent-fill, #4374a6);
 }
 
-.markdown a {
-  color: var(--iris-accent, #4374a6);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.markdown blockquote {
-  padding: 2px 0 2px var(--iris-space-md, 12px);
-  border-left: 3px solid var(--iris-border, #dedee2);
-  color: var(--iris-muted, #525255);
-}
-
-.markdown hr {
-  margin: var(--iris-space-lg, 16px) 0;
-  border: 0;
-  border-top: 1px solid var(--iris-hairline, #e8e8ec);
-}
-
 .markdown img {
   display: block;
-  max-width: 100%;
-  height: auto;
-  border-radius: var(--iris-radius-ctrl, 6px);
 }
 
 .markdown .img-alt {
@@ -644,52 +574,13 @@ body {
   font-style: italic;
 }
 
-.markdown code {
-  padding: 1px 5px;
-  background: var(--iris-subtle, #f2f2f6);
-  border-radius: var(--iris-radius-fine, 4px);
-  font-family: var(--iris-font-mono, ui-monospace, Menlo, monospace);
-  font-size: 0.88em;
-}
-
-.markdown pre {
-  padding: var(--iris-space-md, 12px);
-  background: var(--iris-subtle, #f2f2f6);
-  border: 1px solid var(--iris-hairline, #e8e8ec);
-  border-radius: var(--iris-radius-ctrl, 6px);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.markdown figure > img {
+  margin-right: auto;
+  margin-left: auto;
 }
 
 .markdown pre code {
-  padding: 0;
-  background: none;
-  font-size: var(--iris-text-xs, 12px);
-  line-height: 1.5;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.markdown table {
-  width: 100%;
-  table-layout: auto;
-  border-collapse: collapse;
-  font-size: var(--iris-text-sm, 13px);
-}
-
-.markdown th,
-.markdown td {
-  overflow-wrap: anywhere;
-  padding: var(--iris-space-xs, 4px) var(--iris-space-sm, 8px);
-  border: 1px solid var(--iris-hairline, #e8e8ec);
-  text-align: left;
-  vertical-align: top;
-}
-
-.markdown th {
-  overflow-wrap: break-word;
-  background: var(--iris-subtle, #f2f2f6);
-  font-weight: 600;
 }
 
 .markdown .katex-display {

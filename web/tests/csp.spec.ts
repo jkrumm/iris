@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openFixture, SHOW_FIXTURES, settled } from "./helpers";
-import { HOST_POLICY } from "./policy";
+import { DOCUMENT_POLICY, HOST_POLICY } from "./policy";
 
 const swift = readFileSync(
   join(
@@ -22,6 +22,20 @@ test("the test server sends the host's bundledPolicy, with 'self' for the iris-a
   const host = swiftBundledPolicy();
   expect(host).toContain("default-src 'none'");
   expect(HOST_POLICY).toBe(host.replaceAll("iris-artifact:", "'self'"));
+});
+
+/** The Swift string literal `static let documentPolicy = "…" + "…"`, concatenated. */
+function swiftDocumentPolicy(): string {
+  const declaration = /static let documentPolicy =([\s\S]*?)\n\s*\/\/\//.exec(swift)?.[1] ?? "";
+  return [...declaration.matchAll(/"([^"]*)"/g)].map((m) => m[1]).join("");
+}
+
+test("the test server sends the host's documentPolicy: no script, no network, inline styles and data images", () => {
+  const host = swiftDocumentPolicy();
+  expect(DOCUMENT_POLICY).toBe(host);
+  expect(host).toContain("default-src 'none'");
+  expect(host).not.toContain("script-src");
+  expect(host).toContain("img-src data:");
 });
 
 test("the page's meta CSP lists the same origins as the host header", () => {

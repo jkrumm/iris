@@ -54,6 +54,9 @@ final class ArtifactBridgeHandler: NSObject, WKScriptMessageHandler {
       island?.bridgeReportedHeight(CGFloat(value))
     case "ready":
       island?.bridgeReady()
+    case "image":
+      guard let source = body["src"] as? String else { return }
+      island?.bridgeImageTapped(source)
     default:
       return
     }
@@ -88,7 +91,10 @@ final class ArtifactIsland {
   var scrollContentHeight: CGFloat = 0
   private(set) var payloadJSON: String
 
+  /// Called with the `data:image/…` URL of a picture the reader taps (the viewer opens it full screen). Inline islands set none.
+  @ObservationIgnored var onImageTap: (@MainActor (String) -> Void)?
   @ObservationIgnored private var scheme: ColorScheme
+  @ObservationIgnored private var textScale: Double
   @ObservationIgnored private let id: String?
   @ObservationIgnored private let controller: WKUserContentController
   @ObservationIgnored private let handler = ArtifactBridgeHandler()
@@ -99,13 +105,15 @@ final class ArtifactIsland {
   /// - Parameters:
   ///   - scrollable: The document may scroll (the full-screen island); inline islands size to their content instead.
   ///   - id: Keys the process-wide height cache.
+  ///   - textScale: The size of a document's text relative to its default (`--iris-doc-scale`); 1 is the default.
   init(
     entry: ArtifactEntry, payloadJSON: String, colorScheme: ColorScheme, id: String? = nil, scrollable: Bool = false,
-    openExternal: @escaping @MainActor (URL) -> Void
+    textScale: Double = 1, openExternal: @escaping @MainActor (URL) -> Void
   ) {
     self.entry = entry
     self.payloadJSON = payloadJSON
     self.scheme = colorScheme
+    self.textScale = textScale
     self.id = id
     height = id.flatMap { ArtifactHeightCache.height(for: $0) } ?? Self.placeholderHeight
 
@@ -135,7 +143,8 @@ final class ArtifactIsland {
     controller.add(handler, contentWorld: Self.bridgeWorld, name: ArtifactBridgeHandler.name)
     controller.addUserScript(
       WKUserScript(
-        source: Self.bridgeScript(variables: ArtifactTheme.json(for: colorScheme), scrollable: scrollable),
+        source: Self.bridgeScript(
+          variables: ArtifactTheme.json(for: colorScheme), scale: Self.scaleVariable(textScale), scrollable: scrollable),
         injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.bridgeWorld))
 
     if failure == nil, let url = ArtifactSchemeHandler.url(for: entry) {
@@ -190,6 +199,21 @@ final class ArtifactIsland {
     }
   }
 
+  /// Sets the size of a document's text (`--iris-doc-scale`); the page grows or shrinks and reports its new height.
+  func setTextScale(_ scale: Double) {
+    textScale = scale
+    guard !isTornDown else { return }
+    Task { [page] in
+      _ = try? await page.callJavaScript(
+        "window.__irisApply(variables)", arguments: ["variables": ["--iris-doc-scale": Self.scaleText(scale)]],
+        contentWorld: Self.bridgeWorld)
+    }
+  }
+
+  private static func scaleText(_ scale: Double) -> String { String(format: "%g", scale) }
+
+  private static func scaleVariable(_ scale: Double) -> String { "\"\(scaleText(scale))\"" }
+
   /// Asks the page for its current height. The observers push it on their own; this is the fallback for a throttled page.
   func refreshHeight() async {
     guard !isTornDown else { return }
@@ -214,6 +238,11 @@ final class ArtifactIsland {
     guard value >= 1, abs(value - height) >= 1 else { return }
     height = value
     if let id { ArtifactHeightCache.store(value, for: id) }
+  }
+
+  fileprivate func bridgeImageTapped(_ source: String) {
+    guard source.lowercased().hasPrefix("data:image/") else { return }
+    onImageTap?(source)
   }
 
   fileprivate func bridgeReady() {
@@ -271,12 +300,13 @@ final class ArtifactIsland {
 
   /// Runs in the isolated `iris-bridge` world at document start. `window.__irisApply` and `window.__irisMeasure` live in that world
   /// only. Everything it sets is inline style through the CSSOM, which a CSP does not block.
-  private static func bridgeScript(variables: String, scrollable: Bool) -> String {
+  private static func bridgeScript(variables: String, scale: String, scrollable: Bool) -> String {
     """
     (() => {
       const root = document.documentElement;
       const apply = (vars) => { for (const key in vars) root.style.setProperty(key, vars[key]); };
       apply(\(variables));
+      apply({ "--iris-doc-scale": \(scale) });
       window.__irisApply = apply;
       const measure = () => Math.ceil(root.getBoundingClientRect().height);
       window.__irisMeasure = measure;
@@ -292,6 +322,13 @@ final class ArtifactIsland {
         post({ type: "height", value });
         if (first) post({ type: "ready" });
       };
+      // A tap on a picture (not inside a link) goes to the host, which opens it full screen. Only data images ever load.
+      document.addEventListener("click", (event) => {
+        const image = event.target && event.target.closest ? event.target.closest("img") : null;
+        if (!image || image.closest("a")) return;
+        const source = image.currentSrc || image.src;
+        if (source.startsWith("data:image/")) post({ type: "image", src: source });
+      }, true);
       // An occluded Mac window gets no rendering updates, so neither animation frames nor ResizeObserver callbacks fire there:
       // a timer reports too (measuring forces layout), whichever comes first.
       const schedule = () => {

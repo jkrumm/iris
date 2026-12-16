@@ -1,4 +1,5 @@
 import "katex/dist/katex.min.css";
+import "./doc/document.css?scoped";
 import "./styles.css";
 import { install } from "./render";
 

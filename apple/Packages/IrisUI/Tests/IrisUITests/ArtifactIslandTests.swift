@@ -192,6 +192,51 @@ struct ArtifactIslandTests {
       #expect(island.page.url?.absoluteString == "iris-artifact://doc/page")
     }
 
+    @Test("A generated document reads in the Iris style and its own CSS wins; a text size changes it")
+    func documentStyle() async throws {
+      let html = """
+        <!doctype html><html><head><title>T</title><style>h1 { color: rgb(1, 2, 3); }</style></head>\
+        <body><h1 id="h">Report</h1><p id="p">Text</p></body></html>
+        """
+      let island = try makeIsland(.html(html), payload: Optional<String>.none, scheme: .dark)
+      defer { island.teardown() }
+      await wait("the document") { await text(island, "#h") == "Report" }
+      func computed(_ selector: String, _ property: String) async -> String? {
+        await script(
+          island, "return getComputedStyle(document.querySelector('\(selector)')).getPropertyValue('\(property)')")
+          as? String
+      }
+      #expect(await computed("#p", "font-size") == "17px")
+      #expect(await computed("#p", "color") == ArtifactTheme.variables(for: .dark)["--iris-ink"])
+      #expect(await computed("#h", "color") == "rgb(1, 2, 3)")
+      island.setTextScale(1.2)
+      await wait("the larger text") { await computed("#p", "font-size") == "20.4px" }
+    }
+
+    @Test("A tap on a data picture reaches the host; a remote picture and a script stay blocked")
+    func imageTap() async throws {
+      let png =
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
+      let html = """
+        <!doctype html><html><body><img id="i" src="\(png)" alt="">\
+        <img id="remote" src="https://example.com/pixel.png" alt="">\
+        <script>document.title = 'ran'</script></body></html>
+        """
+      let island = try makeIsland(.html(html), payload: Optional<String>.none)
+      defer { island.teardown() }
+      var tapped: [String] = []
+      island.onImageTap = { tapped.append($0) }
+      await wait("the picture") {
+        await script(island, "return document.getElementById('i') !== null") as? Bool == true
+      }
+      _ = await script(
+        island, "document.getElementById('remote').click(); document.getElementById('i').click(); return null")
+      await wait("the tap") { !tapped.isEmpty }
+      #expect(tapped == [png])
+      #expect(await script(island, "return document.getElementById('remote').naturalWidth") as? Int == 0)
+      #expect(await script(island, "return document.title") as? String != "ran")
+    }
+
     @Test("The island of an HTML document refuses a network request: the document CSP blocks fetch and remote images")
     func htmlDocumentNetworkRefused() async throws {
       let asset = ArtifactAsset(

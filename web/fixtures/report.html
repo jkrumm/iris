@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Pipeline report, week 50</title>
+  </head>
+  <body>
+    <h1>Pipeline report, week 50</h1>
+    <p class="lead">
+      Memos got through the pipeline in a median of 14 s, down from 19 s. One step still holds most
+      of the wait.
+    </p>
+
+    <dl class="facts">
+      <div>
+        <dt>Memos</dt>
+        <dd>128</dd>
+      </div>
+      <div>
+        <dt>Median time</dt>
+        <dd>14 s</dd>
+      </div>
+      <div>
+        <dt>Failed</dt>
+        <dd>2</dd>
+      </div>
+      <div>
+        <dt>Spend</dt>
+        <dd>$1.84</dd>
+      </div>
+    </dl>
+
+    <div class="callout" data-tone="warning">
+      <strong>Act is the slow step.</strong> It takes 8.1 s of the 14 s and its tail reaches 31 s
+      when the agent runs a long search.
+    </div>
+
+    <h2>Where the time goes</h2>
+    <figure>
+      <img src="iris-image:steps" alt="Bar chart of the median seconds per step" />
+      <figcaption>Median seconds per step, week 50. Act is more than half of the total.</figcaption>
+    </figure>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Step</th>
+          <th>Median</th>
+          <th>Slowest</th>
+          <th>Share</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td data-label="Step">Upload</td>
+          <td data-label="Median">1.4 s</td>
+          <td data-label="Slowest">3.0 s</td>
+          <td data-label="Share">10%</td>
+        </tr>
+        <tr>
+          <td data-label="Step">Transcribe</td>
+          <td data-label="Median">4.2 s</td>
+          <td data-label="Slowest">9.5 s</td>
+          <td data-label="Share">30%</td>
+        </tr>
+        <tr>
+          <td data-label="Step">Act</td>
+          <td data-label="Median">8.1 s</td>
+          <td data-label="Slowest">31 s</td>
+          <td data-label="Share">58%</td>
+        </tr>
+        <tr>
+          <td data-label="Step">Notify</td>
+          <td data-label="Median">0.9 s</td>
+          <td data-label="Slowest">1.6 s</td>
+          <td data-label="Share">2%</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Findings</h2>
+    <div class="cards">
+      <div>
+        <h3>Transcripts <span class="badge" data-tone="success">fixed</span></h3>
+        <p>
+          Segments are transcribed while the recording is still running, so the last one is the only
+          wait.
+        </p>
+      </div>
+      <div>
+        <h3>Long searches <span class="badge" data-tone="warning">open</span></h3>
+        <p>A search that runs past 20 s is the whole tail. The builder agent can cut it short.</p>
+      </div>
+      <div>
+        <h3>Notifications <span class="badge" data-tone="info">watching</span></h3>
+        <p>The reports sender delivers within 1 s; nothing to change.</p>
+      </div>
+    </div>
+
+    <blockquote>
+      The median is what a person feels; the slowest run is what they remember.
+    </blockquote>
+
+    <h2>Reproduce</h2>
+    <p>The figures come from the step timeline of each memo:</p>
+    <pre><code>make logs | grep step.done | jq -s 'group_by(.step) | map({step: .[0].step, n: length})'</code></pre>
+  </body>
+</html>

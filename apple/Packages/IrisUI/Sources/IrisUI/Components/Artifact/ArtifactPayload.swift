@@ -69,7 +69,8 @@ struct ArtifactContent: Equatable {
   }
 }
 
-/// The artifact as a file to hand on (Share): the raw spec or document, named after its title.
+/// The artifact as a file to hand on (Share): the raw spec or document, named after its title. An HTML document gets the reading
+/// stylesheet and both colour schemes' variables, so it looks the same in a browser; Markdown stays as written.
 enum ArtifactExport {
   static func fileName(for asset: ArtifactAsset) -> String {
     let title = asset.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -87,7 +88,13 @@ enum ArtifactExport {
       .appending(path: asset.ref.assetID)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let url = directory.appending(path: fileName(for: asset))
-    try data.write(to: url, options: .atomic)
+    try exported(data, for: asset).write(to: url, options: .atomic)
     return url
+  }
+
+  /// What the file holds: `data` itself, except an HTML document, which carries its stylesheet.
+  static func exported(_ data: Data, for asset: ArtifactAsset) -> Data {
+    guard asset.kind == .doc, asset.format == .html, let html = String(data: data, encoding: .utf8) else { return data }
+    return Data(ArtifactDocumentStyle.shared(html).utf8)
   }
 }

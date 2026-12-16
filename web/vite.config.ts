@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -38,6 +39,33 @@ function katexWoff2Only(): Plugin {
   };
 }
 
+const documentCss = fileURLToPath(new URL("./src/doc/document.css", import.meta.url));
+
+/**
+ * The document stylesheet (`src/doc/document.css`) serves two formats. Markdown renders in this page, so the page imports it as
+ * `document.css?scoped`: nested under `.markdown`, where `:where(body)` becomes the container itself. An HTML document is served
+ * by the host on its own page, so the build also emits the sheet as the flat file `document.css` (comments stripped), which the
+ * host puts in front of the document's head content.
+ */
+function documentStyles(): Plugin {
+  return {
+    name: "iris-document-styles",
+    enforce: "pre",
+    transform(code, id) {
+      if (!id.endsWith("document.css?scoped")) return null;
+      return `.markdown {\n${code.replaceAll(":where(body)", ":where(&)")}\n}\n`;
+    },
+    generateBundle() {
+      const source = readFileSync(documentCss, "utf8");
+      this.emitFile({
+        type: "asset",
+        fileName: "document.css",
+        source: `${source.replace(/\/\*[\s\S]*?\*\/\s*/g, "").trim()}\n`,
+      });
+    },
+  };
+}
+
 // `vite build` makes the production page (index.html). `vite build --mode harness` makes the dev harness
 // for the Playwright screenshots; it is never synced into the app bundle.
 export default defineConfig(({ mode }) => {
@@ -47,7 +75,7 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: { lowlight: fileURLToPath(new URL("./src/doc/lowlight-lite.ts", import.meta.url)) },
     },
-    plugins: [react(), katexWoff2Only(), classicScript()],
+    plugins: [react(), katexWoff2Only(), documentStyles(), classicScript()],
     build: {
       outDir: process.env.WEB_OUT ?? (harness ? "dist-harness" : "dist"),
       emptyOutDir: true,

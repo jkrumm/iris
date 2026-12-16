@@ -13,7 +13,7 @@ struct ArtifactSchemeHandler: URLSchemeHandler {
   static let bundledPolicy =
     "default-src 'none'; script-src iris-artifact:; style-src iris-artifact:; img-src iris-artifact: data:; "
     + "font-src iris-artifact:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-  /// Generated documents get inline styles and data images, no script at all.
+  /// Generated documents get inline styles (the document's own and the host's reading stylesheet) and data images, no script at all.
   static let documentPolicy =
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; "
     + "frame-ancestors 'none'"
@@ -55,7 +55,7 @@ struct ArtifactSchemeHandler: URLSchemeHandler {
       guard url.path == documentPath, let document else { return notFound(policy: documentPolicy) }
       return Answer(
         status: 200, headers: headers(type: "text/html; charset=utf-8", policy: documentPolicy),
-        body: Data(document.utf8))
+        body: Data(ArtifactDocumentStyle.served(document).utf8))
     case bundledHost:
       let name = String(url.path.dropFirst())
       guard isFlatFileName(name), let (data, type) = bundledFile(named: name) else {
@@ -85,7 +85,7 @@ struct ArtifactSchemeHandler: URLSchemeHandler {
     }
   }
 
-  private static func bundledFile(named name: String) -> (Data, String)? {
+  static func bundledFile(named name: String) -> (Data, String)? {
     let file = URL(fileURLWithPath: name)
     let (base, ext) = (file.deletingPathExtension().lastPathComponent, file.pathExtension)
     let bundle = #bundle
