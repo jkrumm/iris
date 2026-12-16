@@ -10,7 +10,10 @@
 #   testflight  TESTFLIGHT=1   `make testflight UPLOAD=1`   ~/.iris/testflight-sha
 #   mac         MAC_RELEASE=1  `make mac-release IDENTITY=developer-id`  ~/.iris/mac-release-sha   (only when the Makefile has the target)
 # `~/.iris/release.env` is untracked and holds only those switches; absent or a switch not `1` = hook off (logged as skipped, once per tick).
-# A hook is DUE when apple/** changed since its marker's SHA, or (testflight only) the marker is older than 7 days (TestFlight builds expire after 90 days).
+# A hook is DUE when apple/** changed since its marker's SHA AND the SHA holds a release-note fragment (.changes/unreleased/*.yaml) the marker's SHA does
+# not: a bump or a test change has nothing to tell and starts no build. Fallback for both hooks: apple/** changed without a new fragment and the marker is
+# older than 7 days, so a dependency or security fix still ships. TestFlight also rebuilds weekly without any change (builds expire after 90 days); a Mac
+# release with no apple/** change is never due. A tick that skips for lack of a fragment logs why once per SHA (<hook>-skip-logged in RELEASE_HOME).
 # A due hook starts, at any hour, only when the automatic-release gate is open: the last release (the marker's mtime) is at least 12 h old, the Apple lock
 # is free, and a factory test slot is free (so a release never runs next to another release or a lead's check). So a day of apple/** commits yields at
 # most one automatic release per hook, and no commit starts one by itself. `make testflight` / `make mac-release` by hand never come through here.
@@ -72,25 +75,48 @@ file_age_secs() {
   print $(( $(date +%s) - m ))
 }
 
-# Why the hook should run now: prints a reason, or nothing.
+# True when <sha> holds a release-note fragment the marker's SHA does not. --no-renames: a pruned fragment replaced by a similar one counts as an addition.
+has_new_fragment() { # <last> <sha>
+  [[ -n "$(git -C "$APP_DIR" diff --no-renames --name-only --diff-filter=A "$1" "$2" -- '.changes/unreleased/*.yaml' 2>/dev/null)" ]]
+}
+
+# Why the hook should run now: prints a reason, or nothing. "skip: <why>" = apple/** changed but the hook is not due (the caller logs it once per SHA).
 due_reason() { # <hook> <sha>
-  local hook="$1" sha="$2" marker last age
+  local hook="$1" sha="$2" marker last age skip=''
   marker=$(hook_field "$hook" marker)
   last=$(cat "$marker" 2>/dev/null || print '')
   if [[ -z "$last" ]] || ! git -C "$APP_DIR" cat-file -e "${last}^{commit}" 2>/dev/null; then
     print "no usable marker: first release"
     return
   fi
+  age=$(file_age_secs "$marker") || return
   if [[ "$last" != "$sha" ]] && [[ -n "$(git -C "$APP_DIR" diff --name-only "$last" "$sha" -- apple 2>/dev/null)" ]]; then
-    print "apple/** changed since ${last[1,12]}"
-    return
+    if has_new_fragment "$last" "$sha"; then
+      print "apple/** changed since ${last[1,12]} with a new release note"
+      return
+    fi
+    if (( age > WEEK_SECS )); then
+      print "apple/** changed since ${last[1,12]} without a release note, marker is $(( age / 86400 )) days old (weekly fallback)"
+      return
+    fi
+    skip="apple/** changed since ${last[1,12]} but no release note is new; waits for one or for the marker to be 7 days old (now $(( age / 3600 )) h)"
   fi
   # The weekly rebuild is for TestFlight's 90-day expiry. A Mac release has none, and its tag (build = commit count) would already exist.
-  [[ "$hook" == mac ]] && return
-  age=$(file_age_secs "$marker") || return
-  if (( age > WEEK_SECS )); then
+  if [[ "$hook" == testflight ]] && (( age > WEEK_SECS )); then
     print "marker is $(( age / 86400 )) days old (weekly rebuild)"
+    return
   fi
+  [[ -z "$skip" ]] || print "skip: $skip"
+}
+
+# Logs why a hook is not due, once per SHA (a tick comes every 120 s). DRY_RUN always prints and records nothing.
+note_skip() { # <hook> <sha> <why>
+  local seen="$RELEASE_HOME/$1-skip-logged"
+  if [[ "${DRY_RUN:-}" != 1 ]]; then
+    [[ "$(cat "$seen" 2>/dev/null)" == "$2" ]] && return
+    mkdir -p "$RELEASE_HOME" && print -r -- "$2" > "$seen"
+  fi
+  log "$1 not due at ${2[1,12]}: $3"
 }
 
 # The automatic-release gate: prints why it is closed, or nothing when open.
@@ -170,6 +196,10 @@ decide() { # <sha>
     fi
     reason=$(due_reason "$hook" "$sha")
     [[ -n "$reason" ]] || continue
+    if [[ "$reason" == skip:* ]]; then
+      note_skip "$hook" "$sha" "${reason#skip: }"
+      continue
+    fi
     if failed_age=$(file_age_secs "$RELEASE_HOME/$hook-failed") && (( failed_age < FAILED_HOLD_SECS )); then
       log "$hook held off: it failed $(( failed_age / 60 )) min ago (retries after $(( FAILED_HOLD_SECS / 60 )) min)"
       continue

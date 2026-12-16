@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Release-notes gate (repo-standards release.md): a branch with a feat or fix commit under the product paths must add a changie
+# Release-notes gate (repo-standards release.md): a branch with a feat or fix commit under the product paths (the apps and server/src) must add a changie
 # fragment under .changes/unreleased/. A commit that needs no release note says so with the trailer "Changelog: none"
 # (no user-visible effect, or the fix of a bug that never shipped).
 #
@@ -8,12 +8,13 @@ set -euo pipefail
 
 BASE_REF="${1:-origin/master}"
 
-# What changes the Mac or iOS app for its user. web/ reaches the apps only through its committed bundle under apple/.
-# Not tests, build tooling or docs.
+# What changes the Mac or iOS app, or what the server does, for its user. web/ reaches the apps only through its committed bundle under apple/.
+# Not tests, build tooling or docs. A server-only fragment starts no build: it goes out with the next release (scripts/release-hooks.sh).
 PRODUCT_PATHS=(
-  apple
+  apple server/src
   ':(exclude)apple/Tests' ':(exclude)apple/Packages/*/Tests/*' ':(exclude)apple/tools'
   ':(exclude)apple/Makefile.mk' ':(exclude,glob)apple/**/*.md'
+  ':(exclude,glob)server/src/**/*.test.ts'
 )
 
 # CI checks out without a base branch, so the gate is the local one.
@@ -45,7 +46,7 @@ if [[ -n "$added" ]]; then
 fi
 
 {
-  echo "check-fragment: feat/fix commits change the app, and the branch adds no release-note fragment:"
+  echo "check-fragment: feat/fix commits change the app or the server, and the branch adds no release-note fragment:"
   printf '  %s\n' "${offenders[@]}"
   echo "Write one sentence for the user, in the same commit:"
   echo "  bunx changie new --kind <Added|Changed|Fixed|Removed|Security> --body \"<sentence>\" --interactive=false"

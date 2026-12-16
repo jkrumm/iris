@@ -1,0 +1,3 @@
+kind: Changed
+body: Memos are deleted 30 days after the last memo of their conversation, unless the conversation holds a favorite.
+time: 2026-12-16T18:48:55.711431+01:00

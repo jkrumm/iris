@@ -35,6 +35,13 @@ async function commit(file: string, body: string) {
   return git("rev-parse", "HEAD");
 }
 
+// An apple/ change that carries a release note, as the fragment gate requires of a change a user can notice.
+async function commitWithNote(file: string, body: string, fragment: string) {
+  await mkdir(join(app, ".changes", "unreleased"), { recursive: true });
+  await writeFile(join(app, ".changes", "unreleased", fragment), "kind: Changed\nbody: x\n");
+  return commit(file, body);
+}
+
 async function setMarker(hook: "testflight" | "mac-release", sha: string, ageSecs: number) {
   const file = join(home, `${hook}-sha`);
   await writeFile(file, `${sha}\n`);
@@ -87,7 +94,7 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     await setMarker("mac-release", base, 13 * HOUR);
     await commit("apple/a.swift", "2");
     await commit("apple/b.swift", "3");
-    const head = await commit("apple/a.swift", "4");
+    const head = await commitWithNote("apple/a.swift", "4", "Changed-1.yaml");
     const out = decide(head);
     expect(starts(out, "testflight")).toBe(1);
     expect(starts(out, "mac")).toBe(1);
@@ -97,7 +104,7 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     const base = await commit("apple/a.swift", "1");
     await setMarker("testflight", base, 13 * HOUR);
     await setMarker("mac-release", base, 13 * HOUR);
-    const head = await commit("apple/a.swift", "2");
+    const head = await commitWithNote("apple/a.swift", "2", "Changed-1.yaml");
     const out = decide(head);
     expect(starts(out, "testflight")).toBe(1);
     expect(starts(out, "mac")).toBe(1);
@@ -108,7 +115,7 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     const base = await commit("apple/a.swift", "1");
     await setMarker("testflight", base, 11 * HOUR);
     await setMarker("mac-release", base, 11 * HOUR);
-    const head = await commit("apple/a.swift", "2");
+    const head = await commitWithNote("apple/a.swift", "2", "Changed-1.yaml");
     const out = decide(head);
     expect(starts(out, "testflight")).toBe(0);
     expect(starts(out, "mac")).toBe(0);
@@ -134,6 +141,73 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     expect(out).toContain("weekly rebuild");
     expect(starts(out, "mac")).toBe(0);
   });
+
+  it("an apple/ change with no new note and a marker under 7 days is not due, and says why", async () => {
+    const base = await commit("apple/a.swift", "1");
+    await setMarker("testflight", base, 13 * HOUR);
+    await setMarker("mac-release", base, 13 * HOUR);
+    const head = await commit("apple/Packages/IrisUI/BasaltTokens.generated.swift", "3.32.0");
+    const out = decide(head);
+    expect(starts(out, "testflight")).toBe(0);
+    expect(starts(out, "mac")).toBe(0);
+    expect(out).toContain("testflight not due at");
+    expect(out).toContain("no release note is new");
+  });
+
+  it("an apple/ change with no new note and a marker over 7 days is due, on both hooks", async () => {
+    const base = await commit("apple/a.swift", "1");
+    await setMarker("testflight", base, 8 * 24 * HOUR);
+    await setMarker("mac-release", base, 8 * 24 * HOUR);
+    const head = await commit("apple/a.swift", "2");
+    const out = decide(head);
+    expect(starts(out, "testflight")).toBe(1);
+    expect(starts(out, "mac")).toBe(1);
+    expect(out).toContain("without a release note");
+    expect(out).toContain("weekly fallback");
+  });
+
+  it("an apple/ change with a new note is due", async () => {
+    const base = await commit("apple/a.swift", "1");
+    await setMarker("testflight", base, 13 * HOUR);
+    await setMarker("mac-release", base, 13 * HOUR);
+    const head = await commitWithNote("apple/a.swift", "2", "Fixed-1.yaml");
+    const out = decide(head);
+    expect(starts(out, "testflight")).toBe(1);
+    expect(starts(out, "mac")).toBe(1);
+    expect(out).toContain("with a new release note");
+  });
+
+  it("a note with no apple/ change (a server-only fragment) starts nothing", async () => {
+    const base = await commit("apple/a.swift", "1");
+    await setMarker("testflight", base, 13 * HOUR);
+    await setMarker("mac-release", base, 13 * HOUR);
+    const head = await commitWithNote("server/src/a.ts", "2", "Changed-1.yaml");
+    const out = decide(head);
+    expect(starts(out, "testflight")).toBe(0);
+    expect(starts(out, "mac")).toBe(0);
+    expect(out).not.toContain("not due");
+  });
+
+  it("a note the marker already had does not count", async () => {
+    const shipped = await commitWithNote("apple/a.swift", "1", "Changed-1.yaml");
+    await setMarker("testflight", shipped, 13 * HOUR);
+    await setMarker("mac-release", shipped, 13 * HOUR);
+    const head = await commit("apple/a.swift", "2");
+    const out = decide(head);
+    expect(starts(out, "testflight")).toBe(0);
+    expect(starts(out, "mac")).toBe(0);
+  });
+
+  it("logs the skip once per sha, not on every tick", async () => {
+    const base = await commit("apple/a.swift", "1");
+    await setMarker("testflight", base, 13 * HOUR);
+    const head = await commit("apple/a.swift", "2");
+    const live = { DRY_RUN: "0" }; // a skip starts nothing, so the real tick is safe
+    expect(decide(head, live)).toContain("testflight not due at");
+    expect(decide(head, live)).not.toContain("testflight not due at");
+    const next = await commit("apple/a.swift", "3");
+    expect(decide(next, live)).toContain("testflight not due at");
+  }, 30_000);
 
   it("starts the first release (no marker) when the machine is free", async () => {
     const head = await commit("apple/a.swift", "1");

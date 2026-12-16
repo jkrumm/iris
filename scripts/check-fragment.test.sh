@@ -46,7 +46,15 @@ expect 'a lead alone is no fragment' fail
 new_repo; commit 'chore: tidy' apple/Iris/a.swift
 expect 'chore passes without a fragment' pass
 new_repo; commit 'fix(server): x' server/src/a.ts
-expect 'fix outside apple/ passes' pass
+expect 'fix(server) under server/src with no fragment fails' fail 'bunx changie new --kind'
+new_repo; commit 'feat(server): x' server/src/a.ts; commit 'docs: note' .changes/unreleased/Changed-1.yaml
+expect 'feat(server) with a fragment passes' pass
+new_repo; commit $'feat(server): internal\n\nChangelog: none' server/src/a.ts
+expect 'the Changelog: none trailer passes for server/src' pass
+new_repo; commit 'fix(server): tests only' server/src/a.test.ts server/src/pipeline/b.test.ts
+expect 'fix touching only server tests passes' pass
+new_repo; commit 'fix: elsewhere' server/package.json web/src/a.ts docs/a.md scripts/a.sh
+expect 'fix outside apple/ and server/src passes' pass
 new_repo; commit 'fix: tests, tooling, docs' apple/Tests/UITests/a.swift apple/Packages/IrisCore/Tests/T/a.swift apple/tools/gen.ts apple/Makefile.mk apple/AGENTS.md apple/Packages/IrisUI/AGENTS.md
 expect 'fix touching only tests, tooling and docs passes' pass
 new_repo; commit $'fix: never shipped\n\nChangelog: none' apple/Iris/a.swift
