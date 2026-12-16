@@ -42,6 +42,62 @@ function setup() {
   return { ...ctx, audio, speechCache, assets, purger, deletedMemo };
 }
 
+describe("image sweep", () => {
+  function withImages() {
+    const ctx = setup();
+    const sweeps: number[] = [];
+    const purger = createPurger({
+      store: ctx.store,
+      audio: ctx.audio,
+      speechCache: ctx.speechCache,
+      assets: ctx.assets,
+      retention: createAudioRetention({ store: ctx.store, audio: ctx.audio, clock: ctx.clock }),
+      images: {
+        sweep: async () => {
+          sweeps.push(ctx.clock.now().getTime());
+          return { removed: 0, kept: 0 };
+        },
+      },
+      clock: ctx.clock,
+    });
+    return { ...ctx, purger, sweeps };
+  }
+
+  it("sweeps the images on the first pass, then every ten minutes or after a purge", async () => {
+    const { purger, sweeps, clock, deletedMemo } = withImages();
+    await purger.sweep();
+    await purger.sweep();
+    expect(sweeps).toHaveLength(1);
+    clock.advance(10 * 60_000);
+    await purger.sweep();
+    expect(sweeps).toHaveLength(2);
+    await deletedMemo();
+    clock.advance(PURGE_AFTER_MS);
+    await purger.sweep();
+    expect(sweeps).toHaveLength(3);
+  });
+
+  it("logs a failed image sweep and still purges", async () => {
+    const ctx = setup();
+    const id = await ctx.deletedMemo();
+    ctx.clock.advance(PURGE_AFTER_MS);
+    const purger = createPurger({
+      store: ctx.store,
+      audio: ctx.audio,
+      speechCache: ctx.speechCache,
+      assets: ctx.assets,
+      retention: createAudioRetention({ store: ctx.store, audio: ctx.audio, clock: ctx.clock }),
+      images: { sweep: async () => Promise.reject(new Error("disk")) },
+      clock: ctx.clock,
+    });
+    const { result, lines } = await captureLogs(() => purger.sweep());
+    expect(result).toEqual([id]);
+    expect(lines.find((l) => l["event"] === "memo.image_sweep_failed")).toMatchObject({
+      error: "Error: disk",
+    });
+  });
+});
+
 describe("sweep", () => {
   it("keeps a deleted memo until its undo window is over", async () => {
     const { store, clock, audio, purger, deletedMemo } = setup();

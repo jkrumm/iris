@@ -14,6 +14,8 @@ import { compose } from "./compose.js";
 import { createMemoEvents } from "./memo/events.js";
 import { createReplyProgress } from "./memo/progress.js";
 import { createMemoMedia } from "./memo/media.js";
+import { createImages } from "./media/images.js";
+import { documentReferrers } from "./media/referrers.js";
 import { createBusyCount } from "./memo/busy.js";
 import { createAudioRetention } from "./memo/audio-retention.js";
 import { createPurger } from "./memo/purge.js";
@@ -123,12 +125,19 @@ const server = await lifecycle.boot("composition", () => {
     maxSegmentBytes: env.IRIS_MAX_SEGMENT_BYTES,
     hermes: ports.destination !== undefined,
   });
+  const images = createImages({
+    store: ports.imageStore,
+    normalizer: ports.imageNormalizer,
+    clock,
+    referrers: documentReferrers({ store, assets: ports.assets, asks, pins }),
+  });
   const purger = createPurger({
     store,
     audio,
     speechCache: ports.speechCache,
     assets: ports.assets,
     retention,
+    images,
     clock,
   });
   const media = createMemoMedia({
@@ -138,6 +147,7 @@ const server = await lifecycle.boot("composition", () => {
     speaker: ports.speaker,
     speechCache: ports.speechCache,
     assets: ports.assets,
+    images,
   });
 
   const closing = new AbortController();
@@ -151,6 +161,7 @@ const server = await lifecycle.boot("composition", () => {
     asks,
     pins,
     media,
+    images,
     notifier,
     telemetry: relay,
     progress,

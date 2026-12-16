@@ -1,3 +1,4 @@
+import type { Images } from "../media/images.js";
 import type { AssetStore } from "../ports/assets.js";
 import type { AudioStore } from "../ports/audio.js";
 import type { Clock } from "../ports/clock.js";
@@ -10,6 +11,9 @@ import type { MemoStore } from "./store.js";
 /** How often the sweeper looks for soft-deleted memos past their undo window. */
 const PURGE_SWEEP_MS = 60_000;
 
+/** How often a pass also sweeps the uploaded images (it reads every document), besides the passes that purged a memo. */
+const IMAGE_SWEEP_MS = 10 * 60_000;
+
 export interface Purger {
   /** One pass: memos past `MEMO_RETENTION_MS` are soft-deleted, then every memo deleted at least `PURGE_AFTER_MS` ago loses its files, then its rows. Returns the purged ids. */
   sweep(): Promise<string[]>;
@@ -21,6 +25,9 @@ export interface Purger {
 }
 
 /**
+ * A pass ends with the image sweep (`images.sweep`, which deletes the uploads no document refers to any more) when it purged a memo
+ * or the last one was `IMAGE_SWEEP_MS` ago; its failure is logged (`memo.image_sweep_failed`) and never fails the pass.
+ *
  * Removes a memo's audio (segments and the combined recording), speech and reply asset files first and its rows only once the
  * files are gone, so a failed removal leaves the memo to the next pass instead of orphaning files nothing points at.
  * A failure per memo is logged (`memo.purge_failed`) and never stops the rest of the sweep; a pass that cannot even list
@@ -34,9 +41,21 @@ export function createPurger(deps: {
   /** Its `sweep` runs at the start of every pass: audio of memos that are done, or failed long ago, goes with the pass. */
   retention: AudioRetention;
   clock: Clock;
+  /** Unset: no uploaded images to sweep. */
+  images?: Pick<Images, "sweep"> | undefined;
   intervalMs?: number | undefined;
 }): Purger {
-  const { store, audio, speechCache, assets, retention, clock, intervalMs = PURGE_SWEEP_MS } = deps;
+  const {
+    store,
+    audio,
+    speechCache,
+    assets,
+    retention,
+    images,
+    clock,
+    intervalMs = PURGE_SWEEP_MS,
+  } = deps;
+  let lastImageSweep = Number.NEGATIVE_INFINITY;
   let timer: ReturnType<typeof setInterval> | undefined;
   let running: Promise<string[]> | undefined;
 
@@ -66,6 +85,12 @@ export function createPurger(deps: {
       } catch (err) {
         log("memo.purge_failed", { memo_id: id, error: String(err) });
       }
+    }
+    if (images && (purged.length > 0 || nowMs - lastImageSweep >= IMAGE_SWEEP_MS)) {
+      lastImageSweep = nowMs;
+      await images
+        .sweep()
+        .catch((err: unknown) => log("memo.image_sweep_failed", { error: String(err) }));
     }
     return purged;
   }

@@ -189,6 +189,8 @@ describe("compose", () => {
       "destination",
       "diagrams",
       "factory",
+      "imageNormalizer",
+      "imageStore",
       "speaker",
       "speechCache",
       "summarizer",

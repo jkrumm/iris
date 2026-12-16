@@ -421,6 +421,15 @@ export const TelemetryResponse = t.Object({
   accepted: t.Object({ spans: Int, logs: Int }),
 });
 
+// ── Uploads ──────────────────────────────────────────────────────────────────
+
+/** `POST /v1/uploads`: the reference a document puts in `![alt](ref)` or `<img src="ref">`, and the size of the stored copy. */
+export const UploadResponse = t.Object({
+  ref: t.String({ pattern: "^iris-image:[0-9a-f]{32}$" }),
+  width: Int,
+  height: Int,
+});
+
 // ── Notify ───────────────────────────────────────────────────────────────────
 
 /** `POST /v1/notify`: a banner that belongs to no memo, sent by an agent. The caps are the push payload's (`notify/payloads.ts`). */

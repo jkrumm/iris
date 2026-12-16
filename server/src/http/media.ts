@@ -1,4 +1,5 @@
 import { Elysia } from "elysia";
+import { createHash } from "node:crypto";
 import { configured } from "../memo/errors.js";
 import type { MemoMedia } from "../memo/media.js";
 import type { Recording } from "../ports/audio.js";
@@ -63,6 +64,18 @@ function rangedResponse(params: { request: Request; body: Recording; type: strin
   });
 }
 
+/** A strong validator of the bytes as served: a document whose images changed or went missing gets a new one under the same id. */
+const etagOf = (bytes: Uint8Array) =>
+  `"${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}"`;
+
+/** Whether an `If-None-Match` header names the entity tag (a weak tag matches by its opaque part, `*` matches anything). */
+const matchesEtag = (header: string | null, etag: string) =>
+  header !== null &&
+  header
+    .split(",")
+    .map((candidate) => candidate.trim().replace(/^W\//, ""))
+    .some((candidate) => candidate === "*" || candidate === etag);
+
 /** `GET /memos/:id/audio` (range-aware, for AVPlayer scrubbing), `GET /memos/:id/speech` and `GET /memos/:id/assets/:assetId`. */
 export function mediaRoutes(deps: {
   media: MemoMedia | undefined;
@@ -93,25 +106,41 @@ export function mediaRoutes(deps: {
         });
       },
     )
-    .get("/:id/assets/:assetId", { params: AssetParams, response: errors }, async ({ params }) => {
-      const { bytes, type } = await configured(media, "media").asset(params.id, params.assetId);
-      return new Response(bytes, {
-        headers: {
-          "content-type": type,
-          "content-length": String(bytes.byteLength),
-          // An asset id is never reused (a new reply renders under new ids), so the file never changes.
-          "cache-control": "private, max-age=31536000, immutable",
-          "x-content-type-options": "nosniff",
-          // An SVG opened on its own must not run script or load anything; Pele's inline styles are all it needs.
-          ...(type === "image/svg+xml" && {
-            "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
-          }),
-          // An HTML document opened on its own runs in a sandbox: no script, no network, no navigation, inline styles and data: images only.
-          ...(type.startsWith("text/html") && {
-            "content-security-policy":
-              "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
-          }),
-        },
-      });
-    });
+    .get(
+      "/:id/assets/:assetId",
+      { params: AssetParams, response: errors },
+      async ({ params, request }) => {
+        const { bytes, type, inlined } = await configured(media, "media").asset(
+          params.id,
+          params.assetId,
+        );
+        const etag = etagOf(bytes);
+        const headers = {
+          etag,
+          // An asset id is never reused (a new reply renders under new ids), so the file never changes; a document that shows
+          // uploaded images is the exception: an image can go missing, so it is revalidated by its entity tag.
+          "cache-control": inlined ? "private, no-cache" : "private, max-age=31536000, immutable",
+        };
+        if (matchesEtag(request.headers.get("if-none-match"), etag)) {
+          return new Response(null, { status: 304, headers });
+        }
+        return new Response(bytes, {
+          headers: {
+            ...headers,
+            "content-type": type,
+            "content-length": String(bytes.byteLength),
+            "x-content-type-options": "nosniff",
+            // An SVG opened on its own must not run script or load anything; Pele's inline styles are all it needs.
+            ...(type === "image/svg+xml" && {
+              "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+            }),
+            // An HTML document opened on its own runs in a sandbox: no script, no network, no navigation, inline styles and data: images only.
+            ...(type.startsWith("text/html") && {
+              "content-security-policy":
+                "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+            }),
+          },
+        });
+      },
+    );
 }

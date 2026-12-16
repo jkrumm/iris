@@ -5,6 +5,7 @@ import {
   type AudioStore,
   type Recording,
 } from "../ports/audio.js";
+import type { Images } from "../media/images.js";
 import type { AssetStore } from "../ports/assets.js";
 import type { Speaker, SpeechCache } from "../ports/speaker.js";
 import { log } from "../telemetry/log.js";
@@ -25,8 +26,14 @@ export interface MemoMedia {
    * `summary` line or the `full` reply); synthesized once per variant text and then read from disk.
    */
   speech(id: string, variant?: SpeechVariant): Promise<Uint8Array>;
-  /** One rendered file of the memo's reply (a Mermaid block as svg or png), with its media type. */
-  asset(id: string, assetId: string): Promise<{ bytes: Uint8Array; type: string }>;
+  /**
+   * One rendered file of the memo's reply (a Mermaid block as svg or png, a document, a show spec), with its media type. A document's
+   * `iris-image:` references are served as `data:` URLs; `inlined` says it had any, so its bytes can change under the same id.
+   */
+  asset(
+    id: string,
+    assetId: string,
+  ): Promise<{ bytes: Uint8Array; type: string; inlined: boolean }>;
 }
 
 /** Concurrent callers of one key share a single run, so a burst of requests pays for one concat or one TTS call. */
@@ -49,8 +56,10 @@ export function createMemoMedia(deps: {
   speaker?: Speaker | undefined;
   speechCache: SpeechCache;
   assets: AssetStore;
+  /** Unset: documents are served with their `iris-image:` references as they are. */
+  images?: Images | undefined;
 }): MemoMedia {
-  const { store, audio, combiner, speaker, speechCache, assets } = deps;
+  const { store, audio, combiner, speaker, speechCache, assets, images } = deps;
   const once = createSingleFlight();
 
   /** Like the other live-only routes, a soft-deleted memo is `bad_state`: its files are on their way out. */
@@ -120,7 +129,13 @@ export function createMemoMedia(deps: {
       const type = meta ? ASSET_TYPES[meta.format] : artifact && artifactContentType(artifact);
       const bytes = type ? await assets.read({ memoId: id, assetId }) : null;
       if (!type || !bytes) throw new MemoError("not_found", `memo ${id} has no asset ${assetId}`);
-      return { bytes, type };
+      if (!images || artifact?.kind !== "doc") return { bytes, type, inlined: false };
+      const doc = await images.inline({
+        text: new TextDecoder().decode(bytes),
+        format: artifact.format === "html" ? "html" : "markdown",
+      });
+      if (doc.refs === 0) return { bytes, type, inlined: false };
+      return { bytes: new TextEncoder().encode(doc.text), type, inlined: true };
     },
   };
 }

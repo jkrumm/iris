@@ -12,6 +12,7 @@ import {
   buildLiveActivityUpdate,
 } from "../notify/payloads.js";
 import { sampleAsk } from "../ask/test-support.js";
+import { drawImage } from "../media/test-support.js";
 import { legacyParkedMemo, seedMemo } from "../memo/test-support.js";
 import { createReplyAssets } from "../memo/reply-assets.js";
 import { fakeAssetStore, fakeDiagramRenderer } from "../ports/fakes.js";
@@ -1187,5 +1188,27 @@ describe("request fixtures are accepted by the server", () => {
       json: { token: "not hex" },
     });
     expect(bad.status).toBe(400);
+  });
+});
+
+describe("flows: uploads conform", () => {
+  it("answers the fixture's keys and takes its content type", async () => {
+    const { app } = testApp();
+    const res = await call(app, {
+      method: "POST",
+      path: "/v1/uploads",
+      headers: { ...PHONE, "content-type": "image/png" },
+      body: drawImage({ format: "png", width: 16, height: 9 }),
+    });
+    expect(res.status).toBe(200);
+    await conformingBody({ route: "POST /v1/uploads", res });
+    const refused = await call(app, {
+      method: "POST",
+      path: "/v1/uploads",
+      headers: { ...PHONE, "content-type": "image/png" },
+      body: new TextEncoder().encode("not an image"),
+    });
+    expect(refused.status).toBe(400);
+    await conformingBody({ route: "POST /v1/uploads", res: refused });
   });
 });

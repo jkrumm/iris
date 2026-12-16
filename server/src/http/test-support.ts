@@ -9,11 +9,21 @@ import { createMemoEvents, type MemoEvents } from "../memo/events.js";
 import type { HandlerStep } from "../memo/memo.js";
 import { createRunner, type StepHandler } from "../memo/runner.js";
 import { createMemoMedia } from "../memo/media.js";
+import { createImages, type Images } from "../media/images.js";
+import { documentReferrers } from "../media/referrers.js";
+import { ffmpegImageNormalizer } from "../adapters/image-ffmpeg.js";
 import { createReplyProgress, type ReplyProgress } from "../memo/progress.js";
 import { createMemoService } from "../memo/service.js";
 import type { MemoStore } from "../memo/store.js";
 import { fakeAudio, testStore } from "../memo/test-support.js";
-import { fakeAssetStore, fakeCombiner, fakeSpeaker, fakeSpeechCache } from "../ports/fakes.js";
+import {
+  fakeAssetStore,
+  fakeCombiner,
+  fakeImageStore,
+  fakeSpeaker,
+  fakeSpeechCache,
+} from "../ports/fakes.js";
+import type { ImageNormalizer } from "../ports/images.js";
 import { fakeOtlpExporter } from "../telemetry/fakes.js";
 import { createTelemetryRelay } from "../telemetry/relay.js";
 import { parseDeviceTokens } from "./auth.js";
@@ -41,6 +51,10 @@ export function testApp(
     combiner?: ReturnType<typeof fakeCombiner>;
     /** The reply asset files; pass the one the handlers' `createReplyAssets` writes to. */
     assets?: ReturnType<typeof fakeAssetStore>;
+    /** The image re-encoder behind `POST /v1/uploads`; default real ffmpeg. */
+    imageNormalizer?: ImageNormalizer;
+    /** `false` leaves uploads unconfigured (503) and documents with their references as sent. */
+    images?: false;
     /** Hermes is registered (a thread can be continued); default yes. */
     hermes?: boolean;
     /** The collector behind the telemetry relay; default a recording fake, `{down: true}` rejects. */
@@ -97,6 +111,16 @@ export function testApp(
   const speaker = options.speaker === false ? undefined : (options.speaker ?? fakeSpeaker());
   const assets = options.assets ?? fakeAssetStore();
   const speechCache = fakeSpeechCache();
+  const imageStore = fakeImageStore(clock);
+  const images: Images | undefined =
+    options.images === false
+      ? undefined
+      : createImages({
+          store: imageStore,
+          normalizer: options.imageNormalizer ?? ffmpegImageNormalizer,
+          clock,
+          referrers: documentReferrers({ store, assets, asks, pins }),
+        });
   const media = createMemoMedia({
     store,
     audio,
@@ -104,6 +128,7 @@ export function testApp(
     speaker,
     speechCache,
     assets,
+    images,
   });
   const otlp = options.otlp ?? fakeOtlpExporter();
   const relayLog: Array<{ event: string; fields: Record<string, unknown> }> = [];
@@ -120,6 +145,7 @@ export function testApp(
     asks,
     pins,
     media,
+    images,
     telemetry: options.telemetry === false ? undefined : telemetry,
     progress,
     sseKeepaliveMs: options.sseKeepaliveMs,
@@ -142,6 +168,8 @@ export function testApp(
     combiner,
     speaker,
     speechCache,
+    images,
+    imageStore,
     otlp,
     telemetry,
     relayLog,

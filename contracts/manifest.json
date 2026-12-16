@@ -403,6 +403,33 @@
       }
     },
     {
+      "method": "POST",
+      "path": "/v1/uploads",
+      "auth": "bearer",
+      "request": {
+        "mediaType": "image/png",
+        "description": "Raw bytes of one PNG, JPEG or WebP image, at most 10 MB; image/jpeg, image/webp and application/octet-stream are accepted too. What the bytes are is read from their first bytes, not the header. The stored copy is at most 1600 px on the long side, about 600 KB, without location or camera tags; the same bytes answer the same ref."
+      },
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "uploads.create.response"
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "413": {
+          "mediaType": "application/json",
+          "schema": "error.too-large"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
       "method": "PUT",
       "path": "/v1/memos/:id/activity-token",
       "auth": "bearer",
@@ -495,7 +522,11 @@
       "responses": {
         "200": {
           "mediaType": "image/svg+xml",
-          "description": "One rendered file of a reply's Mermaid block: image/svg+xml for an svg id, image/png for a png id (the ids are in the memo's replyBlocks). Immutable: an id is never reused."
+          "description": "One rendered file of a reply's Mermaid block: image/svg+xml for an svg id, image/png for a png id (the ids are in the memo's replyBlocks). Immutable: an id is never reused. A document (text/markdown, text/html) is served with its iris-image: references replaced by data: URLs and revalidated by its ETag (an unchanged copy answers 304); the other files carry an ETag too."
+        },
+        "304": {
+          "mediaType": "none",
+          "description": "The If-None-Match entity tag still matches the served bytes. Empty body."
         },
         "404": {
           "mediaType": "application/json",

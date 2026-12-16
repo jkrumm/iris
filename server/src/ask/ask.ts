@@ -37,6 +37,10 @@ export interface DocAttachment {
 /** One `iris-show` spec (an object with `type`), or a document. */
 export type AskAttachment = Record<string, unknown> | DocAttachment;
 
+/** A document has a `format`; no show spec does. */
+export const isDocAttachment = (attachment: AskAttachment): attachment is DocAttachment =>
+  "format" in attachment;
+
 /** The question as stored: the request normalised (times as UTC ISO, `text` defaulted, absent fields null). Never changes. */
 export interface AskRequest {
   from: string;

@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import type { AskService, CloseResult } from "../ask/service.js";
+import type { Images } from "../media/images.js";
 import { configured } from "../memo/errors.js";
 import type { deviceAuth } from "./auth.js";
 import { clampWait, strictJson } from "./request.js";
@@ -15,6 +16,7 @@ import {
   ErrorBody,
   ResultQuery,
 } from "./schemas.js";
+import { withInlinedAsk } from "./inline-images.js";
 import { askJson } from "./serialize.js";
 
 const CREATE_KEYS = [
@@ -49,10 +51,12 @@ const closedBody = ({ result, ask }: CloseResult) => {
 /**
  * `/asks/*`: a question any token may put to the owner, answered by an app device. Iris never calls the sender back: it reads
  * the answer by long-polling `GET /asks/:id?wait=` or by listing. Every token is trusted equally (only create is keyed to the caller);
+ * the reads (list and get) carry the images of the context and a document attachment as `data:` URLs, a write answers with the references as sent;
  * the registered-device rule on answers guards against an agent answering itself by mistake, it is no security boundary.
  */
 export function askRoutes(deps: {
   asks: AskService | undefined;
+  images?: Images | undefined;
   auth: ReturnType<typeof deviceAuth>;
 }) {
   const { auth } = deps;
@@ -77,7 +81,13 @@ export function askRoutes(deps: {
     .get(
       "/",
       { query: AskListQuery, response: { 200: AskList, 400: ErrorBody, 503: ErrorBody } },
-      ({ query }) => ({ items: asks().list({ state: query.state }).map(askJson) }),
+      async ({ query }) => ({
+        items: await Promise.all(
+          asks()
+            .list({ state: query.state })
+            .map((ask) => withInlinedAsk(deps.images, askJson(ask))),
+        ),
+      }),
     )
     .get(
       "/:id",
@@ -94,7 +104,7 @@ export function askRoutes(deps: {
           waitSeconds: clampWait(query.wait),
           signal: request.signal,
         });
-        return askJson(ask);
+        return withInlinedAsk(deps.images, askJson(ask));
       },
     )
     .post(

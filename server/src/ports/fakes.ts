@@ -2,6 +2,9 @@ import { threadTitle, type Memo, type Summary } from "../memo/memo.js";
 import type { ApnsResult, ApnsTransport } from "./apns.js";
 import type { AssetStore } from "./assets.js";
 import type { AudioCombiner } from "./audio.js";
+import { imageSize, sniffImageType } from "../media/sniff.js";
+import type { Clock } from "./clock.js";
+import type { ImageNormalizer, ImageStore, ImageType, StoredImage } from "./images.js";
 import type { DiagramRenderer, RenderedDiagram } from "./diagram.js";
 import type { Delivery, DeliveryMeta, Destination } from "./destination.js";
 import type { FactoryArtifacts, FactoryDocument } from "./factory-artifacts.js";
@@ -274,6 +277,62 @@ export function fakeDiagramRenderer(
 }
 
 /** In-memory asset files keyed `<memo id>/<asset id>`. */
+/** In-memory images; `clock` (default the system's) says when a file was stored, for the sweep's grace period. */
+export function fakeImageStore(
+  clock?: Clock,
+): ImageStore & { files: Map<string, StoredImage & { storedAt: number; referenced: boolean }> } {
+  const files = new Map<string, StoredImage & { storedAt: number; referenced: boolean }>();
+  const now = () => (clock ? clock.now().getTime() : Date.now());
+  return {
+    files,
+    async put({ id, type, bytes }) {
+      files.set(id, { type, bytes, storedAt: now(), referenced: false });
+    },
+    async get(id) {
+      const file = files.get(id);
+      return file ? { type: file.type, bytes: file.bytes } : null;
+    },
+    async touch(id) {
+      const file = files.get(id);
+      if (!file) return false;
+      file.storedAt = now();
+      file.referenced = false;
+      return true;
+    },
+    async markReferenced(id) {
+      const file = files.get(id);
+      if (file) file.referenced = true;
+    },
+    async list() {
+      return [...files].map(([id, { storedAt, referenced }]) => ({ id, storedAt, referenced }));
+    },
+    async remove(id) {
+      files.delete(id);
+    },
+  };
+}
+
+/**
+ * Stores what it is given: a PNG or JPEG as it is (its size read from the header), a WebP as a 1x1 JPEG label. Records every
+ * call; the real re-encode is `adapters/image-ffmpeg.ts`'s and has its own tests.
+ */
+export function fakeImageNormalizer(
+  options: { failWith?: Error } = {},
+): ImageNormalizer & Calls<Uint8Array> {
+  const calls: Uint8Array[] = [];
+  return {
+    calls,
+    async normalize(bytes) {
+      calls.push(bytes);
+      if (options.failWith) throw options.failWith;
+      const sniffed = sniffImageType(bytes);
+      const type: ImageType = sniffed === "image/png" ? "image/png" : "image/jpeg";
+      const size = sniffed === "image/webp" ? null : imageSize(bytes, type);
+      return { type, bytes, width: size?.width ?? 1, height: size?.height ?? 1 };
+    },
+  };
+}
+
 export function fakeAssetStore(): AssetStore & { files: Map<string, Uint8Array> } {
   const files = new Map<string, Uint8Array>();
   // A memo's directory changes when a file is added or deleted (the file system's mtime); a counter stands in for the clock.

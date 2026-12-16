@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { createFsAssetStore } from "./adapters/assets-fs.js";
+import { ffmpegImageNormalizer } from "./adapters/image-ffmpeg.js";
+import { createFsImageStore } from "./adapters/images-fs.js";
 import { createOtlpForwarder } from "./adapters/otlp-forwarder.js";
 import { createPeleRenderer } from "./adapters/diagram-pele.js";
 import { createFsSpeechCache } from "./adapters/speech-fs.js";
@@ -26,12 +28,14 @@ import {
   fakeDiagramRenderer,
   fakeDestination,
   fakeFactoryArtifacts,
+  fakeImageStore,
   fakeNotifier,
   fakeSpeaker,
   fakeSpeechCache,
   fakeSummarizer,
   fakeTranscriber,
 } from "./ports/fakes.js";
+import type { ImageNormalizer } from "./ports/images.js";
 import type { Notifier } from "./ports/notifier.js";
 import type { Speaker } from "./ports/speaker.js";
 import type { Summarizer } from "./ports/summarizer.js";
@@ -90,6 +94,7 @@ const fakePorts = () => ({
   speaker: fakeSpeaker({ result: { bytes: MP3_FRAME } }),
   speechCache: fakeSpeechCache(),
   assets: fakeAssetStore(),
+  imageStore: fakeImageStore(),
   diagrams: fakeDiagramRenderer(),
   otlp: fakeOtlpExporter(),
 });
@@ -109,9 +114,10 @@ export function compose(deps: {
   db: Database;
   devices: DeviceStore;
   clock: Clock;
-  /** `IRIS_DATA`; the speech cache lives under `<dataDir>/speech`, reply assets under `<dataDir>/assets`. */
+  /** `IRIS_DATA`; the speech cache lives under `<dataDir>/speech`, reply assets under `<dataDir>/assets`, uploaded images under `<dataDir>/images`. */
   dataDir: string;
   combiner?: AudioCombiner;
+  imageNormalizer?: ImageNormalizer;
 }) {
   const { env, db, devices, clock, dataDir } = deps;
   const degraded: string[] = [];
@@ -175,6 +181,9 @@ export function compose(deps: {
     combiner: deps.combiner ?? ffmpegCombiner,
     speechCache: fakes?.speechCache ?? createFsSpeechCache(join(dataDir, "speech")),
     assets: fakes?.assets ?? createFsAssetStore(join(dataDir, "assets")),
+    // Uploaded images, under `<dataDir>/images`; the normaliser is real ffmpeg even in fakes mode, like the combiner.
+    imageStore: fakes?.imageStore ?? createFsImageStore(join(dataDir, "images")),
+    imageNormalizer: deps.imageNormalizer ?? ffmpegImageNormalizer,
     diagrams: fakes?.diagrams ?? createPeleRenderer(),
   };
 

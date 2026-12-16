@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "height": {
+      "type": "integer"
+    },
+    "ref": {
+      "pattern": "^iris-image:[0-9a-f]{32}$",
+      "type": "string"
+    },
+    "width": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "ref",
+    "width",
+    "height"
+  ],
+  "title": "uploads.create.response",
+  "type": "object"
+}

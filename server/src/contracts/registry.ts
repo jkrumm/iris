@@ -45,6 +45,7 @@ import {
   ThreadList,
   ThreadListQuery,
   TooLargeError,
+  UploadResponse,
   WhoamiResponse,
 } from "../http/schemas.js";
 import {
@@ -104,6 +105,7 @@ export const CONTRACT_SCHEMAS: Record<string, TSchema> = {
   "notify.response": NotifyResponse,
   "telemetry.request": TelemetryBatch,
   "telemetry.response": TelemetryResponse,
+  "uploads.create.response": UploadResponse,
   "stats.query": StatsQuery,
   "stats.response": StatsResponse,
   "health.response": HealthResponse,
