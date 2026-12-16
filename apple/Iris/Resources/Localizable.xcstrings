@@ -2736,6 +2736,28 @@
           }
         }
       }
+    },
+    "What's new" : {
+      "comment" : "Settings row",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu in Iris"
+          }
+        }
+      }
+    },
+    "Release notes, version by version" : {
+      "comment" : "Settings row detail",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versionshinweise, Version für Version"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

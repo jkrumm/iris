@@ -12,7 +12,10 @@
 # same number), CURRENT_PROJECT_VERSION = `git rev-list --count HEAD` (what Sparkle compares). The tag is mac-v<version>-<build>. The release notes are
 # the changie fragments added since the previous published Mac release (scripts/release-notes.ts; "Maintenance release." when there are none and no lead):
 # generate_appcast embeds the .html next to the zip as the item's description (Sparkle's update dialog), and the GitHub release body is
-# the same text as markdown. DRY_RUN=1 prints version, tag and notes and stops.
+# the same text as markdown. That page also holds the last ten releases with notes, each keyed by its build, and Sparkle hides the installed
+# build and everything older, so a skipped version's notes show in the update window. The app bundles the same history (this release's notes, then
+# the earlier published ones, newest first) as ReleaseNotes.json for its What's new sheet; it is written into the tracked placeholder before
+# the archive and restored on exit, never committed. DRY_RUN=1 prints version, tag, notes and that history and stops.
 #
 # Steps: xcodegen, archive IrisMac (Release), check the signature (team,
 # Hardened Runtime, audio-input, no sandbox), [notarize + staple], ditto zip, appcast through `generate_appcast`, verify the
@@ -60,7 +63,13 @@ JOBS="${SWIFT_JOBS:-2}"  # the same build-jobs cap as the Makefile and apple-pro
 MARKETING="$(bun scripts/version.ts)"
 KEY_FILE=""
 NOTES_TMP="$(mktemp -d)"
-cleanup() { [ -z "$KEY_FILE" ] || rm -f "$KEY_FILE"; rm -rf "$NOTES_TMP"; }
+# The bundled history (IrisCore's resource): a tracked placeholder the build overwrites.
+NOTES_JSON="$APPLE_DIR/Packages/IrisCore/Sources/IrisCore/Resources/ReleaseNotes.json"
+cleanup() {
+  [ -z "$KEY_FILE" ] || rm -f "$KEY_FILE"
+  rm -rf "$NOTES_TMP"
+  git checkout --quiet -- "$NOTES_JSON" 2>/dev/null || true
+}
 trap cleanup EXIT
 
 # --- release notes -------------------------------------------------------------------------------------------------------
@@ -71,13 +80,16 @@ if [ -z "${GH_TOKEN:-}" ]; then
   if [ -n "$GH_TOKEN" ]; then export GH_TOKEN; else unset GH_TOKEN; fi
 fi
 bun install --frozen-lockfile --silent  # the pinned changie; a release worktree starts without node_modules
-RELEASE_REPO="$REPO" bun scripts/release-notes.ts --version "$MARKETING" --html "$NOTES_TMP/notes.html" --name "$NOTES_TMP/name.txt" >"$NOTES_TMP/notes.md"
+RELEASE_REPO="$REPO" bun scripts/release-notes.ts --version "$MARKETING" --build "$BUILD" --html "$NOTES_TMP/notes.html" --history "$NOTES_TMP/history.json" \
+  --name "$NOTES_TMP/name.txt" >"$NOTES_TMP/notes.md"
 # `v<version>`, or `v<version> — <title>` when the lead has a title: the GitHub release name, and the appcast item's title below.
 RELEASE_NAME="$(cat "$NOTES_TMP/name.txt")"
 
 if [ "${DRY_RUN:-0}" = 1 ]; then
   echo "  mac-release (dry run): version=$MARKETING build=$BUILD tag=mac-v$MARKETING-$BUILD name=$RELEASE_NAME identity=$IDENTITY publish=$PUBLISH"
   cat "$NOTES_TMP/notes.md"
+  echo "  history the app would bundle:"
+  cat "$NOTES_TMP/history.json"
   exit 0
 fi
 
@@ -138,6 +150,7 @@ if [ -n "${RESUME_BUILD:-}" ]; then
 else
 rm -rf "$WORK"
 mkdir -p "$UPLOAD"
+cp "$NOTES_TMP/history.json" "$NOTES_JSON"
 (cd "$APPLE_DIR" && xcodegen generate --spec project.yml >/dev/null)
 echo "  mac-release: xcodebuild -jobs $JOBS"
 xcodebuild archive -project "$APPLE_DIR/Iris.xcodeproj" -scheme IrisMac -configuration Release \

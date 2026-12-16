@@ -54,6 +54,17 @@ struct SettingsView: View {
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("settings.diagnostics")
+      NavigationLink {
+        WhatsNewHistoryView(releases: ReleaseNotesCatalog.bundled().map(\.release))
+          .navigationTitle(String(localized: "What's new", comment: "Title of the release history screen"))
+          .navigationBarTitleDisplayMode(.inline)
+      } label: {
+        SettingsLinkRow(
+          systemImage: "sparkles", title: String(localized: "What's new", comment: "Settings row"),
+          detail: String(localized: "Release notes, version by version", comment: "Settings row detail"))
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("settings.whatsnew")
     }
   }
 

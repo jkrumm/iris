@@ -217,6 +217,7 @@ struct MacGeneralForm: View {
   let updater: Updater?
   @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
   @State private var failed = false
+  @State private var showsHistory = false
 
   var body: some View {
     Form {
@@ -239,6 +240,13 @@ struct MacGeneralForm: View {
             .accessibilityIdentifier("mac.settings.version")
         }
         if let updater { UpdateStateRow(updater: updater) }
+        LabeledContent(String(localized: "What's new", comment: "Settings: the release history")) {
+          Button(String(localized: "Release notes…", comment: "Opens the release history, version by version")) {
+            showsHistory = true
+          }
+          .help(String(localized: "Every release's notes, version by version", comment: "Tooltip of Release notes…"))
+          .accessibilityIdentifier("mac.settings.whatsnew")
+        }
       }
       .macSettingsRow()
       Section {
@@ -255,6 +263,7 @@ struct MacGeneralForm: View {
       .macSettingsRow()
     }
     .macSettingsPane()
+    .sheet(isPresented: $showsHistory) { MacWhatsNewHistorySheet() }
   }
 
   private func setLaunchAtLogin(_ wanted: Bool) {

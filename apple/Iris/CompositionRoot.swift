@@ -62,6 +62,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
   let router = ConversationRouter()
   /// The conversation on screen, for the foreground notification decision.
   let presence = ConversationPresence()
+  /// The What's new sheet after an update; the bundled history is empty in a development build, so nothing shows there.
+  let whatsNew = WhatsNewPresenter.production()
   /// The Live Activity requests of takes the app starts on its own; the tests read the fake's record.
   let fakeLiveActivity: RecordingLiveActivity?
   /// The decoded images of every reply on screen (Mermaid diagrams), shared by all thread screens.

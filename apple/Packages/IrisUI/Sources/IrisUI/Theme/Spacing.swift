@@ -142,6 +142,9 @@ extension Theme.Spacing {
   public static let macSettingsHeight: CGFloat = 330
   public static let macOnboardingWidth: CGFloat = 480
   public static let macOnboardingHeight: CGFloat = 350
+  /// The What's new window and the release history sheet: a column of notes, as wide as the onboarding window.
+  public static let macWhatsNewWidth = macOnboardingWidth
+  public static let macWhatsNewHeight: CGFloat = 560
   /// The onboarding window's margin and gap between its blocks.
   public static let macOnboardingInset: CGFloat = 32
   public static let macOnboardingGap: CGFloat = 16

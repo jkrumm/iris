@@ -104,6 +104,8 @@ final class MacCompositionRoot {
   /// "Check for Updates…" and Sparkle's schedule. Nil unless the launch passed an engine (`IrisMacApp` does, outside `-IrisFakeData`),
   /// so fake runs, snapshots and tests never start an updater.
   let updater: Updater?
+  /// The What's new window after an update (fake runs and tests: never).
+  let whatsNew: WhatsNewPresenter
   private let events: MacEvents
   /// The server key of the saved connection, read by every ``HistoryModel`` the root makes: after a connection change the old model
   /// sees a different key and drops its stale answers, and a memo created on another server is not inserted (TDD §5).
@@ -169,6 +171,7 @@ final class MacCompositionRoot {
     updateEngine: (any UpdateEngine)? = nil
   ) {
     updater = updateEngine.map(Updater.init(engine:))
+    whatsNew = arguments.contains(Self.fakeDataArgument) ? .inactive : .production()
     sampleNow = SampleData.now(arguments: arguments)
     let client: any APIClient
     let isFakeLaunch = arguments.contains(Self.fakeDataArgument)
@@ -688,6 +691,12 @@ final class MacCompositionRoot {
 
   func beginDelete(_ id: String) -> Bool { deletingIDs.insert(id).inserted }
   func endDelete(_ id: String) { deletingIDs.remove(id) }
+
+  /// Asks the What's new gate once per launch. Not calm while a take runs, while onboarding is still needed, or when a notification
+  /// already opened a memo: the sheet then waits for the next calm launch.
+  func evaluateWhatsNew() {
+    whatsNew.evaluate(isCalm: !recording.isRecording && !needsOnboarding && selectedMemoID == nil)
+  }
 
   /// Opens (or raises) the main window as it is.
   func showMainWindow(source: String = "menu") {

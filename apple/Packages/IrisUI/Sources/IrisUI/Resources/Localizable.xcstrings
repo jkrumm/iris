@@ -1113,6 +1113,94 @@
           }
         }
       }
+    },
+    "What's new" : {
+      "comment" : "Title of the sheet shown after an update",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu in Iris"
+          }
+        }
+      }
+    },
+    "Everything since your last update" : {
+      "comment" : "Subtitle of the What's new sheet: it covers every skipped version",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles seit deinem letzten Update"
+          }
+        }
+      }
+    },
+    "No release notes in this build." : {
+      "comment" : "What's new history when the build bundles no notes (a development build)",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Version enthält keine Versionshinweise."
+          }
+        }
+      }
+    },
+    "Added" : {
+      "comment" : "What's new heading: new things",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu"
+          }
+        }
+      }
+    },
+    "Changed" : {
+      "comment" : "What's new heading: things that work differently",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geändert"
+          }
+        }
+      }
+    },
+    "Fixed" : {
+      "comment" : "What's new heading: bugs that are gone",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behoben"
+          }
+        }
+      }
+    },
+    "Removed" : {
+      "comment" : "What's new heading: things that no longer exist",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernt"
+          }
+        }
+      }
+    },
+    "Security" : {
+      "comment" : "What's new heading: security fixes",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherheit"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

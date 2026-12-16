@@ -3,4 +3,5 @@ enum MacWindowID {
   static let main = "main"
   static let onboarding = "onboarding"
   static let artifact = "artifact"
+  static let whatsNew = "whats-new"
 }

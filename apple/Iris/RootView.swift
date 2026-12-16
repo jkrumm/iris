@@ -23,6 +23,8 @@ struct RootView: View {
   let startReplyByVoice: (String) -> Void
   /// Reads a memo History's list does not hold (a link on a cold launch).
   let fetchMemo: (String) async throws -> Memo
+  /// The sheet that tells what an update changed; nil where none is wanted (previews and tests).
+  var whatsNew: WhatsNewPresenter?
 
   /// The tab shown first and the one the app jumps to when the connection is missing.
   enum Section: Hashable {
@@ -44,7 +46,8 @@ struct RootView: View {
     connectionForm: ConnectionModel? = nil, startsOnSettings: Bool = false, startsOn: Section? = nil,
     makeDetail: @escaping (Memo) -> MemoDetailModel, makeComposer: @escaping (ComposerRequest) -> ComposerModel,
     makeThread: @escaping (Memo) -> ThreadModel, router: ConversationRouter, presence: ConversationPresence,
-    startReplyByVoice: @escaping (String) -> Void = { _ in }, fetchMemo: @escaping (String) async throws -> Memo
+    startReplyByVoice: @escaping (String) -> Void = { _ in }, fetchMemo: @escaping (String) async throws -> Memo,
+    whatsNew: WhatsNewPresenter? = nil
   ) {
     self.history = history
     self.isConfigured = isConfigured
@@ -62,6 +65,7 @@ struct RootView: View {
     self.presence = presence
     self.startReplyByVoice = startReplyByVoice
     self.fetchMemo = fetchMemo
+    self.whatsNew = whatsNew
     _selection = State(initialValue: startsOn ?? (startsOnSettings ? .settings : .history))
   }
 
@@ -110,8 +114,11 @@ struct RootView: View {
       Text(verbatim: take.failure ?? "")
     }
     .task { await take.run() }
+    .modifier(WhatsNewModifier(presenter: whatsNew, isCalm: { isCalmForWhatsNew }))
     // A link, a notification or the Live Activity wants a conversation. A running take is left alone; the composer sheet goes.
     .task(id: router.pending?.id) { await openPendingConversation() }
+    // A conversation that opens takes the screen: the sheet is not stacked over it.
+    .onChange(of: router.pending?.id) { whatsNew?.dismiss() }
     .onChange(of: visibleScreen, initial: true) { previous, screen in
       if previous != screen {
         DeviceLog.shared.event("ui.screen", ["screen": .string(previous), "shown": false])
@@ -130,6 +137,11 @@ struct RootView: View {
     selection = .history
     historyPath = [opened.memo]
     router.startVoiceReply(opened, start: startReplyByVoice)
+  }
+
+  /// Nothing is running or opening: no take, no composer, no link or notification waiting for its conversation.
+  private var isCalmForWhatsNew: Bool {
+    !take.isActive && !take.showsFull && composer == nil && router.pending == nil
   }
 
   /// What the owner is looking at, for `ui.screen`: the take screen over the selected tab.

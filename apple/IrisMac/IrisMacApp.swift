@@ -89,6 +89,14 @@ struct IrisMacApp: App {
     .windowResizability(.contentSize)
     .defaultLaunchBehavior(.suppressed)
 
+    // After an update: what changed since the version this Mac had. Opened by the menu-bar label once the launch is calm.
+    Window(String(localized: "What's new", comment: "Window title of the What's new window"), id: MacWindowID.whatsNew)
+    {
+      MacWhatsNewWindow(presenter: root.whatsNew)
+    }
+    .windowResizability(.contentSize)
+    .defaultLaunchBehavior(.suppressed)
+
     // A reply's chart, table or document at reading size: one window per artifact, opened by a card's Open.
     WindowGroup(
       String(localized: "Document", comment: "Window title of an opened reply artifact"), id: MacWindowID.artifact,
@@ -167,6 +175,12 @@ private struct MenuBarLabel: View {
       }
       .onChange(of: root.windowRequest) { open(MacWindowID.main) }
       .onChange(of: root.onboardingRequest) { open(MacWindowID.onboarding) }
+      .onChange(of: root.whatsNew.request) { open(MacWindowID.whatsNew) }
+      // The launch has settled (a notification click or the hotkey would have shown by now): tell what the update changed.
+      .task {
+        try? await Task.sleep(for: .milliseconds(2000))
+        root.evaluateWhatsNew()
+      }
       .onChange(of: root.settingsRequest) {
         // An accessory app has no active window to host the scene: activate first.
         NSApp.activate()

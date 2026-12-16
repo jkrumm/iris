@@ -40,7 +40,7 @@ struct IrisApp: App {
       makeDetail: root.detailModel(for:), makeComposer: root.composerModel(for:),
       makeThread: root.threadModel(for:), router: root.router, presence: root.presence,
       startReplyByVoice: { threadID in Task { await root.startReplyByVoice(threadID: threadID) } },
-      fetchMemo: root.fetchMemo(id:)
+      fetchMemo: root.fetchMemo(id:), whatsNew: root.whatsNew
     )
     .onOpenURL { url in
       guard let link = ConversationLink(url: url) else {

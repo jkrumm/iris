@@ -7,6 +7,9 @@
 # App Store Connect rejects a repeated build number, so a same-sha weekly rebuild must still raise it (the second component).
 # The marketing version (CFBundleShortVersionString) is `bun scripts/version.ts` (0.MINOR.PATCH from git, the same number the Mac release of that sha gets),
 # passed as MARKETING_VERSION; the archive's Info.plists are read back and must carry it. DRY_RUN=1 prints version and build and stops.
+# The same notes as the Mac release (scripts/release-notes.ts: fragments since the previous published Mac release) go two places: the history the app bundles
+# (IrisCore's ReleaseNotes.json, a tracked placeholder written before the archive and restored on exit, never committed) and, after an upload, TestFlight's
+# "What to Test" (scripts/testflight-notes.ts, plain text in $OUT/whats-new.txt). That step only logs when it fails: the uploaded build stays.
 # `make testflight` runs this through scripts/apple-slot like every xcodebuild job (the poller's release hook wraps its make call the same way).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,7 +24,8 @@ EXPORT_DIR="$OUT/export"
 LOG="$OUT/testflight.log"
 
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/iris-testflight.XXXXXX")"
-trap 'rm -rf "$TMP_DIR"; rm -f "${KEY_FILE:-}"' EXIT
+NOTES_JSON="$APPLE_DIR/Packages/IrisCore/Sources/IrisCore/Resources/ReleaseNotes.json"
+trap 'rm -rf "$TMP_DIR"; rm -f "${KEY_FILE:-}"; git checkout --quiet -- "$NOTES_JSON" 2>/dev/null || true' EXIT
 
 # Strictly increasing per upload: a new commit raises the first component, a rebuild of the same sha the second (1-3 dot-separated integers).
 build="$(git rev-list --count HEAD).$(( $(date -u +%s) / 3600 ))"
@@ -35,6 +39,13 @@ team="${TEAM:-$(apple_dev_field team-id)}"
 paid_signing_setup
 rm -rf "$OUT"
 mkdir -p "$OUT"
+# Written before the build, so a notes step that fails costs no archive. The mini's GitHub token is the lookup's, as in mac-release.sh.
+if [ -z "${GH_TOKEN:-}" ]; then
+  GH_TOKEN="$(secrets-run read op://mini/github/token 2>/dev/null || true)"
+  if [ -n "$GH_TOKEN" ]; then export GH_TOKEN; else unset GH_TOKEN; fi
+fi
+bun install --frozen-lockfile --silent  # the pinned changie; a release worktree starts without node_modules
+RELEASE_REPO="${RELEASE_REPO:-jkrumm/iris}" bun scripts/release-notes.ts --version "$version" --history "$NOTES_JSON" --text "$OUT/whats-new.txt" >/dev/null
 JOBS="${SWIFT_JOBS:-2}"  # the same build-jobs cap as the Makefile and apple-proof: an uncapped archive starves the mini
 echo "  testflight: version=$version build=$build sha=$sha team=<resolved> upload=$UPLOAD"
 echo "  testflight: xcodebuild -jobs $JOBS"
@@ -95,6 +106,9 @@ step "export (destination $([ "$UPLOAD" = 1 ] && echo upload || echo export))" \
 
 if [ "$UPLOAD" = 1 ]; then
   echo "  uploaded $version build $build ($sha) to App Store Connect; processing takes a few minutes, then the internal group's automatic distribution takes over"
+  # What to Test: waits for the build to finish processing (TESTFLIGHT_NOTES_WAIT_MIN, default 15), then sets the text. A failure is a line, never a failed release.
+  bun scripts/testflight-notes.ts --version "$version" --build "$build" --file "$OUT/whats-new.txt" ||
+    echo "  What to Test not set (the build is uploaded): bun scripts/testflight-notes.ts --version $version --build $build --file $OUT/whats-new.txt" >&2
   exit 0
 fi
 

@@ -2852,6 +2852,39 @@
           }
         }
       }
+    },
+    "What's new" : {
+      "comment" : "Settings: the release history",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu in Iris"
+          }
+        }
+      }
+    },
+    "Release notes…" : {
+      "comment" : "Opens the release history, version by version",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versionshinweise …"
+          }
+        }
+      }
+    },
+    "Every release's notes, version by version" : {
+      "comment" : "Tooltip of Release notes…",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Hinweise jeder Version, Version für Version"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

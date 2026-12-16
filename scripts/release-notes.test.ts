@@ -4,11 +4,18 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   appcastTitle,
+  currentRelease,
+  historyOf,
   notesHtml,
+  notesText,
+  parseNotes,
   previousReleaseCommit,
   prune,
+  publishedReleases,
   releaseNotes,
   releaseOf,
+  sparkleHtml,
+  type PublishedRelease,
 } from "./release-notes";
 
 let repo: string;
@@ -210,6 +217,198 @@ describe("prune with a lead", () => {
       ".changes/unreleased/Fixed-1.yaml",
       ".changes/unreleased/lead.md",
     ]);
+  });
+});
+
+const body = (version: string, day: string, kinds: Record<string, string[]>, title?: string) =>
+  [
+    `## ${version} - ${day}${title ? ` — ${title}` : ""}`,
+    ...Object.entries(kinds).flatMap(([kind, items]) => [
+      "",
+      `### ${kind}`,
+      "",
+      ...items.map((i) => `* ${i}`),
+    ]),
+    "",
+  ].join("\n");
+
+const api = (releases: { tag: string; name?: string; date?: string; body: string }[]) => () =>
+  JSON.stringify(releases.map((r) => ({ name: null, date: "2026-12-01T10:00:00Z", ...r })));
+
+describe("publishedReleases", () => {
+  it("reads notes, titles and builds, and leaves out maintenance and commit-subject bodies", () => {
+    const releases = publishedReleases(
+      "o/r",
+      api([
+        { tag: "mac-v0.24.12-1051", name: "v0.24.12", body: "Maintenance release.\n" },
+        {
+          tag: "mac-v0.24.11-1043",
+          name: "v0.24.11 — Quiet nights",
+          date: "2026-12-15T21:10:12Z",
+          body: body(
+            "0.24.11",
+            "2026-12-15",
+            { Added: ["A."], Fixed: ["B.", "C."] },
+            "Quiet nights",
+          ),
+        },
+        {
+          tag: "mac-v0.21.1-934",
+          name: "Iris Mac 0.21.1 (934)",
+          body: "- fix(apple): visual sweep\n- feat(ui): tooltip\n",
+        },
+        { tag: "ios-v1-2", body: "x" },
+      ]),
+    );
+    expect(releases).toEqual([
+      { version: "0.24.12", build: "1051", date: "2026-12-01", groups: [] },
+      {
+        version: "0.24.11",
+        build: "1043",
+        date: "2026-12-15",
+        title: "Quiet nights",
+        groups: [
+          { kind: "Added", items: ["A."] },
+          { kind: "Fixed", items: ["B.", "C."] },
+        ],
+      },
+      { version: "0.21.1", build: "934", date: "2026-12-01", groups: [] },
+    ]);
+    expect(historyOf({ published: releases }).map((r) => r.version)).toEqual(["0.24.11"]);
+  });
+
+  it("throws when GitHub cannot be asked", () => {
+    expect(() =>
+      publishedReleases("o/r", () => {
+        throw new Error("gh api: timeout");
+      }),
+    ).toThrow(/timeout/);
+  });
+});
+
+describe("historyOf", () => {
+  const published: PublishedRelease[] = [
+    { version: "0.2.1", build: "21", date: "2026-12-02", groups: [] },
+    {
+      version: "0.2.0",
+      build: "20",
+      date: "2026-12-01",
+      groups: [{ kind: "Added", items: ["Two."] }],
+    },
+    {
+      version: "0.2.0",
+      build: "19",
+      date: "2026-11-30",
+      groups: [{ kind: "Added", items: ["Old two."] }],
+    },
+    {
+      version: "0.1.0",
+      build: "10",
+      date: "2026-11-01",
+      groups: [{ kind: "Fixed", items: ["One."] }],
+    },
+  ];
+
+  it("puts this release first, then the earlier ones with notes, one per version", () => {
+    const current = currentRelease(
+      body("0.3.0", "2026-12-03", { Changed: ["Three."] }, "Third"),
+      "0.3.0",
+      "v0.3.0 — Third",
+    );
+    expect(historyOf({ current, published }).map((r) => [r.version, r.title])).toEqual([
+      ["0.3.0", "Third"],
+      ["0.2.0", undefined],
+      ["0.1.0", undefined],
+    ]);
+  });
+
+  it("is only the earlier releases when this one is a maintenance release, and does not repeat a rebuilt version", () => {
+    expect(currentRelease("Maintenance release.\n", "0.2.2", "v0.2.2")).toBeUndefined();
+    const current = currentRelease(
+      body("0.2.0", "2026-12-03", { Fixed: ["Again."] }),
+      "0.2.0",
+      "v0.2.0",
+    );
+    const versions = historyOf({ current, published }).map((r) => r.version);
+    expect(versions).toEqual(["0.2.0", "0.1.0"]);
+    expect(historyOf({ published: [] })).toEqual([]);
+  });
+});
+
+describe("parseNotes and notesText", () => {
+  const md = body("0.3.0", "2026-12-03", { Added: ["A."], Fixed: ["B."] }, "Third");
+
+  it("reads the heading and the groups", () => {
+    expect(parseNotes(md)).toEqual({
+      version: "0.3.0",
+      date: "2026-12-03",
+      title: "Third",
+      groups: [
+        { kind: "Added", items: ["A."] },
+        { kind: "Fixed", items: ["B."] },
+      ],
+    });
+    expect(parseNotes("Maintenance release.\n").groups).toEqual([]);
+  });
+
+  it("is plain text for What to Test, capped at 4000 characters", () => {
+    expect(notesText(md)).toBe("Third\n\nAdded\n• A.\n\nFixed\n• B.\n");
+    expect(notesText("Maintenance release.\n")).toBe("Maintenance release.\n");
+    const long = body("0.3.0", "2026-12-03", { Added: ["x".repeat(5000)] });
+    expect(notesText(long).length).toBeLessThanOrEqual(4001);
+  });
+});
+
+describe("sparkleHtml", () => {
+  const group = (item: string) => [{ kind: "Added", items: [item] }];
+  const published: PublishedRelease[] = [
+    { version: "0.2.1", build: "21", date: "2026-12-02", groups: [] },
+    { version: "0.2.0", build: "20", date: "2026-12-01", groups: group("Two.") },
+    { version: "0.1.0", build: "10", date: "2026-11-01", groups: group("One.") },
+  ];
+
+  it("holds this release and the earlier ones, each keyed by its build, with a marker for a release without notes", () => {
+    const html = sparkleHtml({
+      build: "22",
+      markdown: body("0.3.0", "2026-12-03", { Added: ["Three."] }),
+      published,
+    });
+    expect(html).toContain("section.sparkle-installed-version ~ section { display: none; }");
+    const keys = [...html.matchAll(/data-sparkle-version="(\d+)"/g)].map((m) => m[1]);
+    expect(keys).toEqual(["22", "21", "20", "10"]);
+    expect(html).toContain('<section data-sparkle-version="21"></section>');
+    expect(html).toContain("<li>Two.</li>");
+    expect(html.indexOf("Three.")).toBeLessThan(html.indexOf("Two."));
+  });
+
+  it("drops the markers older than the oldest page with notes", () => {
+    const html = sparkleHtml({
+      build: "22",
+      markdown: body("0.3.0", "2026-12-03", { Added: ["Three."] }),
+      published: [
+        { version: "0.2.0", build: "20", date: "2026-12-01", groups: group("Two.") },
+        { version: "0.1.2", build: "12", date: "2026-11-02", groups: [] },
+        { version: "0.1.1", build: "11", date: "2026-11-01", groups: [] },
+      ],
+    });
+    expect([...html.matchAll(/data-sparkle-version="(\d+)"/g)].map((m) => m[1])).toEqual([
+      "22",
+      "20",
+    ]);
+  });
+
+  it("keeps a maintenance release's line and stops after ten releases with notes", () => {
+    const many: PublishedRelease[] = Array.from({ length: 14 }, (_, i) => ({
+      version: `0.1.${i}`,
+      build: String(100 - i),
+      date: "2026-11-01",
+      groups: group(`Item ${i}.`),
+    }));
+    const html = sparkleHtml({ build: "200", markdown: "Maintenance release.\n", published: many });
+    expect(html).toContain("<p>Maintenance release.</p>");
+    expect(html.match(/<li>/g)).toHaveLength(10);
+    expect(html).toContain("Item 9.");
+    expect(html).not.toContain("Item 10.");
   });
 });
 
