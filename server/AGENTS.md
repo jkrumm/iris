@@ -12,6 +12,7 @@ Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pip
 - `IRIS_FAKES=1` builds every port from fakes. Never set it in production; `scripts/launch.sh` refuses.
 - The server is on `basalt-server` (read `node_modules/basalt-server/AGENTS.md`): `index.ts` boots and drains through its lifecycle, `startTelemetry` exports, `telemetry/trace.ts` and `log.ts` are the helpers, request spans are `requestSpan` of `basalt-server/elysia`, mounted first in `app.ts`, tests read records with `recorded` (`telemetry/test-support.ts`). `service.version` is `GIT_SHA`'s first seven characters (launch.sh exports the full sha, `/health` `version`). The client relay's OTLP JSON goes out through basalt-server's `createOtlpSender` (`adapters/otlp-forwarder.ts`), because the SDK cannot replay an app's ids and timestamps; its resource takes the same keys in `telemetry/relay.ts` (plus `host.name` for `iris-macos` only).
 - Log through `telemetry/log.ts`, never `console.log`, and never a token, transcript or reply text.
+- The agent-facing page (asks, pins, pictures) is `docs/integrations.md`. `scripts/integrations.test.ts` runs its curl examples against a fake-booted server and checks every route and field it names against `contracts/`.
 
 ## Wire contract
 

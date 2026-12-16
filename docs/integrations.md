@@ -1,0 +1,137 @@
+# Connect an agent to Iris
+
+Iris gives an agent two things. **Asks** put a question to the owner, who answers on his phone. **Pins** are cards the agent keeps current. Both take pictures. The agent calls Iris over HTTP with its own token. Iris never calls the agent back: the agent posts, then polls or long-polls.
+
+The examples send as `builder`. Every route and field named here is in `contracts/manifest.json` and `contracts/schema`; `scripts/integrations.test.ts` runs the examples against a fake-booted server.
+
+## Get a token
+
+The server reads `IRIS_DEVICE_TOKENS` at boot: `token=name,token=name`. Add one entry per agent. A token is 32 characters or more with no whitespace; the name is letters, digits, `-` and `_`. The name is the sender the owner sees. Iris takes identity from the token, never from the body. Keep the token in your agent's secret store.
+
+```sh
+export IRIS_URL=<your-server-url>
+export IRIS_TOKEN=<your-token>
+```
+
+Every call sends `authorization: Bearer $IRIS_TOKEN`.
+
+## Ask a question
+
+Post the question. The response is the ask; set `ASK_ID` to its `id` for the calls below. `DEADLINE` is a UTC time after now, for example `date -u -v+1H +%Y-%m-%dT%H:%M:%S.000Z` on macOS. A `fallback` option is applied if `fallback.at` passes unanswered, and `expiresAt` closes the ask.
+
+```sh
+curl -fsS -X POST "$IRIS_URL/v1/asks" \
+  -H "authorization: Bearer $IRIS_TOKEN" \
+  -H "content-type: application/json" \
+  --data-binary @- <<JSON
+{
+  "key": "deploy-1742",
+  "from": "builder",
+  "question": "Deploy build 1742 to production?",
+  "context": "All checks are green. Recommend deploying: the build carries the upload retry fix.",
+  "options": [
+    {"id": "deploy", "label": "Deploy now", "detail": "Starts the rollout; about four minutes.", "recommended": true},
+    {"id": "wait", "label": "Wait until tomorrow", "detail": "Keeps the current build live."},
+    {"id": "discard", "label": "Discard the build", "destructive": true}
+  ],
+  "fallback": {"option": "wait", "at": "$DEADLINE"},
+  "expiresAt": "$DEADLINE"
+}
+JSON
+```
+
+Wait for the answer. The call holds until the owner answers, the ask is withdrawn or lapses, or 600 seconds pass. After 600 seconds the ask is still `open`: call again.
+
+```sh
+curl -fsS "$IRIS_URL/v1/asks/$ASK_ID?wait=600" \
+  -H "authorization: Bearer $IRIS_TOKEN"
+```
+
+Read `state` and `answer.option`. `answer.text` holds typed text when the ask took any.
+
+Report the outcome when the work is done. It shows on the closed card. A 409 means the ask is still open.
+
+```sh
+curl -fsS -X POST "$IRIS_URL/v1/asks/$ASK_ID/outcome" \
+  -H "authorization: Bearer $IRIS_TOKEN" \
+  -H "content-type: application/json" \
+  --data-binary @- <<JSON
+{"text": "Deployed; the rollout finished in four minutes.", "tone": "success"}
+JSON
+```
+
+`tone` is `neutral`, `info`, `success`, `warning` or `danger`. To withdraw an open ask whose answer came elsewhere, call `DELETE /v1/asks/:id`.
+
+## Keep a pin current
+
+A pin is a card under a key: a `title`, one `summary` line and `content`, either markdown (200 KiB) or a show spec (64 KiB). A key is 1 to 64 of `a-z`, `0-9`, `.`, `_` and `-`. PUT the key to replace the card; the same body again only moves `checkedAt`. With `staleAfter` (60 to 2592000 seconds) the card reads `stale` once no PUT arrives in time. A server holds 20 pins; replacing one always works.
+
+```sh
+curl -fsS -X PUT "$IRIS_URL/v1/pins/deploy-queue" \
+  -H "authorization: Bearer $IRIS_TOKEN" \
+  -H "content-type: application/json" \
+  --data-binary @- <<JSON
+{
+  "title": "Deploy queue",
+  "from": "builder",
+  "summary": "2 waiting, 1 running",
+  "tone": "info",
+  "content": {"format": "markdown", "content": "## Queue\n\n- Build 1742: waiting for the owner\n- Build 1741: running"},
+  "staleAfter": 3600
+}
+JSON
+```
+
+## Send a picture
+
+Upload the picture as raw bytes: a PNG, JPEG or WebP of 10 MB at most. The response is `{ref, width, height}`. The same bytes always give the same `ref`.
+
+```sh
+curl -fsS -X POST "$IRIS_URL/v1/uploads" \
+  -H "authorization: Bearer $IRIS_TOKEN" \
+  -H "content-type: image/png" \
+  --data-binary @status.png
+```
+
+Set `IMAGE_REF` to the `ref`, then put it in a markdown image in a pin, in a document or in an ask's `context`. Iris inlines the picture when it reads the card.
+
+```sh
+curl -fsS -X PUT "$IRIS_URL/v1/pins/deploy-status" \
+  -H "authorization: Bearer $IRIS_TOKEN" \
+  -H "content-type: application/json" \
+  --data-binary @- <<JSON
+{"title": "Build status", "from": "builder", "content": {"format": "markdown", "content": "![Build 1742 status]($IMAGE_REF)"}}
+JSON
+```
+
+Documents with tables, charts or HTML are written as in [artifact-authoring](artifact-authoring.md).
+
+## Write a question that can be answered in ten seconds
+
+The owner reads the question on a Lock Screen and taps once. Write it so the tap needs nothing else:
+
+- **Stands alone.** The question names what it is about. `context` opens with why it is asked now.
+- **One decision per question.** Two decisions are two asks.
+- **Options are actions.** "Deploy now", not "Yes" or "No". At most five options, each label 40 characters at most.
+- **Each detail says what happens next.** "Starts the rollout; about four minutes", not "Deploys".
+- **One recommendation, with its reason in `context`.** Mark it `recommended`.
+- **Say what happens without an answer.** `fallback` names a safe option. A destructive option is refused as a fallback.
+- **Mark what cannot be undone.** `destructive: true` on that option.
+
+The question is 160 characters at most. The first ask above is a good example. Two more:
+
+```json
+{"key": "weekly-focus", "from": "reports", "question": "What should next week's report focus on?", "text": "required"}
+```
+
+```json
+{"key": "quota-raise", "from": "reports", "question": "Raise the monthly quota to 500 runs?", "context": "412 of 400 runs used this month; the quota resets Friday. Recommend raising: the overage is 12 runs.", "options": [{"id": "raise", "label": "Raise to 500", "recommended": true}, {"id": "keep", "label": "Keep 400"}], "text": "none"}
+```
+
+One bad question, and its correction:
+
+```json
+{"key": "deploy", "from": "builder", "question": "Should we deploy?", "options": [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]}
+```
+
+It names no build, its options are not actions, and it gives no reason, no detail and no fallback. The correction is the first ask above.
