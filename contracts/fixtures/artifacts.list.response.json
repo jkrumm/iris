@@ -1,0 +1,35 @@
+{
+  "items": [
+    {
+      "memoId": "0f5a0c1e-7d3b-4c8e-9a52-1b6e4d2f8a10",
+      "threadId": "7c2e9b44-3a1d-4f06-8e5b-2d9a6c1f0b73",
+      "assetId": "9b1d3f60-5e2a-4c7b-8d14-6a0e2c9f4b85",
+      "kind": "show",
+      "format": null,
+      "title": "Agents",
+      "createdAt": "2026-12-16T16:00:00.000Z",
+      "favorite": true
+    },
+    {
+      "memoId": "0f5a0c1e-7d3b-4c8e-9a52-1b6e4d2f8a10",
+      "threadId": "7c2e9b44-3a1d-4f06-8e5b-2d9a6c1f0b73",
+      "assetId": "c4e8a2d7-1b93-4f5a-a6c0-3e7d9b1f2a58",
+      "kind": "doc",
+      "format": "markdown",
+      "title": "Quota report",
+      "createdAt": "2026-12-16T16:00:00.000Z",
+      "favorite": true
+    },
+    {
+      "memoId": "5d9e1a37-8c4f-4b20-b3a6-0f2c7e9d1a64",
+      "threadId": null,
+      "assetId": "e1a7c5b3-9d2f-4e68-8b04-7c3a1f5d9e26",
+      "kind": "doc",
+      "format": "html",
+      "title": null,
+      "createdAt": "2026-12-15T09:30:00.000Z",
+      "favorite": false
+    }
+  ],
+  "nextCursor": "41:e1a7c5b3-9d2f-4e68-8b04-7c3a1f5d9e26"
+}

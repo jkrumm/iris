@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "items": {
+      "items": {
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "enum": [
+                  "markdown",
+                  "html"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "enum": [
+              "show",
+              "doc"
+            ],
+            "type": "string"
+          },
+          "memoId": {
+            "type": "string"
+          },
+          "threadId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "memoId",
+          "threadId",
+          "assetId",
+          "kind",
+          "format",
+          "title",
+          "createdAt",
+          "favorite"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "nextCursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "items",
+    "nextCursor"
+  ],
+  "title": "artifacts.list.response",
+  "type": "object"
+}

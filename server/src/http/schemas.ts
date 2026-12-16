@@ -220,6 +220,29 @@ export const MemoList = t.Object({
   nextCursor: Nullable(t.String()),
 });
 
+/** One reply artifact of a live memo in the artifact list; `title` is its own, else the memo's headline (null when neither). */
+export const ArtifactItem = t.Object({
+  memoId: t.String(),
+  threadId: Nullable(t.String()),
+  assetId: t.String(),
+  kind: t.UnionEnum(["show", "doc"]),
+  format: Nullable(t.UnionEnum(["markdown", "html"])),
+  title: Nullable(t.String()),
+  createdAt: t.String(),
+  favorite: t.Boolean(),
+});
+/** `GET /artifacts`: one page, newest memo first; `nextCursor` is null on the last page. */
+export const ArtifactList = t.Object({
+  items: t.Array(ArtifactItem),
+  nextCursor: Nullable(t.String()),
+});
+export const ArtifactListQuery = t.Object({
+  limit: t.Optional(t.Numeric()),
+  cursor: t.Optional(t.String()),
+  // Case-insensitive substring of the title or of the memo's headline.
+  q: t.Optional(t.String({ maxLength: 200 })),
+});
+
 export const MemoIdParams = t.Object({ id: t.String() });
 // `summary` speaks the triage line, `full` the whole reply; absent keeps the default (the whole reply up to 600 characters, else the summary).
 // `UnionEnum` defaults a missing value to its first member; an absent variant must stay absent.

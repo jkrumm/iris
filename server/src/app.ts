@@ -9,6 +9,7 @@ import type { PinService } from "./pin/service.js";
 import type { MemoMedia } from "./memo/media.js";
 import type { ReplyProgress } from "./memo/progress.js";
 import type { MemoService } from "./memo/service.js";
+import { artifactRoutes } from "./http/artifacts.js";
 import { askRoutes } from "./http/asks.js";
 import { deviceAuth, requestDevice } from "./http/auth.js";
 import { deviceRoutes } from "./http/devices.js";
@@ -82,6 +83,7 @@ export function createApp(deps: AppDeps) {
         .get("/whoami", { response: WhoamiResponse }, ({ device }) => ({ device }))
         .use(memoRoutes({ memos, auth, progress: deps.progress }))
         .use(threadRoutes({ memos, auth }))
+        .use(artifactRoutes({ memos, auth }))
         .use(deviceRoutes({ devices, memos, auth }))
         .use(notifyRoutes({ notifier, auth }))
         .use(telemetryRoutes({ telemetry, auth }))
