@@ -154,8 +154,8 @@ final class MacMemoDetailModel {
       await load()
     case .waiting:
       failure = String(
-        localized: "Your answer is still on its way. Send this after it.",
-        comment: "Detail: text typed while the answer to a question has not reached the server yet")
+        localized: "The question is not up to date yet. Send this again in a moment.",
+        comment: "Detail: typed text has to wait for a question")
     case .notAnAnswer: break
     }
     return outcome

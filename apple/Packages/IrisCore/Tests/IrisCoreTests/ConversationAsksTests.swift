@@ -57,6 +57,16 @@ struct ConversationAsksTests {
     #expect(await asks.answer("And one more thing", in: [asking]) == .waiting)
   }
 
+  @Test("text for a question that was not reached waits instead of withdrawing it")
+  func unreachedAnswer() async {
+    let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })
+    await fake.seed(AskSamples.reply)
+    await fake.enqueueFailure(.transport(.timedOut), for: .ask)
+    let asks = ConversationAsks(api: fake, now: { AskSamples.now })
+    #expect(await asks.answer("Tomorrow", in: [asking]) == .waiting)
+    #expect(await asks.answer("Tomorrow", in: [asking]) == .answered)
+  }
+
   @Test("an ask that cannot be read has no slot until a later load reads it")
   func unreadable() async throws {
     let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })

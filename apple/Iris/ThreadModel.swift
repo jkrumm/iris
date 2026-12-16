@@ -298,8 +298,8 @@ final class ThreadModel {
       replyBar.restoreDraft(text)
       showFailure(
         String(
-          localized: "Your answer is still on its way. Send this after it.",
-          comment: "Toast when text is typed while the answer to a question has not reached the server yet"))
+          localized: "The question is not up to date yet. Send this again in a moment.",
+          comment: "Toast when typed text has to wait for a question"))
       return
     case .notAnAnswer:
       break

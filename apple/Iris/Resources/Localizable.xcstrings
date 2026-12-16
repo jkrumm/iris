@@ -767,13 +767,13 @@
         }
       }
     },
-    "Your answer is still on its way. Send this after it." : {
-      "comment" : "Text typed while the answer to a question has not reached the server yet",
+    "The question is not up to date yet. Send this again in a moment." : {
+      "comment" : "Typed text has to wait for a question",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deine Antwort ist noch unterwegs. Sende das danach."
+            "value" : "Die Frage ist noch nicht auf dem neuesten Stand. Sende das gleich noch einmal."
           }
         }
       }

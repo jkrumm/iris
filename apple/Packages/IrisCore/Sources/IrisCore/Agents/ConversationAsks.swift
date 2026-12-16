@@ -31,7 +31,8 @@ public enum ReplyBarAnswer: Hashable, Sendable {
   case answered
   /// The question did not take it (closed meanwhile, or refused): the text is still the owner's.
   case rejected
-  /// An answer to the question is still on its way: any new turn now would withdraw the question and lose that answer.
+  /// The question cannot take text yet (it was not reached, or an answer to it is still on its way), and any new turn now
+  /// would withdraw it: the text has to wait.
   case waiting
 }
 
@@ -149,7 +150,8 @@ public final class ConversationAsks {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty, let ref = memos.last(where: { !$0.isDeleted })?.replyAsk else { return .notAnAnswer }
     if cards[ref.askId] == nil, !unreadable.contains(ref.askId) { await read(ref.askId) }
-    guard let card = cards[ref.askId] else { return .notAnAnswer }
+    // Not reached: it may well be open, and an ordinary reply would withdraw it.
+    guard let card = cards[ref.askId] else { return unreadable.contains(ref.askId) ? .notAnAnswer : .waiting }
     switch card.phase {
     case .open, .confirming: break
     case .sending, .queued: return .waiting
