@@ -89,9 +89,8 @@ WEB_E2E ?= 1
 # The Playwright image tag must equal the @playwright/test version pinned in web/package.json.
 PLAYWRIGHT_VERSION := 1.65.0
 PLAYWRIGHT_IMAGE   := mcr.microsoft.com/playwright:v$(PLAYWRIGHT_VERSION)-noble
-# Runs in the image on a copy-free mount: node_modules and the build dirs are masked with anonymous volumes so the host's (macOS) ones stay untouched.
-WEB_DOCKER := docker run --rm --ipc=host -v "$(CURDIR)":/work -v /work/web/node_modules -v /work/web/dist -v /work/web/dist-harness -w /work $(PLAYWRIGHT_IMAGE) \
-	sh -c 'npm install -g bun@1.4.2 >/dev/null 2>&1 && cd web && bun install --frozen-lockfile &&
+# Runs the e2e in that image on a copy of the tree, not a bind mount (scripts/web-linux.sh says why).
+WEB_LINUX := bash scripts/web-linux.sh $(PLAYWRIGHT_IMAGE)
 
 .PHONY: web-build
 web-build: ## Build web/ and sync it into apple/Packages/IrisUI/.../Resources/Artifact (island.* stay); commit the result
@@ -113,11 +112,11 @@ check-web: ## web/: oxlint, oxfmt --check, tsc, unit tests, bundle drift + size 
 
 .PHONY: web-snapshots
 web-snapshots: ## Re-record the Linux screenshot baselines (web/tests/__screenshots__) in the pinned Playwright image
-	$(WEB_DOCKER) WEB_VISUAL=1 bun run test:e2e:update'
+	$(WEB_LINUX) update
 
 .PHONY: web-check-linux
 web-check-linux: ## The Linux build must equal the committed bundle, then the e2e with screenshot comparison, in the pinned Playwright image
-	$(WEB_DOCKER) bun run build:check && WEB_VISUAL=1 bun run test:e2e'
+	$(WEB_LINUX) check
 
 test-web: ## web/ unit tests (bun test src scripts); installs its own deps (a no-op once installed)
 	@echo "cd web && bun run test"

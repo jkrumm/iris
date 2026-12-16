@@ -55,7 +55,7 @@ jobs:
       options: --ipc=host
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # The image has Node but neither unzip (setup-bun needs it) nor, maybe, make: bun comes from npm, as in the Makefile's WEB_DOCKER.
+      # The image has Node but neither unzip (setup-bun needs it) nor, maybe, make: bun comes from npm, as in scripts/web-linux.sh.
       - name: Install bun and make
         run: |
           npm install -g bun@1.4.2
