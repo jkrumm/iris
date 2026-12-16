@@ -131,6 +131,10 @@ public struct URLSessionAPIClient: APIClient {
     try await decode(Pin.self, from: makeRequest("GET", ["v1", "pins", key]))
   }
 
+  public func artifacts(_ query: ListArtifactsQuery) async throws -> ArtifactList {
+    try await decode(ArtifactList.self, from: makeRequest("GET", ["v1", "artifacts"], query: query.queryItems))
+  }
+
   public func events() -> AsyncThrowingStream<ServerEvent, any Error> {
     let session = session
     let request: URLRequest

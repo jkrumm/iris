@@ -2,29 +2,27 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// The Stats tab: memo volume per kind as bars over days or weeks, three headline tiles and a trend per kind.
+/// Statistics, pushed from Settings: memo volume per kind as bars over days or weeks, three headline tiles and a trend per kind.
 struct StatsView: View {
   @Bindable var model: StatsModel
 
   var body: some View {
-    NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: Theme.Spacing.cozy) {
-          content
-        }
-        .padding(.horizontal, Theme.Spacing.screenMargin)
-        .padding(.top, Theme.Spacing.sectionTop)
+    ScrollView {
+      VStack(alignment: .leading, spacing: Theme.Spacing.cozy) {
+        content
       }
-      .accessibilityIdentifier("stats.view")
-      // The Record accessory floats over the scroll's end: the last footnote stops above it.
-      .contentMargins(.bottom, Theme.Spacing.gutter, for: .scrollContent)
-      .takeBanner()
-      .background(Theme.Surface.background)
-      .toolbarVisibility(.hidden, for: .navigationBar)
-      .statusBarScrim()
-      .refreshable { await model.load() }
-      .task { await model.load() }
+      .padding(.horizontal, Theme.Spacing.screenMargin)
+      .padding(.top, Theme.Spacing.sectionTop)
     }
+    .accessibilityIdentifier("stats.view")
+    // The Record accessory floats over the scroll's end: the last footnote stops above it.
+    .contentMargins(.bottom, Theme.Spacing.gutter, for: .scrollContent)
+    .takeBanner()
+    .background(Theme.Surface.background)
+    .navigationTitle(String(localized: "Stats", comment: "Tab title"))
+    .navigationBarTitleDisplayMode(.inline)
+    .refreshable { await model.load() }
+    .task { await model.load() }
   }
 
   @ViewBuilder private var content: some View {

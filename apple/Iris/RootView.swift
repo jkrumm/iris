@@ -2,13 +2,18 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// History · Stats · Settings. Threads are not a tab: a conversation is a History row (round 2).
+/// History · Agents · Settings. Threads are not a tab: a conversation is a History row (round 2).
 struct RootView: View {
   let history: HistoryModel
   /// A server URL and token are saved; without them History shows a prompt that opens Settings → Connection.
   let isConfigured: Bool
   @Bindable var take: TakeModel
   let stats: StatsModel
+  let agents: AgentsModel
+  let makeGallery: () -> ArtifactGalleryModel
+  /// The viewer's request for an item of the artifact list; `nil` when its memo cannot be read.
+  let makeViewer: (ArtifactItem) async -> ArtifactViewerRequest?
+  let artifacts: ArtifactStore
   let settings: SettingsModel
   let diagnostics: DiagnosticsModel
   let micRules: MicRulesModel
@@ -28,7 +33,7 @@ struct RootView: View {
 
   /// The tab shown first and the one the app jumps to when the connection is missing.
   enum Section: Hashable {
-    case history, stats, settings
+    case history, agents, settings
   }
 
   @State private var selection: Section
@@ -40,7 +45,9 @@ struct RootView: View {
   @State private var historyPath: [Memo] = []
 
   init(
-    history: HistoryModel, isConfigured: Bool = true, take: TakeModel, stats: StatsModel,
+    history: HistoryModel, isConfigured: Bool = true, take: TakeModel, stats: StatsModel, agents: AgentsModel,
+    makeGallery: @escaping () -> ArtifactGalleryModel,
+    makeViewer: @escaping (ArtifactItem) async -> ArtifactViewerRequest?, artifacts: ArtifactStore,
     settings: SettingsModel,
     diagnostics: DiagnosticsModel, micRules: MicRulesModel, spokenReplies: SpokenReplies,
     connectionForm: ConnectionModel? = nil, startsOnSettings: Bool = false, startsOn: Section? = nil,
@@ -53,6 +60,10 @@ struct RootView: View {
     self.isConfigured = isConfigured
     self.take = take
     self.stats = stats
+    self.agents = agents
+    self.makeGallery = makeGallery
+    self.makeViewer = makeViewer
+    self.artifacts = artifacts
     self.settings = settings
     self.diagnostics = diagnostics
     self.micRules = micRules
@@ -76,13 +87,16 @@ struct RootView: View {
           model: history, path: $historyPath, isConfigured: isConfigured, onConnect: { selection = .settings },
           makeDetail: makeDetail, makeThread: makeThread)
       }
-      Tab(String(localized: "Stats", comment: "Tab title"), systemImage: "chart.bar", value: Section.stats) {
-        StatsView(model: stats)
+      Tab(String(localized: "Agents", comment: "Tab title"), systemImage: "bubble.left.fill", value: Section.agents) {
+        AgentsView(
+          model: agents, isConfigured: isConfigured, makeGallery: makeGallery, makeViewer: makeViewer,
+          artifacts: artifacts)
       }
+      .badge(agents.openCount)
       Tab(String(localized: "Settings", comment: "Tab title"), systemImage: "gearshape", value: Section.settings) {
         SettingsView(
           model: settings, history: history, diagnostics: diagnostics, micRules: micRules,
-          spokenReplies: spokenReplies, connectionForm: connectionForm)
+          spokenReplies: spokenReplies, stats: stats, agents: agents, connectionForm: connectionForm)
       }
     }
     .tint(Theme.Accent.tint)
@@ -149,7 +163,7 @@ struct RootView: View {
     if take.showsFull { return "take" }
     return switch selection {
     case .history: "history"
-    case .stats: "stats"
+    case .agents: "agents"
     case .settings: "settings"
     }
   }

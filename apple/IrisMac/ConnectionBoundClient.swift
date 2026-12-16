@@ -74,5 +74,6 @@ nonisolated struct ConnectionBoundClient: APIClient {
   }
   func pins() async throws -> PinList { try await base.pins() }
   func pin(key: String) async throws -> Pin { try await base.pin(key: key) }
+  func artifacts(_ query: ListArtifactsQuery) async throws -> ArtifactList { try await base.artifacts(query) }
   func events() -> AsyncThrowingStream<ServerEvent, any Error> { base.events() }
 }

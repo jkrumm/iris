@@ -60,6 +60,8 @@ public protocol APIClient: Sendable {
   func pins() async throws -> PinList
   /// `GET /v1/pins/:key`: the pin with its content.
   func pin(key: String) async throws -> Pin
+  /// `GET /v1/artifacts`: one page of the reply artifacts of the live memos, newest memo first.
+  func artifacts(_ query: ListArtifactsQuery) async throws -> ArtifactList
   /// `GET /v1/events`: opens the SSE stream. It ends when the consumer stops iterating or the connection
   /// drops (the stream then throws); there is no replay, so a consumer refetches the list on reconnect.
   func events() -> AsyncThrowingStream<ServerEvent, any Error>

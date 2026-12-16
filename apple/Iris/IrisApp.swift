@@ -34,6 +34,8 @@ struct IrisApp: App {
   private var rootView: some View {
     RootView(
       history: root.history, isConfigured: root.isConfigured, take: root.take, stats: root.stats,
+      agents: root.agents, makeGallery: root.makeGallery, makeViewer: root.viewerRequest(for:),
+      artifacts: root.artifacts,
       settings: root.settings,
       diagnostics: root.diagnostics, micRules: root.micRules, spokenReplies: root.spokenReplies,
       connectionForm: root.connectionForm, startsOnSettings: root.opensOnSettings, startsOn: root.launchSection,

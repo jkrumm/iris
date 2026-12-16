@@ -191,7 +191,7 @@ the action was.
 
 - **Claude subscription status and token usage** (the Max accounts' 5-hour and 7-day windows; usage-tracker / Argo data).
 - **A herdr / agent fleet overview:** running agents and their state, like the owner's Hermes fleet-status skill.
-- **R6 agent inbox** (see the Release plan).
+- **R6 agent inbox** (see the Release plan). Its questions and pinned cards have the **Agents** tab (in place of Stats, which is in Settings).
 
 These get their own tab or screens in the slot freed by dropping Threads, and their own design round.
 

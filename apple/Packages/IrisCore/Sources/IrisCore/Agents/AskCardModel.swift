@@ -129,6 +129,11 @@ public final class AskCardModel {
     }
   }
 
+  /// Takes a fresher ask a list load brought, with the same rules as `refresh()`.
+  public func update(_ fresh: Ask) async {
+    await apply(fresh)
+  }
+
   // MARK: Private
 
   private func submit(_ choice: AskChoice) async {

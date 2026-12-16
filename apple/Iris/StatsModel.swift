@@ -2,7 +2,7 @@ import IrisCore
 import Observation
 import os
 
-/// The Stats tab's data: one `GET /v1/stats` for the whole window, read as days or weeks without asking again.
+/// The Statistics screen's data: one `GET /v1/stats` for the whole window, read as days or weeks without asking again.
 @Observable
 final class StatsModel {
   private(set) var stats: Stats?

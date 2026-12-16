@@ -11,9 +11,12 @@ final class StatsSettingsUITests: IrisUITestCase {
   }
 
   @MainActor
-  func testStatsTabDrawsTheChartAndSwitchesToWeeks() {
+  func testStatisticsOpensFromSettingsAndSwitchesToWeeks() {
     let app = launch()
-    app.tabBars.buttons["Stats"].tap()
+    app.tabBars.buttons["Settings"].tap()
+    let row = app.buttons["settings.stats"]
+    XCTAssertTrue(waitForPresence(row, timeout: 10))
+    row.tap()
     XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["stats.chart"], timeout: 10))
 
     app.segmentedControls["stats.picker"].buttons["Weeks"].tap()

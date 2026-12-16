@@ -44,6 +44,8 @@ public struct ArtifactViewer: View {
       guard let loadedData else { return }
       shareFile = try? ArtifactExport.file(for: asset, data: loadedData)
     }
+    // A container of its own, so the identifier does not replace the identifiers of the buttons in it.
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("artifact.viewer")
   }
 

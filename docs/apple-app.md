@@ -41,7 +41,7 @@ Composition, thread view, reply artifacts on screen, the artifact island, take U
 
 - **UI test waits:** a test never reads `exists`/`frame` of an element that may not be there in a loop; it uses `IrisUITestCase.waitForPresence` / `waitForAbsence` / `revealRow(containing:in:)`, which ask again when a query times out on a loaded runner (TDD §4 "UI tests on the hosted runner"). A test never races a wall-clock timer of the app: it holds the state (`-IrisUndoSeconds 600` for the undo toast, `-IrisCopiedSeconds 600` for the detail's "Copied"), waits on the element that shows a state (Settings' `settings.outbox.retry` only exists once the attempt failed), and drags slowly (`withVelocity: .slow`) until the outcome shows.
 
-- **Screen tour:** `-IrisStartTab stats|settings` (fakes only) opens that tab instead of History; with `-IrisOpenURL` it lets `make proof-apple` capture every tab and the pushed screens of the sample data in light and dark (`ios/tour/<screen>-<appearance>.png`), one launch each. A host without the pinned simulator runs it with `SIM_NAME` / `SIM_OS` of one it has, but only the pinned iPhone 17 shows true iPhone layout (an "iPhone Duo" draws its tab bar at the side).
+- **Screen tour:** `-IrisStartTab agents|settings` (fakes only) opens that tab instead of History; with `-IrisOpenURL` it lets `make proof-apple` capture every tab and the pushed screens of the sample data in light and dark (`ios/tour/<screen>-<appearance>.png`), one launch each. A host without the pinned simulator runs it with `SIM_NAME` / `SIM_OS` of one it has, but only the pinned iPhone 17 shows true iPhone layout (an "iPhone Duo" draws its tab bar at the side).
 - **UI tests and the clock:** the fake sample memos are relative to a clock, and the UI tests pin it (`-IrisSampleNow <ISO-8601>`, `Tests/UITests/SampleClock.swift`: noon today),
   so History looks the same at 00:30 and at 14:00 (a memo from 90 minutes ago is on another day for the first hour and a half after midnight). The fake
   server's clock starts there and runs on, so a memo created in the app is newer than the samples. `HistoryDaySection.id` is (day, occurrence): two sections of one day must not share an id (SwiftUI dropped the rows).
@@ -49,6 +49,14 @@ Composition, thread view, reply artifacts on screen, the artifact island, take U
 ## What's new
 
 After an update `RootView` shows one sheet (`WhatsNewModifier`, `WhatsNewView` in IrisUI) with everything newer than the version the app last showed, merged by kind, each line with its version; long lists scroll. `WhatsNewGate` (IrisCore) decides: a fresh install, the same version and a downgrade show nothing; a launch with a take, the composer or a pending conversation waits for the next calm launch (the check runs 1.5 s after the root appears, so a link or notification that started the app has reached the router). Settings > What's new is the history by version (`WhatsNewHistoryView`). The notes are bundled at build time (`ReleaseNotes.json`, `docs/release-and-ops.md`); a development build bundles none. Snapshots: `WhatsNewSnapshotTests` (the sheet with one and three skipped versions at the iPhone's and the Mac window's size, and the history). The strings around the notes are localized, the notes stay English.
+
+## Agents tab
+
+`AgentsView` over `AgentsModel` (`apple/Iris`). Top to bottom: **Needs you** (open asks; the most urgent, by earliest deadline then age, as a full `AskCard`, the others as one-line `AskRow`s that open in place; the header carries the open count, which is also the tab badge), **Pinned** (`PinCard`s; a long press hides one on this device, Settings → Hidden cards restores it), the folded **Done** (the last three asks answered in the past 24 hours) and **All artifacts**. An ask answered on the screen stays folded in place until the screen is left or pulled to refresh. With no asks and pins: one sentence, nothing about setup.
+
+- **Loading.** `GET /v1/asks` and `/v1/pins` (each pin's content with `/v1/pins/:key`, kept while `updatedAt` is unchanged), on the tab appearing, a foreground, a pull and every `ready`, `ask.updated`, `pin.updated` (the events History's stream publishes). The last state is written to `Application Support/Iris/agents.json` and shown with its age when a load fails; unsent answers are in `ask-answers.json`. A connection change clears both.
+- **All artifacts.** `ArtifactGalleryView` pages `GET /v1/artifacts`, searched on the server. An item reads its memo for the asset record and opens `ArtifactViewer` with **Go to conversation**, which routes through `ConversationRouter`.
+- **Fakes.** Sample asks and pins are `SampleAgents.swift`; `-IrisFakeNoAgents` leaves them out. UI tests: `AgentsUITests`.
 
 ## Ask and pin cards
 

@@ -144,7 +144,8 @@ artifact_spike() {
 # tab, `-IrisOpenURL iris://memo/<id>` pushes a conversation or a memo's detail (fakes only).
 IOS_TOUR=(
   "history:"
-  "stats:-IrisStartTab stats"
+  "agents:-IrisStartTab agents"
+  "agents-empty:-IrisStartTab agents -IrisFakeNoAgents"
   "settings:-IrisStartTab settings"
   "chat:-IrisOpenURL iris://memo/c1a0b7d2-4e61-4f38-9a15-3d8e6b2f7c40"
   "hermes:-IrisOpenURL iris://memo/d2b1c8e3-5f72-4a49-8b26-4e9f7c3a8d51"

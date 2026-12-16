@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Agents" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents"
+          }
+        }
+      }
+    },
+    "Agents can ask you questions and pin live cards here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents können dir hier Fragen stellen und Karten anheften."
+          }
+        }
+      }
+    },
+    "All artifacts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Artefakte"
+          }
+        }
+      }
+    },
     "Answer %lld of %lld" : {
       "localizations" : {
         "de" : {
@@ -11,12 +41,82 @@
         }
       }
     },
+    "Charts, tables and documents from replies" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagramme, Tabellen und Dokumente aus Antworten"
+          }
+        }
+      }
+    },
+    "Could not load artifacts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artefakte konnten nicht geladen werden"
+          }
+        }
+      }
+    },
+    "Could not open this artifact" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Artefakt konnte nicht geöffnet werden"
+          }
+        }
+      }
+    },
     "Earlier answer" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frühere Antwort"
+          }
+        }
+      }
+    },
+    "Go to conversation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zur Unterhaltung"
+          }
+        }
+      }
+    },
+    "Hidden cards" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgeblendete Karten"
+          }
+        }
+      }
+    },
+    "Hidden on this device only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur auf diesem Gerät ausgeblendet."
+          }
+        }
+      }
+    },
+    "Hide on this device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Gerät ausblenden"
           }
         }
       }
@@ -1229,6 +1329,16 @@
         }
       }
     },
+    "Memos per kind over eight weeks" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memos je Art über acht Wochen"
+          }
+        }
+      }
+    },
     "Microphone" : {
       "localizations" : {
         "de" : {
@@ -1239,12 +1349,32 @@
         }
       }
     },
+    "Needs you" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Braucht dich"
+          }
+        }
+      }
+    },
     "New memo" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neues Memo"
+          }
+        }
+      }
+    },
+    "No artifacts yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Artefakte"
           }
         }
       }
@@ -1355,6 +1485,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Benachrichtigen"
+          }
+        }
+      }
+    },
+    "Offline. As of %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline. Stand: %@"
+          }
+        }
+      }
+    },
+    "Offline. Nothing was loaded yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline. Noch nichts geladen."
           }
         }
       }
@@ -1495,6 +1645,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zeitraum"
+          }
+        }
+      }
+    },
+    "Pinned" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angeheftet"
           }
         }
       }
@@ -1780,6 +1940,16 @@
         }
       }
     },
+    "Search artifacts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artefakte durchsuchen"
+          }
+        }
+      }
+    },
     "Search transcripts" : {
       "localizations" : {
         "de" : {
@@ -1928,6 +2098,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 Memo anzeigen"
+          }
+        }
+      }
+    },
+    "Show again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wieder anzeigen"
           }
         }
       }
@@ -2479,6 +2659,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht erreichbar"
+          }
+        }
+      }
+    },
+    "Untitled" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Titel"
           }
         }
       }

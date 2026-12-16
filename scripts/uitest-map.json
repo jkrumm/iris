@@ -94,6 +94,17 @@
       "classes": ["StatsSettingsUITests"]
     },
     {
+      "name": "the Agents tab: asks, pins, the artifact list",
+      "paths": [
+        "apple/Iris/Agents*.swift",
+        "apple/Iris/ArtifactGallery*.swift",
+        "apple/Packages/IrisUI/Sources/IrisUI/Components/Agents/**",
+        "apple/Packages/IrisCore/Sources/IrisCore/Agents/**",
+        "apple/Tests/UITests/AgentsUITests.swift"
+      ],
+      "classes": ["AgentsUITests"]
+    },
+    {
       "name": "app shell and shared UI: every screen sits on it",
       "paths": [
         "apple/Iris/RootView.swift",
@@ -106,6 +117,7 @@
         "apple/Packages/IrisCore/Sources/**"
       ],
       "classes": [
+        "AgentsUITests",
         "SmokeUITests",
         "HistorySwipeUITests",
         "MemoDetailUITests",

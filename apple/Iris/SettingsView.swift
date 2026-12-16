@@ -2,13 +2,16 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// The Settings tab: Diagnostics up front, the server connection, and the outbox queue.
+/// The Settings tab: Statistics and Diagnostics up front, the server connection, and the outbox queue.
 struct SettingsView: View {
   let model: SettingsModel
   let history: HistoryModel
   let diagnostics: DiagnosticsModel
   let micRules: MicRulesModel
   let spokenReplies: SpokenReplies
+  let stats: StatsModel
+  /// The pins hidden on this device, listed so they can be shown again.
+  let agents: AgentsModel
   /// The editable URL and token; nil when the app runs on fakes and has no connection to edit.
   var connectionForm: ConnectionModel?
 
@@ -20,6 +23,7 @@ struct SettingsView: View {
           connection
           outbox
           setAside
+          hiddenPins
           playback
           microphone
         }
@@ -46,6 +50,15 @@ struct SettingsView: View {
   private var diagnosticsLink: some View {
     SettingsGroup {
       NavigationLink {
+        StatsView(model: stats)
+      } label: {
+        SettingsLinkRow(
+          systemImage: "chart.bar", title: String(localized: "Stats", comment: "Tab title"),
+          detail: String(localized: "Memos per kind over eight weeks", comment: "Settings row detail"))
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("settings.stats")
+      NavigationLink {
         DiagnosticsView(model: diagnostics, history: history, quarantinedFiles: model.quarantinedFiles)
       } label: {
         SettingsLinkRow(
@@ -65,6 +78,34 @@ struct SettingsView: View {
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("settings.whatsnew")
+    }
+  }
+
+  /// Pins hidden by a long press on the Agents tab.
+  @ViewBuilder
+  private var hiddenPins: some View {
+    if !agents.hiddenPins.isEmpty {
+      SettingsGroup(title: String(localized: "Hidden cards", comment: "Settings section")) {
+        ForEach(agents.hiddenPins) { pin in
+          HStack(spacing: Theme.Spacing.rowColumnGap) {
+            Text(verbatim: pin.title)
+              .themeFont(.subheadline)
+              .foregroundStyle(Theme.Ink.primary)
+            Spacer(minLength: Theme.Spacing.sm)
+            Button(String(localized: "Show again", comment: "Restores a hidden pinned card")) {
+              agents.restore(pin.key)
+            }
+            .buttonStyle(.borderless)
+            .themeFont(.footnote, weight: .medium)
+            .frame(minHeight: Theme.Spacing.tapTarget)
+            .contentShape(.rect)
+            .accessibilityIdentifier("settings.hidden.\(pin.key)")
+          }
+          .settingsRow()
+        }
+      } footer: {
+        Text("Hidden on this device only.", comment: "Settings hidden cards footnote")
+      }
     }
   }
 

@@ -32,6 +32,7 @@ public actor FakeAPIClient: APIClient {
     case answerAsk(id: String, request: AnswerAskRequest)
     case pins
     case pin(key: String)
+    case artifacts(ListArtifactsQuery)
   }
 
   /// The endpoints a failure can be scripted for.
@@ -40,7 +41,7 @@ public actor FakeAPIClient: APIClient {
     case setFlags, deleteMemo, restoreMemo
     case listMemos, memo, listThreads, thread, result
     case registerDevice, setActivityToken, stats
-    case listAsks, ask, answerAsk, listPins, pin
+    case listAsks, ask, answerAsk, listPins, pin, artifacts
   }
 
   /// A response a test holds back. The call runs against the fake's state at once; only its answer waits.
@@ -619,6 +620,34 @@ public actor FakeAPIClient: APIClient {
     return try await respond(.pin) {
       guard let pin = pinRecords[key] else { throw notFound("pin not found") }
       return pin
+    }
+  }
+
+  /// Lists the reply artifacts of the seeded memos, like the server: newest memo first, deleted memos left out.
+  public func artifacts(_ query: ListArtifactsQuery) async throws -> ArtifactList {
+    calls.append(.artifacts(query))
+    return try await respond(.artifacts) {
+      let needle = query.q?.lowercased() ?? ""
+      let all = memos.values.map(\.memo)
+        .filter { !$0.isDeleted }
+        .sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
+        .flatMap { memo in
+          memo.replyArtifacts.sorted { $0.assetId < $1.assetId }.compactMap { artifact -> ArtifactItem? in
+            let headline = memo.summary?.headline
+            let title = artifact.title ?? headline
+            if !needle.isEmpty,
+              !(title?.lowercased().contains(needle) ?? false), !(headline?.lowercased().contains(needle) ?? false)
+            {
+              return nil
+            }
+            return ArtifactItem(
+              memoId: memo.id, threadId: memo.threadId, assetId: artifact.assetId, kind: artifact.kind,
+              format: artifact.format, title: title, createdAt: memo.createdAt, favorite: memo.favorite)
+          }
+        }
+      let start = min(query.cursor.flatMap(Int.init) ?? 0, all.count)
+      let end = min(start + (query.limit ?? 30), all.count)
+      return ArtifactList(items: Array(all[start..<end]), nextCursor: end < all.count ? String(end) : nil)
     }
   }
 

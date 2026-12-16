@@ -11,11 +11,15 @@ nonisolated protocol HiddenMemoStore: Sendable {
 /// `UserDefaults`: a handful of ids, read once at launch and written on each change.
 nonisolated struct UserDefaultsHiddenMemoStore: HiddenMemoStore {
   static let key = "iris.history.hiddenMemoIDs"
+  /// The pins hidden on this device.
+  static let pinsKey = "iris.agents.hiddenPins"
   /// `nil` is the standard domain. A name rather than the `UserDefaults` object, which is not `Sendable`.
   private let suiteName: String?
+  private let key: String
 
-  init(suiteName: String? = nil) {
+  init(suiteName: String? = nil, key: String = UserDefaultsHiddenMemoStore.key) {
     self.suiteName = suiteName
+    self.key = key
   }
 
   private var defaults: UserDefaults {
@@ -23,14 +27,14 @@ nonisolated struct UserDefaultsHiddenMemoStore: HiddenMemoStore {
   }
 
   func load() -> Set<String> {
-    Set(defaults.stringArray(forKey: Self.key) ?? [])
+    Set(defaults.stringArray(forKey: key) ?? [])
   }
 
   func save(_ ids: Set<String>) {
     if ids.isEmpty {
-      defaults.removeObject(forKey: Self.key)
+      defaults.removeObject(forKey: key)
     } else {
-      defaults.set(ids.sorted(), forKey: Self.key)
+      defaults.set(ids.sorted(), forKey: key)
     }
   }
 }

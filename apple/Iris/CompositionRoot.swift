@@ -41,11 +41,12 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
   private let sampleNow: Date
   /// Production with nothing saved at launch: the app opens on Settings.
   let opensOnSettings: Bool
-  /// `-IrisStartTab stats|settings` (fakes only, the proof run's screen tour): the tab the app opens on instead of History.
+  /// `-IrisStartTab agents|settings` (fakes only, the proof run's screen tour): the tab the app opens on instead of History.
   let launchSection: RootView.Section?
   let fakeCapture: FakeCapture?
   let history: HistoryModel
   let stats: StatsModel
+  let agents: AgentsModel
   let settings: SettingsModel
   let diagnostics: DiagnosticsModel
   /// The microphone rule of the active audio route (Settings).
@@ -86,6 +87,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
   private let liveActivity: TakeLiveActivityCoordinator
   let takeController: TakeController
   private let simulatesOffline: Bool
+  /// `-IrisFakeNoAgents` (fakes only): no sample questions or pins, the Agents tab's empty state.
+  private let seedsAgents: Bool
   /// `-IrisOpenURL iris://memo/<id>` (fakes only, UI tests): opened once the sample memos are seeded, as a link would be.
   private var launchLink: ConversationLink?
   /// Whether the app is in the foreground and running; the tests set it.
@@ -110,7 +113,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       opensOnSettings = false
       launchSection = arguments.firstIndex(of: "-IrisStartTab")
         .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
-        .flatMap { ["stats": RootView.Section.stats, "settings": .settings][$0] }
+        .flatMap { ["agents": RootView.Section.agents, "settings": .settings][$0] }
       launchLink = arguments.firstIndex(of: "-IrisOpenURL")
         .flatMap { arguments.indices.contains($0 + 1) ? URL(string: arguments[$0 + 1]) : nil }
         .flatMap { ConversationLink(url: $0) }
@@ -153,6 +156,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       history = HistoryModel(
         client: fake, evictMedia: { MediaDownloader.shared.evict(memoID: $0) }, pasteboard: SystemPasteboard())
       stats = StatsModel(client: fake)
+      seedsAgents = !arguments.contains("-IrisFakeNoAgents")
+      agents = AgentsModel(client: fake)
       settings = SettingsModel(client: fake, queue: service)
       replyImages = ReplyImageStore(
         loader: MediaAssetLoader(source: { FakeMediaSource() }, downloader: .shared))
@@ -199,6 +204,12 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
         client: client, hiddenStore: UserDefaultsHiddenMemoStore(),
         evictMedia: { MediaDownloader.shared.evict(memoID: $0) }, pasteboard: SystemPasteboard())
       stats = StatsModel(client: client)
+      seedsAgents = false
+      let support = URL.applicationSupportDirectory.appending(path: "Iris", directoryHint: .isDirectory)
+      agents = AgentsModel(
+        client: client, answers: FilePendingAskAnswerStore(url: support.appending(path: "ask-answers.json")),
+        snapshots: AgentsSnapshotStore(url: support.appending(path: "agents.json")),
+        hiddenStore: UserDefaultsHiddenMemoStore(key: UserDefaultsHiddenMemoStore.pinsKey))
       settings = SettingsModel(client: client, queue: service, credentials: credentials)
       fakeCapture = nil
       voiceReply = OutboxVoiceReplyCapture(
@@ -331,8 +342,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
     }
     if let fakeAPI {
       await SampleData.seed(fakeAPI, now: sampleNow)
-      // The Stats tab asked for its report before the samples were seeded: ask again.
-      if launchSection == .stats { await stats.load() }
+      if seedsAgents { await SampleData.seedAgents(fakeAPI, now: sampleNow) }
       if let link = launchLink {
         launchLink = nil
         router.open(link)
@@ -340,6 +350,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
     }
     // Cached media that outlived its memo (deleted elsewhere, or while the app was gone) does not pile up.
     MediaDownloader.shared.sweepStale()
+    // Before the guard: a removed connection leaves nothing of the old server either.
+    if connectionRevision > 0 { await agents.reset() }
     guard isConfigured else {
       await logLaunchOnce()
       return
@@ -361,6 +373,14 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       await settings.load()
       await stats.load()
     }
+    // Asks and pins follow the same stream as History; the stream is opened here so no event is missed, and the first load
+    // runs off to the side so it never holds up the list.
+    let events = history.liveEvents()
+    let followsAgents = Task {
+      await agents.load()
+      await agents.observe(events)
+    }
+    defer { followsAgents.cancel() }
     await history.load()
     // Coming to the front and a network change reconnect the event stream at once.
     let triggers: AsyncStream<Void> =
@@ -504,6 +524,16 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
     guard await speech.play(memo, source: source) else { throw PlayReplyError.busy }
   }
 
+  /// What the viewer needs for an artifact of the list: the memo's own record of it (its size and fence index).
+  func viewerRequest(for item: ArtifactItem) async -> ArtifactViewerRequest? {
+    guard let memo = try? await api.memo(id: item.memoId).memo,
+      let asset = memo.artifactAssets.values.first(where: { $0.ref.assetID == item.assetId })
+    else { return nil }
+    return ArtifactViewerRequest(asset: asset, source: item.title ?? "")
+  }
+
+  func makeGallery() -> ArtifactGalleryModel { ArtifactGalleryModel(client: api) }
+
   /// The memo of a deep link that History's list does not hold (a cold launch, an old memo).
   func fetchMemo(id: String) async throws -> Memo {
     try await api.memo(id: id).memo
@@ -528,6 +558,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
     guard mode == .production, isConfigured else { return }
     await outbox.resume()
     await reportOutboxRecovery()
+    // The stream says so only once it is back; without a connection the Agents tab marks what it shows as old now.
+    await agents.load()
     // A follower does not poll while the app is suspended: look at the handed-over activities again.
     await liveActivity.endOrphans()
   }
