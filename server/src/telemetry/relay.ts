@@ -67,9 +67,8 @@ export interface TelemetryRelay {
   /**
    * Converts and hands the batch to the exporter without waiting for it; a failing exporter is counted in
    * a `telemetry.relay_failed` log line, never thrown. Throws `bad_request` only for a timestamp that is
-   * not a date, before anything is sent. `device` is the authenticated device, for the log lines.
-   */
-  relay(batch: RelayBatch, device: string): { spans: number; logs: number };
+   * not a date, before anything is sent.   */
+  relay(batch: RelayBatch): { spans: number; logs: number };
   /** Resolves once every export handed over so far has settled. */
   idle(): Promise<void>;
 }
@@ -173,13 +172,12 @@ export function createTelemetryRelay(deps: {
   };
 
   return {
-    relay(batch, device) {
+    relay(batch) {
       const payloads = buildRelayPayloads(batch, deps.nodeEnv);
       const { spans, logs } = { spans: batch.spans.length, logs: batch.logs.length };
       if (payloads.traces) ship({ signal: "traces", payload: payloads.traces, records: spans });
       if (payloads.logs) ship({ signal: "logs", payload: payloads.logs, records: logs });
       log("telemetry.relayed", {
-        device,
         service: batch.resource.serviceName,
         spans,
         logs,

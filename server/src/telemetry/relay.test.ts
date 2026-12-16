@@ -175,21 +175,22 @@ const setup = (down = false) => {
 describe("createTelemetryRelay", () => {
   it("exports traces and logs separately and returns the counts", async () => {
     const { exporter, lines, relay } = setup();
-    const accepted = relay.relay(fixture("telemetry.request.json"), "iphone");
+    const accepted = relay.relay(fixture("telemetry.request.json"));
     await relay.idle();
     expect(accepted).toEqual({ spans: 2, logs: 2 });
     expect(exporter.sent.map((s) => s.signal)).toEqual(["traces", "logs"]);
     expect(lines).toEqual([
       {
         event: "telemetry.relayed",
-        fields: { device: "iphone", service: "iris-ios", spans: 2, logs: 2, dropped: 3 },
+        fields: { service: "iris-ios", spans: 2, logs: 2, dropped: 3 },
       },
     ]);
+    expect(lines[0]?.fields).not.toHaveProperty("device");
   });
 
   it("counts a failing exporter in a log line per signal and does not throw", async () => {
     const { lines, relay } = setup(true);
-    const accepted = relay.relay(fixture("telemetry.request.json"), "iphone");
+    const accepted = relay.relay(fixture("telemetry.request.json"));
     await relay.idle();
     expect(accepted).toEqual({ spans: 2, logs: 2 });
     expect(lines.filter((l) => l.event === "telemetry.relay_failed")).toEqual([
@@ -215,7 +216,7 @@ describe("createTelemetryRelay", () => {
       },
       log: (event) => lines.push(event),
     });
-    expect(relay.relay(fixture("telemetry.request.logs-only.json"), "macbook")).toEqual({
+    expect(relay.relay(fixture("telemetry.request.logs-only.json"))).toEqual({
       spans: 0,
       logs: 1,
     });
@@ -230,7 +231,7 @@ describe("createTelemetryRelay", () => {
       ...batch,
       logs: [{ ...first(batch.logs), timestamp: "2026-02-31T25:00:00Z" }],
     };
-    expect(() => relay.relay(broken, "macbook")).toThrow();
+    expect(() => relay.relay(broken)).toThrow();
     expect(exporter.sent).toEqual([]);
     expect(lines).toEqual([]);
   });

@@ -67,14 +67,14 @@ describe("POST /v1/telemetry", () => {
     expect(JSON.stringify(otlp.sent[0]?.payload)).toContain('"stringValue":"iris-macos"');
   });
 
-  it("logs the authenticated device and the dropped count", async () => {
+  it("logs the service and the dropped count", async () => {
     const { app, relayLog, telemetry } = testApp();
     await post(app, fixture("telemetry.request.json"), MAC);
     await telemetry.idle();
     expect(relayLog).toEqual([
       {
         event: "telemetry.relayed",
-        fields: { device: "macbook", service: "iris-ios", spans: 2, logs: 2, dropped: 3 },
+        fields: { service: "iris-ios", spans: 2, logs: 2, dropped: 3 },
       },
     ]);
   });

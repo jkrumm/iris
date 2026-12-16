@@ -64,22 +64,19 @@ describe("createOtlpForwarder", () => {
       exporter: createOtlpForwarder({ endpoint: `http://127.0.0.1:${port}` }),
       log: (event, fields) => lines.push({ event, fields }),
     });
-    relay.relay(
-      {
-        resource: { serviceName: "iris-macos", deviceName: "mac", appVersion: "dev" },
-        spans: [],
-        logs: [
-          {
-            timestamp: "2026-12-04T00:00:00.000Z",
-            severity: "info",
-            body: "relay probe",
-            attributes: {},
-          },
-        ],
-        dropped: 0,
-      },
-      "macbook",
-    );
+    relay.relay({
+      resource: { serviceName: "iris-macos", deviceName: "mac", appVersion: "dev" },
+      spans: [],
+      logs: [
+        {
+          timestamp: "2026-12-04T00:00:00.000Z",
+          severity: "info",
+          body: "relay probe",
+          attributes: {},
+        },
+      ],
+      dropped: 0,
+    });
     await relay.idle();
     const failed = lines.filter((line) => line.event === "telemetry.relay_failed");
     expect(failed).toHaveLength(1);

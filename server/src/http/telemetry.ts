@@ -44,7 +44,7 @@ export function telemetryRoutes(deps: {
       parse: "none",
       response: { 202: TelemetryResponse, 400: ErrorBody, 413: TooLargeError, 503: ErrorBody },
     },
-    async ({ request, device, set }) => {
+    async ({ request, set }) => {
       const relay = configured(telemetry, "telemetry");
       const batch = parseBatch(
         Buffer.from(
@@ -57,7 +57,7 @@ export function telemetryRoutes(deps: {
           `a batch carries at most ${TELEMETRY_MAX_RECORDS} spans and logs together`,
         );
       }
-      const accepted = relay.relay(batch, device);
+      const accepted = relay.relay(batch);
       set.status = 202;
       return { accepted };
     },
