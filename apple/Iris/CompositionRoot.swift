@@ -209,7 +209,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       agents = AgentsModel(
         client: client, answers: FilePendingAskAnswerStore(url: support.appending(path: "ask-answers.json")),
         snapshots: AgentsSnapshotStore(url: support.appending(path: "agents.json")),
-        hiddenStore: UserDefaultsHiddenMemoStore(key: UserDefaultsHiddenMemoStore.pinsKey))
+        hiddenStore: UserDefaultsHiddenMemoStore(key: UserDefaultsHiddenMemoStore.pinsKey), server: saved?.serverKey)
       settings = SettingsModel(client: client, queue: service, credentials: credentials)
       fakeCapture = nil
       voiceReply = OutboxVoiceReplyCapture(
@@ -351,7 +351,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
     // Cached media that outlived its memo (deleted elsewhere, or while the app was gone) does not pile up.
     MediaDownloader.shared.sweepStale()
     // Before the guard: a removed connection leaves nothing of the old server either.
-    if connectionRevision > 0 { await agents.reset() }
+    await agents.use(server: credentials?.load()?.serverKey)
     guard isConfigured else {
       await logLaunchOnce()
       return

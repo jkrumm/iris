@@ -164,6 +164,8 @@ public final class AskCardModel {
 
   /// Takes a fresher ask. A kept or sending answer of this device stays on screen until the server settles it.
   private func apply(_ fresh: Ask) async {
+    // A closed ask never opens again: this was read before the answer arrived.
+    if fresh.state == .open, ask.state != .open { return }
     if fresh.state != .open { await store.remove(askID: fresh.id) }
     ask = fresh
     switch phase {

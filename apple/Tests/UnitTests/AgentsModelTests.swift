@@ -34,12 +34,51 @@ struct AgentsModelTests {
   func answering() async {
     let model = model(await seeded())
     await model.load()
+    model.appear()
     await model.needsYou.first?.choose("now")
     #expect(model.openCount == 1)
     #expect(model.needsYou.map(\.ask.id) == ["ask-deploy", "ask-report"])
-    model.settle()
+    model.leave()
     #expect(model.needsYou.map(\.ask.id) == ["ask-report"])
     #expect(model.done.map(\.ask.id) == ["ask-deploy", "ask-cleanup"])
+  }
+
+  @Test("An ask closed while the screen is away goes straight under Done")
+  func closedWhileAway() async throws {
+    let client = await seeded()
+    let model = model(client)
+    model.appear()
+    await model.load()
+    model.leave()
+    _ = try await client.answerAsk(id: "ask-deploy", request: AnswerAskRequest(option: "now"))
+    await model.load()
+    #expect(model.needsYou.map(\.ask.id) == ["ask-report"])
+    #expect(model.done.map(\.ask.id).first == "ask-deploy")
+  }
+
+  @Test("A list read before the answer does not reopen an answered card")
+  func staleList() async throws {
+    let model = model(await seeded())
+    await model.load()
+    let card = try #require(model.needsYou.first)
+    let stale = card.ask
+    await card.choose("now")
+    await card.update(stale)
+    #expect(card.ask.state == .answered)
+    #expect(model.openCount == 1)
+  }
+
+  @Test("The same server keeps the answers that wait, another one drops them")
+  func serverChange() async {
+    let client = await seeded()
+    let answers = InMemoryPendingAskAnswerStore([
+      PendingAskAnswer(askID: "ask-deploy", choice: AskChoice(option: "now"), createdAt: Date())
+    ])
+    let model = AgentsModel(client: client, answers: answers, server: "one")
+    await model.use(server: "one")
+    #expect(await answers.all().count == 1)
+    await model.use(server: "two")
+    #expect(await answers.all().isEmpty)
   }
 
   @Test("Without a connection the last state is shown, marked offline")

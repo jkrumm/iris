@@ -9,6 +9,7 @@ final class ArtifactGalleryModel {
   private(set) var items: [ArtifactItem] = []
   private(set) var isLoaded = false
   private(set) var loadFailed = false
+  private(set) var pageFailed = false
   var query = ""
 
   @ObservationIgnored private let client: any APIClient
@@ -33,6 +34,7 @@ final class ArtifactGalleryModel {
       items = page.items
       nextCursor = page.nextCursor
       loadFailed = false
+      pageFailed = false
       isLoaded = true
     } catch is CancellationError {
       return
@@ -49,6 +51,7 @@ final class ArtifactGalleryModel {
   func loadMore() async {
     guard let cursor = nextCursor else { return }
     let current = generation
+    pageFailed = false
     do {
       let page = try await client.artifacts(ListArtifactsQuery(cursor: cursor, q: trimmedQuery))
       guard current == generation, nextCursor == cursor else { return }
@@ -58,6 +61,7 @@ final class ArtifactGalleryModel {
       return
     } catch {
       logger.error("artifacts page failed: \(String(describing: error), privacy: .public)")
+      pageFailed = current == generation
     }
   }
 

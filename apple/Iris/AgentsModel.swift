@@ -20,8 +20,12 @@ final class AgentsModel {
   /// The last load failed: what is shown is the last state.
   private(set) var isOffline = false
   private(set) var hiddenKeys: Set<String>
-  /// The asks shown under "Needs you" as folded cards after they were answered here, until the screen is left or refreshed.
+  /// The asks the screen showed as open: closed while it is visible they stay folded under "Needs you", until it is left or
+  /// refreshed.
   private var shownOpen: Set<String> = []
+  @ObservationIgnored private var isVisible = false
+  /// The server the state belongs to.
+  @ObservationIgnored private var server: String?
   /// The rows opened in place.
   private(set) var expanded: Set<String> = []
   /// The pins folded to one line.
@@ -40,8 +44,9 @@ final class AgentsModel {
     client: any APIClient, answers: any PendingAskAnswerStore = InMemoryPendingAskAnswerStore(),
     snapshots: AgentsSnapshotStore = AgentsSnapshotStore(),
     hiddenStore: any HiddenMemoStore = InMemoryHiddenMemoStore(),
-    now: @escaping @Sendable () -> Date = { Date() }
+    server: String? = nil, now: @escaping @Sendable () -> Date = { Date() }
   ) {
+    self.server = server
     self.client = client
     self.answers = answers
     self.snapshots = snapshots
@@ -130,15 +135,21 @@ final class AgentsModel {
     }
   }
 
-  /// A pull to refresh: the answered cards move under "Done".
+  /// A pull to refresh: the closed cards move under "Done".
   func refresh() async {
-    settle()
+    shownOpen = openIDs
     await load()
   }
 
-  /// The screen is left: answered cards no longer stay in place.
-  func settle() {
-    shownOpen = Set(cards.values.filter { $0.ask.state == .open }.map(\.ask.id))
+  func appear() {
+    isVisible = true
+    shownOpen.formUnion(openIDs)
+  }
+
+  /// The screen is left: a closed card no longer stays in place, and what closes while it is away never was there.
+  func leave() {
+    isVisible = false
+    shownOpen = []
   }
 
   /// Follows the server's events until the stream ends.
@@ -155,8 +166,11 @@ final class AgentsModel {
     }
   }
 
-  /// Another server: nothing of the last one stays.
-  func reset() async {
+  /// The saved connection changed. Another server: nothing of the last one stays. The same one (a new token) keeps the
+  /// answers that wait to be sent.
+  func use(server: String?) async {
+    guard server != self.server else { return }
+    self.server = server
     generation += 1
     cards = [:]
     pins = []
@@ -169,6 +183,8 @@ final class AgentsModel {
   }
 
   // MARK: Private
+
+  private var openIDs: Set<String> { Set(cards.values.filter { $0.ask.state == .open }.map(\.ask.id)) }
 
   private func sendKeptAnswers() async {
     for card in cards.values { await card.resend() }
@@ -215,7 +231,7 @@ final class AgentsModel {
     cards = next
     self.pins = pins
     loadedAt = at
-    shownOpen.formUnion(asks.filter { $0.state == .open }.map(\.id))
+    if isVisible { shownOpen.formUnion(openIDs) }
   }
 
   private static func urgency(_ ask: Ask) -> (Date, Date, String) {

@@ -53,7 +53,8 @@ struct AgentsView: View {
       }
     }
     .environment(\.artifactIslandBudget, islands)
-    .onDisappear { model.settle() }
+    .onAppear { model.appear() }
+    .onDisappear { model.leave() }
   }
 
   // MARK: Questions
@@ -65,6 +66,8 @@ struct AgentsView: View {
         ForEach(cards, id: \.ask.id) { card in
           if card.ask.state != .open || card.ask.id == model.mostUrgentID || model.isExpanded(card.ask.id) {
             AskCard(model: card)
+              // Once shown in full it stays so: a more urgent newcomer must not fold the card being typed into.
+              .onAppear { model.expand(card.ask.id) }
           } else {
             AskRow(ask: card.ask, now: now) { withAnimation(.snappy) { model.expand(card.ask.id) } }
           }

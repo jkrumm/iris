@@ -26,7 +26,10 @@ struct ArtifactGalleryView: View {
           row(item)
           Divider().overlay(Theme.divider)
         }
-        if model.hasMore {
+        if model.hasMore, model.pageFailed {
+          Button(String(localized: "Try again", comment: "Retries the stats load")) { Task { await model.loadMore() } }
+            .frame(maxWidth: .infinity, minHeight: Theme.Spacing.tapTarget)
+        } else if model.hasMore {
           ProgressView()
             .frame(maxWidth: .infinity)
             .padding(Theme.Spacing.md)
