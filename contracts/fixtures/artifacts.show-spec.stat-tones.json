@@ -1,0 +1,32 @@
+{
+  "type": "stat",
+  "title": "Capacity",
+  "items": [
+    {
+      "label": "Weekly limit",
+      "value": 62,
+      "unit": "%",
+      "tone": "warning",
+      "meter": 0.62,
+      "time": "2026-12-18T09:00:00Z",
+      "timeLabel": "resets"
+    },
+    {
+      "label": "Open runs",
+      "value": 3,
+      "tone": "info"
+    },
+    {
+      "label": "Last deploy",
+      "value": "ok",
+      "tone": "success",
+      "time": "2026-12-16T17:30:00+01:00"
+    },
+    {
+      "label": "Queue",
+      "value": "idle",
+      "tone": "neutral",
+      "meter": 0
+    }
+  ]
+}

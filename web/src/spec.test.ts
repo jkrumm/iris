@@ -6,6 +6,16 @@ import { parseSpec } from "./spec";
 const fixtureDir = join(import.meta.dir, "../../contracts/fixtures");
 const specFixtures = readdirSync(fixtureDir).filter((f) => f.startsWith("artifacts.show-spec."));
 
+const callout = { type: "callout", tone: "info", body: "b" };
+const stat = (item: object) => ({ type: "stat", items: [{ label: "l", value: 1, ...item }] });
+const list = (item: object) => ({ type: "list", items: [{ text: "t", ...item }] });
+const table = (columnKinds: string[], row: unknown[]) => ({
+  type: "table",
+  columns: ["a", "b"],
+  columnKinds,
+  rows: [row],
+});
+
 const chart = (over: object) => ({
   type: "chart",
   kind: "bar",
@@ -16,7 +26,7 @@ const chart = (over: object) => ({
 
 describe("parseSpec", () => {
   test("the contracts fixtures are all there", () => {
-    expect(specFixtures.length).toBeGreaterThanOrEqual(8);
+    expect(specFixtures.length).toBeGreaterThanOrEqual(12);
   });
 
   test.each(specFixtures)("%s is valid", (file) => {
@@ -60,8 +70,30 @@ describe("parseSpec", () => {
     ],
     ["chart kind unknown", chart({ kind: "radar" })],
     ["string values", chart({ series: [{ name: "s", values: ["1", "2"] }] })],
+    ["nested board", { type: "board", blocks: [{ type: "board", blocks: [callout] }] }],
+    ["empty board", { type: "board", blocks: [] }],
+    ["board of seven", { type: "board", blocks: Array.from({ length: 7 }, () => callout) }],
+    ["unknown tone", stat({ tone: "loud" })],
+    ["meter above 1", stat({ meter: 1.2 })],
+    ["time without a zone", stat({ time: "2026-12-16T18:00:00" })],
+    ["javascript url", list({ url: "javascript:alert(1)" })],
+    ["column kinds shorter than columns", table(["text"], ["x", "y"])],
+    ["status cell without a tone", table(["text", "status"], ["x", "failed"])],
+    ["status cell with an unknown tone", table(["text", "status"], ["x", "loud:failed"])],
+    ["status cell that is null", table(["text", "status"], ["x", null])],
+    ["time cell that is no instant", table(["text", "time"], ["x", "yesterday"])],
+    [
+      "bad table inside a board",
+      { type: "board", blocks: [table(["text", "status"], ["x", "no"])] },
+    ],
   ])("rejects %s", (_name, value) => {
     expect(parseSpec(value)).toBeNull();
+  });
+
+  test("accepts a status and a time column and a board holding them", () => {
+    const ok = table(["status", "time"], ["danger:failed", "2026-12-16T18:00:00+01:00"]);
+    expect(parseSpec(ok)).not.toBeNull();
+    expect(parseSpec({ type: "board", blocks: [ok, stat({ meter: 0 }), callout] })).not.toBeNull();
   });
 
   test("accepts a pie with one series and an empty table", () => {

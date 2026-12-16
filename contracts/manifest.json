@@ -745,7 +745,7 @@
     {
       "name": "artifacts.show-spec",
       "schema": "artifacts.show-spec",
-      "notes": "The body of an iris-show fence in a reply: one spec, discriminated by type (table, chart, stat, list, callout), unknown keys rejected. A valid fence is stored as JSON and listed in the memo's replyArtifacts (kind show); the asset route serves it as application/json. Limits the schema cannot state: a table row has as many cells as columns, a chart series as many values as x, a pie chart exactly one series; the fence body is at most 64 KiB."
+      "notes": "The body of an iris-show fence in a reply: one spec, discriminated by type (table, chart, stat, list, callout, board), unknown keys rejected. A valid fence is stored as JSON and listed in the memo's replyArtifacts (kind show); the asset route serves it as application/json. Limits the schema cannot state: a table row has as many cells as columns, a chart series as many values as x, a pie chart exactly one series, columnKinds as many entries as columns, a status cell is tone:label, a time cell an instant, a board holds no board; the fence body is at most 64 KiB."
     }
   ]
 }

@@ -1,15 +1,19 @@
 import { messages } from "../messages";
-import type { Cell, TableSpec } from "../spec";
+import { splitStatus, type Cell, type TableSpec } from "../spec";
 
-const display = (cell: Cell): string => {
+const display = (cell: Cell, status: boolean): string => {
   if (cell === null) return messages.emptyCell;
+  if (status) return splitStatus(cell)?.label ?? String(cell);
   if (typeof cell === "boolean") return cell ? messages.yes : messages.no;
   return String(cell);
 };
 
 export function TableView({ spec }: { spec: TableSpec }) {
+  const kinds = spec.columnKinds;
   const numeric = spec.columns.map((_, index) =>
-    spec.rows.every((row) => row[index] === null || typeof row[index] === "number"),
+    kinds
+      ? kinds[index] === "number"
+      : spec.rows.every((row) => row[index] === null || typeof row[index] === "number"),
   );
   return (
     <table className="table">
@@ -32,7 +36,7 @@ export function TableView({ spec }: { spec: TableSpec }) {
                   .filter(Boolean)
                   .join(" ")}
               >
-                {display(cell)}
+                {display(cell, kinds?.[index] === "status")}
               </td>
             ))}
           </tr>

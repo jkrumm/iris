@@ -3,7 +3,7 @@ import Testing
 
 @testable import IrisCore
 
-/// Every artifact variant of the contract decodes into the type a client renders from: the eight `iris-show` specs and the
+/// Every artifact variant of the contract decodes into the type a client renders from: the twelve `iris-show` specs and the
 /// memo's `replyArtifacts` list (a show spec, a markdown document and an HTML document). `everyFixtureRoundTrips` proves the
 /// bytes survive; these prove the values land where the renderer reads them.
 @Suite("Artifact fixtures")
@@ -83,6 +83,60 @@ struct ArtifactFixtureTests {
     }
     #expect(callout.tone == .warning)
     #expect(decoded.title == "Heads up")
+  }
+
+  @Test("A stat keeps tone, meter, time and its label")
+  func statTones() throws {
+    guard case .stat(let stat) = try spec("stat-tones") else {
+      Issue.record("not a stat")
+      return
+    }
+    #expect(stat.items.map(\.tone) == [.warning, .info, .success, .neutral])
+    #expect(stat.items[0].meter == 0.62)
+    #expect(stat.items[0].time == "2026-12-18T09:00:00Z")
+    #expect(stat.items[0].timeLabel == "resets")
+    #expect(stat.items[1].meter == nil)
+    #expect(stat.items[2].time == "2026-12-16T17:30:00+01:00")
+  }
+
+  @Test("A list item keeps tone, value, time and url")
+  func listStatus() throws {
+    guard case .list(let list) = try spec("list-status") else {
+      Issue.record("not a list")
+      return
+    }
+    #expect(list.items.map(\.tone) == [.success, .warning, .danger, .neutral])
+    #expect(list.items.map(\.value) == ["ok", "late", "failed", nil])
+    #expect(list.items[0].url == "https://example.com/reports/nightly")
+    #expect(list.items[1].time == "2026-12-20T08:00:00.500+01:00")
+  }
+
+  @Test("A table keeps its column kinds and status cells as sent")
+  func tableStatus() throws {
+    guard case .table(let table) = try spec("table-status") else {
+      Issue.record("not a table")
+      return
+    }
+    #expect(table.columnKinds == [.text, .status, .number, .time])
+    #expect(table.rows[0][1] == .string("success:passed"))
+    #expect(table.rows[1][3] == .null)
+  }
+
+  @Test("A board holds its blocks in order")
+  func board() throws {
+    let decoded = try spec("board")
+    guard case .board(let board) = decoded else {
+      Issue.record("not a board")
+      return
+    }
+    #expect(decoded.title == "Builder overview")
+    #expect(board.blocks.count == 4)
+    guard case .stat = board.blocks[0], case .list = board.blocks[1], case .table = board.blocks[2],
+      case .callout = board.blocks[3]
+    else {
+      Issue.record("blocks out of order")
+      return
+    }
   }
 
   @Test("An unknown spec type is refused")

@@ -67,6 +67,45 @@ describe("ShowSpec", () => {
     stat: { type: "stat", items: [{ label: "l", value: 1, unit: "s", delta: -2, hint: "h" }] },
     list: { type: "list", ordered: true, items: [{ text: "t", detail: "d" }] },
     callout: { type: "callout", tone: "danger", title: "t", body: "b" },
+    "stat with tone, meter and time": {
+      type: "stat",
+      items: [
+        {
+          label: "l",
+          value: 1,
+          tone: "neutral",
+          meter: 1,
+          time: "2026-12-16T18:00:00.250+01:00",
+          timeLabel: "resets",
+        },
+      ],
+    },
+    "list with tone, value, time and url": {
+      type: "list",
+      items: [
+        {
+          text: "t",
+          tone: "info",
+          value: "ok",
+          time: "2026-12-16T18:00:00Z",
+          url: "http://example.com",
+        },
+      ],
+    },
+    "table with column kinds": {
+      type: "table",
+      columns: ["a", "b", "c", "d"],
+      columnKinds: ["text", "number", "status", "time"],
+      rows: [
+        ["x", 1, "danger:failed", "2026-12-16T18:00:00Z"],
+        ["y", null, "neutral:a:b", null],
+      ],
+    },
+    "board of every other type": {
+      type: "board",
+      title: "t",
+      blocks: [TABLE, { type: "callout", tone: "info", body: "b" }],
+    },
   };
 
   for (const [name, spec] of Object.entries(valid)) {
@@ -97,10 +136,105 @@ describe("ShowSpec", () => {
     for (const spec of bad) expect(ShowSpec.safeParse(spec).success).toBe(false);
   });
 
+  it("refuses a nested board, a board of 0 or 7 blocks, an unknown tone and a meter outside 0..1", () => {
+    const stat = (item: object) => ({ type: "stat", items: [{ label: "l", value: 1, ...item }] });
+    const callout = { type: "callout", tone: "info", body: "b" };
+    const bad = [
+      { type: "board", blocks: [{ type: "board", blocks: [callout] }] },
+      { type: "board", blocks: [] },
+      { type: "board", blocks: Array.from({ length: 7 }, () => callout) },
+      { type: "board", blocks: [callout], extra: 1 },
+      { type: "board", blocks: [{ ...callout, extra: 1 }] },
+      stat({ tone: "loud" }),
+      { type: "list", items: [{ text: "t", tone: "loud" }] },
+      { type: "callout", tone: "neutral", body: "b" },
+      stat({ meter: 1.2 }),
+      stat({ meter: -0.1 }),
+      stat({ timeLabel: "" }),
+      stat({ timeLabel: "x".repeat(41) }),
+      stat({ time: "2026-12-16T18:00:00" }),
+      stat({ time: "2026-12-16" }),
+      stat({ time: "2026-13-16T18:00:00Z" }),
+      { type: "list", items: [{ text: "t", value: "" }] },
+      { type: "list", items: [{ text: "t", value: "x".repeat(41) }] },
+      { type: "list", items: [{ text: "t", time: "soon" }] },
+    ];
+    for (const spec of bad) expect(ShowSpec.safeParse(spec).success).toBe(false);
+  });
+
+  it("refuses a url that is not http or https", () => {
+    const list = (url: string) => ({ type: "list", items: [{ text: "t", url }] });
+    for (const url of [
+      "javascript:alert(1)",
+      "data:text/html,x",
+      "ftp://example.com",
+      "file:///etc/passwd",
+      "//example.com",
+      "example.com",
+      "https://",
+      "https://exa mple.com",
+    ]) {
+      expect([url, ShowSpec.safeParse(list(url)).success]).toEqual([url, false]);
+    }
+    expect(ShowSpec.safeParse(list("https://example.com/a?b=c")).success).toBe(true);
+  });
+
+  it("checks column kinds: a length that differs, a status cell that is not tone:label, a time cell that is not an instant", () => {
+    const table = (columnKinds: string[], row: unknown[]) => ({
+      type: "table",
+      columns: ["a", "b"],
+      columnKinds,
+      rows: [row],
+    });
+    const bad = [
+      table(["text"], ["x", "y"]),
+      table(["text", "text", "text"], ["x", "y"]),
+      table(["text", "loud"], ["x", "y"]),
+      table(["text", "status"], ["x", "failed"]),
+      table(["text", "status"], ["x", "loud:failed"]),
+      table(["text", "status"], ["x", "danger:"]),
+      table(["text", "status"], ["x", null]),
+      table(["text", "status"], ["x", 1]),
+      table(["text", "time"], ["x", "yesterday"]),
+      table(["text", "time"], ["x", 5]),
+    ];
+    for (const spec of bad) expect(ShowSpec.safeParse(spec).success).toBe(false);
+    const ok = [
+      table(["status", "number"], ["warning:late", 1]),
+      table(["text", "time"], ["x", null]),
+    ];
+    for (const spec of ok) expect(ShowSpec.safeParse(spec).success).toBe(true);
+  });
+
+  it("checks a table inside a board against its own refinements", () => {
+    const table = { type: "table", columns: ["a"], columnKinds: ["status"], rows: [["nope"]] };
+    expect(ShowSpec.safeParse({ type: "board", blocks: [table] }).success).toBe(false);
+  });
+
+  it("parses every spec fixture from before the board unchanged", () => {
+    const dir = join(import.meta.dir, "../../../contracts/fixtures");
+    const names = [
+      "callout",
+      "chart-area",
+      "chart-bar",
+      "chart-line",
+      "chart-pie",
+      "list",
+      "stat",
+      "table",
+    ];
+    for (const name of names) {
+      const raw = readFileSync(join(dir, `artifacts.show-spec.${name}.json`), "utf8");
+      const parsed = ShowSpec.safeParse(JSON.parse(raw));
+      expect([name, parsed.success]).toEqual([name, true]);
+      expect(JSON.stringify(parsed.data)).toBe(JSON.stringify(JSON.parse(raw)));
+    }
+  });
+
   it("accepts every show fixture of the contract, so zod and the exported schema cannot drift", () => {
     const dir = join(import.meta.dir, "../../../contracts/fixtures");
     const files = readdirSync(dir).filter((f) => f.startsWith("artifacts.show-spec."));
-    expect(files.length).toBeGreaterThanOrEqual(8);
+    expect(files.length).toBeGreaterThanOrEqual(12);
     for (const file of files) {
       const parsed = ShowSpec.safeParse(JSON.parse(readFileSync(join(dir, file), "utf8")));
       expect([file, parsed.success]).toEqual([file, true]);

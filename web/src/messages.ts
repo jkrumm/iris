@@ -7,6 +7,7 @@ export const messages = {
     warning: "Warning",
     danger: "Problem",
   },
+  meter: (fraction: number) => `${Math.round(fraction * 100)} %`,
   yes: "Yes",
   no: "No",
   emptyCell: "—",

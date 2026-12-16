@@ -25,17 +25,49 @@ const title = z.string().min(1).max(200);
 const unit = z.string().max(16);
 const cell = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
+/** The status tones of a stat, a list item and a status cell. A callout keeps its own four. */
+export const TONES = ["neutral", "info", "success", "warning", "danger"] as const;
+const tone = z.enum(TONES);
+
+/** An instant with a zone: `2026-12-16T18:00:00Z` or `…+01:00`; the app words it ("in 2 h") when it is read. */
+const instant = z.string().regex(z.core.regexes.datetime({ offset: true }));
+
+/** A status cell: `"<tone>:<label>"`, the tone one of `TONES`, the label at least one character. */
+const STATUS_CELL = new RegExp(`^(${TONES.join("|")}):.+$`, "s");
+
+const COLUMN_KINDS = ["text", "number", "status", "time"] as const;
+
 const TableSpec = z
   .strictObject({
     type: z.literal("table"),
     title: title.optional(),
     columns: z.array(z.string().min(1).max(80)).min(1).max(12),
+    columnKinds: z.array(z.enum(COLUMN_KINDS)).min(1).max(12).optional(),
     rows: z.array(z.array(cell)).max(200),
   })
   .superRefine((spec, ctx) => {
     for (const [i, row] of spec.rows.entries()) {
       if (row.length !== spec.columns.length) {
         ctx.addIssue({ code: "custom", path: ["rows", i], message: "row length" });
+      }
+    }
+    const kinds = spec.columnKinds;
+    if (!kinds) return;
+    if (kinds.length !== spec.columns.length) {
+      ctx.addIssue({ code: "custom", path: ["columnKinds"], message: "columnKinds length" });
+      return;
+    }
+    for (const [i, row] of spec.rows.entries()) {
+      for (const [j, kind] of kinds.entries()) {
+        const value = row[j];
+        if (value === undefined) continue;
+        const ok =
+          kind === "status"
+            ? typeof value === "string" && STATUS_CELL.test(value)
+            : kind === "time"
+              ? value === null || (typeof value === "string" && instant.safeParse(value).success)
+              : true;
+        if (!ok) ctx.addIssue({ code: "custom", path: ["rows", i, j], message: `${kind} cell` });
       }
     }
   });
@@ -82,6 +114,10 @@ const StatSpec = z.strictObject({
         unit: unit.optional(),
         delta: z.number().optional(),
         hint: z.string().max(200).optional(),
+        tone: tone.optional(),
+        meter: z.number().min(0).max(1).optional(),
+        time: instant.optional(),
+        timeLabel: z.string().min(1).max(40).optional(),
       }),
     )
     .min(1)
@@ -97,6 +133,14 @@ const ListSpec = z.strictObject({
       z.strictObject({
         text: z.string().min(1).max(500),
         detail: z.string().max(1000).optional(),
+        tone: tone.optional(),
+        value: z.string().min(1).max(40).optional(),
+        time: instant.optional(),
+        url: z
+          .string()
+          .max(2000)
+          .regex(/^https?:\/\/\S+$/)
+          .optional(),
       }),
     )
     .min(1)
@@ -110,14 +154,19 @@ const CalloutSpec = z.strictObject({
   body: z.string().min(1).max(2000),
 });
 
+const blocks = [TableSpec, ChartSpec, StatSpec, ListSpec, CalloutSpec] as const;
+
+/** One block of a board: any spec but a board. */
+const Block = z.discriminatedUnion("type", blocks);
+
+const BoardSpec = z.strictObject({
+  type: z.literal("board"),
+  title: title.optional(),
+  blocks: z.array(Block).min(1).max(6),
+});
+
 /** The body of an ```` ```iris-show ```` fence: one typed spec, unknown keys rejected (the contract the clients render). */
-export const ShowSpec = z.discriminatedUnion("type", [
-  TableSpec,
-  ChartSpec,
-  StatSpec,
-  ListSpec,
-  CalloutSpec,
-]);
+export const ShowSpec = z.discriminatedUnion("type", [...blocks, BoardSpec]);
 
 export type ArtifactKind = "show" | "doc";
 export type DocFormat = "markdown" | "html";

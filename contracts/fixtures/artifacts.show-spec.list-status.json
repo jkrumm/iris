@@ -1,0 +1,30 @@
+{
+  "type": "list",
+  "title": "Reports",
+  "items": [
+    {
+      "text": "Nightly digest",
+      "detail": "Sent to the owner",
+      "tone": "success",
+      "value": "ok",
+      "time": "2026-12-16T06:00:00Z",
+      "url": "https://example.com/reports/nightly"
+    },
+    {
+      "text": "Weekly summary",
+      "tone": "warning",
+      "value": "late",
+      "time": "2026-12-20T08:00:00.500+01:00"
+    },
+    {
+      "text": "Cost review",
+      "tone": "danger",
+      "value": "failed",
+      "url": "http://example.com/reports/cost"
+    },
+    {
+      "text": "Archive",
+      "tone": "neutral"
+    }
+  ]
+}

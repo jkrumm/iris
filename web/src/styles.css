@@ -198,6 +198,21 @@ body {
   font-size: var(--iris-text-sm, 13px);
 }
 
+/* Board: the blocks of one card, stacked */
+
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--iris-space-md, 12px);
+}
+
+.board-block-title {
+  margin: 0 0 var(--iris-space-sm, 8px);
+  font-size: var(--iris-text-sm, 13px);
+  font-weight: 600;
+  color: var(--iris-muted, #525255);
+}
+
 /* Callout */
 
 .show-callout {

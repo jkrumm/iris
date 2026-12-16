@@ -1,12 +1,12 @@
 import type { Scheme } from "../payload";
-import type { ShowSpec } from "../spec";
+import type { BlockSpec, ShowSpec } from "../spec";
 import { CalloutView } from "./Callout";
 import { ChartView } from "./Chart";
 import { ListView } from "./List";
 import { StatView } from "./Stat";
 import { TableView } from "./Table";
 
-function Body({ spec, scheme }: { spec: ShowSpec; scheme: Scheme }) {
+function Block({ spec, scheme }: { spec: BlockSpec; scheme: Scheme }) {
   switch (spec.type) {
     case "table":
       return <TableView spec={spec} />;
@@ -21,6 +21,20 @@ function Body({ spec, scheme }: { spec: ShowSpec; scheme: Scheme }) {
     default:
       return null;
   }
+}
+
+function Body({ spec, scheme }: { spec: ShowSpec; scheme: Scheme }) {
+  if (spec.type !== "board") return <Block spec={spec} scheme={scheme} />;
+  return (
+    <div className="board">
+      {spec.blocks.map((block, index) => (
+        <div className={`board-block show-${block.type}`} key={index}>
+          {block.title ? <h3 className="board-block-title">{block.title}</h3> : null}
+          <Block spec={block} scheme={scheme} />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function ShowArtifact({ spec, scheme }: { spec: ShowSpec; scheme: Scheme }) {

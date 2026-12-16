@@ -1,3 +1,4 @@
+import { messages } from "../messages";
 import type { StatSpec } from "../spec";
 
 function Delta({ delta }: { delta: number }) {
@@ -22,6 +23,15 @@ export function StatView({ spec }: { spec: StatSpec }) {
             {item.unit ? <span className="stat-unit"> {item.unit}</span> : null}
           </div>
           {item.delta === undefined ? null : <Delta delta={item.delta} />}
+          {item.meter === undefined ? null : (
+            <div className="stat-meter">{messages.meter(item.meter)}</div>
+          )}
+          {item.time ? (
+            <div className="stat-time">
+              {item.timeLabel ? `${item.timeLabel} ` : ""}
+              {item.time}
+            </div>
+          ) : null}
           {item.hint ? <div className="stat-hint">{item.hint}</div> : null}
         </div>
       ))}

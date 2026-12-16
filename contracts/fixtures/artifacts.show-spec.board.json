@@ -1,0 +1,75 @@
+{
+  "type": "board",
+  "title": "Builder overview",
+  "blocks": [
+    {
+      "type": "stat",
+      "items": [
+        {
+          "label": "Weekly limit",
+          "value": 62,
+          "unit": "%",
+          "tone": "warning",
+          "meter": 0.62,
+          "time": "2026-12-18T09:00:00Z",
+          "timeLabel": "resets"
+        },
+        {
+          "label": "Open runs",
+          "value": 3,
+          "tone": "info"
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "title": "Reports",
+      "items": [
+        {
+          "text": "Nightly digest",
+          "tone": "success",
+          "value": "ok",
+          "time": "2026-12-16T06:00:00Z",
+          "url": "https://example.com/reports/nightly"
+        },
+        {
+          "text": "Weekly summary",
+          "tone": "warning",
+          "value": "late",
+          "time": "2026-12-20T08:00:00Z"
+        },
+        {
+          "text": "Cost review",
+          "tone": "danger",
+          "value": "failed"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "columns": [
+        "Job",
+        "State"
+      ],
+      "columnKinds": [
+        "text",
+        "status"
+      ],
+      "rows": [
+        [
+          "builder",
+          "success:passed"
+        ],
+        [
+          "reports",
+          "info:running"
+        ]
+      ]
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "body": "The weekly limit resets on Friday."
+    }
+  ]
+}

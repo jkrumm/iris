@@ -8,6 +8,12 @@ public enum ShowSpec: Hashable, Sendable {
   case stat(Stat)
   case list(List)
   case callout(Callout)
+  case board(Board)
+
+  /// A status tone of a stat, a list item or a status cell. A callout keeps its own four.
+  public enum Tone: String, Codable, Hashable, Sendable {
+    case neutral, info, success, warning, danger
+  }
 
   /// A table cell or a chart's x value: a string, a number, a boolean or `null` (a chart's x is never a boolean or `null`).
   public enum Scalar: Hashable, Sendable {
@@ -18,14 +24,21 @@ public enum ShowSpec: Hashable, Sendable {
   }
 
   public struct Table: Codable, Hashable, Sendable {
+    public enum ColumnKind: String, Codable, Hashable, Sendable {
+      case text, number, status, time
+    }
+
     public var title: String?
     public var columns: [String]
+    /// One kind per column when present. A `status` cell is the string `"<tone>:<label>"`, a `time` cell an instant or `null`.
+    public var columnKinds: [ColumnKind]?
     /// One cell per column.
     public var rows: [[Scalar]]
 
-    public init(title: String? = nil, columns: [String], rows: [[Scalar]]) {
+    public init(title: String? = nil, columns: [String], columnKinds: [ColumnKind]? = nil, rows: [[Scalar]]) {
       self.title = title
       self.columns = columns
+      self.columnKinds = columnKinds
       self.rows = rows
     }
   }
@@ -69,13 +82,26 @@ public enum ShowSpec: Hashable, Sendable {
       public var unit: String?
       public var delta: Double?
       public var hint: String?
+      public var tone: Tone?
+      /// A fraction from 0 to 1.
+      public var meter: Double?
+      /// An ISO 8601 instant with a zone, kept as the server sent it; the app words it ("in 2 h") when it is read.
+      public var time: String?
+      public var timeLabel: String?
 
-      public init(label: String, value: Scalar, unit: String? = nil, delta: Double? = nil, hint: String? = nil) {
+      public init(
+        label: String, value: Scalar, unit: String? = nil, delta: Double? = nil, hint: String? = nil,
+        tone: Tone? = nil, meter: Double? = nil, time: String? = nil, timeLabel: String? = nil
+      ) {
         self.label = label
         self.value = value
         self.unit = unit
         self.delta = delta
         self.hint = hint
+        self.tone = tone
+        self.meter = meter
+        self.time = time
+        self.timeLabel = timeLabel
       }
     }
 
@@ -92,10 +118,24 @@ public enum ShowSpec: Hashable, Sendable {
     public struct Item: Codable, Hashable, Sendable {
       public var text: String
       public var detail: String?
+      public var tone: Tone?
+      /// Shown right-aligned.
+      public var value: String?
+      /// An ISO 8601 instant with a zone, kept as the server sent it.
+      public var time: String?
+      /// An `http` or `https` URL; the server refuses any other scheme.
+      public var url: String?
 
-      public init(text: String, detail: String? = nil) {
+      public init(
+        text: String, detail: String? = nil, tone: Tone? = nil, value: String? = nil, time: String? = nil,
+        url: String? = nil
+      ) {
         self.text = text
         self.detail = detail
+        self.tone = tone
+        self.value = value
+        self.time = time
+        self.url = url
       }
     }
 
@@ -126,6 +166,17 @@ public enum ShowSpec: Hashable, Sendable {
     }
   }
 
+  /// One to six blocks on a card. The server refuses a board inside a board, so `blocks` holds none.
+  public struct Board: Codable, Hashable, Sendable {
+    public var title: String?
+    public var blocks: [ShowSpec]
+
+    public init(title: String? = nil, blocks: [ShowSpec]) {
+      self.title = title
+      self.blocks = blocks
+    }
+  }
+
   /// The spec's own title, if it has one.
   public var title: String? {
     switch self {
@@ -134,6 +185,7 @@ public enum ShowSpec: Hashable, Sendable {
     case .stat(let spec): spec.title
     case .list(let spec): spec.title
     case .callout(let spec): spec.title
+    case .board(let spec): spec.title
     }
   }
 }
@@ -144,7 +196,7 @@ extension ShowSpec: Codable {
   }
 
   private enum Discriminator: String, Codable {
-    case table, chart, stat, list, callout
+    case table, chart, stat, list, callout, board
   }
 
   public init(from decoder: any Decoder) throws {
@@ -155,6 +207,7 @@ extension ShowSpec: Codable {
     case .stat: self = .stat(try Stat(from: decoder))
     case .list: self = .list(try List(from: decoder))
     case .callout: self = .callout(try Callout(from: decoder))
+    case .board: self = .board(try Board(from: decoder))
     }
   }
 
@@ -175,6 +228,9 @@ extension ShowSpec: Codable {
       try spec.encode(to: encoder)
     case .callout(let spec):
       try container.encode(Discriminator.callout, forKey: .type)
+      try spec.encode(to: encoder)
+    case .board(let spec):
+      try container.encode(Discriminator.board, forKey: .type)
       try spec.encode(to: encoder)
     }
   }
