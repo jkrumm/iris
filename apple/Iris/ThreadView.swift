@@ -78,7 +78,7 @@ struct ThreadView: View {
               guard let memo = model.memo(id: id) else { return }
               Task { await model.retry(makeDetail(memo)) }
             },
-            reply: replyControls)
+            reply: replyControls, asks: askControls)
           Color.clear.frame(height: 1).id(Self.bottom)
         }
         .environment(\.artifactIslandBudget, artifactBudget)
@@ -193,6 +193,13 @@ struct ThreadView: View {
         guard speech.memoID == id else { return }
         speech.player.seek(to: seconds)
       })
+  }
+
+  /// The cards of the replies' questions; "Own answer" goes to the reply bar.
+  private var askControls: AskControls {
+    AskControls(
+      slot: { id in model.memo(id: id).flatMap { model.asks.slot(for: $0) } },
+      onOwnAnswer: { keyboardRequest += 1 })
   }
 
   // MARK: Sections

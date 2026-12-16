@@ -314,7 +314,12 @@ private struct MacQuickAnswer: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
       ScrollView {
-        MacConversationView(turns: answer.turns, onCopy: { answer.copyTurn($0) }, onOpenImage: { _ in })
+        MacConversationView(
+          turns: answer.turns, onCopy: { answer.copyTurn($0) }, onOpenImage: { _ in },
+          // The popover has no reply bar for a conversation: "Own answer" continues in the window.
+          asks: AskControls(
+            slot: { id in answer.memo(id: id).flatMap { answer.asks.slot(for: $0) } },
+            onOwnAnswer: { root.openQuickAnswerInWindow() }))
       }
       .frame(maxHeight: Theme.Spacing.menuAnswerMaxHeight)
       .fixedSize(horizontal: false, vertical: true)

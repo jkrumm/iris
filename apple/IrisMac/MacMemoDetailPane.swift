@@ -15,6 +15,8 @@ struct MacMemoDetailPane: View {
   @State private var model: MacMemoDetailModel
   @State private var zoomed: MacZoomedDiagram?
   @State private var artifactBudget = ArtifactIslandBudget()
+  /// Counts the "Own answer" taps of a question's card: the composer takes the keyboard on each.
+  @State private var ownAnswerRequest = 0
   @Environment(\.openWindow) private var openWindow
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -110,7 +112,10 @@ struct MacMemoDetailPane: View {
   @ViewBuilder private func chat(_ memo: Memo) -> some View {
     MacConversationView(
       turns: model.turns, onCopy: { model.copyTurn($0) }, onOpenImage: { zoomed = MacZoomedDiagram(image: $0) },
-      reply: MacReplyControls.make(player: player, source: { root.mediaSource }, memo: { model.memo(id: $0) })
+      reply: MacReplyControls.make(player: player, source: { root.mediaSource }, memo: { model.memo(id: $0) }),
+      asks: AskControls(
+        slot: { id in model.memo(id: id).flatMap { model.asks.slot(for: $0) } },
+        onOwnAnswer: { ownAnswerRequest += 1 })
     )
     .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: model.turns)
     // Only a conversation of several memos is worth a warning; a memo alone in its session has its own turns to show.
@@ -128,7 +133,8 @@ struct MacMemoDetailPane: View {
   /// The composer of the memo's conversation, pinned to the foot of the pane.
   @ViewBuilder private var composer: some View {
     if model.isChat, let threadId = model.replyThreadID {
-      MacComposerBar(root: root, model: root.composer(for: threadId))
+      MacComposerBar(
+        root: root, model: root.composer(for: threadId), conversation: model, focusRequest: ownAnswerRequest)
     }
   }
 

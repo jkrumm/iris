@@ -1,4 +1,5 @@
 import CoreGraphics
+import IrisCore
 import SwiftUI
 
 /// How a conversation plays its answers: where a memo's reply stands, which answers can speak, and what the player's controls do.
@@ -23,6 +24,17 @@ public struct ReplyControls {
     self.onToggle = onToggle
     self.onPlay = onPlay
     self.onSeek = onSeek
+  }
+}
+
+/// The questions of a conversation's replies: what stands for the question of an answer's memo, and where "Own answer" goes.
+public struct AskControls {
+  public var slot: (String) -> ReplyAskSlot?
+  public var onOwnAnswer: () -> Void
+
+  public init(slot: @escaping (String) -> ReplyAskSlot?, onOwnAnswer: @escaping () -> Void) {
+    self.slot = slot
+    self.onOwnAnswer = onOwnAnswer
   }
 }
 
@@ -95,6 +107,7 @@ public struct ConversationTurnList: View {
   private let onDetails: ((String) -> Void)?
   private let onRetry: ((String) -> Void)?
   private let reply: ReplyControls?
+  private let asks: AskControls?
 
   /// - Parameters:
   ///   - dayTitle: The title of the line that opens an exchange (the app owns the day formatter).
@@ -103,12 +116,14 @@ public struct ConversationTurnList: View {
   ///   - onDetails: Called with a memo's id; non-nil adds Details to the long press of the memo's bubbles.
   ///   - onRetry: Called with a memo's id; non-nil shows Retry under a failed turn.
   ///   - reply: Non-nil puts the play control (summary or full) under every finished answer that can speak.
+  ///   - asks: Non-nil shows an answer's question as its card; without it the question's fence shows as code.
   public init(
     turns: [ConversationTurn], style: Style, dayTitle: @escaping (Date) -> String,
     plainText: @escaping (String) -> String = { $0 }, onCopy: ((String) -> Void)? = nil,
     onOpenImage: @escaping (CGImage) -> Void = { _ in }, onDetails: ((String) -> Void)? = nil,
-    onRetry: ((String) -> Void)? = nil, reply: ReplyControls? = nil
+    onRetry: ((String) -> Void)? = nil, reply: ReplyControls? = nil, asks: AskControls? = nil
   ) {
+    self.asks = asks
     self.turns = turns
     self.style = style
     self.dayTitle = dayTitle
@@ -194,7 +209,8 @@ public struct ConversationTurnList: View {
       identifier: isStreaming ? "thread.turn.streaming" : style.assistantIdentifier ?? "thread.turn.assistant",
       textRole: style.textRole ?? .callout,
       onOpenImage: onOpenImage, onCopy: copy(plainText(markdown)), onDetails: details(of: turn),
-      isStreaming: isStreaming, activity: activity, hasFooter: speaking != nil
+      isStreaming: isStreaming, activity: activity, ask: turn.memoID.flatMap { asks?.slot($0) },
+      onOwnAnswer: asks?.onOwnAnswer, hasFooter: speaking != nil
     ) {
       if let reply, let speaking { ReplyFooter(controls: reply, memoID: speaking) }
     }

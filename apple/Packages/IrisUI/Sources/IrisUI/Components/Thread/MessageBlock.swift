@@ -12,6 +12,9 @@ public enum MessageBlock: Equatable, Sendable {
   /// `ReplyArtifact.index` (invalid ones count too). `source` is the fence as written, shown as code when the server stored
   /// no artifact for it or it cannot be shown.
   case artifact(ArtifactBlock.Kind, index: Int, source: String)
+  /// A top-level ```iris-ask fence, numbered among its kind; only the first can be an ask. `source` is the fence as written,
+  /// shown as code when the memo has no ask for it.
+  case ask(index: Int, source: String)
 }
 
 /// The kinds of artifact fence a reply can carry.
@@ -74,6 +77,7 @@ extension MessageBlock {
     var mermaid = 0
     var show = 0
     var doc = 0
+    var ask = 0
 
     /// Counts the numbered blocks of `blocks` on top.
     mutating func add(_ blocks: some Sequence<MessageBlock>) {
@@ -82,6 +86,7 @@ extension MessageBlock {
         case .mermaid: mermaid += 1
         case .artifact(.show, _, _): show += 1
         case .artifact(.doc, _, _): doc += 1
+        case .ask: ask += 1
         case .markdown, .table: break
         }
       }
@@ -102,6 +107,8 @@ extension MessageBlock {
     splitter.partialTail = partialTail
     return splitter.run(markdown, chunked: chunked)
   }
+
+  static let askLanguage = "iris-ask"
 
   struct Split {
     var blocks: [MessageBlock] = []
@@ -160,7 +167,9 @@ extension MessageBlock {
           index += 1
         }
       }
-      if let fence = open { finish(fence, closing: nil) }
+      // A question still being streamed shows nothing: the card arrives with the stored reply.
+      if let fence = open, !(partialTail && fence.language == MessageBlock.askLanguage) { finish(fence, closing: nil) }
+      open = nil
       flushText()
       return result
     }
@@ -169,7 +178,9 @@ extension MessageBlock {
       open = nil
       let source = (fence.lines + [closing].compactMap { $0 }).joined(separator: "\n")
       let block: MessageBlock
-      if fence.language == "mermaid" {
+      if fence.language == MessageBlock.askLanguage {
+        block = .ask(index: counts.ask, source: source)
+      } else if fence.language == "mermaid" {
         block = .mermaid(index: counts.mermaid, source: source)
       } else if let kind = ArtifactBlock.Kind(language: fence.language) {
         block = .artifact(kind, index: kind == .show ? counts.show : counts.doc, source: source)

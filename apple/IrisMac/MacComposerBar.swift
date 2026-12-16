@@ -10,6 +10,10 @@ import SwiftUI
 struct MacComposerBar: View {
   let root: MacCompositionRoot
   @Bindable var model: ComposerModel
+  /// The open conversation: text typed while its newest reply asks something is the answer.
+  var conversation: MacMemoDetailModel?
+  /// Each change puts the keyboard into the field ("Own answer" on a question's card).
+  var focusRequest = 0
   @FocusState private var focused: Bool
 
   var body: some View {
@@ -28,6 +32,7 @@ struct MacComposerBar: View {
     .background(Theme.Surface.background)
     .overlay(alignment: .top) { Divider().overlay(Theme.Surface.hairline) }
     .task { focused = true }
+    .onChange(of: focusRequest) { focused = true }
     .background {
       // Command-L: the keyboard goes to the field from anywhere in the window.
       Button(action: { focused = true }) { Color.clear }
@@ -154,7 +159,27 @@ struct MacComposerBar: View {
   }
 
   private func submit(_ mode: MemoMode) {
-    Task { await root.sendTyped(model, mode: mode) }
+    Task {
+      if mode == .hermes, let conversation, await answered(by: conversation) { return }
+      await root.sendTyped(model, mode: mode)
+    }
+  }
+
+  /// True when the text belonged to the conversation's open question, taken or not. The field empties at once, so a second
+  /// Return sends nothing, and gets the text back when the question did not take it.
+  private func answered(by conversation: MacMemoDetailModel) async -> Bool {
+    let text = model.text
+    model.text = ""
+    switch await conversation.answer(text) {
+    case .answered: return true
+    case .rejected:
+      // Behind what was typed meanwhile, never over it.
+      model.text = model.text.isEmpty ? text : text + "\n" + model.text
+      return true
+    case .notAnAnswer:
+      model.text = text
+      return false
+    }
   }
 
   // MARK: Notes

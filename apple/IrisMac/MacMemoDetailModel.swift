@@ -31,7 +31,13 @@ final class MacMemoDetailModel {
   private(set) var threadFailed = false
   /// What the conversation shows, oldest first: the loaded thread's turns, else the open memo's own (the list's copy shows at once,
   /// and a thread that cannot be read still shows the memo's turn).
-  private(set) var turns: [ConversationTurn] = []
+  var turns: [ConversationTurn] {
+    guard let answer = asks.pendingAnswer(in: conversationMemos) else { return timeline }
+    return timeline + ConversationTurn.turns(of: answer)
+  }
+  /// The cards of the replies' questions.
+  let asks: ConversationAsks
+  private var timeline: [ConversationTurn] = []
   /// The pane lays the memo out as a chat: ``Memo/isConversation``. Once a memo has shown as one it stays one, so the chat does not
   /// turn into a document when the memo is deleted meanwhile.
   private(set) var isChat = false
@@ -61,8 +67,9 @@ final class MacMemoDetailModel {
 
   init(
     memoID: String, memo: Memo? = nil, client: any APIClient, pasteboard: any Pasteboard,
-    copiedDuration: Duration = .seconds(1.5)
+    copiedDuration: Duration = .seconds(1.5), askAnswers: any PendingAskAnswerStore = InMemoryPendingAskAnswerStore()
   ) {
+    asks = ConversationAsks(api: client, store: askAnswers, now: { Date() })
     self.memoID = memoID
     detail = memo.map { MemoDetail(memo: $0, steps: []) }
     self.client = client
@@ -121,13 +128,33 @@ final class MacMemoDetailModel {
 
   private func refreshConversation() {
     guard let memo else {
-      turns = []
+      timeline = []
       return
     }
     if memo.isConversation { isChat = true }
     let entries = thread.map { ConversationTimeline.entries(of: $0) } ?? ConversationTimeline.entries(of: memo)
     let next = LiveConversation.turns(of: entries, live: &live)
-    if next != turns { turns = next }
+    if next != timeline { timeline = next }
+  }
+
+  /// The conversation's memos, oldest first: the loaded thread's, else the open memo alone.
+  private var conversationMemos: [Memo] { thread?.memos ?? (memo.map { [$0] } ?? []) }
+
+  // MARK: Questions
+
+  /// Text from the composer answers the newest reply's open question, when there is one.
+  func answer(_ text: String) async -> ReplyBarAnswer {
+    let outcome = await asks.answer(text, in: conversationMemos)
+    switch outcome {
+    case .answered: await load()
+    case .rejected:
+      failure = String(
+        localized: "The question no longer takes this answer. Your text is back in the field.",
+        comment: "Detail: text typed while a question was open could not be its answer")
+      await load()
+    case .notAnAnswer: break
+    }
+    return outcome
   }
 
   // MARK: Live
@@ -140,6 +167,7 @@ final class MacMemoDetailModel {
       live.reset()
       refreshConversation()
       await seedLive()
+      _ = await asks.handle(event)
     case .memoDelta(let delta):
       guard belongs(delta.id) else { return }
       live.apply(event)
@@ -148,7 +176,9 @@ final class MacMemoDetailModel {
       guard belongs(activity.id) else { return }
       live.apply(event)
       refreshConversation()
-    case .memoUpdated, .memoDone, .askUpdated, .pinUpdated:
+    case .askUpdated:
+      if await asks.handle(event) { await load() }
+    case .memoUpdated, .memoDone, .pinUpdated:
       return
     }
   }
@@ -217,6 +247,7 @@ final class MacMemoDetailModel {
       await loadThread(of: fresh.memo, generation: current)
       refreshConversation()
       await seedLive()
+      await asks.load(conversationMemos)
     } catch is CancellationError {
       return
     } catch {

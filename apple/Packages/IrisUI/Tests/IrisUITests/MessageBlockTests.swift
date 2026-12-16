@@ -312,4 +312,22 @@ struct MessageBlockTests {
   func unclosedArtifact() {
     #expect(MessageBlock.split("```iris-doc\n# Draft") == [.artifact(.doc, index: 0, source: "```iris-doc\n# Draft")])
   }
+
+  @Test("an iris-ask fence is an ask block, numbered among its own kind, also when it stays unclosed in a stored reply")
+  func askFences() {
+    let fence = "```iris-ask\n{}\n```"
+    #expect(
+      MessageBlock.split("Before\n\n\(fence)\n\n\(fence)") == [
+        .markdown("Before\n"), .ask(index: 0, source: fence), .ask(index: 1, source: fence),
+      ])
+    #expect(MessageBlock.split("```iris-ask\n{") == [.ask(index: 0, source: "```iris-ask\n{")])
+  }
+
+  @Test("an unfinished iris-ask fence shows nothing while the reply streams")
+  func streamingAsk() {
+    var model = StreamingReplyModel()
+    let blocks = model.update(markdown: "Before.\n\n```iris-ask\n{\"quest", isStreaming: true)
+    #expect(blocks.count == 1)
+    #expect(blocks.allSatisfy { if case .markdown(let text) = $0.block { !text.contains("quest") } else { false } })
+  }
 }

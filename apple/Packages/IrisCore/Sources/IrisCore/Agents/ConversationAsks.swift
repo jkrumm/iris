@@ -1,0 +1,147 @@
+import Foundation
+import Observation
+
+/// What a conversation shows in place of a reply's `iris-ask` fence.
+public enum ReplyAskSlot {
+  /// The ask is being read: nothing shows yet.
+  case loading
+  case card(AskCardModel)
+}
+
+/// An answer given here that the conversation does not hold as a turn yet.
+public struct PendingReplyAnswer: Hashable, Sendable {
+  public var askID: String
+  /// The turn's words, as the server writes them: the option's label, then the free text on a line of its own.
+  public var text: String
+  /// The server has not been reached: the answer is kept and sent later.
+  public var isQueued: Bool
+
+  public init(askID: String, text: String, isQueued: Bool) {
+    self.askID = askID
+    self.text = text
+    self.isQueued = isQueued
+  }
+}
+
+/// What became of text sent from the reply bar while a question was open.
+public enum ReplyBarAnswer: Hashable, Sendable {
+  /// No open question takes it: it is an ordinary reply.
+  case notAnAnswer
+  /// It answers the question (the server took it, or it is kept for later).
+  case answered
+  /// The question did not take it (closed meanwhile, or refused): the text is still the owner's.
+  case rejected
+}
+
+/// The questions of one conversation's replies: a card per ask, the answer shown as the next turn before the server's
+/// version arrives, and the reply bar's text as the answer of the open question. Both platforms' conversation models own one.
+@MainActor
+@Observable
+public final class ConversationAsks {
+  /// The longest free text an answer carries (`POST /asks/:id/answer`); longer text is an ordinary reply.
+  public static let maxAnswerCharacters = 2000
+
+  private var cards: [String: AskCardModel] = [:]
+  /// Asks that could not be read: their fence shows as code until a later load succeeds.
+  private var unreadable: Set<String> = []
+
+  @ObservationIgnored private let api: any APIClient
+  @ObservationIgnored private let store: any PendingAskAnswerStore
+  @ObservationIgnored private let now: @Sendable () -> Date
+
+  public init(
+    api: any APIClient, store: any PendingAskAnswerStore = InMemoryPendingAskAnswerStore(),
+    now: @escaping @Sendable () -> Date = { Date() }
+  ) {
+    self.api = api
+    self.store = store
+    self.now = now
+  }
+
+  /// `nil` for a memo without a question, or one whose ask could not be read.
+  public func slot(for memo: Memo) -> ReplyAskSlot? {
+    guard let ref = memo.replyAsk else { return nil }
+    if let card = cards[ref.askId] { return .card(card) }
+    return unreadable.contains(ref.askId) ? nil : .loading
+  }
+
+  /// Reads the asks of `memos` it does not hold yet, refreshes the open ones and sends a kept answer.
+  public func load(_ memos: [Memo]) async {
+    for id in memos.compactMap(\.replyAsk?.askId) {
+      if let card = cards[id] {
+        await card.resend()
+        if card.ask.state == .open { await card.refresh() }
+        continue
+      }
+      do {
+        let ask = try await api.ask(id: id)
+        // Another load may have made the card while this one waited: a card holds the answer in flight.
+        guard cards[id] == nil else { continue }
+        let card = AskCardModel(ask: ask, api: api, store: store, now: now)
+        await card.load()
+        cards[id] = card
+        unreadable.remove(id)
+        await card.resend()
+      } catch is CancellationError {
+        return
+      } catch {
+        unreadable.insert(id)
+      }
+    }
+  }
+
+  /// `ready` and `ask.updated` reach the cards; true when the event concerns this conversation, which then reloads.
+  public func handle(_ event: ServerEvent) async -> Bool {
+    switch event {
+    case .ready:
+      for card in cards.values { await card.handle(event) }
+      return false
+    case .askUpdated(let updated):
+      guard let card = cards[updated.id] else { return false }
+      await card.handle(event)
+      return true
+    default:
+      return false
+    }
+  }
+
+  /// The answer to show after the last turn: only while the asking memo is still the newest one, so the server's turn
+  /// replaces it.
+  public func pendingAnswer(in memos: [Memo]) -> PendingReplyAnswer? {
+    guard let card = newestCard(in: memos) else { return nil }
+    let choice: AskChoice
+    var isQueued = false
+    switch card.phase {
+    case .sending(let sending): choice = sending
+    case .queued(let queued):
+      choice = queued
+      isQueued = true
+    case .answered:
+      guard let submitted = card.submitted else { return nil }
+      choice = submitted
+    case .open, .confirming, .lapsed, .withdrawn: return nil
+    }
+    let label = choice.option.map { card.ask.option(id: $0)?.label ?? $0 }
+    let text = [label, choice.text].compactMap { $0 }.joined(separator: "\n")
+    return PendingReplyAnswer(askID: card.ask.id, text: text, isQueued: isQueued)
+  }
+
+  /// Text from the reply bar answers the open question of the newest turn, when that question takes text.
+  public func answer(_ text: String, in memos: [Memo]) async -> ReplyBarAnswer {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, trimmed.unicodeScalars.count <= Self.maxAnswerCharacters,
+      let card = newestCard(in: memos), card.ask.text != .off
+    else { return .notAnAnswer }
+    switch card.phase {
+    case .open, .confirming: break
+    default: return .notAnAnswer
+    }
+    await card.send(text: trimmed)
+    return card.wasRefused || card.lostRace ? .rejected : .answered
+  }
+
+  private func newestCard(in memos: [Memo]) -> AskCardModel? {
+    guard let newest = memos.last(where: { !$0.isDeleted }), let ref = newest.replyAsk else { return nil }
+    return cards[ref.askId]
+  }
+}

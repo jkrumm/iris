@@ -77,6 +77,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
   private(set) var connectionRevision = 0
 
   private let api: any APIClient
+  /// Answers to a reply's question the server has not confirmed; on disk in production, so a relaunch keeps them.
+  private let askAnswers: any PendingAskAnswerStore
   let fakeAPI: FakeAPIClient?
   private let credentials: (any CredentialStore)?
   private let reconfigurable: ReconfigurableAPIClient?
@@ -113,6 +115,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
         .flatMap { arguments.indices.contains($0 + 1) ? URL(string: arguments[$0 + 1]) : nil }
         .flatMap { ConversationLink(url: $0) }
       api = fake
+      askAnswers = InMemoryPendingAskAnswerStore()
       fakeAPI = fake
       self.credentials = nil
       reconfigurable = nil
@@ -167,6 +170,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       opensOnSettings = saved == nil
       launchSection = nil
       api = client
+      askAnswers = FilePendingAskAnswerStore(
+        url: URL.applicationSupportDirectory.appending(path: "Iris/ask-answers.json", directoryHint: .notDirectory))
       fakeAPI = nil
       self.credentials = credentials
       reconfigurable = client
@@ -222,6 +227,10 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       createdHere: { await outbox.created.memo(id: $0) != nil },
       takes: { [take] in TakeActivity(isOpen: take.isCapturing, started: take.takesStarted) })
     spokenReplies = reader
+    // An answer kept while the server was away goes out on every connect, whether or not its conversation is open.
+    history.onStreamReady = { [api, askAnswers] in
+      Task { _ = await AskAnswerDelivery.flush(api: api, store: askAnswers) }
+    }
     history.onMemoUpdated = { id in reader.memoUpdated(id: id) }
     history.onMemoDone = { id in
       // Sampled here, on the event, not after the task hop: a take that opens in between still blocks the reply.
@@ -292,7 +301,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
   func threadModel(for memo: Memo) -> ThreadModel {
     ThreadModel(
       memo: memo, client: api, voice: voiceReply, sendText: Self.typedReplySender(outbox: outbox),
-      heldReplies: heldReplies)
+      heldReplies: heldReplies, askAnswers: askAnswers)
   }
 
   /// The typed path of a reply into a thread: the composer's, so the outbox stays the one way to create a memo.

@@ -76,6 +76,12 @@ public enum AskSamples {
       text: "Deployed; the rollout finished in four minutes.", tone: .success,
       at: Date(timeIntervalSince1970: 1797430080)))
 
+  /// A question a reply held (`origin == .reply`): the card in a conversation.
+  public static let reply = Ask(
+    id: "ask-reply", origin: .reply, memoId: "a", threadId: "a", from: "builder",
+    question: "Should I start the rollout now?", context: "The checks are green. It takes about **four minutes**.",
+    options: [deploy, wait], text: .allowed, createdAt: created)
+
   /// Nobody answered; the fallback ran.
   public static let lapsed = Ask(
     id: "ask-lapsed", from: "builder", question: "Deploy build 1742 to production?", options: [deploy, wait],

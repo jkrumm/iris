@@ -5,11 +5,18 @@ import SwiftUI
 /// line follow the clock by the minute.
 public struct AskCard: View {
   private let model: AskCardModel
+  private let showsSender: Bool
+  private let onOwnAnswer: (() -> Void)?
   private let onDictate: (() -> Void)?
 
-  /// `onDictate` is the microphone of the "own answer" line; `nil` leaves it out (a screen without voice capture).
-  public init(model: AskCardModel, onDictate: (() -> Void)? = nil) {
+  /// `onDictate` is the microphone of the "own answer" line; `nil` leaves it out (a screen without voice capture). The rest
+  /// is as in `AskCardContent`.
+  public init(
+    model: AskCardModel, showsSender: Bool = true, onOwnAnswer: (() -> Void)? = nil, onDictate: (() -> Void)? = nil
+  ) {
     self.model = model
+    self.showsSender = showsSender
+    self.onOwnAnswer = onOwnAnswer
     self.onDictate = onDictate
   }
 
@@ -20,7 +27,7 @@ public struct AskCard: View {
         onChoose: { id in Task { await model.choose(id) } },
         onCancelConfirmation: { model.cancelConfirmation() },
         onSend: { text in Task { await model.send(text: text) } },
-        onDictate: onDictate)
+        onDictate: onDictate, showsSender: showsSender, onOwnAnswer: onOwnAnswer)
     }
     .task { await model.load() }
   }
@@ -41,6 +48,8 @@ public struct AskCardContent: View {
   private let onCancelConfirmation: () -> Void
   private let onSend: (String) -> Void
   private let onDictate: (() -> Void)?
+  private let showsSender: Bool
+  private let onOwnAnswer: (() -> Void)?
 
   @Environment(\.locale) private var locale
   @Environment(\.timeZone) private var timeZone
@@ -48,11 +57,16 @@ public struct AskCardContent: View {
   @State private var draft = ""
   @FocusState private var isFocused: Bool
 
+  /// `showsSender: false` is the card inside a conversation: no sender line, and no age on the folded line (the turn has its
+  /// time). `onOwnAnswer` replaces the card's own field: "Own answer" then goes to the screen's text field.
   public init(
     ask: Ask, phase: AskCardPhase, lostRace: Bool = false, wasRefused: Bool = false, now: Date = Date(),
     onChoose: @escaping (String) -> Void = { _ in }, onCancelConfirmation: @escaping () -> Void = {},
-    onSend: @escaping (String) -> Void = { _ in }, onDictate: (() -> Void)? = nil
+    onSend: @escaping (String) -> Void = { _ in }, onDictate: (() -> Void)? = nil, showsSender: Bool = true,
+    onOwnAnswer: (() -> Void)? = nil
   ) {
+    self.showsSender = showsSender
+    self.onOwnAnswer = onOwnAnswer
     self.ask = ask
     self.phase = phase
     self.lostRace = lostRace
@@ -85,10 +99,12 @@ public struct AskCardContent: View {
   private var unfolded: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.cardGap) {
       VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
-        Text(verbatim: "\(ask.from) · \(AgentsText.age(ask.createdAt, now: now, locale: locale))")
-          .themeFont(.caption)
-          .foregroundStyle(Theme.Ink.muted)
-          .accessibilityHidden(true)
+        if showsSender {
+          Text(verbatim: "\(ask.from) · \(AgentsText.age(ask.createdAt, now: now, locale: locale))")
+            .themeFont(.caption)
+            .foregroundStyle(Theme.Ink.muted)
+            .accessibilityHidden(true)
+        }
         Text(verbatim: ask.question)
           .themeFont(.title3, weight: .semibold)
           .foregroundStyle(Theme.Ink.primary)
@@ -155,7 +171,7 @@ public struct AskCardContent: View {
     default: false
     }
   }
-  private var typesByDefault: Bool { ask.text == .required && ask.options.isEmpty }
+  private var typesByDefault: Bool { onOwnAnswer == nil && ask.text == .required && ask.options.isEmpty }
 
   /// The words of an answer that is on its way (typed or dictated, no option).
   private var textInFlight: Bool {
@@ -190,8 +206,12 @@ public struct AskCardContent: View {
       .foregroundStyle(Theme.Ink.muted)
       Spacer(minLength: 0)
       Button {
-        isTyping = true
-        isFocused = true
+        if let onOwnAnswer {
+          onOwnAnswer()
+        } else {
+          isTyping = true
+          isFocused = true
+        }
       } label: {
         Image(systemName: "keyboard")
           .themeFont(.body)
@@ -296,9 +316,11 @@ public struct AskCardContent: View {
           .foregroundStyle(Theme.Ink.primary)
           .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: Theme.Spacing.sm)
-        Text(verbatim: AgentsText.age(ask.closedAt ?? ask.createdAt, now: now, locale: locale))
-          .themeFont(.caption)
-          .foregroundStyle(Theme.Ink.muted)
+        if showsSender {
+          Text(verbatim: AgentsText.age(ask.closedAt ?? ask.createdAt, now: now, locale: locale))
+            .themeFont(.caption)
+            .foregroundStyle(Theme.Ink.muted)
+        }
       }
       .accessibilityElement(children: .combine)
       .accessibilityLabel(Text(verbatim: "\(ask.from): \(ask.question)"))

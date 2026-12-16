@@ -943,6 +943,17 @@
         }
       }
     },
+    "The question no longer takes this answer. Your text is back in the field." : {
+      "comment" : "Detail: text typed while a question was open could not be its answer",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Frage nimmt diese Antwort nicht mehr an. Dein Text steht wieder im Feld."
+          }
+        }
+      }
+    },
     "Could not store the token in the Keychain." : {
       "localizations" : {
         "de" : {

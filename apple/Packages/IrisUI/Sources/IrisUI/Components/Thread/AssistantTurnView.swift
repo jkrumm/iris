@@ -1,4 +1,5 @@
 import CoreGraphics
+import IrisCore
 import SwiftUI
 
 /// Iris's answer as a turn of the conversation: a bubble on the panel surface on the left holding the reply as a rendered
@@ -17,6 +18,8 @@ public struct AssistantTurnView<Footer: View>: View {
   private let hasFooter: Bool
   private let isStreaming: Bool
   private let activity: String?
+  private let ask: ReplyAskSlot?
+  private let onOwnAnswer: (() -> Void)?
   private let footer: Footer
 
   /// - Parameters:
@@ -24,12 +27,13 @@ public struct AssistantTurnView<Footer: View>: View {
   ///   - isStreaming: The markdown grows; the content view buffers and stabilizes it.
   ///   - activity: The current tool's line, a quiet footnote under the text inside the bubble.
   ///   - hasFooter: `false` when the footer builds nothing (an `if` that did not hold): no hairline, no empty row.
+  ///   - ask: What stands for the reply's question, and `onOwnAnswer` its "Own answer" (`MessageContentView`).
   public init(
     markdown: String, time: String, mermaid: [Int: MermaidAsset] = [:],
     artifacts: [ArtifactAsset.Key: ArtifactAsset] = [:], identifier: String = "thread.turn.assistant",
     textRole: Theme.TextRole = .callout, onOpenImage: @escaping (CGImage) -> Void = { _ in },
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
-    activity: String? = nil, hasFooter: Bool = true,
+    activity: String? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil, hasFooter: Bool = true,
     @ViewBuilder footer: () -> Footer
   ) {
     self.markdown = markdown
@@ -43,6 +47,8 @@ public struct AssistantTurnView<Footer: View>: View {
     self.onDetails = onDetails
     self.isStreaming = isStreaming
     self.activity = activity
+    self.ask = ask
+    self.onOwnAnswer = onOwnAnswer
     self.hasFooter = hasFooter
     self.footer = footer()
   }
@@ -52,7 +58,7 @@ public struct AssistantTurnView<Footer: View>: View {
       VStack(alignment: .leading, spacing: Theme.Spacing.cozy) {
         MessageContentView(
           markdown: markdown, isStreaming: isStreaming, mermaid: mermaid, artifacts: artifacts, textRole: textRole,
-          onOpenImage: onOpenImage)
+          ask: ask, onOwnAnswer: onOwnAnswer, onOpenImage: onOpenImage)
         if let activity { ActivityFootnote(label: activity) }
       }
     } footer: {
@@ -70,12 +76,12 @@ extension AssistantTurnView where Footer == EmptyView {
     artifacts: [ArtifactAsset.Key: ArtifactAsset] = [:], identifier: String = "thread.turn.assistant",
     textRole: Theme.TextRole = .callout, onOpenImage: @escaping (CGImage) -> Void = { _ in },
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
-    activity: String? = nil
+    activity: String? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil
   ) {
     self.init(
       markdown: markdown, time: time, mermaid: mermaid, artifacts: artifacts, identifier: identifier,
       textRole: textRole,
       onOpenImage: onOpenImage, onCopy: onCopy, onDetails: onDetails, isStreaming: isStreaming, activity: activity,
-      hasFooter: false, footer: { EmptyView() })
+      ask: ask, onOwnAnswer: onOwnAnswer, hasFooter: false, footer: { EmptyView() })
   }
 }

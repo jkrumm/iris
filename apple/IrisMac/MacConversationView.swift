@@ -15,12 +15,15 @@ struct MacConversationView: View {
   let onOpenImage: (CGImage) -> Void
   /// The inline player under each answer that can speak; nil (the popover's quick answer) leaves the answers without one.
   var reply: ReplyControls?
+  /// The cards of the replies' questions.
+  var asks: AskControls?
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.macTurnGap) {
       ConversationTurnList(
         turns: turns, style: .mac, dayTitle: { HistoryDaySection.title(of: $0) },
-        plainText: { PlainMarkdown.text(from: $0) }, onCopy: onCopy, onOpenImage: onOpenImage, reply: reply)
+        plainText: { PlainMarkdown.text(from: $0) }, onCopy: onCopy, onOpenImage: onOpenImage, reply: reply,
+        asks: asks)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain)

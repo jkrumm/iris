@@ -1441,6 +1441,28 @@
         }
       }
     },
+    "Asking Hermes…" : {
+      "comment" : "Pending answer after an answered question",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hermes wird gefragt …"
+          }
+        }
+      }
+    },
+    "Sends when the server is reachable" : {
+      "comment" : "Pending turn after an answer that could not be sent yet",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird gesendet, sobald der Server erreichbar ist"
+          }
+        }
+      }
+    },
     "Answered: %@" : {
       "comment" : "The one line an answered question folds to: what was answered",
       "localizations" : {

@@ -1,5 +1,6 @@
 #if os(iOS)
   import CoreGraphics
+  import IrisCore
   import SnapshotTesting
   import SwiftUI
   import Testing
@@ -82,6 +83,48 @@
       SnapshotSupport.assertLightAndDark(
         view.environment(\.locale, Locale(identifier: "en")), width: width, height: height, fileID: fileID,
         file: file, testName: testName, line: line, column: column)
+    }
+
+    private static func askTurns(_ ask: Ask, style: ConversationTurnList.Style, next: [ConversationTurn] = [])
+      -> some View
+    {
+      let card = AskCardModel(ask: ask, api: FakeAPIClient())
+      let reply = "The build is ready.\n\n```iris-ask\n{}\n```"
+      let turns = [
+        ConversationTurn(id: "a.user", memoID: "a", date: nil, content: .user("Is the new build ready?")),
+        ConversationTurn(id: "a.reply", memoID: "a", date: nil, content: .assistant(reply, mermaid: [:])),
+      ]
+      return VStack(alignment: .leading, spacing: style.rowSpacing) {
+        ConversationTurnList(
+          turns: turns + next, style: style, dayTitle: { _ in "Today" },
+          asks: AskControls(slot: { $0 == "a" ? .card(card) : nil }, onOwnAnswer: {}))
+      }
+      .padding(Theme.Spacing.lg)
+    }
+
+    @Test("a reply's open question at the end of the answer, without a sender line", .tags(.snapshot))
+    func openQuestion() {
+      Self.assert(Self.askTurns(AskSamples.reply, style: .phone), width: 390, height: 640)
+    }
+
+    @Test("the same question at the Mac's size", .tags(.snapshot))
+    func openQuestionMac() {
+      Self.assert(Self.askTurns(AskSamples.reply, style: .mac), width: 560, height: 560)
+    }
+
+    @Test("an answered question folds to its label, the answer queued as the next turn", .tags(.snapshot))
+    func answeredQuestion() {
+      var ask = AskSamples.reply
+      ask.state = .answered
+      ask.answer = AskAnswer(option: "deploy", device: "iphone", at: AskSamples.now)
+      // Written out: `ConversationTurn.turns(of:)` words its caption in the simulator's language, not the view's.
+      let next = [
+        ConversationTurn(id: "next.user", memoID: nil, date: nil, content: .user("Deploy now")),
+        ConversationTurn(
+          id: "next.pending", memoID: nil, date: nil,
+          content: .pending(StepProgress(completed: 0, total: 0), caption: "Sends when the server is reachable")),
+      ]
+      Self.assert(Self.askTurns(ask, style: .phone, next: next), width: 390, height: 520)
     }
 
     @Test("a conversation: the question, then the answer with every block type", .tags(.snapshot))

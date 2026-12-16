@@ -23,8 +23,15 @@ final class ThreadModel {
   /// The memo the screen was opened on, as fresh as the last load.
   private(set) var anchor: Memo
   private(set) var detail: ThreadDetail?
-  /// The document, derived once per change of its sources (not per render).
-  private(set) var turns: [ConversationTurn] = []
+  /// The document, and after it the answer to the newest reply's question while the server does not hold that turn yet.
+  var turns: [ConversationTurn] {
+    guard let answer = asks.pendingAnswer(in: memos) else { return timeline }
+    return timeline + ConversationTurn.turns(of: answer)
+  }
+  /// The cards of the replies' questions.
+  let asks: ConversationAsks
+  /// The server's turns, derived once per change of its sources (not per render).
+  private var timeline: [ConversationTurn] = []
   /// How many turns (questions asked) the thread holds, for the header.
   private(set) var turnCount = 0
   private(set) var loadFailed = false
@@ -65,9 +72,10 @@ final class ThreadModel {
     sendText: @escaping (_ text: String, _ threadID: String) async -> TypedReplyResult,
     now: @escaping () -> Date = { Date() }, toastDuration: Duration = .seconds(4),
     sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-    heldReplies: HeldReplyQueue? = nil
+    heldReplies: HeldReplyQueue? = nil, askAnswers: any PendingAskAnswerStore = InMemoryPendingAskAnswerStore()
   ) {
     anchor = memo
+    asks = ConversationAsks(api: client, store: askAnswers, now: { Date() })
     self.client = client
     self.sendText = sendText
     self.toastDuration = toastDuration
@@ -132,7 +140,7 @@ final class ThreadModel {
             StepProgress(completed: 0, total: 0),
             caption: String(localized: "Sends after the first answer", comment: "Pending turn of a held reply"))))
     }
-    if next != turns { turns = next }
+    if next != timeline { timeline = next }
   }
 
   /// Every memo of the conversation, oldest first: the Details sheet steps through them.
@@ -174,6 +182,7 @@ final class ThreadModel {
           rebuild()
           loadFailed = false
           await seedLive()
+          await asks.load(memos)
           return
         }
       }
@@ -185,6 +194,7 @@ final class ThreadModel {
       loadFailed = false
       rebuild()
       await seedLive()
+      await asks.load(memos)
     } catch is CancellationError {
       return
     } catch {
@@ -206,6 +216,7 @@ final class ThreadModel {
       live.reset()
       rebuild()
       await seedLive()
+      _ = await asks.handle(event)
     case .memoDelta(let delta):
       guard belongs(delta.id) else { return }
       live.apply(event)
@@ -214,7 +225,10 @@ final class ThreadModel {
       guard belongs(activity.id) else { return }
       live.apply(event)
       rebuild()
-    case .memoUpdated, .memoDone, .askUpdated, .pinUpdated:
+    case .askUpdated:
+      // Answered, here or elsewhere: the next turn exists on the server by now.
+      if await asks.handle(event) { await load() }
+    case .memoUpdated, .memoDone, .pinUpdated:
       return
     }
   }
@@ -267,6 +281,22 @@ final class ThreadModel {
   /// Sends the draft: into the thread, or held while the first memo has none yet.
   func sendDraft() async {
     guard canType, let text = replyBar.takeDraft() else { return }
+    // While the newest reply asks something, what is typed here is its answer.
+    switch await asks.answer(text, in: memos) {
+    case .answered:
+      await load()
+      return
+    case .rejected:
+      replyBar.restoreDraft(text)
+      showFailure(
+        String(
+          localized: "The question no longer takes this answer. Your text is back in the field.",
+          comment: "Toast when text typed while a question was open could not be its answer"))
+      await load()
+      return
+    case .notAnAnswer:
+      break
+    }
     guard let id = threadID else {
       held = held.map { $0 + "\n" + text } ?? text
       rebuild()

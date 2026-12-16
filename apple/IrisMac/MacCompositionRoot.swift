@@ -145,6 +145,8 @@ final class MacCompositionRoot {
   /// The client of the current connection. Each connection gets its own, so a task that started on the old server can never
   /// reach the new one.
   private var api: any APIClient
+  /// Answers to a reply's question the server has not confirmed; on disk in production, so a relaunch keeps them.
+  private let askAnswers: any PendingAskAnswerStore
   private let credentials: any CredentialStore
   /// The fake server behind ``Mode/fake``; tests push events through it.
   let fakeAPI: FakeAPIClient?
@@ -192,6 +194,7 @@ final class MacCompositionRoot {
       mode = .fake
       client = fake
       fakeAPI = fake
+      askAnswers = InMemoryPendingAskAnswerStore()
       self.credentials = store
       capture = nil
       // A typed memo goes create -> acted -> notified with the fake reply, through an outbox of its own (no microphone, no disk).
@@ -209,6 +212,8 @@ final class MacCompositionRoot {
       mode = .production
       client = reconfigurable
       fakeAPI = nil
+      askAnswers = FilePendingAskAnswerStore(
+        url: URL.applicationSupportDirectory.appending(path: "Iris/ask-answers.json", directoryHint: .notDirectory))
       self.credentials = store
       let stack = MacCaptureStack.production(credentials: saved, log: log)
       capture = stack
@@ -490,6 +495,8 @@ final class MacCompositionRoot {
     for await _ in ready {
       guard !Task.isCancelled else { return }
       reconnects += 1
+      // An answer kept while the server was away goes out on every connect, whether or not its conversation is open.
+      Task { [api, askAnswers] in _ = await AskAnswerDelivery.flush(api: api, store: askAnswers) }
       let generation = notifier.generation
       // One catch-up per `ready`, on its own task: it fetches and may post, and must not hold the next `ready` back. The list
       // reloads on the same `ready`: when that load is unfiltered the catch-up reads its page instead of asking again.
@@ -593,7 +600,7 @@ final class MacCompositionRoot {
     }
     if detailCache?.memoID != memo.id {
       detailCache = MacMemoDetailModel(
-        memoID: memo.id, memo: memo, client: api, pasteboard: MacPasteboard())
+        memoID: memo.id, memo: memo, client: api, pasteboard: MacPasteboard(), askAnswers: askAnswers)
     }
     selectedMemoID = memo.id
   }
@@ -604,7 +611,8 @@ final class MacCompositionRoot {
   /// owner dismisses it or opens it in the window. The window's selection stays as it was.
   private func showQuickAnswer(for memo: Memo) {
     quickAnswerFollowing?.cancel()
-    let answer = MacMemoDetailModel(memoID: memo.id, memo: memo, client: api, pasteboard: MacPasteboard())
+    let answer = MacMemoDetailModel(
+      memoID: memo.id, memo: memo, client: api, pasteboard: MacPasteboard(), askAnswers: askAnswers)
     quickAnswer = answer
     let events = history.liveEvents()
     // Owned by the root; replaced by the next question, cancelled by a dismiss or a connection change.
@@ -841,7 +849,7 @@ final class MacCompositionRoot {
     if let cached = detailCache, cached.memoID == id { return cached }
     let model = MacMemoDetailModel(
       memoID: id, memo: (windowHistory.memos + history.memos).first { $0.id == id }, client: api,
-      pasteboard: MacPasteboard())
+      pasteboard: MacPasteboard(), askAnswers: askAnswers)
     detailCache = model
     return model
   }

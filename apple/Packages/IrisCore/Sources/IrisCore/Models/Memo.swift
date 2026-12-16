@@ -95,8 +95,19 @@ public struct MemoConversation: Codable, Hashable, Sendable {
   }
 }
 
+/// Which ask a reply holds: `index` is the fence's position among the reply's `iris-ask` fences (only the first counts, so 0).
+public struct ReplyAskRef: Codable, Hashable, Sendable {
+  public var askId: String
+  public var index: Int
+
+  public init(askId: String, index: Int = 0) {
+    self.askId = askId
+    self.index = index
+  }
+}
+
 /// A memo as returned by create, complete, retry, result and list. Every key is always present on the
-/// wire, unset ones as explicit `null`, which `encode(to:)` reproduces; the exceptions are `threadId`, `typed`, `replyBlocks`, `replyArtifacts`, `deletedAt` and `purgeAt`, which are omitted when `nil` / `false` / empty (and `conversation`, present only on an item of a collapsed list).
+/// wire, unset ones as explicit `null`, which `encode(to:)` reproduces; the exceptions are `threadId`, `typed`, `replyBlocks`, `replyArtifacts`, `replyAsk`, `deletedAt` and `purgeAt`, which are omitted when `nil` / `false` / empty (and `conversation`, present only on an item of a collapsed list).
 public struct Memo: Codable, Hashable, Sendable, Identifiable {
   public var id: String
   public var mode: MemoMode
@@ -116,6 +127,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
   public var replyBlocks: [ReplyBlock]
   /// The reply's valid `iris-show` / `iris-doc` fences; empty when there are none, omitted then. An invalid fence is absent and stays a code block.
   public var replyArtifacts: [ReplyArtifact]
+  /// The ask the reply holds as an `iris-ask` fence; omitted when it holds none. It stays once the ask is closed.
+  public var replyAsk: ReplyAskRef?
   public var summary: MemoSummary?
   /// What the speaker said or asked (at most 240 characters, the transcript's language); the server writes it only for a transcript over 400 characters, `null` otherwise and on memos from before it existed.
   public var transcriptGist: String?
@@ -162,6 +175,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     replyText: String? = nil,
     replyBlocks: [ReplyBlock] = [],
     replyArtifacts: [ReplyArtifact] = [],
+    replyAsk: ReplyAskRef? = nil,
     summary: MemoSummary? = nil,
     transcriptGist: String? = nil,
     threadId: String? = nil,
@@ -192,6 +206,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     self.replyText = replyText
     self.replyBlocks = replyBlocks
     self.replyArtifacts = replyArtifacts
+    self.replyAsk = replyAsk
     self.summary = summary
     self.transcriptGist = transcriptGist
     self.threadId = threadId
@@ -210,7 +225,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
 
   private enum CodingKeys: String, CodingKey {
     case id, mode, device, startedAt, state, failedStep, error, segmentCount, audioSeconds, transcript, route
-    case destinationRef, replyText, replyBlocks, replyArtifacts, summary, transcriptGist, threadId, createdAt, updatedAt
+    case destinationRef, replyText, replyBlocks, replyArtifacts, replyAsk, summary, transcriptGist, threadId, createdAt,
+      updatedAt
     case done, favorite, archived, deletedAt, purgeAt, kind, actions, conversation
     case isTyped = "typed"
   }
@@ -232,6 +248,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     replyText = try container.decode(String?.self, forKey: .replyText)
     replyBlocks = try container.decodeIfPresent([ReplyBlock].self, forKey: .replyBlocks) ?? []
     replyArtifacts = try container.decodeIfPresent([ReplyArtifact].self, forKey: .replyArtifacts) ?? []
+    replyAsk = try container.decodeIfPresent(ReplyAskRef.self, forKey: .replyAsk)
     summary = try container.decode(MemoSummary?.self, forKey: .summary)
     transcriptGist = try container.decodeIfPresent(String.self, forKey: .transcriptGist)
     threadId = try container.decodeIfPresent(String.self, forKey: .threadId)
@@ -266,6 +283,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     try container.encode(replyText, forKey: .replyText)
     if !replyBlocks.isEmpty { try container.encode(replyBlocks, forKey: .replyBlocks) }
     if !replyArtifacts.isEmpty { try container.encode(replyArtifacts, forKey: .replyArtifacts) }
+    try container.encodeIfPresent(replyAsk, forKey: .replyAsk)
     try container.encode(summary, forKey: .summary)
     try container.encode(transcriptGist, forKey: .transcriptGist)
     try container.encodeIfPresent(threadId, forKey: .threadId)

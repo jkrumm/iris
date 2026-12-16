@@ -30,6 +30,9 @@ public final class AskCardModel {
   public private(set) var lostRace = false
   /// The server refused the last answer (it does not fit the ask); the card is open again.
   public private(set) var wasRefused = false
+  /// What this device sent from this card and the server took or has yet to take: the conversation shows it as the next turn.
+  public var submitted: AskChoice? { lostRace || wasRefused ? nil : sent }
+  private var sent: AskChoice?
 
   @ObservationIgnored private let api: any APIClient
   @ObservationIgnored private let store: any PendingAskAnswerStore
@@ -130,6 +133,7 @@ public final class AskCardModel {
 
   private func submit(_ choice: AskChoice) async {
     wasRefused = false
+    sent = choice
     phase = .sending(choice)
     let pending = PendingAskAnswer(askID: ask.id, choice: choice, createdAt: now())
     await store.save(pending)

@@ -756,6 +756,17 @@
         }
       }
     },
+    "The question no longer takes this answer. Your text is back in the field." : {
+      "comment" : "Toast when text typed while a question was open could not be its answer",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Frage nimmt diese Antwort nicht mehr an. Dein Text steht wieder im Feld."
+          }
+        }
+      }
+    },
     "Could not start recording" : {
       "localizations" : {
         "de" : {

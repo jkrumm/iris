@@ -52,6 +52,11 @@ After an update `RootView` shows one sheet (`WhatsNewModifier`, `WhatsNewView` i
 
 ## Ask and pin cards
 
+**A question in a conversation** (a reply's `iris-ask` fence, `docs/TDD.md` §Reply asks): `MessageBlock.split` yields `.ask`, `Memo.replyAsk` names the ask and IrisCore's `ConversationAsks` holds its `AskCardModel` per conversation (the iPhone's `ThreadModel`, the Mac's `MacMemoDetailModel`). The card stands at the end of the reply without a sender line or age. While the ask is read nothing shows; when it cannot be read, or the memo has none, the fence is code; an unfinished fence of a streaming reply shows nothing.
+
+- "Own answer" focuses the reply bar; the card has no field of its own here. Text sent from the bar while the newest reply's ask is open and takes text (up to 2000 characters) **is its answer**, not an ordinary reply (which would withdraw the ask). Held to talk, it is a new turn and the ask is withdrawn.
+- An answer shows at once as the next user turn with a pending answer (`ConversationAsks.pendingAnswer`), until the server's memo follows the asking one. Without a connection it stays, captioned "Sends when the server is reachable", and every `ready` sends it (`AskAnswerDelivery.flush` over a `FilePendingAskAnswerStore`, also for a conversation that is not open). A refused answer removes the turn and returns typed text to the field.
+
 Two cards shared by the Agents tab, the conversation and the Mac window (`apple/Packages/IrisUI/.../Components/Agents/`; the plan page's exhibits A, B and E fix layout and emphasis, the app's tokens win over a pixel). They render IrisCore's `Ask` and `Pin` (`GET /v1/asks`, `/v1/pins`, SSE `ask.updated` / `pin.updated`); placing them is the tab, thread and Mac rows.
 
 - **`AskCard(model:)`** is the live card on an `AskCardModel` (IrisCore); `AskCardContent` is the same card as a function of `(ask, phase)`, which is what a snapshot or a preview uses. Order from the top: sender and age, the question (title3 semibold, never cut), the context as Markdown (four lines, then "Mehr"), the attachment through the reply's artifact views, the options, one quiet "Eigene Antwort" line with keyboard and microphone, the line that says what happens without an answer ("Ohne Antwort bis 18:00: Warten"). The microphone shows only where the screen passes `onDictate`.

@@ -1,4 +1,5 @@
 import Foundation
+import IrisCore
 
 /// One line of the working list; the index is its identity, so a repeated tool is a new row.
 public struct ActivityLine: Equatable, Sendable, Identifiable {
@@ -38,5 +39,21 @@ public struct ConversationTurn: Identifiable, Equatable, Sendable {
     self.memoID = memoID
     self.date = date
     self.content = content
+  }
+
+  /// The turns an answer to a question makes before the server holds them: what was answered, and Iris at work on it.
+  public static func turns(of answer: PendingReplyAnswer) -> [ConversationTurn] {
+    let caption =
+      answer.isQueued
+      ? String(
+        localized: "Sends when the server is reachable", bundle: #bundle,
+        comment: "Pending turn after an answer that could not be sent yet")
+      : String(localized: "Asking Hermes…", bundle: #bundle, comment: "Pending answer after an answered question")
+    return [
+      ConversationTurn(id: "ask.\(answer.askID).user", memoID: nil, date: nil, content: .user(answer.text)),
+      ConversationTurn(
+        id: "ask.\(answer.askID).pending", memoID: nil, date: nil,
+        content: .pending(StepProgress(completed: 0, total: 0), caption: caption)),
+    ]
   }
 }

@@ -1,0 +1,117 @@
+import Foundation
+import Testing
+
+@testable import IrisCore
+
+@MainActor
+@Suite("ConversationAsks")
+struct ConversationAsksTests {
+  private let asking = Self.memo("a", replyAsk: ReplyAskRef(askId: "ask-reply"))
+
+  private static func memo(_ id: String, replyAsk: ReplyAskRef? = nil) -> Memo {
+    Memo(
+      id: id, mode: .hermes, device: "iphone", startedAt: AskSamples.now, state: .notified, replyAsk: replyAsk,
+      createdAt: AskSamples.now, updatedAt: AskSamples.now)
+  }
+
+  private func make(_ ask: Ask = AskSamples.reply) async -> (ConversationAsks, FakeAPIClient) {
+    let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })
+    await fake.seed(ask)
+    let asks = ConversationAsks(api: fake, now: { AskSamples.now })
+    await asks.load([asking])
+    return (asks, fake)
+  }
+
+  private func card(_ asks: ConversationAsks) throws -> AskCardModel {
+    guard case .card(let card) = asks.slot(for: asking) else { throw Failure.noCard }
+    return card
+  }
+
+  private enum Failure: Error { case noCard }
+
+  @Test("a memo's ask becomes its card; a memo without one has no slot")
+  func slots() async throws {
+    let (asks, _) = await make()
+    #expect(try card(asks).phase == .open)
+    #expect(asks.slot(for: Self.memo("b")) == nil)
+    #expect(asks.pendingAnswer(in: [asking]) == nil)
+  }
+
+  @Test("an ask that cannot be read has no slot until a later load reads it")
+  func unreadable() async throws {
+    let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })
+    let asks = ConversationAsks(api: fake, now: { AskSamples.now })
+    await asks.load([asking])
+    #expect(asks.slot(for: asking) == nil)
+    await fake.seed(AskSamples.reply)
+    await asks.load([asking])
+    #expect(try card(asks).ask.id == "ask-reply")
+  }
+
+  @Test("a tapped option folds the card and shows as the next turn until the server's memo follows")
+  func optimisticTurn() async throws {
+    let (asks, _) = await make()
+    let card = try card(asks)
+    await card.choose("deploy")
+    #expect(card.phase == .answered)
+    #expect(
+      asks.pendingAnswer(in: [asking]) == PendingReplyAnswer(askID: "ask-reply", text: "Deploy now", isQueued: false))
+    #expect(asks.pendingAnswer(in: [asking, Self.memo("b")]) == nil)
+  }
+
+  @Test("an answer the server cannot be reached for stays as a queued turn and goes out on ready")
+  func failedSend() async throws {
+    let (asks, fake) = await make()
+    await fake.enqueueFailure(.transport(.notConnectedToInternet), for: .answerAsk)
+    let outcome = await asks.answer("Tomorrow, please", in: [asking])
+    #expect(outcome == .answered)
+    #expect(
+      asks.pendingAnswer(in: [asking])
+        == PendingReplyAnswer(askID: "ask-reply", text: "Tomorrow, please", isQueued: true))
+    _ = await asks.handle(.ready)
+    #expect(try card(asks).phase == .answered)
+    #expect(asks.pendingAnswer(in: [asking])?.isQueued == false)
+  }
+
+  @Test("a refused answer reopens the card, shows no turn and gives the text back")
+  func refused() async throws {
+    let (asks, fake) = await make()
+    await fake.enqueueFailure(
+      .server(status: 400, body: ErrorBody(error: .badRequest, message: "no")), for: .answerAsk)
+    let outcome = await asks.answer("Later", in: [asking])
+    #expect(outcome == .rejected)
+    #expect(try card(asks).phase == .open)
+    #expect(asks.pendingAnswer(in: [asking]) == nil)
+  }
+
+  @Test("an ask another device answered first shows no turn of this one")
+  func lostRace() async throws {
+    let (asks, fake) = await make()
+    try await fake.close(
+      askID: "ask-reply", as: .answered, answer: AskAnswer(option: "wait", device: "macbook", at: AskSamples.now))
+    let outcome = await asks.answer("Now", in: [asking])
+    #expect(outcome == .rejected)
+    #expect(try card(asks).phase == .answered)
+    #expect(asks.pendingAnswer(in: [asking]) == nil)
+  }
+
+  @Test("a new turn withdraws the question: the event folds the card")
+  func newTurn() async throws {
+    let (asks, fake) = await make()
+    try await fake.close(askID: "ask-reply", as: .withdrawn)
+    let concerns = await asks.handle(.askUpdated(AskEvent(id: "ask-reply", state: .withdrawn)))
+    #expect(concerns)
+    #expect(try card(asks).phase == .withdrawn)
+  }
+
+  @Test("text is an ordinary reply without an open question that takes it")
+  func notAnAnswer() async throws {
+    let (asks, _) = await make()
+    #expect(await asks.answer("Hello", in: [asking, Self.memo("b")]) == .notAnAnswer)
+    #expect(await asks.answer(String(repeating: "x", count: 2001), in: [asking]) == .notAnAnswer)
+    var optionsOnly = AskSamples.reply
+    optionsOnly.text = .off
+    let (closed, _) = await make(optionsOnly)
+    #expect(await closed.answer("Hello", in: [asking]) == .notAnAnswer)
+  }
+}

@@ -1,4 +1,5 @@
 import CoreGraphics
+import IrisCore
 import SwiftUI
 import Textual
 
@@ -18,18 +19,24 @@ public struct MessageContentView: View {
   private let artifacts: [ArtifactAsset.Key: ArtifactAsset]
   private let onOpenImage: (CGImage) -> Void
   private let textRole: Theme.TextRole
+  private let ask: ReplyAskSlot?
+  private let onOwnAnswer: (() -> Void)?
   @State private var session = StreamSession()
 
   /// `textRole` is the body size of the text blocks (headings, code and lists scale from it): the iPhone's 16 pt `.callout`, the
   /// Mac passes `.footnote` (13 pt).
+  ///
+  /// `ask` is what stands for the reply's `iris-ask` fence: its card after the last block, nothing while the ask is read, and
+  /// with `nil` the fence as code. `onOwnAnswer` is the card's "Own answer" (the conversation's reply bar).
   public init(
     markdown: String, isStreaming: Bool = false, mermaid: [Int: MermaidAsset] = [:],
     artifacts: [ArtifactAsset.Key: ArtifactAsset] = [:], textRole: Theme.TextRole = .callout,
+    ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil,
     onOpenImage: @escaping (CGImage) -> Void = { _ in }
   ) {
     self.init(
       markdown: markdown, isStreaming: isStreaming, isBuffered: true, prepared: nil, mermaid: mermaid,
-      artifacts: artifacts, textRole: textRole, onOpenImage: onOpenImage)
+      artifacts: artifacts, textRole: textRole, ask: ask, onOwnAnswer: onOwnAnswer, onOpenImage: onOpenImage)
   }
 
   /// `isBuffered: false` renders every update at once (the caller paces them); `prepared` renders the given blocks as they
@@ -37,8 +44,11 @@ public struct MessageContentView: View {
   init(
     markdown: String, isStreaming: Bool, isBuffered: Bool, prepared: [IdentifiedBlock]?,
     mermaid: [Int: MermaidAsset] = [:], artifacts: [ArtifactAsset.Key: ArtifactAsset] = [:],
-    textRole: Theme.TextRole = .callout, onOpenImage: @escaping (CGImage) -> Void = { _ in }
+    textRole: Theme.TextRole = .callout, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil,
+    onOpenImage: @escaping (CGImage) -> Void = { _ in }
   ) {
+    self.ask = ask
+    self.onOwnAnswer = onOwnAnswer
     self.markdown = markdown
     self.isStreaming = isStreaming
     self.isBuffered = isBuffered
@@ -50,11 +60,17 @@ public struct MessageContentView: View {
   }
 
   public var body: some View {
-    let blocks = currentBlocks
+    let all = currentBlocks
+    let blocks = all.filter { !isReplacedByCard($0.block) }
     VStack(alignment: .leading, spacing: 0) {
       ForEach(Array(blocks.enumerated()), id: \.element.id) { position, item in
         view(for: item.block)
           .modifier(BlockLead(gap: gap(at: position, in: blocks), role: textRole))
+      }
+      // The question stands at the end of the reply, wherever its fence was written.
+      if !isStreaming, case .card(let card) = ask, all.contains(where: { isReplacedByCard($0.block) }) {
+        AskCard(model: card, showsSender: false, onOwnAnswer: onOwnAnswer)
+          .padding(.top, blocks.isEmpty ? 0 : Theme.Spacing.cozy)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -65,6 +81,12 @@ public struct MessageContentView: View {
       session.restart()
     }
     .onDisappear { session.cancel() }
+  }
+
+  /// The first `iris-ask` fence shows nothing in place while its reply streams, and when the memo has an ask for it.
+  private func isReplacedByCard(_ block: MessageBlock) -> Bool {
+    guard case .ask(let index, _) = block, index == 0 else { return false }
+    return isStreaming || ask != nil
   }
 
   private var currentBlocks: [IdentifiedBlock] {
@@ -104,6 +126,8 @@ public struct MessageContentView: View {
       } else {
         MarkdownBlockView(text: source, textRole: textRole)
       }
+    case .ask(_, let source):
+      MarkdownBlockView(text: source, textRole: textRole)
     case .artifact(let kind, let index, let source):
       ArtifactBlockView(
         kind: kind, source: source, asset: artifacts[ArtifactAsset.Key(kind: kind, index: index)], textRole: textRole)
@@ -233,6 +257,8 @@ extension [MessageBlock] {
         return IdentifiedBlock(id: "table-\(tables)", block: block)
       case .mermaid(let index, _):
         return IdentifiedBlock(id: "mermaid-\(index)", block: block)
+      case .ask(let index, _):
+        return IdentifiedBlock(id: "ask-\(index)", block: block)
       case .artifact(let kind, let index, _):
         return IdentifiedBlock(id: "artifact-\(kind.rawValue)-\(index)", block: block)
       }
