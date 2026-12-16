@@ -135,7 +135,7 @@ make testflight UPLOAD=1                         # destination upload: the expor
 - `altool` is not used (the export uploads). If it is ever needed: `xcrun altool --upload-app -f <ipa> --api-key <id> --api-issuer <issuer> --p8-file-path <file>` (`--api-key`/`--api-issuer`, not the older `--apiKey`; `--p8-file-path` avoids the `~/.private_keys` lookup). **Unverified.**
 - Cloud signing at export is **unverified until the first run**. If it fails with a missing distribution certificate, the script says so: the Team key needs the Admin role (or an Apple Distribution certificate with its private key goes into the mini's login keychain, Account Holder). It never creates certificates.
   The App Group `group.com.jkrumm.iris` must exist in the portal (Account Holder) or the profile does not match the tracked entitlements. The upload also needs the App Store Connect app record for `com.jkrumm.iris`.
-- Poller: `release-hooks.sh` runs this detached after a deploy when `apple/**` changed, weekly otherwise; off without `TESTFLIGHT=1` in `~/.iris/release.env` (docs/release-and-ops.md). A run in progress shows in `~/Library/Logs/iris-release-testflight.log`; one at a time by the Apple lock.
+- Poller: `release-hooks.sh` runs this detached after a deploy when `apple/**` changed and the sha holds a new release-note fragment (or the marker is over 7 days old), and rebuilds weekly with no change; off without `TESTFLIGHT=1` in `~/.iris/release.env` (docs/release-and-ops.md). A run in progress shows in `~/Library/Logs/iris-release-testflight.log`; one at a time by the Apple lock.
 
 ## Mac release (Sparkle)
 

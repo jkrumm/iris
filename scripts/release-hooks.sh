@@ -75,7 +75,7 @@ file_age_secs() {
   print $(( $(date +%s) - m ))
 }
 
-# True when <sha> holds a release-note fragment the marker's SHA does not. --no-renames: a pruned fragment replaced by a similar one counts as an addition.
+# True when <sha> holds a release-note fragment the marker's SHA does not (the same rule as scripts/check-fragment.sh). --no-renames: a pruned fragment replaced by a similar one counts as an addition.
 has_new_fragment() { # <last> <sha>
   [[ -n "$(git -C "$APP_DIR" diff --no-renames --name-only --diff-filter=A "$1" "$2" -- '.changes/unreleased/*.yaml' 2>/dev/null)" ]]
 }

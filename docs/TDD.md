@@ -1576,7 +1576,8 @@ the `IrisCore` dependency when R1 wires them together.
     exit). The upload is the export's `destination upload`; `altool` is not used.
     The Release build registers its APNs token as `production`;
   - the deploy poller starts the build detached when `apple/**` changed on a
-    green master, plus a weekly rebuild (builds expire after 90 days); the
+    green master and the change carries a new release-note fragment (or the last
+    build is over 7 days old), plus a weekly rebuild (builds expire after 90 days); the
     internal group's automatic distribution installs it on the phone, and
     `make device` stays for debugging (docs/release-and-ops.md).
   - First upload 2026-11-06: build `687.498322` of app record `Iris Agents`

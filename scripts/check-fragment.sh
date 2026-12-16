@@ -39,6 +39,7 @@ if [[ ${#offenders[@]} -eq 0 ]]; then
   exit 0
 fi
 
+# What counts as a new fragment must match has_new_fragment in scripts/release-hooks.sh.
 # --no-renames: a branch that prunes a shipped fragment and adds a similar one must still count as an addition.
 added="$(git diff --no-renames --name-only --diff-filter=A "$base" HEAD -- '.changes/unreleased/*.yaml')"
 if [[ -n "$added" ]]; then

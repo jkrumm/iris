@@ -201,8 +201,9 @@ describe.skipIf(!ready)("release-hooks gate", () => {
   it("logs the skip once per sha, not on every tick", async () => {
     const base = await commit("apple/a.swift", "1");
     await setMarker("testflight", base, 13 * HOUR);
+    await setMarker("mac-release", base, 13 * HOUR); // both hooks skip: nothing starts in this live tick
     const head = await commit("apple/a.swift", "2");
-    const live = { DRY_RUN: "0" }; // a skip starts nothing, so the real tick is safe
+    const live = { DRY_RUN: "0" };
     expect(decide(head, live)).toContain("testflight not due at");
     expect(decide(head, live)).not.toContain("testflight not due at");
     const next = await commit("apple/a.swift", "3");
