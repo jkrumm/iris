@@ -256,7 +256,9 @@ private struct ArtifactZoomPresentation: ViewModifier {
           image: item.image,
           title: String(
             localized: "Image", bundle: #bundle, comment: "Title of a picture from a document opened full screen"),
-          onClose: { zoomed = nil })
+          onClose: { zoomed = nil }
+        )
+        .frame(width: Theme.Spacing.macSheetWidth, height: Theme.Spacing.macSheetHeight)
       }
     #endif
   }
