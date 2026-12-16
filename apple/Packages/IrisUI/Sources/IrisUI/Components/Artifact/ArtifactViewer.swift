@@ -206,6 +206,12 @@ private struct ArtifactViewerPage: View {
   }
 }
 
+/// A picture of the document tapped in the viewer.
+struct ZoomedImage: Identifiable {
+  let id = UUID()
+  let image: CGImage
+}
+
 /// The size of a document's text in the viewer, kept across launches.
 enum ArtifactTextSize: String, CaseIterable {
   case small
@@ -238,11 +244,19 @@ private struct ArtifactZoomPresentation: ViewModifier {
   func body(content: Content) -> some View {
     #if os(iOS)
       content.fullScreenCover(item: $zoomed) { item in
-        ArtifactImageViewer(zoomed: item) { zoomed = nil }
+        ZoomableImageView(
+          image: item.image,
+          title: String(
+            localized: "Image", bundle: #bundle, comment: "Title of a picture from a document opened full screen"),
+          onClose: { zoomed = nil })
       }
     #else
       content.sheet(item: $zoomed) { item in
-        ArtifactImageViewer(zoomed: item) { zoomed = nil }
+        ZoomableImageView(
+          image: item.image,
+          title: String(
+            localized: "Image", bundle: #bundle, comment: "Title of a picture from a document opened full screen"),
+          onClose: { zoomed = nil })
       }
     #endif
   }

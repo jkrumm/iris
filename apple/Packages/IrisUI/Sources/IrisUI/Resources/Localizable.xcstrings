@@ -313,7 +313,7 @@
       }
     },
     "Image" : {
-      "comment" : "VoiceOver label of a picture opened full screen from a document",
+      "comment" : "Title of a picture from a document opened full screen",
       "localizations" : {
         "de" : {
           "stringUnit" : {
