@@ -128,8 +128,10 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
             FakePipelineUploader(
               base: APIOutboxUploader(client: fake, created: created),
               pipeline: FakePipeline(client: fake, step: Self.fakePipelineStep(arguments)))),
-          // A slow first retry: a queued item stays visible until "retry now", whatever the speed of the test runner.
-          policy: OutboxPolicy(baseDelay: 30), events: DeviceLogCaptureEvents(), deletesFilesWhenDone: false))
+          // No automatic retry within a test: a queued item stays queued until "retry now". 30 s was not enough, a hosted
+          // runner spent that long between two queries.
+          policy: OutboxPolicy(baseDelay: 3600, maxDelay: 3600), events: DeviceLogCaptureEvents(),
+          deletesFilesWhenDone: false))
       let service = OutboxService(stack: stack, created: created)
       outbox = service
       micRules = MicRulesModel(routes: stack.routes)
