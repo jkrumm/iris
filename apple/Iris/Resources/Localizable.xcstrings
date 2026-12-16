@@ -2303,6 +2303,22 @@
         }
       }
     },
+    "Transcribe (short title)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkript"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe"
+          }
+        }
+      }
+    },
     "Transcribe recorder" : {
       "localizations" : {
         "de" : {
