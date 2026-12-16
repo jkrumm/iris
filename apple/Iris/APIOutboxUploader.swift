@@ -117,6 +117,8 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
       return PermanentTransferError(message, httpStatus: 422, code: APIErrorCode.missingSegments.rawValue)
     case .tooLarge(let message, _):
       return PermanentTransferError(message, httpStatus: 413, code: APIErrorCode.tooLarge.rawValue)
+    // A closed ask is a final answer: no retry changes it.
+    case .askClosed(let message, _): return PermanentTransferError(message)
     case .notScripted(let call): return PermanentTransferError("not scripted: \(call)")
     }
   }
