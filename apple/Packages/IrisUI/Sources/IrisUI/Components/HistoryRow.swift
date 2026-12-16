@@ -44,26 +44,16 @@ public struct HistoryRow: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
-      HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.rowColumnGap) {
-        statusLine
-        Spacer(minLength: Theme.Spacing.rowColumnGap)
-        if isThread {
-          Image(systemName: "text.bubble")
-            .foregroundStyle(Theme.Ink.faint)
-            .accessibilityHidden(true)
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.rowColumnGap) {
+          statusLine(stacked: false)
+          Spacer(minLength: Theme.Spacing.rowColumnGap)
+          marks
         }
-        if isFavorite {
-          Image(systemName: "star.fill")
-            .foregroundStyle(Theme.Status.warn)
-            .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
+          statusLine(stacked: true)
+          HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.rowColumnGap) { marks }
         }
-        if isDone {
-          Image(systemName: "checkmark.circle.fill")
-            .foregroundStyle(Theme.Status.good)
-            .accessibilityHidden(true)
-        }
-        Text(verbatim: timeText)
-          .foregroundStyle(Theme.Ink.faint)
       }
       .themeFont(.caption)
       Text(verbatim: headline)
@@ -83,7 +73,30 @@ public struct HistoryRow: View {
     .accessibilityValue(accessibilityValue)
   }
 
-  @ViewBuilder private var statusLine: some View {
+  /// The trailing marks and the time; they sit beside the status when it fits, under it when it does not.
+  @ViewBuilder private var marks: some View {
+    if isThread {
+      Image(systemName: "text.bubble")
+        .foregroundStyle(Theme.Ink.faint)
+        .accessibilityHidden(true)
+    }
+    if isFavorite {
+      Image(systemName: "star.fill")
+        .foregroundStyle(Theme.Status.warn)
+        .accessibilityHidden(true)
+    }
+    if isDone {
+      Image(systemName: "checkmark.circle.fill")
+        .foregroundStyle(Theme.Status.good)
+        .accessibilityHidden(true)
+    }
+    Text(verbatim: timeText)
+      .foregroundStyle(Theme.Ink.faint)
+      .fixedSize()
+  }
+
+  /// Stacked, an in-flight label gets a line of its own, so a long word wraps inside the full row width.
+  @ViewBuilder private func statusLine(stacked: Bool) -> some View {
     switch status {
     case .settled(let kind, let dot, let duration):
       HStack(spacing: Theme.Spacing.snug) {
@@ -98,17 +111,18 @@ public struct HistoryRow: View {
       }
       .foregroundStyle(Theme.Ink.muted)
     case .inFlight(let kind, let dot, let label, let progress):
-      HStack(spacing: Theme.Spacing.snug) {
-        Dot(color: dot)
-        Text(verbatim: kind)
-          .fontWeight(.semibold)
-          .foregroundStyle(Theme.Ink.secondary)
-        Text(verbatim: "·")
-          .foregroundStyle(Theme.Ink.muted)
-        Text(verbatim: label)
-          .fontWeight(.semibold)
-          .foregroundStyle(Theme.Accent.tint)
-        if let progress { StepProgressDashes(progress: progress) }
+      if stacked {
+        VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
+          HStack(spacing: Theme.Spacing.snug) { kindText(kind, dot: dot) }
+          HStack(spacing: Theme.Spacing.snug) { labelText(label, progress: progress) }
+        }
+      } else {
+        HStack(spacing: Theme.Spacing.snug) {
+          kindText(kind, dot: dot)
+          Text(verbatim: "·")
+            .foregroundStyle(Theme.Ink.muted)
+          labelText(label, progress: progress)
+        }
       }
     case .alert(let label, let color), .recording(let label, let color):
       HStack(spacing: Theme.Spacing.snug) {
@@ -118,6 +132,20 @@ public struct HistoryRow: View {
           .foregroundStyle(color)
       }
     }
+  }
+
+  @ViewBuilder private func kindText(_ kind: String, dot: Color) -> some View {
+    Dot(color: dot)
+    Text(verbatim: kind)
+      .fontWeight(.semibold)
+      .foregroundStyle(Theme.Ink.secondary)
+  }
+
+  @ViewBuilder private func labelText(_ label: String, progress: StepProgress?) -> some View {
+    Text(verbatim: label)
+      .fontWeight(.semibold)
+      .foregroundStyle(Theme.Accent.tint)
+    if let progress { StepProgressDashes(progress: progress) }
   }
 
   private var accessibilityValue: String {

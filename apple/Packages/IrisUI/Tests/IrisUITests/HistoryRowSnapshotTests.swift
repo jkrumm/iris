@@ -71,6 +71,28 @@
         width: 390, height: 100)
     }
 
+    @Test("at accessibility XL the status label keeps its word whole", .tags(.snapshot))
+    func inFlightAccessibilityXL() {
+      SnapshotSupport.assertLightAndDark(
+        row(
+          .inFlight(kind: "Answer", dot: KindPalette.color(forKind: "Answer"), label: "Wird ausgeführt"),
+          headline: "Wochenplan abgestimmt, Release am Donnerstag", time: "9:46"
+        )
+        .dynamicTypeSize(.accessibility3),
+        width: 390, height: 260)
+    }
+
+    @Test("at accessibility5 the status label still keeps its words whole", .tags(.snapshot))
+    func inFlightAccessibility5() {
+      SnapshotSupport.assertLightAndDark(
+        row(
+          .inFlight(kind: "Answer", dot: KindPalette.color(forKind: "Answer"), label: "Wird ausgeführt"),
+          headline: "Wochenplan abgestimmt, Release am Donnerstag", time: "9:46"
+        )
+        .dynamicTypeSize(.accessibility5),
+        width: 390, height: 360)
+    }
+
     @Test("a recording row shows a red dot and the take's title, no kind", .tags(.snapshot))
     func recording() {
       SnapshotSupport.assertLightAndDark(
