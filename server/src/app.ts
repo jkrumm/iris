@@ -1,5 +1,6 @@
 import { createHealth, type Health } from "basalt-server/lifecycle";
 import type { NamedToken } from "basalt-server/tokens";
+import { requestSpan } from "basalt-server/elysia";
 import { Elysia } from "elysia";
 import { autoHead } from "elysia/auto-head";
 import type { MemoMedia } from "./memo/media.js";
@@ -12,7 +13,6 @@ import { eventRoutes } from "./http/events.js";
 import { mediaRoutes } from "./http/media.js";
 import { memoRoutes } from "./http/memos.js";
 import { notifyRoutes } from "./http/notify.js";
-import { requestTelemetry } from "./http/request-telemetry.js";
 import { threadRoutes } from "./http/threads.js";
 import { HealthResponse, WhoamiResponse } from "./http/schemas.js";
 import { statsRoutes } from "./http/stats.js";
@@ -54,7 +54,7 @@ export function createApp(deps: AppDeps) {
   const auth = deviceAuth(deps.deviceTokens);
   const { memos, stats, devices, media, telemetry, notifier } = deps;
   return new Elysia()
-    .use(requestTelemetry)
+    .use(requestSpan({ ignorePaths: ["/health"] }))
     .use(httpErrors((request) => requestDevice(deps.deviceTokens, request) !== null))
     .use(autoHead())
     .get("/health", { response: { 200: HealthResponse, 503: HealthResponse } }, ({ set }) => {

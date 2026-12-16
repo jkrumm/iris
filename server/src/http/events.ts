@@ -3,7 +3,6 @@ import { isResultReady } from "../memo/memo.js";
 import type { ReplyProgress } from "../memo/progress.js";
 import type { MemoService } from "../memo/service.js";
 import { log } from "../telemetry/log.js";
-import { recordSpan } from "../telemetry/trace.js";
 import type { deviceAuth } from "./auth.js";
 import { activityJson, deltaJson, eventJson } from "./serialize.js";
 
@@ -18,10 +17,9 @@ const noop = (_reason?: string) => {};
  * There is no replay: a reconnecting client refetches the list (and a memo's `partialReply`). Unsubscribe and timer cleanup run exactly
  * once, whether the client cancels the stream or the request aborts.
  *
- * Telemetry: `sse.opened` (a log line) says how many streams are open now and whether the device has opened one before in this
- * process (a reconnect); the stream's span, named `GET /v1/events` like the request span, is recorded on close with its lifetime,
- * the count left open and why it ended.
- * The device name only keys that in-memory memory of reconnects, it is never an attribute.
+ * Telemetry: the stream's span is `requestSpan`'s, one span from the request to the close. `sse.opened` and `sse.closed` are log
+ * lines with `open_streams` (open now), `reconnect` (the device has opened a stream before in this process) and, on close,
+ * `close_reason`. The device name only keys that in-memory memory of reconnects, it is never an attribute.
  */
 export function eventRoutes(params: {
   memos: MemoService;
@@ -36,12 +34,10 @@ export function eventRoutes(params: {
   let openStreams = 0;
   const devicesSeen = new Set<string>();
 
-  return new Elysia().use(auth).get("/events", ({ request, server, device, route, path }) => {
+  return new Elysia().use(auth).get("/events", ({ request, server, device }) => {
     // SSE is idle by design; the keepalive, not Bun's idle timeout, decides when it is dead.
     server?.timeout(request, 0);
-    const template = route ?? path;
     let cleanup: (reason?: string) => void = noop;
-    const openedAt = performance.now();
     const key = device;
     const reconnect = devicesSeen.has(key);
     devicesSeen.add(key);
@@ -79,18 +75,7 @@ export function eventRoutes(params: {
           if (closed) return;
           closed = true;
           openStreams--;
-          recordSpan({
-            name: `${request.method} ${template}`,
-            kind: "server",
-            durationMs: performance.now() - openedAt,
-            attrs: {
-              "http.request.method": request.method,
-              "http.route": template,
-              open_streams: openStreams,
-              reconnect,
-              close_reason: reason,
-            },
-          });
+          log("sse.closed", { open_streams: openStreams, reconnect, close_reason: reason });
           unsubscribe();
           unsubscribeProgress?.();
           clearInterval(timer);

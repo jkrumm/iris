@@ -2,14 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { SeverityNumber, SpanStatusCode } from "basalt-server/telemetry";
 import { lifecycleConsole, log } from "./log.js";
 import { recorded } from "./test-support.js";
-import {
-  getActiveSpan,
-  recordSpan,
-  spanWindow,
-  traceIdFromMemoId,
-  withRootSpan,
-  withSpan,
-} from "./trace.js";
+import { getActiveSpan, traceIdFromMemoId, withRootSpan, withSpan } from "./trace.js";
 
 const MEMO = "0189d4f1-2a3b-4c5d-8e9f-a0b1c2d3e4f5";
 
@@ -79,18 +72,6 @@ describe("spans", () => {
       { code: SpanStatusCode.OK },
       { code: SpanStatusCode.ERROR, message: "kaboom" },
     ]);
-  });
-
-  it("records an ended span with its status", async () => {
-    const { spans } = await recorded(async () => {
-      recordSpan({ name: "GET /health", durationMs: 5, error: "HTTP 503" });
-    });
-    expect(spans[0]?.status).toEqual({ code: SpanStatusCode.ERROR, message: "HTTP 503" });
-  });
-
-  it("starts an ended span its duration before now, never after it", () => {
-    expect(spanWindow(30, 1000)).toEqual({ startTime: 970, endTime: 1000 });
-    expect(spanWindow(-5, 1000)).toEqual({ startTime: 1000, endTime: 1000 });
   });
 });
 

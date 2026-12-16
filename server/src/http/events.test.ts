@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import { markFailed, seedMemo, captureLogs } from "../memo/test-support.js";
-import type { RecordedSpan } from "basalt-server/test";
 import { recorded } from "../telemetry/test-support.js";
 import { call, fakeHandlers, testApp } from "./test-support.js";
 
@@ -168,75 +167,57 @@ describe("GET /v1/events", () => {
   });
 });
 
-const streamSpans = (spans: readonly RecordedSpan[]) =>
-  spans
-    .filter((s) => s.name === "GET /v1/events" && "close_reason" in s.attributes)
-    .map((s) => s.attributes);
+/** The spans and OTLP records of `work`, and the console lines it wrote. */
+const recordedLines = (work: () => Promise<unknown>) => recorded(() => captureLogs(work));
+
+const closedLines = (lines: readonly Record<string, unknown>[]) =>
+  lines
+    .filter((l) => l["event"] === "sse.closed")
+    .map((l) => [l["open_streams"], l["reconnect"], l["close_reason"]]);
 
 describe("GET /v1/events telemetry", () => {
-  it("counts open streams, marks a second stream of a device a reconnect and records each stream's end", async () => {
+  it("counts open streams, marks a second stream of a device a reconnect and logs each stream's end", async () => {
     const { app } = testApp({ sseKeepaliveMs: 1000 });
-    const { spans } = await recorded(async () => {
-      const { lines } = await captureLogs(async () => {
-        const first = await call(app, { path: "/v1/events" });
-        const second = await call(app, { path: "/v1/events" });
-        await first.body?.cancel();
-        await second.body?.cancel();
-      });
-      const opened = lines.filter((l) => l["event"] === "sse.opened");
-      expect(opened.map((l) => [l["open_streams"], l["reconnect"]])).toEqual([
-        [1, false],
-        [2, true],
-      ]);
+    const { spans, logs, result } = await recordedLines(async () => {
+      const first = await call(app, { path: "/v1/events" });
+      const second = await call(app, { path: "/v1/events" });
+      await first.body?.cancel();
+      await second.body?.cancel();
     });
-    expect(streamSpans(spans)).toEqual([
-      {
-        "http.request.method": "GET",
-        "http.route": "/v1/events",
-        open_streams: 1,
-        reconnect: false,
-        close_reason: "cancel",
-      },
-      {
-        "http.request.method": "GET",
-        "http.route": "/v1/events",
-        open_streams: 0,
-        reconnect: true,
-        close_reason: "cancel",
-      },
+    const opened = result.lines.filter((l) => l["event"] === "sse.opened");
+    expect(opened.map((l) => [l["open_streams"], l["reconnect"]])).toEqual([
+      [1, false],
+      [2, true],
     ]);
-    // The device's name never reaches a record.
-    expect(JSON.stringify(spans)).not.toContain("iphone");
+    expect(closedLines(result.lines)).toEqual([
+      [1, false, "cancel"],
+      [0, true, "cancel"],
+    ]);
+    // One span per stream, the request's own, and the device's name never reaches a record.
+    expect(spans.filter((s) => s.name === "GET /v1/events")).toHaveLength(2);
+    expect(JSON.stringify([spans, logs, result.lines])).not.toContain("iphone");
   });
 
-  it("records an aborted request's end as abort", async () => {
+  it("logs an aborted request's end as abort", async () => {
     const { app } = testApp({ sseKeepaliveMs: 1000 });
-    const { spans } = await recorded(async () => {
+    const { result } = await recordedLines(async () => {
       const controller = new AbortController();
       const res = await call(app, { path: "/v1/events", signal: controller.signal });
       controller.abort();
       await Bun.sleep(10);
       await res.body?.cancel().catch(() => undefined);
     });
-    expect(streamSpans(spans)[0]).toMatchObject({ close_reason: "abort" });
+    expect(closedLines(result.lines)).toEqual([[0, false, "abort"]]);
   });
 
   it("ends every open stream when the server drains", async () => {
     const closing = new AbortController();
     const { app } = testApp({ sseKeepaliveMs: 1000, closing: closing.signal });
-    const { spans } = await recorded(async () => {
+    const { result } = await recordedLines(async () => {
       const res = await call(app, { path: "/v1/events" });
       closing.abort();
       expect(await res.text()).toBe("event: ready\ndata: {}\n\n");
     });
-    expect(streamSpans(spans)).toEqual([
-      {
-        "http.request.method": "GET",
-        "http.route": "/v1/events",
-        open_streams: 0,
-        reconnect: false,
-        close_reason: "shutdown",
-      },
-    ]);
+    expect(closedLines(result.lines)).toEqual([[0, false, "shutdown"]]);
   });
 });

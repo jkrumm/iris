@@ -92,36 +92,6 @@ export function withRootSpan<T>(
   });
 }
 
-/** When a span that has already ended started and ended, in epoch milliseconds. */
-export function spanWindow(durationMs: number, now: number = Date.now()) {
-  return { startTime: now - Math.max(0, durationMs), endTime: now };
-}
-
-/**
- * Records a span that has already ended: its duration is known, nothing runs inside it (an HTTP request, a long-lived
- * stream's close). It is a root span of its own trace unless called inside `withSpan`; `error` marks it errored.
- */
-export function recordSpan(params: {
-  name: string;
-  kind?: Kind;
-  durationMs: number;
-  attrs?: SpanAttributes;
-  error?: string;
-}): void {
-  const { startTime, endTime } = spanWindow(params.durationMs);
-  const span = tracer().startSpan(params.name, {
-    kind: KINDS[params.kind ?? "internal"],
-    attributes: present(params.attrs),
-    startTime,
-  });
-  span.setStatus(
-    params.error === undefined
-      ? { code: SpanStatusCode.OK }
-      : { code: SpanStatusCode.ERROR, message: params.error },
-  );
-  span.end(endTime);
-}
-
 /**
  * The 32-hex trace id of a memo UUID (dashes stripped). An id that is not UUID-shaped gets a random trace id.
  */
