@@ -4,30 +4,10 @@ import { configured, MemoError } from "../memo/errors.js";
 import { TELEMETRY_MAX_BYTES, TELEMETRY_MAX_RECORDS } from "../telemetry/limits.js";
 import type { TelemetryRelay } from "../telemetry/relay.js";
 import type { deviceAuth } from "./auth.js";
+import { readBoundedBytes } from "./read-bounded.js";
 import { ErrorBody, TelemetryBatch, TelemetryResponse, TooLargeError } from "./schemas.js";
 
 const checkBatch = Compile(TelemetryBatch);
-
-/** Reads the body up to `max` bytes, stopping the stream as soon as it is over. */
-async function readBounded(request: Request, max: number): Promise<string> {
-  const tooLarge = () =>
-    new MemoError("too_large", `telemetry batch exceeds ${max} bytes`, { maxBytes: max });
-  if (Number(request.headers.get("content-length")) > max) throw tooLarge();
-
-  const reader = request.body?.getReader();
-  if (!reader) return "";
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (let part = await reader.read(); !part.done; part = await reader.read()) {
-    total += part.value.byteLength;
-    if (total > max) {
-      await reader.cancel();
-      throw tooLarge();
-    }
-    chunks.push(part.value);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
 
 function parseBatch(text: string) {
   let json: unknown;
@@ -66,7 +46,11 @@ export function telemetryRoutes(deps: {
     },
     async ({ request, device, set }) => {
       const relay = configured(telemetry, "telemetry");
-      const batch = parseBatch(await readBounded(request, TELEMETRY_MAX_BYTES));
+      const batch = parseBatch(
+        Buffer.from(
+          await readBoundedBytes(request, TELEMETRY_MAX_BYTES, "telemetry batch"),
+        ).toString("utf8"),
+      );
       if (batch.spans.length + batch.logs.length > TELEMETRY_MAX_RECORDS) {
         throw new MemoError(
           "bad_request",

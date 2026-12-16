@@ -3,6 +3,7 @@ import { MemoError } from "../memo/errors.js";
 import type { ReplyProgress } from "../memo/progress.js";
 import type { MemoService } from "../memo/service.js";
 import type { deviceAuth } from "./auth.js";
+import { readBoundedBytes } from "./read-bounded.js";
 import {
   CompleteBody,
   CreateMemoBody,
@@ -26,37 +27,6 @@ import { collapsedMemoJson, detailJson, memoJson } from "./serialize.js";
 const DEFAULT_WAIT_SECONDS = 0;
 const MAX_WAIT_SECONDS = 600;
 const SEGMENT_TYPES = new Set(["audio/mp4", "application/octet-stream"]);
-
-/**
- * Reads the request body into one buffer, giving up the moment it exceeds `max` bytes. The
- * Content-Length header is only a shortcut: a client can lie, so the byte count is the guard.
- */
-async function readBounded(request: Request, max: number): Promise<Uint8Array> {
-  const tooLarge = () =>
-    new MemoError("too_large", `segment exceeds ${max} bytes`, { maxBytes: max });
-  const declared = Number(request.headers.get("content-length"));
-  if (declared > max) throw tooLarge();
-
-  const reader = request.body?.getReader();
-  if (!reader) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (let part = await reader.read(); !part.done; part = await reader.read()) {
-    total += part.value.byteLength;
-    if (total > max) {
-      await reader.cancel();
-      throw tooLarge();
-    }
-    chunks.push(part.value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
-}
 
 const clampWait = (wait: number | undefined) =>
   Math.min(Math.max(wait ?? DEFAULT_WAIT_SECONDS, 0), MAX_WAIT_SECONDS);
@@ -143,7 +113,7 @@ export function memoRoutes(deps: {
         if (type && !SEGMENT_TYPES.has(type)) {
           throw new MemoError("bad_request", "content-type must be audio/mp4 or octet-stream");
         }
-        const bytes = await readBounded(request, memos.maxSegmentBytes);
+        const bytes = await readBoundedBytes(request, memos.maxSegmentBytes, "segment");
         await memos.putSegment({ id: params.id, index: Number(params.n), bytes });
         set.status = 200;
       },
