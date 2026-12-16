@@ -68,7 +68,14 @@ let fixtureTypes: [String: RoundTrip] = [
 ///
 /// - `telemetry.*` (`POST /v1/telemetry`): `IrisTelemetry`, its `FixtureConformanceTests`.
 /// - `notify.*` (`POST /v1/notify`): server-only, sent by agents, never by an app.
-let decodedElsewhere: Set<String> = ["telemetry.request", "telemetry.response", "notify.request", "notify.response"]
+/// - `asks.*`, `error.ask-closed` and `events.ask-updated` (`/v1/asks`): no Swift type yet; the app's ask card maps them here
+///   when it decodes them.
+let decodedElsewhere: Set<String> = [
+  "telemetry.request", "telemetry.response", "notify.request", "notify.response",
+  "asks.create.request", "asks.create.response", "asks.list.query", "asks.list.response", "asks.detail.query",
+  "asks.detail.response", "asks.answer.request", "asks.answer.response", "asks.withdraw.response",
+  "asks.outcome.request", "asks.outcome.response", "error.ask-closed", "events.ask-updated",
+]
 
 @Suite("Contract fixtures")
 struct FixtureConformanceTests {

@@ -1,0 +1,48 @@
+{
+  "id": "c2d8b6e4-71a5-4f0e-9b3c-5e8a1d4f7c96",
+  "from": "reports",
+  "question": "Raise the monthly quota to 500 runs?",
+  "context": null,
+  "attachment": {
+    "type": "stat",
+    "title": "Usage this month",
+    "items": [
+      {
+        "label": "Used",
+        "value": 412,
+        "unit": "runs"
+      },
+      {
+        "label": "Quota",
+        "value": 400,
+        "unit": "runs",
+        "hint": "Over by 12"
+      }
+    ]
+  },
+  "options": [
+    {
+      "id": "raise",
+      "label": "Raise to 500",
+      "detail": null,
+      "recommended": true,
+      "destructive": false
+    },
+    {
+      "id": "keep",
+      "label": "Keep 400",
+      "detail": null,
+      "recommended": false,
+      "destructive": false
+    }
+  ],
+  "text": "none",
+  "fallback": null,
+  "expiresAt": null,
+  "url": null,
+  "state": "open",
+  "createdAt": "2026-12-16T11:15:30.000Z",
+  "closedAt": null,
+  "answer": null,
+  "outcome": null
+}

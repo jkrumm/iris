@@ -1,9 +1,16 @@
 import { t } from "elysia";
 import type { TSchema } from "typebox";
-import { z } from "zod";
-import { ShowSpec } from "../memo/reply-artifacts.js";
+import { showSpecJsonSchema } from "../memo/show-spec-schema.js";
 import {
   ActivityTokenBody,
+  AnswerAskBody,
+  Ask,
+  AskClosedError,
+  AskEventPayload,
+  AskList,
+  AskListQuery,
+  AskOutcomeBody,
+  CreateAskBody,
   CompleteBody,
   CreateMemoBody,
   CreateTextMemoBody,
@@ -69,6 +76,17 @@ export const CONTRACT_SCHEMAS: Record<string, TSchema> = {
   "threads.detail.response": ThreadDetail,
   "devices.register.request": RegisterDeviceBody,
   "devices.register.response": Device,
+  "asks.create.request": CreateAskBody,
+  "asks.create.response": Ask,
+  "asks.list.query": AskListQuery,
+  "asks.list.response": AskList,
+  "asks.detail.query": ResultQuery,
+  "asks.detail.response": Ask,
+  "asks.answer.request": AnswerAskBody,
+  "asks.answer.response": Ask,
+  "asks.withdraw.response": Ask,
+  "asks.outcome.request": AskOutcomeBody,
+  "asks.outcome.response": Ask,
   "notify.request": NotifyBody,
   "notify.response": NotifyResponse,
   "telemetry.request": TelemetryBatch,
@@ -80,12 +98,14 @@ export const CONTRACT_SCHEMAS: Record<string, TSchema> = {
   error: ErrorBody,
   "error.missing-segments": MissingSegmentsError,
   "error.too-large": TooLargeError,
+  "error.ask-closed": AskClosedError,
   // SSE `data:` payloads. `ready` carries an empty object.
   "events.ready": t.Object({}, { maxProperties: 0 }),
   "events.memo-updated": MemoEventPayload,
   "events.memo-done": MemoEventPayload,
   "events.memo-delta": MemoDeltaPayload,
   "events.memo-activity": MemoActivityPayload,
+  "events.ask-updated": AskEventPayload,
   // Push payloads the server sends to APNs and the apps decode.
   "liveactivity.content-state": ContentState,
   "push.alert": AlertPayload,
@@ -96,5 +116,5 @@ export const CONTRACT_SCHEMAS: Record<string, TSchema> = {
  * name. Unknown keys stay rejected (`additionalProperties: false`): a spec is a contract the clients render, not a body they skip.
  */
 export const JSON_SCHEMA_CONTRACTS: Record<string, object> = {
-  "artifacts.show-spec": z.toJSONSchema(ShowSpec, { target: "draft-2020-12", io: "input" }),
+  "artifacts.show-spec": showSpecJsonSchema(),
 };

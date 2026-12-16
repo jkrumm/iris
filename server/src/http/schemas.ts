@@ -1,6 +1,14 @@
 import { t } from "elysia";
+import {
+  ASK_STATES,
+  ASK_TEXT_MODES,
+  MAX_ANSWER_TEXT,
+  MAX_ASK_OPTIONS,
+  OUTCOME_TONES,
+} from "../ask/ask.js";
 import { MEMO_ERROR_CODES } from "../memo/errors.js";
 import { MEMO_MODES, MEMO_STATES, STEPS, THREAD_KINDS } from "../memo/memo.js";
+import { showSpecJsonSchema } from "../memo/show-spec-schema.js";
 import { SPEECH_VARIANTS } from "../memo/speech-text.js";
 import { APNS_ENVS, PLATFORMS } from "../ports/devices.js";
 import { TELEMETRY_MAX_RECORDS } from "../telemetry/limits.js";
@@ -417,3 +425,127 @@ export const NotifyBody = t.Object({
 });
 
 export const NotifyResponse = t.Object({ delivered: Int });
+
+// ── Asks ─────────────────────────────────────────────────────────────────────
+
+// An ISO 8601 instant with a zone (`Z` or `+01:00`); stored and answered as UTC with milliseconds.
+const AskTime = t.String({
+  pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:\\d{2})$",
+});
+const AskOptionId = t.String({ minLength: 1, maxLength: 40, pattern: "^[A-Za-z0-9._-]+$" });
+
+/**
+ * An ask's attachment: one `iris-show` spec (`contracts/schema/artifacts.show-spec.json`, 64 KiB), or a document within the
+ * `iris-doc` limits (title 1..200, content up to 200 KiB).
+ */
+const AskAttachment = t.Union([
+  t.Object({
+    format: t.UnionEnum(["markdown", "html"]),
+    title: t.String({ minLength: 1, maxLength: 200 }),
+    content: t.String({ minLength: 1 }),
+  }),
+  t.Unsafe<Record<string, unknown>>(showSpecJsonSchema()),
+]);
+
+/**
+ * `POST /v1/asks`. The schema checks the shapes; the server refuses with a message that says how to fix it: a question not ending
+ * in "?", one option, no options without text "required", two recommended, duplicate option ids or labels, a fallback naming no
+ * option or a destructive one, a time in the past.
+ */
+export const CreateAskBody = t.Object({
+  /** Idempotent per token: the same key and body answer the stored ask (200), another body 409. */
+  key: t.String({ minLength: 1, maxLength: 128 }),
+  /** The sender's shown name. */
+  from: t.String({ minLength: 1, maxLength: 40 }),
+  question: t.String({ minLength: 1, maxLength: 160 }),
+  /** Markdown. */
+  context: t.Optional(t.String({ minLength: 1, maxLength: 4000 })),
+  attachment: t.Optional(AskAttachment),
+  options: t.Optional(
+    t.Array(
+      t.Object({
+        id: AskOptionId,
+        label: t.String({ minLength: 1, maxLength: 40 }),
+        detail: t.Optional(t.String({ minLength: 1, maxLength: 140 })),
+        recommended: t.Optional(t.Boolean()),
+        destructive: t.Optional(t.Boolean()),
+      }),
+      { maxItems: MAX_ASK_OPTIONS },
+    ),
+  ),
+  // `UnionEnum` defaults a missing value to its first member; a missing `text` is "optional", which the server applies.
+  text: t.Optional(t.UnionEnum([...ASK_TEXT_MODES], { default: undefined })),
+  /** What the sender does unanswered, at `at`: Iris shows it and lapses the ask then; it applies nothing. */
+  fallback: t.Optional(t.Object({ option: AskOptionId, at: AskTime })),
+  expiresAt: t.Optional(AskTime),
+  url: t.Optional(t.String({ maxLength: 2048, pattern: "^https?://" })),
+});
+
+const AskAnswer = t.Object({
+  option: Nullable(t.String()),
+  text: Nullable(t.String()),
+  /** The device that answered. */
+  device: t.String(),
+  at: t.String(),
+});
+
+/**
+ * An ask as every client reads it. `state`: `open`, `answered`, `lapsed` (its fallback or expiry time passed; the sender applies
+ * its own fallback) or `withdrawn` (the sender took it back). `outcome` is what the sender reported came of it.
+ */
+export const Ask = t.Object({
+  id: t.String(),
+  from: t.String(),
+  question: t.String(),
+  context: Nullable(t.String()),
+  attachment: Nullable(AskAttachment),
+  options: t.Array(
+    t.Object({
+      id: t.String(),
+      label: t.String(),
+      detail: Nullable(t.String()),
+      recommended: t.Boolean(),
+      destructive: t.Boolean(),
+    }),
+  ),
+  text: t.UnionEnum([...ASK_TEXT_MODES]),
+  fallback: Nullable(t.Object({ option: t.String(), at: t.String() })),
+  expiresAt: Nullable(t.String()),
+  url: Nullable(t.String()),
+  state: t.UnionEnum([...ASK_STATES]),
+  createdAt: t.String(),
+  closedAt: Nullable(t.String()),
+  answer: Nullable(AskAnswer),
+  outcome: Nullable(
+    t.Object({ text: t.String(), tone: t.UnionEnum([...OUTCOME_TONES]), at: t.String() }),
+  ),
+});
+
+/** Open asks first, the soonest fallback or expiry first (none last), then every other ask oldest first. */
+export const AskList = t.Object({ items: t.Array(Ask) });
+
+export const AskListQuery = t.Object({
+  state: t.Optional(t.UnionEnum([...ASK_STATES], { default: undefined })),
+});
+export const AskIdParams = t.Object({ id: t.String() });
+
+/** At least an option or a text, as the ask's `text` allows; a blank text counts as none. */
+export const AnswerAskBody = t.Object({
+  option: t.Optional(AskOptionId),
+  text: t.Optional(t.String({ minLength: 1, maxLength: MAX_ANSWER_TEXT })),
+});
+
+export const AskOutcomeBody = t.Object({
+  text: t.String({ minLength: 1, maxLength: 200 }),
+  tone: t.UnionEnum([...OUTCOME_TONES], { default: undefined }),
+});
+
+/** 409 of an answer or a withdraw: `conflict` when another answer stands, `bad_state` when the ask is closed otherwise; `ask` as it stands. */
+export const AskClosedError = t.Object({
+  error: t.UnionEnum(["conflict", "bad_state"]),
+  message: t.String(),
+  ask: Ask,
+});
+
+/** `ask.updated` on `GET /events`: an ask was created, closed or got an outcome; clients refetch it. */
+export const AskEventPayload = t.Object({ id: t.String(), state: t.UnionEnum([...ASK_STATES]) });

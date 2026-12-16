@@ -1,0 +1,51 @@
+{
+  "id": "5f0c2a9e-8d3b-4f61-a2c7-1e9b4d6f3a20",
+  "from": "builder",
+  "question": "Deploy build 1742 to production?",
+  "context": "All checks are green. The release changes the **upload retry** and adds two strings.",
+  "attachment": {
+    "format": "markdown",
+    "title": "Release notes",
+    "content": "## Build 1742\n\n- Upload retry waits longer on a weak network.\n- Two new strings in the settings."
+  },
+  "options": [
+    {
+      "id": "deploy",
+      "label": "Deploy now",
+      "detail": "Starts the rollout; it takes about four minutes.",
+      "recommended": true,
+      "destructive": false
+    },
+    {
+      "id": "wait",
+      "label": "Wait until tomorrow",
+      "detail": "Keeps the current build live.",
+      "recommended": false,
+      "destructive": false
+    },
+    {
+      "id": "discard",
+      "label": "Discard the build",
+      "detail": null,
+      "recommended": false,
+      "destructive": true
+    }
+  ],
+  "text": "optional",
+  "fallback": {
+    "option": "wait",
+    "at": "2026-12-16T18:00:00.000Z"
+  },
+  "expiresAt": "2026-12-17T08:00:00.000Z",
+  "url": "https://example.com/builds/1742",
+  "state": "answered",
+  "createdAt": "2026-12-16T14:02:11.250Z",
+  "closedAt": "2026-12-16T14:09:40.120Z",
+  "answer": {
+    "option": "deploy",
+    "text": null,
+    "device": "iphone",
+    "at": "2026-12-16T14:09:40.120Z"
+  },
+  "outcome": null
+}

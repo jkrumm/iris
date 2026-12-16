@@ -1,4 +1,5 @@
 import { Elysia } from "elysia";
+import type { AskService } from "../ask/service.js";
 import { isResultReady } from "../memo/memo.js";
 import type { ReplyProgress } from "../memo/progress.js";
 import type { MemoService } from "../memo/service.js";
@@ -13,7 +14,8 @@ const noop = (_reason?: string) => {};
 /**
  * `GET /events`: one `memo.updated` event per MemoEvent, followed by `memo.done` when the new
  * state is result-ready, plus a keepalive comment. While `act` runs, the progress bus adds `memo.delta`
- * (the reply text so far, in coalesced pieces with `attempt` and `seq`) and `memo.activity` (a tool Hermes started).
+ * (the reply text so far, in coalesced pieces with `attempt` and `seq`) and `memo.activity` (a tool Hermes started). `ask.updated`
+ * `{id, state}` says an ask was created, closed or got an outcome.
  * There is no replay: a reconnecting client refetches the list (and a memo's `partialReply`). Unsubscribe and timer cleanup run exactly
  * once, whether the client cancels the stream or the request aborts.
  *
@@ -25,11 +27,12 @@ export function eventRoutes(params: {
   memos: MemoService;
   auth: ReturnType<typeof deviceAuth>;
   progress?: ReplyProgress | undefined;
+  asks?: AskService | undefined;
   keepaliveMs?: number | undefined;
   /** Aborted when the server drains: every open stream ends and the client reconnects. */
   closing?: AbortSignal | undefined;
 }) {
-  const { memos, auth, progress, closing, keepaliveMs = DEFAULT_KEEPALIVE_MS } = params;
+  const { memos, auth, progress, asks, closing, keepaliveMs = DEFAULT_KEEPALIVE_MS } = params;
   const encoder = new TextEncoder();
   let openStreams = 0;
   const devicesSeen = new Set<string>();
@@ -68,6 +71,11 @@ export function eventRoutes(params: {
             send(`event: memo.activity\ndata: ${JSON.stringify(activityJson(event))}\n\n`);
           }
         });
+        const unsubscribeAsks = asks?.subscribe((event) => {
+          send(
+            `event: ask.updated\ndata: ${JSON.stringify({ id: event.id, state: event.state })}\n\n`,
+          );
+        });
         const timer = setInterval(() => send(": keepalive\n\n"), keepaliveMs);
         const onAbort = () => cleanup("abort");
         const onClosing = () => cleanup("shutdown");
@@ -78,6 +86,7 @@ export function eventRoutes(params: {
           log("sse.closed", { open_streams: openStreams, reconnect, close_reason: reason });
           unsubscribe();
           unsubscribeProgress?.();
+          unsubscribeAsks?.();
           clearInterval(timer);
           request.signal.removeEventListener("abort", onAbort);
           closing?.removeEventListener("abort", onClosing);

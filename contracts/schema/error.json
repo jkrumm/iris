@@ -10,7 +10,8 @@
         "too_large",
         "bad_request",
         "unavailable",
-        "destination_unavailable"
+        "destination_unavailable",
+        "forbidden"
       ],
       "type": "string"
     },

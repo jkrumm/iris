@@ -3,9 +3,11 @@ import type { NamedToken } from "basalt-server/tokens";
 import { requestSpan } from "basalt-server/elysia";
 import { Elysia } from "elysia";
 import { autoHead } from "elysia/auto-head";
+import type { AskService } from "./ask/service.js";
 import type { MemoMedia } from "./memo/media.js";
 import type { ReplyProgress } from "./memo/progress.js";
 import type { MemoService } from "./memo/service.js";
+import { askRoutes } from "./http/asks.js";
 import { deviceAuth, requestDevice } from "./http/auth.js";
 import { deviceRoutes } from "./http/devices.js";
 import { httpErrors } from "./http/errors.js";
@@ -32,6 +34,8 @@ export interface AppDeps {
   notifier?: Notifier | undefined;
   telemetry?: TelemetryRelay | undefined;
   stats?: StatsStore | undefined;
+  /** Unset: `/v1/asks` answers 503 and the event stream carries no `ask.updated`. */
+  asks?: AskService | undefined;
   /** Names of optional subsystems that are not configured; surfaced on /health. */
   degraded?: string[];
   /** The lifecycle's health (its version and drain state); unset is a build of unknown version. */
@@ -52,7 +56,7 @@ export function createApp(deps: AppDeps) {
   const health = deps.health ?? createHealth(undefined);
   for (const name of degraded) health.setReason(name, name);
   const auth = deviceAuth(deps.deviceTokens);
-  const { memos, stats, devices, media, telemetry, notifier } = deps;
+  const { memos, stats, devices, media, telemetry, notifier, asks } = deps;
   return new Elysia()
     .use(requestSpan({ ignorePaths: ["/health"] }))
     .use(httpErrors((request) => requestDevice(deps.deviceTokens, request) !== null))
@@ -75,9 +79,11 @@ export function createApp(deps: AppDeps) {
         .use(telemetryRoutes({ telemetry, auth }))
         .use(mediaRoutes({ media, auth }))
         .use(statsRoutes({ stats, auth }))
+        .use(askRoutes({ asks, auth }))
         .use(
           eventRoutes({
             memos,
+            asks,
             auth,
             progress: deps.progress,
             closing: deps.closing,

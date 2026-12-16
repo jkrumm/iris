@@ -637,6 +637,151 @@ describe("flows: every error shape conforms", () => {
   });
 });
 
+describe("flows: asks conform", () => {
+  const ask = (stem: string) => fixture(stem).value as Record<string, unknown>;
+
+  it("create, list, detail, answer, conflict, outcome, withdraw and the error shapes", async () => {
+    const { app, devices } = testApp();
+    devices.registerDevice({ device: "macbook", name: "Mac", platform: "macos" });
+    const empty = await call(app, { path: "/v1/asks" });
+    await conformingBody({
+      route: "GET /v1/asks",
+      res: empty,
+      fixtures: ["asks.list.response.empty"],
+    });
+
+    const created = await call(app, {
+      method: "POST",
+      path: "/v1/asks",
+      json: ask("asks.create.request"),
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await conformingBody({
+      route: "POST /v1/asks",
+      res: created,
+      fixtures: ["asks.create.response"],
+    })) as { id: string };
+    const show = await call(app, {
+      method: "POST",
+      path: "/v1/asks",
+      json: ask("asks.create.request.show"),
+    });
+    await conformingBody({
+      route: "POST /v1/asks",
+      res: show,
+      fixtures: ["asks.create.response.show"],
+    });
+    const minimal = await call(app, {
+      method: "POST",
+      path: "/v1/asks",
+      json: ask("asks.create.request.minimal"),
+    });
+    const { id: minimalId } = (await conformingBody({
+      route: "POST /v1/asks",
+      res: minimal,
+      fixtures: ["asks.create.response"],
+    })) as { id: string };
+
+    const list = await call(app, { path: `/v1/asks?${query("asks.list.query")}` });
+    await conformingBody({ route: "GET /v1/asks", res: list, fixtures: ["asks.list.response"] });
+
+    const answered = await call(app, {
+      method: "POST",
+      path: `/v1/asks/${id}/answer`,
+      json: ask("asks.answer.request"),
+      headers: MAC,
+    });
+    expect(answered.status).toBe(200);
+    await conformingBody({ route: "POST /v1/asks/:id/answer", res: answered });
+    const conflict = await call(app, {
+      method: "POST",
+      path: `/v1/asks/${id}/answer`,
+      json: ask("asks.answer.request.text"),
+      headers: MAC,
+    });
+    expect(conflict.status).toBe(409);
+    await conformingBody({ route: "POST /v1/asks/:id/answer", res: conflict });
+
+    const outcome = await call(app, {
+      method: "POST",
+      path: `/v1/asks/${id}/outcome`,
+      json: ask("asks.outcome.request"),
+    });
+    expect(outcome.status).toBe(200);
+    await conformingBody({ route: "POST /v1/asks/:id/outcome", res: outcome });
+    const detail = await call(app, { path: `/v1/asks/${id}?${query("asks.detail.query")}` });
+    await conformingBody({
+      route: "GET /v1/asks/:id",
+      res: detail,
+      fixtures: ["asks.detail.response"],
+    });
+
+    const withdrawn = await call(app, { method: "DELETE", path: `/v1/asks/${minimalId}` });
+    expect(withdrawn.status).toBe(200);
+    await conformingBody({ route: "DELETE /v1/asks/:id", res: withdrawn });
+    const closed = await call(app, { method: "DELETE", path: `/v1/asks/${id}` });
+    expect(closed.status).toBe(409);
+    await conformingBody({ route: "DELETE /v1/asks/:id", res: closed });
+
+    for (const [route, res, status] of [
+      [
+        "POST /v1/asks",
+        await call(app, { method: "POST", path: "/v1/asks", json: { key: "k" } }),
+        400,
+      ],
+      ["GET /v1/asks/:id", await call(app, { path: `/v1/asks/${crypto.randomUUID()}` }), 404],
+      [
+        "POST /v1/asks/:id/answer",
+        await call(app, {
+          method: "POST",
+          path: `/v1/asks/${minimalId}/answer`,
+          json: { text: "x" },
+        }),
+        403,
+      ],
+      [
+        "POST /v1/asks/:id/outcome",
+        await call(app, {
+          method: "POST",
+          path: `/v1/asks/${crypto.randomUUID()}/outcome`,
+          json: ask("asks.outcome.request"),
+        }),
+        404,
+      ],
+    ] as const) {
+      expect([route, res.status]).toEqual([route, status]);
+      await conformingBody({ route, res });
+    }
+  });
+
+  it("accepts every request fixture", async () => {
+    const { app, devices } = testApp();
+    devices.registerDevice({ device: "macbook", name: "Mac", platform: "macos" });
+    for (const f of fixturesOf("asks.create.request")) {
+      const res = await call(app, { method: "POST", path: "/v1/asks", json: f.value });
+      expect([f.stem, res.status]).toEqual([f.stem, 201]);
+    }
+    for (const f of fixturesOf("asks.answer.request")) {
+      const created = await call(app, {
+        method: "POST",
+        path: "/v1/asks",
+        json: { ...ask("asks.create.request"), key: f.stem },
+      });
+      const { id } = (await created.json()) as { id: string };
+      const res = await call(app, {
+        method: "POST",
+        path: `/v1/asks/${id}/answer`,
+        json: f.value,
+        headers: MAC,
+      });
+      expect([f.stem, res.status]).toEqual([f.stem, 200]);
+    }
+    for (const f of fixturesOf("asks.list.query")) {
+      expect((await call(app, { path: `/v1/asks?${query(f.stem)}` })).status).toBe(200);
+    }
+  });
+});
+
 describe("GET /v1/events", () => {
   it("streams frames whose data satisfies the manifest's event schemas", async () => {
     const { app, progress } = testApp({ handlers: handlers(), sseKeepaliveMs: 20 });
@@ -648,6 +793,11 @@ describe("GET /v1/events", () => {
     turn.onProgress({ type: "tool", tool: "terminal" });
     turn.onProgress({ type: "text", delta: "\n\nOn it" });
     turn.end();
+    await call(app, {
+      method: "POST",
+      path: "/v1/asks",
+      json: fixture("asks.create.request").value,
+    });
     await record(app);
 
     const decoder = new TextDecoder();

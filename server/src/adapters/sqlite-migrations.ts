@@ -328,4 +328,23 @@ export const MIGRATIONS: readonly string[] = [
     SELECT m.seq, ${searchValues("m", "new.title")} FROM memos m WHERE m.thread_id = new.id;
   END;
   `,
+  // Asks (`src/ask/`): a question an agent puts to the owner. The request is one JSON column (it never changes); `due_at` is the
+  // earlier of its fallback and expiry time, when an open ask lapses. `(caller, key)` makes a create idempotent per token.
+  `
+  CREATE TABLE asks (
+    id TEXT PRIMARY KEY,
+    caller TEXT NOT NULL,
+    key TEXT NOT NULL,
+    request_json TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('open', 'answered', 'lapsed', 'withdrawn')),
+    due_at TEXT,
+    created_at TEXT NOT NULL,
+    closed_at TEXT,
+    answer_json TEXT,
+    outcome_json TEXT,
+    UNIQUE (caller, key)
+  );
+  CREATE INDEX asks_state_due ON asks (state, due_at);
+  CREATE INDEX asks_closed_at ON asks (closed_at);
+  `,
 ];

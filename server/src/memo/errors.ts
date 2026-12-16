@@ -7,6 +7,7 @@ export const MEMO_ERROR_CODES = [
   "bad_request",
   "unavailable",
   "destination_unavailable",
+  "forbidden",
 ] as const;
 export type MemoErrorCode = (typeof MEMO_ERROR_CODES)[number];
 

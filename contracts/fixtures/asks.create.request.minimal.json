@@ -1,0 +1,6 @@
+{
+  "key": "weekly-focus",
+  "from": "reports",
+  "question": "What should next week's report focus on?",
+  "text": "required"
+}

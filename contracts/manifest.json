@@ -41,11 +41,11 @@
         "schema": "memos.create.request"
       },
       "responses": {
-        "201": {
+        "200": {
           "mediaType": "application/json",
           "schema": "memos.create.response"
         },
-        "200": {
+        "201": {
           "mediaType": "application/json",
           "schema": "memos.create.response"
         },
@@ -442,10 +442,6 @@
           "mediaType": "audio/mp4",
           "description": "A byte range of the recording, with Content-Range."
         },
-        "416": {
-          "mediaType": "none",
-          "description": "Unsatisfiable Range; Content-Range: bytes */size."
-        },
         "404": {
           "mediaType": "application/json",
           "schema": "error"
@@ -453,6 +449,10 @@
         "409": {
           "mediaType": "application/json",
           "schema": "error"
+        },
+        "416": {
+          "mediaType": "none",
+          "description": "Unsatisfiable Range; Content-Range: bytes */size."
         },
         "503": {
           "mediaType": "application/json",
@@ -532,6 +532,166 @@
       }
     },
     {
+      "method": "POST",
+      "path": "/v1/asks",
+      "auth": "bearer",
+      "request": {
+        "mediaType": "application/json",
+        "schema": "asks.create.request"
+      },
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "asks.create.response"
+        },
+        "201": {
+          "mediaType": "application/json",
+          "schema": "asks.create.response"
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "409": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/asks",
+      "auth": "bearer",
+      "query": "asks.list.query",
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "asks.list.response"
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/asks/:id",
+      "auth": "bearer",
+      "query": "asks.detail.query",
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "asks.detail.response"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/asks/:id/answer",
+      "auth": "bearer",
+      "request": {
+        "mediaType": "application/json",
+        "schema": "asks.answer.request"
+      },
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "asks.answer.response"
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "403": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "409": {
+          "mediaType": "application/json",
+          "schema": "error.ask-closed"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/asks/:id",
+      "auth": "bearer",
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "asks.withdraw.response"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "409": {
+          "mediaType": "application/json",
+          "schema": "error.ask-closed"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/asks/:id/outcome",
+      "auth": "bearer",
+      "request": {
+        "mediaType": "application/json",
+        "schema": "asks.outcome.request"
+      },
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "asks.outcome.response"
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "409": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
       "method": "GET",
       "path": "/v1/events",
       "auth": "bearer",
@@ -561,6 +721,10 @@
         {
           "name": "memo.activity",
           "schema": "events.memo-activity"
+        },
+        {
+          "name": "ask.updated",
+          "schema": "events.ask-updated"
         }
       ]
     }

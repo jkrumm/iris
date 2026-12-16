@@ -11,6 +11,7 @@ const STATUS: Record<MemoErrorCode, number> = {
   bad_request: 400,
   unavailable: 503,
   destination_unavailable: 409,
+  forbidden: 403,
 };
 
 /** A body whose content type no parser reads: Elysia 2 throws a bare 415 status, not an `Error`. */

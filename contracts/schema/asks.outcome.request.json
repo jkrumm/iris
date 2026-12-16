@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "text": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "tone": {
+      "enum": [
+        "neutral",
+        "info",
+        "success",
+        "warning",
+        "danger"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "text",
+    "tone"
+  ],
+  "title": "asks.outcome.request",
+  "type": "object"
+}

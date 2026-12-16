@@ -1,0 +1,34 @@
+{
+  "key": "quota-raise",
+  "from": "reports",
+  "question": "Raise the monthly quota to 500 runs?",
+  "attachment": {
+    "type": "stat",
+    "title": "Usage this month",
+    "items": [
+      {
+        "label": "Used",
+        "value": 412,
+        "unit": "runs"
+      },
+      {
+        "label": "Quota",
+        "value": 400,
+        "unit": "runs",
+        "hint": "Over by 12"
+      }
+    ]
+  },
+  "options": [
+    {
+      "id": "raise",
+      "label": "Raise to 500",
+      "recommended": true
+    },
+    {
+      "id": "keep",
+      "label": "Keep 400"
+    }
+  ],
+  "text": "none"
+}

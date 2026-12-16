@@ -24,6 +24,10 @@ Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pip
 - `POST /v1/telemetry` reads and validates its own body (`parse: "none"`) so a bad token is 401 before any byte is read and an oversized body is cut at 256 KiB.
 - SSE has no `Last-Event-ID` replay (clients refetch on reconnect). Long polls and SSE call `server.timeout(request, 0)` to escape Bun's idle timeout.
 
+## Asks
+
+- `src/ask/` is the generic Ask offering (a question an agent puts to the owner): it knows a question, its options and its answer, never a sender; no sender-specific field or branch goes in. Iris never calls a sender back: senders long-poll or list. Logs carry the ask id, state, caller and counts, never the question, context or answer. Routes and rules: `docs/http-api.md` **Asks**.
+
 ## Pipeline
 
 - Before changing anything under `src/memo/` or `src/pipeline/`, Read `src/memo/AGENTS.md`: the memo state machine, the store, the runner, the step handlers and the downstream rules.

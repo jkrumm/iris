@@ -1,3 +1,4 @@
+import type { Ask } from "../ask/ask.js";
 import type { MemoEvent } from "../memo/events.js";
 import {
   isTyped,
@@ -141,4 +142,29 @@ export const deviceJson = (device: Device) => ({
   hasApnsToken: device.apnsToken !== null,
   hasPushToStartToken: device.pushToStartToken !== null,
   registeredAt: device.updatedAt,
+});
+
+/** An ask on the wire: the stored question, its state, answer and outcome (never the caller's key). */
+export const askJson = (ask: Ask) => ({
+  id: ask.id,
+  from: ask.request.from,
+  question: ask.request.question,
+  context: ask.request.context,
+  attachment: ask.request.attachment,
+  options: ask.request.options.map((o) => ({
+    id: o.id,
+    label: o.label,
+    detail: o.detail,
+    recommended: o.recommended,
+    destructive: o.destructive,
+  })),
+  text: ask.request.text,
+  fallback: ask.request.fallback,
+  expiresAt: ask.request.expiresAt,
+  url: ask.request.url,
+  state: ask.state,
+  createdAt: ask.createdAt,
+  closedAt: ask.closedAt,
+  answer: ask.answer,
+  outcome: ask.outcome,
 });

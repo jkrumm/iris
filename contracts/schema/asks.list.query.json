@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "state": {
+      "enum": [
+        "open",
+        "answered",
+        "lapsed",
+        "withdrawn"
+      ],
+      "type": "string"
+    }
+  },
+  "title": "asks.list.query",
+  "type": "object"
+}

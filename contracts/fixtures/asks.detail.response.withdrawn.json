@@ -1,0 +1,17 @@
+{
+  "id": "9a4e7c1b-2f6d-4b83-8e51-c3d0a7f92b64",
+  "from": "reports",
+  "question": "What should next week's report focus on?",
+  "context": null,
+  "attachment": null,
+  "options": [],
+  "text": "required",
+  "fallback": null,
+  "expiresAt": null,
+  "url": null,
+  "state": "withdrawn",
+  "createdAt": "2026-12-16T09:30:00.000Z",
+  "closedAt": "2026-12-16T10:05:00.000Z",
+  "answer": null,
+  "outcome": null
+}

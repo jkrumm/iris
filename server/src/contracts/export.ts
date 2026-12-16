@@ -1,4 +1,5 @@
 import type { TSchema } from "typebox";
+import { expandTypeUnions } from "../memo/show-spec-schema.js";
 import { CONTRACT_SCHEMAS, JSON_SCHEMA_CONTRACTS } from "./registry.js";
 
 const DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema";
@@ -49,7 +50,7 @@ function normalize(node: Node): Node {
           child,
         ]),
       );
-    } else if (key === "anyOf" && Array.isArray(value)) {
+    } else if ((key === "anyOf" || key === "oneOf") && Array.isArray(value)) {
       out[key] = value.map((branch) => normalize(branch as Node));
     } else if (key === "items" && isNode(value)) out[key] = normalize(value);
     else out[key] = value;
@@ -73,19 +74,6 @@ export function exportSchema(params: { name: string; schema: TSchema }): string 
   const plain = JSON.parse(JSON.stringify(params.schema)) as Node;
   const document = { $schema: DRAFT_2020_12, title: params.name, ...normalize(plain) };
   return `${JSON.stringify(sortKeys(document), null, 2)}\n`;
-}
-
-/** `type: [a, b]` as `anyOf` of single types: the strict Ajv the contract check compiles with rejects the type-array form. */
-function expandTypeUnions(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(expandTypeUnions);
-  if (!isNode(value)) return value;
-  const out: Node = {};
-  for (const [key, child] of Object.entries(value)) {
-    if (key === "type" && Array.isArray(child)) {
-      out["anyOf"] = child.map((type) => ({ type }));
-    } else out[key] = expandTypeUnions(child);
-  }
-  return out;
 }
 
 /** The same file shape for a schema that is plain JSON Schema already: `$schema` and `title` set, keys sorted. */

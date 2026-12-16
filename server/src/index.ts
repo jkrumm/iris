@@ -4,8 +4,10 @@ import { createLifecycle, drainListener } from "basalt-server/lifecycle";
 import { startTelemetry } from "basalt-server/telemetry";
 import { createFsAudioStore } from "./adapters/audio-fs.js";
 import { createSqliteMemoStore, openDatabase } from "./adapters/sqlite.js";
+import { createSqliteAskStore } from "./adapters/sqlite-asks.js";
 import { createSqliteDeviceStore } from "./adapters/sqlite-devices.js";
 import { createApp } from "./app.js";
+import { createAskService, createAskSweeper } from "./ask/service.js";
 import { compose } from "./compose.js";
 import { createMemoEvents } from "./memo/events.js";
 import { createReplyProgress } from "./memo/progress.js";
@@ -61,6 +63,8 @@ const server = await lifecycle.boot("composition", () => {
   const clock = systemClock;
   const store = createSqliteMemoStore({ db, clock });
   const devices = createSqliteDeviceStore({ db, clock });
+  const asks = createAskService({ store: createSqliteAskStore({ db }), devices, clock });
+  const askSweeper = createAskSweeper({ asks });
   const events = createMemoEvents();
   const progress = createReplyProgress();
   const audio = createFsAudioStore(join(env.IRIS_DATA, "audio"));
@@ -139,6 +143,7 @@ const server = await lifecycle.boot("composition", () => {
     memos,
     stats,
     devices,
+    asks,
     media,
     notifier,
     telemetry: relay,
@@ -150,9 +155,20 @@ const server = await lifecycle.boot("composition", () => {
       clock,
     }),
   });
-  return { app, closing, degraded, runner, notifyLifecycle, purger, replyAssets, relay };
+  return {
+    app,
+    closing,
+    degraded,
+    runner,
+    notifyLifecycle,
+    purger,
+    replyAssets,
+    relay,
+    askSweeper,
+  };
 });
-const { app, closing, degraded, runner, notifyLifecycle, purger, replyAssets, relay } = server;
+const { app, closing, degraded, runner, notifyLifecycle, purger, replyAssets, relay, askSweeper } =
+  server;
 
 await lifecycle.boot("listener", () => app.listen({ port: env.PORT, hostname: env.HOST }));
 log("server.start", { port: env.PORT, host: env.HOST, degraded });
@@ -162,6 +178,7 @@ log("server.start", { port: env.PORT, host: env.HOST, degraded });
 lifecycle.onDrain("new work", () => {
   runner.stop();
   purger.stop();
+  askSweeper.stop();
   replyAssets.stop();
   notifyLifecycle.stop();
 });
@@ -190,6 +207,8 @@ lifecycle.onDrain("telemetry", () => telemetry.shutdown());
 await lifecycle.boot("schedules", () => {
   // Soft-deleted memos past their undo window: on boot, then every minute.
   purger.start();
+  // Open asks past their fallback or expiry time lapse, closed ones past 30 days go: on boot, then every 15 s.
+  askSweeper.start();
   // Resume memos that were mid-pipeline when the process stopped; never blocks the boot.
   runner.driveAll().catch((err: unknown) => log("runner.drive_all_failed", { error: String(err) }));
   // Replies from before the Mermaid renders (or whose render was lost) get their assets: at most BACKFILL_LIMIT memos
