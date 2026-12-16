@@ -154,6 +154,18 @@ extension Theme.Spacing {
   public static let macRowCopySize: CGFloat = 18
 }
 
+/// The agents' cards (an ask and a pin; plan exhibit B of Issue 7783, the Agents tab and the conversation show the same two cards).
+extension Theme.Spacing {
+  /// An ask's option row: at least this tall, full width, so a thumb finds it (the rows grow with their label and detail).
+  public static let optionRowMinHeight: CGFloat = 52
+  /// Between two option rows, and between a row and the line that confirms or cancels it.
+  public static let optionGap = snug
+  /// A card's blocks (header, question, context, attachment, options, own answer, fallback) are this far apart.
+  public static let cardGap = cozy
+  /// The status dot of a pin's tone.
+  public static let toneDot: CGFloat = 8
+}
+
 /// Chat bubbles of the memo detail and the thread (iMessage-style: the user right, Iris left). No mockup page draws them; the
 /// insets reuse the card steps and the radius is the usual 18 pt message-bubble corner.
 extension Theme.Spacing {

@@ -333,6 +333,9 @@ final class HistoryModel {
     case .memoDone(let done):
       // Always follows a `memo.updated` for the same state, which has already refreshed the list.
       onMemoDone?(done.id)
+    case .askUpdated, .pinUpdated:
+      // Asks and pins live on the Agents screens, which take them from the published stream.
+      publish(event)
     case .memoDelta, .memoActivity:
       // Live reply text and tool activity: no list row shows it (an open conversation does), the final `memo.updated` carries the result.
       publish(event)

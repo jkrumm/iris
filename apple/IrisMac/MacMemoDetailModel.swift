@@ -148,7 +148,7 @@ final class MacMemoDetailModel {
       guard belongs(activity.id) else { return }
       live.apply(event)
       refreshConversation()
-    case .memoUpdated, .memoDone:
+    case .memoUpdated, .memoDone, .askUpdated, .pinUpdated:
       return
     }
   }

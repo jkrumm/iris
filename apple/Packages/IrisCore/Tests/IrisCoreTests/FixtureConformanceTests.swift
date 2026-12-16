@@ -21,15 +21,26 @@ private func roundTrip<Wire: Codable & Sendable>(_ type: Wire.Type) -> RoundTrip
 /// round-trips exactly. No other type drops or adds a field.
 let fixtureTypes: [String: RoundTrip] = [
   "artifacts.show-spec": roundTrip(ShowSpec.self),
+  "asks.answer.request": roundTrip(AnswerAskRequest.self),
+  "asks.answer.response": roundTrip(Ask.self),
+  "asks.create.response": roundTrip(Ask.self),
+  "asks.detail.response": roundTrip(Ask.self),
+  "asks.list.query": roundTrip(ListAsksQuery.self),
+  "asks.list.response": roundTrip(AskList.self),
+  "asks.outcome.response": roundTrip(Ask.self),
+  "asks.withdraw.response": roundTrip(Ask.self),
   "devices.register.request": roundTrip(RegisterDeviceRequest.self),
   "devices.register.response": roundTrip(RegisterDeviceResponse.self),
   "error": roundTrip(ErrorBody.self),
+  "error.ask-closed": roundTrip(AskClosedBody.self),
   "error.missing-segments": roundTrip(MissingSegmentsBody.self),
   "error.too-large": roundTrip(TooLargeBody.self),
+  "events.ask-updated": roundTrip(AskEvent.self),
   "events.memo-activity": roundTrip(MemoActivity.self),
   "events.memo-delta": roundTrip(MemoDelta.self),
   "events.memo-done": roundTrip(MemoEvent.self),
   "events.memo-updated": roundTrip(MemoEvent.self),
+  "events.pin-updated": roundTrip(PinEvent.self),
   "events.ready": roundTrip(ReadyEvent.self),
   "health.response": roundTrip(Health.self),
   "liveactivity.content-state": roundTrip(LiveActivityContentState.self),
@@ -53,6 +64,9 @@ let fixtureTypes: [String: RoundTrip] = [
   "memos.result.response": roundTrip(Memo.self),
   "memos.retry.request": roundTrip(RetryMemoRequest.self),
   "memos.retry.response": roundTrip(Memo.self),
+  "pins.detail.response": roundTrip(Pin.self),
+  "pins.list.response": roundTrip(PinList.self),
+  "pins.put.response": roundTrip(Pin.self),
   "push.alert": roundTrip(PushAlert.self),
   "push.ask": roundTrip(PushAsk.self),
   "push.ask-closed": roundTrip(PushAskClosed.self),
@@ -70,17 +84,13 @@ let fixtureTypes: [String: RoundTrip] = [
 ///
 /// - `telemetry.*` (`POST /v1/telemetry`): `IrisTelemetry`, its `FixtureConformanceTests`.
 /// - `notify.*` (`POST /v1/notify`): server-only, sent by agents, never by an app.
-/// - `asks.*`, `error.ask-closed` and `events.ask-updated` (`/v1/asks`): no Swift type yet; the app's ask card maps them here
-///   when it decodes them.
-/// - `pins.*` and `events.pin-updated` (`/v1/pins`): no Swift type yet; the Pins tab (row ia-app-tab) maps them here when it decodes them.
+/// - `asks.create.request`, `asks.outcome.request` and `pins.put.request` (`POST /v1/asks`, `POST /v1/asks/:id/outcome`, `PUT /v1/pins/:key`):
+///   sent by agents, never by an app. `asks.detail.query` is the agents' long poll; the app learns of an answer from `ask.updated`.
 /// - `artifacts.list.*` (`GET /v1/artifacts`): no Swift type yet; the Artifacts tab (row ia-app-tab) maps them here when it decodes them.
 /// - `uploads.*` (`POST /v1/uploads`): sent by agents that put images into documents; no app uploads yet.
 let decodedElsewhere: Set<String> = [
   "telemetry.request", "telemetry.response", "notify.request", "notify.response",
-  "asks.create.request", "asks.create.response", "asks.list.query", "asks.list.response", "asks.detail.query",
-  "asks.detail.response", "asks.answer.request", "asks.answer.response", "asks.withdraw.response",
-  "asks.outcome.request", "asks.outcome.response", "error.ask-closed", "events.ask-updated",
-  "pins.put.request", "pins.put.response", "pins.list.response", "pins.detail.response", "events.pin-updated",
+  "asks.create.request", "asks.detail.query", "asks.outcome.request", "pins.put.request",
   "uploads.create.response", "artifacts.list.query", "artifacts.list.response",
 ]
 

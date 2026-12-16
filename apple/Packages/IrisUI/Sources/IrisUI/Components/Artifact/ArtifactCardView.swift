@@ -13,7 +13,7 @@ struct ArtifactBlockView: View {
   var body: some View {
     if let asset {
       switch kind {
-      case .show: ShowArtifactCard(asset: asset, source: source, textRole: textRole)
+      case .show: IslandArtifactCard(asset: asset, source: source, textRole: textRole)
       case .doc: DocumentArtifactCard(asset: asset, source: source)
       }
     } else {
@@ -22,8 +22,9 @@ struct ArtifactBlockView: View {
   }
 }
 
-/// A show spec inline: a live island while it is on screen and within the conversation's budget, else the snapshot it left.
-private struct ShowArtifactCard: View {
+/// An artifact inline as one island (a show spec, or a pin's document): live while it is on screen and within the conversation's
+/// budget, else the snapshot it left.
+struct IslandArtifactCard: View {
   let asset: ArtifactAsset
   let source: String
   let textRole: Theme.TextRole

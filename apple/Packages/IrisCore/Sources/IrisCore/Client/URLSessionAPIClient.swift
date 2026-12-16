@@ -102,6 +102,26 @@ public struct URLSessionAPIClient: APIClient {
     try await decode(Stats.self, from: makeRequest("GET", ["v1", "stats"], query: query.queryItems))
   }
 
+  public func asks(_ query: ListAsksQuery) async throws -> AskList {
+    try await decode(AskList.self, from: makeRequest("GET", ["v1", "asks"], query: query.queryItems))
+  }
+
+  public func ask(id: String) async throws -> Ask {
+    try await decode(Ask.self, from: makeRequest("GET", ["v1", "asks", id]))
+  }
+
+  public func answerAsk(id: String, request body: AnswerAskRequest) async throws -> Ask {
+    try await decode(Ask.self, from: makeJSONRequest("POST", ["v1", "asks", id, "answer"], body: body))
+  }
+
+  public func pins() async throws -> PinList {
+    try await decode(PinList.self, from: makeRequest("GET", ["v1", "pins"]))
+  }
+
+  public func pin(key: String) async throws -> Pin {
+    try await decode(Pin.self, from: makeRequest("GET", ["v1", "pins", key]))
+  }
+
   public func events() -> AsyncThrowingStream<ServerEvent, any Error> {
     let session = session
     let request: URLRequest

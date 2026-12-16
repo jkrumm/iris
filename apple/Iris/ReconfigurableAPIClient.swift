@@ -82,6 +82,13 @@ nonisolated final class ReconfigurableAPIClient: APIClient {
     try await current().setActivityToken(memoID: memoID, request: request)
   }
   func stats(_ query: StatsQuery) async throws -> Stats { try await current().stats(query) }
+  func asks(_ query: ListAsksQuery) async throws -> AskList { try await current().asks(query) }
+  func ask(id: String) async throws -> Ask { try await current().ask(id: id) }
+  func answerAsk(id: String, request: AnswerAskRequest) async throws -> Ask {
+    try await current().answerAsk(id: id, request: request)
+  }
+  func pins() async throws -> PinList { try await current().pins() }
+  func pin(key: String) async throws -> Pin { try await current().pin(key: key) }
 
   func events() -> AsyncThrowingStream<ServerEvent, any Error> {
     do {

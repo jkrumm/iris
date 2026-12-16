@@ -497,4 +497,85 @@ struct URLSessionAPIClientTests {
       for try await _ in server.makeClient().events() {}
     }
   }
+
+  // MARK: Asks and pins
+
+  @Test("asks: GET /v1/asks with the state filter")
+  func listAsks() async throws {
+    let server = StubServer { _ in try .json(fixture: "asks.list.response") }
+    let list = try await server.makeClient().asks(ListAsksQuery(state: .open))
+
+    #expect(list.items.count == 2)
+    let request = try #require(server.request)
+    #expect(request.method == "GET" && request.url.path == "/v1/asks")
+    #expect(request.queryItems == [URLQueryItem(name: "state", value: "open")])
+  }
+
+  @Test("answerAsk: POST /v1/asks/:id/answer with the JSON request")
+  func answerAsk() async throws {
+    let server = StubServer { _ in try .json(fixture: "asks.answer.response") }
+    let fixture = try Contracts.fixtureData("asks.answer.request.text")
+    let body = try IrisJSON.makeDecoder().decode(AnswerAskRequest.self, from: fixture)
+
+    let ask = try await server.makeClient().answerAsk(id: "5f0c2a9e", request: body)
+
+    #expect(ask.state == .answered)
+    let request = try #require(server.request)
+    #expect(request.method == "POST" && request.url.path == "/v1/asks/5f0c2a9e/answer")
+    #expect(try jsonValue(request.body) == jsonValue(fixture))
+  }
+
+  @Test("answerAsk: a 409 throws askClosed carrying the answer that stands")
+  func answerAskConflict() async throws {
+    let server = StubServer { _ in try .json(409, fixture: "error.ask-closed") }
+    do {
+      _ = try await server.makeClient().answerAsk(id: "5f0c2a9e", request: AnswerAskRequest(option: "wait"))
+      Issue.record("expected askClosed")
+    } catch APIError.askClosed(let message, let ask) {
+      #expect(message.contains("already answered"))
+      #expect(ask.answer?.option == "deploy")
+    }
+  }
+
+  @Test("answerAsk: a 409 bad_state on a lapsed ask throws askClosed with the lapsed ask")
+  func answerAskLapsed() async throws {
+    let lapsed = try jsonValue(Contracts.fixtureData("asks.detail.response.lapsed"))
+    guard case .object(let ask) = lapsed else {
+      Issue.record("fixture is not an object")
+      return
+    }
+    let body = try JSONEncoder().encode(
+      JSONValue.object(["error": .string("bad_state"), "message": .string("ask is lapsed"), "ask": .object(ask)]))
+    let server = StubServer { _ in
+      StubResponse(status: 409, headers: ["Content-Type": "application/json"], chunks: [body])
+    }
+    do {
+      _ = try await server.makeClient().answerAsk(id: "5f0c2a9e", request: AnswerAskRequest(option: "wait"))
+      Issue.record("expected askClosed")
+    } catch APIError.askClosed(_, let ask) {
+      #expect(ask.state == .lapsed)
+    }
+  }
+
+  @Test("another 409 stays a plain server error")
+  func otherConflict() async throws {
+    let server = StubServer { _ in try .json(409, fixture: "error.conflict") }
+    await #expect(
+      throws: APIError.server(status: 409, body: ErrorBody(error: .conflict, message: "memo belongs to another device"))
+    ) {
+      _ = try await server.makeClient().answerAsk(id: "x", request: AnswerAskRequest(option: "a"))
+    }
+  }
+
+  @Test("pins and pin(key:): GET /v1/pins and /v1/pins/:key")
+  func pins() async throws {
+    let listServer = StubServer { _ in try .json(fixture: "pins.list.response") }
+    #expect(try await listServer.makeClient().pins().items.count == 2)
+    #expect(listServer.request?.url.path == "/v1/pins")
+
+    let detailServer = StubServer { _ in try .json(fixture: "pins.detail.response") }
+    let pin = try await detailServer.makeClient().pin(key: "agents")
+    #expect(pin.content != nil && pin.tone == .info)
+    #expect(detailServer.request?.url.path == "/v1/pins/agents")
+  }
 }

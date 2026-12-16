@@ -214,7 +214,7 @@ final class ThreadModel {
       guard belongs(activity.id) else { return }
       live.apply(event)
       rebuild()
-    case .memoUpdated, .memoDone:
+    case .memoUpdated, .memoDone, .askUpdated, .pinUpdated:
       return
     }
   }

@@ -67,5 +67,12 @@ nonisolated struct ConnectionBoundClient: APIClient {
     try await base.setActivityToken(memoID: memoID, request: request)
   }
   func stats(_ query: StatsQuery) async throws -> Stats { try await base.stats(query) }
+  func asks(_ query: ListAsksQuery) async throws -> AskList { try await base.asks(query) }
+  func ask(id: String) async throws -> Ask { try await base.ask(id: id) }
+  func answerAsk(id: String, request: AnswerAskRequest) async throws -> Ask {
+    try await base.answerAsk(id: id, request: request)
+  }
+  func pins() async throws -> PinList { try await base.pins() }
+  func pin(key: String) async throws -> Pin { try await base.pin(key: key) }
   func events() -> AsyncThrowingStream<ServerEvent, any Error> { base.events() }
 }

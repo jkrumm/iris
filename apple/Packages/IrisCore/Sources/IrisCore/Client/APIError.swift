@@ -13,6 +13,8 @@ public enum APIError: Error, Hashable, Sendable {
   case tooLarge(message: String, maxBytes: Int)
   /// A non-2xx response whose body is not a contract error body (a proxy page, for instance).
   case unexpectedStatus(Int)
+  /// 409 from an ask's answer or withdraw: the ask is no longer open. `ask` is the ask as it stands (the answer that won).
+  case askClosed(message: String, ask: Ask)
   /// The response did not decode as its contract type.
   case decoding(String)
   /// The request never produced an HTTP response.
@@ -35,6 +37,11 @@ extension APIError {
     case .tooLarge:
       if let detail = try? decoder.decode(TooLargeBody.self, from: body) {
         return .tooLarge(message: detail.message, maxBytes: detail.maxBytes)
+      }
+    case .conflict, .badState:
+      // An answer to an ask that is no longer open: 409 `conflict` (answered differently) or `bad_state` (lapsed, withdrawn), with the ask.
+      if status == 409, let closed = try? decoder.decode(AskClosedBody.self, from: body) {
+        return .askClosed(message: closed.message, ask: closed.ask)
       }
     default:
       break

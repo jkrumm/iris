@@ -27,6 +27,11 @@ public actor FakeAPIClient: APIClient {
     case registerDevice(RegisterDeviceRequest)
     case setActivityToken(memoID: String, request: ActivityTokenRequest)
     case stats(StatsQuery)
+    case asks(ListAsksQuery)
+    case ask(id: String)
+    case answerAsk(id: String, request: AnswerAskRequest)
+    case pins
+    case pin(key: String)
   }
 
   /// The endpoints a failure can be scripted for.
@@ -35,6 +40,7 @@ public actor FakeAPIClient: APIClient {
     case setFlags, deleteMemo, restoreMemo
     case listMemos, memo, listThreads, thread, result
     case registerDevice, setActivityToken, stats
+    case listAsks, ask, answerAsk, listPins, pin
   }
 
   /// A response a test holds back. The call runs against the fake's state at once; only its answer waits.
@@ -72,6 +78,8 @@ public actor FakeAPIClient: APIClient {
   public private(set) var threads: [String: ThreadDetail] = [:]
   public private(set) var segments: [String: [Int: Data]] = [:]
   public private(set) var activityTokens: [String: String] = [:]
+  public private(set) var askRecords: [String: Ask] = [:]
+  public private(set) var pinRecords: [String: Pin] = [:]
   public var deviceID: String
   public var healthResponse = Health(status: .ok, degraded: [], inflight: 0)
   public var statsResponse = Stats(days: 30, from: "1970-01-01", to: "1970-01-30")
@@ -139,6 +147,36 @@ public actor FakeAPIClient: APIClient {
     let event = MemoEvent(id: id, state: state, at: timestamp)
     eventContinuation.yield(.memoUpdated(event))
     if state.isResultReady { eventContinuation.yield(.memoDone(event)) }
+  }
+
+  /// Stores an ask as if the server already had it.
+  public func seed(_ ask: Ask) {
+    askRecords[ask.id] = ask
+  }
+
+  /// Stores a pin as if the server already had it.
+  public func seed(_ pin: Pin) {
+    pinRecords[pin.key] = pin
+  }
+
+  /// Moves a stored ask to `state` the way the server does (a lapse takes the fallback, a withdraw closes it) and emits
+  /// `ask.updated`. An unknown id is a 404.
+  public func close(askID id: String, as state: AskState, outcome: AskOutcome? = nil, answer: AskAnswer? = nil) throws {
+    guard var ask = askRecords[id] else { throw notFound("ask not found") }
+    ask.state = state
+    ask.closedAt = now()
+    if let answer { ask.answer = answer }
+    if let outcome { ask.outcome = outcome }
+    askRecords[id] = ask
+    eventContinuation.yield(.askUpdated(AskEvent(id: id, state: state)))
+  }
+
+  /// The sender reports what it did with the answer; emits `ask.updated`. An unknown id is a 404.
+  public func report(outcome: AskOutcome, forAskID id: String) throws {
+    guard var ask = askRecords[id] else { throw notFound("ask not found") }
+    ask.outcome = outcome
+    askRecords[id] = ask
+    eventContinuation.yield(.askUpdated(AskEvent(id: id, state: ask.state)))
   }
 
   /// Mirrors a memo's new state into its thread: the memo itself, then its messages.
@@ -510,6 +548,78 @@ public actor FakeAPIClient: APIClient {
   public func stats(_ query: StatsQuery) async throws -> Stats {
     calls.append(.stats(query))
     return try await respond(.stats) { statsResponse }
+  }
+
+  public func asks(_ query: ListAsksQuery) async throws -> AskList {
+    calls.append(.asks(query))
+    return try await respond(.listAsks) {
+      AskList(
+        items: askRecords.values.filter { query.state == nil || $0.state == query.state }
+          .sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) })
+    }
+  }
+
+  public func ask(id: String) async throws -> Ask {
+    calls.append(.ask(id: id))
+    return try await respond(.ask) {
+      guard let ask = askRecords[id] else { throw notFound("ask not found") }
+      return ask
+    }
+  }
+
+  /// Answers like the server: the option must be one of the ask's, the text must fit its mode, and an ask that is no longer open
+  /// is a 409 `askClosed` carrying the ask as it stands.
+  public func answerAsk(id: String, request: AnswerAskRequest) async throws -> Ask {
+    calls.append(.answerAsk(id: id, request: request))
+    return try await respond(.answerAsk) {
+      guard var ask = askRecords[id] else { throw notFound("ask not found") }
+      guard ask.state == .open else {
+        // As the server: an identical repeat of the standing answer is a 200, another answer a 409 `conflict`, a lapsed or
+        // withdrawn ask a 409 `bad_state`; the two 409s carry the ask.
+        if ask.state == .answered, let answer = ask.answer {
+          if answer.option == request.option && answer.text == request.text { return ask }
+          throw APIError.askClosed(message: "ask \(id) is already answered", ask: ask)
+        }
+        throw APIError.askClosed(message: "ask \(id) is \(ask.state.rawValue)", ask: ask)
+      }
+      if let option = request.option, ask.option(id: option) == nil {
+        throw APIError.server(status: 400, body: ErrorBody(error: .badRequest, message: "unknown option \(option)"))
+      }
+      let hasText = request.text?.isEmpty == false
+      let invalid =
+        (request.option == nil && !hasText) || (hasText && ask.text == .off) || (ask.text == .required && !hasText)
+      if invalid {
+        throw APIError.server(
+          status: 400, body: ErrorBody(error: .badRequest, message: "the answer does not fit the ask"))
+      }
+      let timestamp = now()
+      ask.state = .answered
+      ask.closedAt = timestamp
+      ask.answer = AskAnswer(option: request.option, text: request.text, device: deviceID, at: timestamp)
+      askRecords[id] = ask
+      eventContinuation.yield(.askUpdated(AskEvent(id: id, state: .answered)))
+      return ask
+    }
+  }
+
+  public func pins() async throws -> PinList {
+    calls.append(.pins)
+    return try await respond(.listPins) {
+      PinList(
+        items: pinRecords.values.sorted { ($0.updatedAt, $0.key) > ($1.updatedAt, $1.key) }.map { pin in
+          var item = pin
+          item.content = nil
+          return item
+        })
+    }
+  }
+
+  public func pin(key: String) async throws -> Pin {
+    calls.append(.pin(key: key))
+    return try await respond(.pin) {
+      guard let pin = pinRecords[key] else { throw notFound("pin not found") }
+      return pin
+    }
   }
 
   public nonisolated func events() -> AsyncThrowingStream<ServerEvent, any Error> {

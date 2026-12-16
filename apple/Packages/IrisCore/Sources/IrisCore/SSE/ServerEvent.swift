@@ -10,6 +10,10 @@ public enum ServerEvent: Hashable, Sendable {
   case memoDelta(MemoDelta)
   /// A tool Hermes started while `act` runs.
   case memoActivity(MemoActivity)
+  /// An ask was answered, lapsed, withdrawn or got an outcome; refetch it.
+  case askUpdated(AskEvent)
+  /// A pin was written or removed; refetch it.
+  case pinUpdated(PinEvent)
 
   /// Decodes a dispatched SSE event. Returns `nil` for event names this client does not know, so a newer
   /// server can add events without breaking the stream. Throws `APIError.decoding` for a malformed payload.
@@ -25,6 +29,10 @@ public enum ServerEvent: Hashable, Sendable {
       return .memoDelta(try decodePayload(event))
     case "memo.activity":
       return .memoActivity(try decodePayload(event))
+    case "ask.updated":
+      return .askUpdated(try decodePayload(event))
+    case "pin.updated":
+      return .pinUpdated(try decodePayload(event))
     default:
       return nil
     }

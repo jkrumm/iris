@@ -1286,6 +1286,237 @@
           }
         }
       }
+    },
+    "Really delete?" : {
+      "comment" : "A destructive answer of a question, tapped once: asks again before it sends",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wirklich löschen?"
+          }
+        }
+      }
+    },
+    "Sending" : {
+      "comment" : "An answer kept until the server is reachable, or on its way",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird gesendet"
+          }
+        }
+      }
+    },
+    "Recommended" : {
+      "comment" : "Marks the option the sender recommends",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empfohlen"
+          }
+        }
+      }
+    },
+    "Less" : {
+      "comment" : "Folds a question's context back to four lines",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weniger"
+          }
+        }
+      }
+    },
+    "More" : {
+      "comment" : "Opens the rest of a question's context, which is folded to four lines",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr"
+          }
+        }
+      }
+    },
+    "The answer was not accepted." : {
+      "comment" : "Under an open question: the server refused the answer that was sent",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Antwort wurde nicht angenommen."
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "comment" : "Backs out of a destructive answer that asked for confirmation",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abbrechen"
+          }
+        }
+      }
+    },
+    "Own answer" : {
+      "comment" : "A quiet line under a question's options: type or dictate an answer of your own",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Antwort"
+          }
+        }
+      }
+    },
+    "Type an answer" : {
+      "comment" : "Button: opens the keyboard for an answer of your own",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwort tippen"
+          }
+        }
+      }
+    },
+    "Dictate an answer" : {
+      "comment" : "Button: records an answer of your own by voice",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwort diktieren"
+          }
+        }
+      }
+    },
+    "Your answer" : {
+      "comment" : "Placeholder of the field for an answer of your own",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Antwort"
+          }
+        }
+      }
+    },
+    "Without an answer by %@: %@" : {
+      "comment" : "Last line of a question: the time its sender stops waiting and the option it then takes",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Antwort bis %@: %@"
+          }
+        }
+      }
+    },
+    "Expires at %@" : {
+      "comment" : "Last line of a question without a fallback: when it lapses",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft ab um %@"
+          }
+        }
+      }
+    },
+    "Already answered on another device" : {
+      "comment" : "Under an answered question: the answer that stands is not the one just given",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereits auf einem anderen Gerät beantwortet"
+          }
+        }
+      }
+    },
+    "Answered: %@" : {
+      "comment" : "The one line an answered question folds to: what was answered",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beantwortet: %@"
+          }
+        }
+      }
+    },
+    "Expired: %@" : {
+      "comment" : "The one line a lapsed question folds to: the option its sender took",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgelaufen: %@"
+          }
+        }
+      }
+    },
+    "Expired" : {
+      "comment" : "The one line a lapsed question without a fallback folds to",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgelaufen"
+          }
+        }
+      }
+    },
+    "Withdrawn" : {
+      "comment" : "The one line a question folds to when its sender took it back",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurückgezogen"
+          }
+        }
+      }
+    },
+    "%@ · %@ · stale" : {
+      "comment" : "Sender and age of a pin whose sender has not confirmed it for longer than it said it would, e.g. 'reports · 2 hr. ago · stale'",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %@ · veraltet"
+          }
+        }
+      }
+    },
+    "Shows the pin" : {
+      "comment" : "VoiceOver hint of a collapsed pin",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt den Pin"
+          }
+        }
+      }
+    },
+    "Folds the pin to one line" : {
+      "comment" : "VoiceOver hint of an open pin",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klappt den Pin auf eine Zeile zu"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

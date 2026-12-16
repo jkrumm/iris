@@ -1,0 +1,52 @@
+import Foundation
+import IrisCore
+import Testing
+
+@testable import IrisUI
+
+@Suite("Agent cards")
+struct AgentCardsTests {
+  private let locale = Locale(identifier: "en_US")
+  private let now = AskSamples.now
+
+  @Test("an age is never finer than a minute and counts up")
+  func age() {
+    #expect(AgentsText.age(now.addingTimeInterval(-5), now: now, locale: locale) == "1 min. ago")
+    #expect(AgentsText.age(now.addingTimeInterval(-240), now: now, locale: locale) == "4 min. ago")
+    #expect(AgentsText.age(now.addingTimeInterval(-3 * 3600), now: now, locale: locale) == "3 hr. ago")
+  }
+
+  @Test("an age in German reads vor 4 Min.")
+  func ageGerman() {
+    #expect(AgentsText.age(now.addingTimeInterval(-240), now: now, locale: Locale(identifier: "de_DE")) == "vor 4 Min.")
+  }
+
+  @Test("a time of today is the clock, another day adds the date")
+  func clock() {
+    let later = Date(timeIntervalSince1970: 1797444000)  // 2026-12-16T18:00:00Z
+    let tomorrow = later.addingTimeInterval(86_400)
+    #expect(AgentsText.clock(later, now: now, locale: Locale(identifier: "de_DE"), timeZone: .gmt) == "18:00")
+    #expect(AgentsText.clock(tomorrow, now: now, locale: Locale(identifier: "de_DE"), timeZone: .gmt).contains("18:00"))
+    #expect(AgentsText.clock(tomorrow, now: now, locale: Locale(identifier: "de_DE"), timeZone: .gmt) != "18:00")
+  }
+
+  @Test("an attachment becomes a file the artifact views read: a document as text, a spec as JSON")
+  func inlineFile() throws {
+    let document = try #require(
+      InlineArtifactFile(AskSamples.releaseNotes, memoID: "ask-1", assetID: "attachment"))
+    #expect(document.asset.kind == .doc && document.asset.format == .markdown)
+    #expect(document.asset.title == "Release notes")
+    #expect(String(decoding: document.data, as: UTF8.self) == document.source)
+
+    let show = try #require(InlineArtifactFile(PinSamples.fresh.content!, memoID: "pin", assetID: "agents-1"))
+    #expect(show.asset.kind == .show && show.asset.ref == ReplyAssetRef(memoID: "pin", assetID: "agents-1"))
+    let object = try JSONSerialization.jsonObject(with: show.data) as? [String: Any]
+    #expect(object?["type"] as? String == "stat")
+  }
+
+  @Test("a context's inline Markdown keeps its bold and drops the markers")
+  func contextInline() {
+    let text = AskContextText.inline("All checks are green. The release changes the **upload retry**.")
+    #expect(String(text.characters) == "All checks are green. The release changes the upload retry.")
+  }
+}

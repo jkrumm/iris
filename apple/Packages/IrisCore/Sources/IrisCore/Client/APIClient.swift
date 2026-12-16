@@ -49,6 +49,17 @@ public protocol APIClient: Sendable {
   func setActivityToken(memoID: String, request: ActivityTokenRequest) async throws
   /// `GET /v1/stats`: aggregates over the last `query.days` local days of the server (default 30).
   func stats(_ query: StatsQuery) async throws -> Stats
+  /// `GET /v1/asks`: the asks (newest first), optionally of one state.
+  func asks(_ query: ListAsksQuery) async throws -> AskList
+  /// `GET /v1/asks/:id`.
+  func ask(id: String) async throws -> Ask
+  /// `POST /v1/asks/:id/answer`: the ask, answered. An ask that is no longer open throws `APIError.askClosed` carrying the ask
+  /// as it stands (the answer that won); another device's answer is that case too.
+  func answerAsk(id: String, request: AnswerAskRequest) async throws -> Ask
+  /// `GET /v1/pins`: every pin, without its content.
+  func pins() async throws -> PinList
+  /// `GET /v1/pins/:key`: the pin with its content.
+  func pin(key: String) async throws -> Pin
   /// `GET /v1/events`: opens the SSE stream. It ends when the consumer stops iterating or the connection
   /// drops (the stream then throws); there is no replay, so a consumer refetches the list on reconnect.
   func events() -> AsyncThrowingStream<ServerEvent, any Error>
