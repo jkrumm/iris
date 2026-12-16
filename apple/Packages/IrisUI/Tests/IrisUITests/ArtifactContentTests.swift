@@ -32,6 +32,24 @@ struct ArtifactContentTests {
     #expect((payload["theme"] as? [String: Any])?["scheme"] as? String == "dark")
   }
 
+  @Test("The payload carries the reader's language and the time cut to the minute")
+  func clock() throws {
+    let spec = Data(#"{"type":"table","columns":["A"],"rows":[[1]]}"#.utf8)
+    let now = Date(timeIntervalSince1970: 1_765_908_037)  // 2025-12-16T18:00:37Z
+    let content = try #require(
+      ArtifactContent(
+        asset: Self.asset(.show), data: spec, scheme: .light, locale: Locale(identifier: "de_DE"), now: now))
+    let payload = try Self.object(content.payloadJSON)
+    #expect(payload["locale"] as? String == "de-DE")
+    #expect(payload["now"] as? String == "2025-12-16T18:00:00Z")
+    let markdown = try #require(
+      ArtifactContent(
+        asset: Self.asset(.doc, format: .markdown), data: Data("# Hi".utf8), scheme: .light,
+        locale: Locale(identifier: "en_US"),
+        now: now))
+    #expect(try Self.object(markdown.payloadJSON)["locale"] as? String == "en-US")
+  }
+
   @Test("A file that is not a JSON object is no show spec")
   func badSpec() {
     #expect(ArtifactContent(asset: Self.asset(.show), data: Data("[1, 2]".utf8), scheme: .light) == nil)

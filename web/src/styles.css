@@ -24,6 +24,7 @@ body {
 #root {
   display: flow-root;
   width: 100%;
+  container-type: inline-size;
 }
 
 /* Cards */
@@ -55,19 +56,70 @@ body {
   font-size: var(--iris-text-sm, 13px);
 }
 
-/* Table */
+/* Utilities */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Tones: one `tone-*` class sets --tone for the dot, the meter and the callout bar inside it. */
+
+.tone-neutral {
+  --tone: var(--iris-status-neutral, #71717a);
+}
+
+.tone-info {
+  --tone: var(--iris-accent, #4374a6);
+}
+
+.tone-success {
+  --tone: var(--iris-status-good, #2c7549);
+}
+
+.tone-warning {
+  --tone: var(--iris-status-warn, #8f5c00);
+}
+
+.tone-danger {
+  --tone: var(--iris-status-bad, #b43f3d);
+}
+
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--tone, var(--iris-status-neutral, #71717a));
+}
+
+/* Table: a table while its columns fit, stacked records when they do not (set by Table.tsx as data-layout) */
+
+.table-wrap {
+  width: 100%;
+}
 
 .table {
   width: 100%;
   table-layout: auto;
   border-collapse: collapse;
   font-size: var(--iris-text-sm, 13px);
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .table th,
 .table td {
-  padding: var(--iris-space-sm, 8px) var(--iris-space-sm, 8px);
+  padding: var(--iris-space-sm, 8px);
   text-align: left;
   vertical-align: top;
   border-bottom: 1px solid var(--iris-hairline, #e8e8ec);
@@ -89,7 +141,6 @@ body {
 }
 
 .table th {
-  overflow-wrap: break-word;
   padding-top: 0;
   color: var(--iris-muted, #525255);
   font-size: var(--iris-text-xs, 12px);
@@ -106,6 +157,88 @@ body {
   color: var(--iris-faint, #656569);
 }
 
+.cell-label {
+  display: none;
+}
+
+.cell-status {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.cell-status .dot {
+  align-self: center;
+}
+
+.table-wrap[data-layout="records"] .table {
+  display: block;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.table-wrap[data-layout="records"] .table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.table-wrap[data-layout="records"] .table tbody {
+  display: block;
+}
+
+.table-wrap[data-layout="records"] .table tr {
+  display: block;
+  padding: var(--iris-space-md, 12px) 0;
+  border-bottom: 1px solid var(--iris-hairline, #e8e8ec);
+}
+
+.table-wrap[data-layout="records"] .table tr:first-child {
+  padding-top: 0;
+}
+
+.table-wrap[data-layout="records"] .table tr:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.table-wrap[data-layout="records"] .table td {
+  display: grid;
+  grid-template-columns: minmax(72px, 2fr) 3fr;
+  column-gap: var(--iris-space-sm, 8px);
+  padding: 2px 0;
+  border: 0;
+  text-align: left;
+}
+
+.table-wrap[data-layout="records"] .table td:first-child {
+  display: block;
+  padding-bottom: var(--iris-space-xs, 4px);
+  font-size: var(--iris-text-md, 15px);
+  font-weight: 600;
+}
+
+.table-wrap[data-layout="records"] .table td.empty {
+  display: none;
+}
+
+.table-wrap[data-layout="records"] .cell-label {
+  display: block;
+  padding-top: 1px;
+  color: var(--iris-muted, #525255);
+  font-size: var(--iris-text-xs, 12px);
+  font-weight: 400;
+}
+
+.table-wrap[data-layout="records"] .table td:first-child .cell-label {
+  display: none;
+}
+
+.table-wrap[data-layout="records"] .cell-value {
+  text-align: right;
+}
+
 /* Chart */
 
 .chart {
@@ -118,29 +251,30 @@ body {
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: var(--iris-space-sm, 8px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--iris-space-lg, 16px) var(--iris-space-md, 12px);
 }
 
-.stat-tile {
+@container (min-width: 480px) {
+  .stat-grid {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
-  padding: var(--iris-space-md, 12px);
-  background: var(--iris-subtle, #f2f2f6);
-  border: 1px solid var(--iris-hairline, #e8e8ec);
-  border-radius: var(--iris-radius-ctrl, 6px);
   overflow-wrap: anywhere;
-}
-
-.stat-label {
-  color: var(--iris-muted, #525255);
-  font-size: var(--iris-text-xs, 12px);
+  hyphens: auto;
 }
 
 .stat-value {
-  margin-top: var(--iris-space-xs, 4px);
-  font-size: var(--iris-text-kpi, 22px);
+  order: -1;
+  font-size: var(--iris-text-h1, 26px);
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
@@ -150,8 +284,41 @@ body {
   font-weight: 500;
 }
 
-.stat-delta {
+.stat-label {
+  color: var(--iris-muted, #525255);
+  font-size: var(--iris-text-sm, 13px);
+}
+
+.stat-meter {
+  display: flex;
+  align-items: center;
+  gap: var(--iris-space-sm, 8px);
   margin-top: var(--iris-space-xs, 4px);
+}
+
+.meter-track {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--iris-border, #dedee2);
+}
+
+.meter-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--tone, var(--iris-accent, #4374a6));
+}
+
+.meter-text {
+  flex: none;
+  color: var(--iris-muted, #525255);
+  font-size: var(--iris-text-xs, 12px);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-delta {
+  margin-top: 2px;
   font-size: var(--iris-text-xs, 12px);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -169,8 +336,12 @@ body {
   color: var(--iris-status-neutral, #71717a);
 }
 
+.stat-time {
+  color: var(--iris-faint, #656569);
+  font-size: var(--iris-text-xs, 12px);
+}
+
 .stat-hint {
-  margin-top: var(--iris-space-xs, 4px);
   color: var(--iris-faint, #656569);
   font-size: var(--iris-text-micro, 11px);
 }
@@ -179,17 +350,66 @@ body {
 
 .list {
   margin: 0;
-  padding-left: var(--iris-space-xl, 24px);
+  padding: 0;
+  list-style: none;
   font-size: var(--iris-text-md, 15px);
 }
 
-.list li {
-  padding: 2px 0 2px var(--iris-space-xs, 4px);
-  overflow-wrap: anywhere;
+.list-item {
+  border-top: 1px solid var(--iris-hairline, #e8e8ec);
 }
 
-.list li::marker {
+.list-item:first-child {
+  border-top: 0;
+}
+
+.list-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--iris-space-sm, 8px);
+  padding: 10px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.list-item:first-child .list-row {
+  padding-top: 0;
+}
+
+.list-item:last-child .list-row {
+  padding-bottom: 0;
+}
+
+.list-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 8px;
+  height: 1.4em;
+}
+
+.list-mark .dot {
+  margin-right: 0;
+}
+
+.list-index {
+  flex: none;
+  min-width: 1.5em;
   color: var(--iris-muted, #525255);
+  font-variant-numeric: tabular-nums;
+}
+
+.list-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.list-text {
+  font-weight: 500;
 }
 
 .list-detail {
@@ -198,12 +418,46 @@ body {
   font-size: var(--iris-text-sm, 13px);
 }
 
-/* Board: the blocks of one card, stacked */
+.list-value {
+  flex: none;
+  max-width: 40%;
+  color: var(--iris-ink-2, #404043);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.list-chevron {
+  flex: none;
+  width: 0.5em;
+  color: var(--iris-faint, #656569);
+  line-height: 1.4;
+}
+
+/* Board: the blocks of one card, apart by space and a hairline, no card inside the card */
 
 .board {
   display: flex;
   flex-direction: column;
-  gap: var(--iris-space-md, 12px);
+}
+
+.board-block {
+  padding: var(--iris-space-md, 12px) 0;
+  border-top: 1px solid var(--iris-hairline, #e8e8ec);
+}
+
+.board-block:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.board-block:last-child {
+  padding-bottom: 0;
+}
+
+.board-block.block-callout + .board-block.block-callout {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .board-block-title {
@@ -213,18 +467,21 @@ body {
   color: var(--iris-muted, #525255);
 }
 
-/* Callout */
+/* Callout: the card of a lone callout carries the bar and the tint; inside a board the block does */
 
-.show-callout {
-  --tone: var(--iris-accent, #4374a6);
-  position: relative;
-  padding-left: calc(var(--iris-space-md, 12px) + 3px);
-  overflow: hidden;
-  background: color-mix(in srgb, var(--tone) 10%, var(--iris-panel, #f6f6fa));
-  border-color: color-mix(in srgb, var(--tone) 28%, var(--iris-border, #dedee2));
+.callout {
+  display: block;
 }
 
-.show-callout::before {
+.show-callout,
+.board-block .callout {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--tone) 10%, var(--iris-panel, #f6f6fa));
+}
+
+.show-callout::before,
+.board-block .callout::before {
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
@@ -232,12 +489,15 @@ body {
   background: var(--tone);
 }
 
-.callout {
-  display: block;
+.show-callout {
+  padding-left: calc(var(--iris-space-md, 12px) + 3px);
+  border-color: color-mix(in srgb, var(--tone) 28%, var(--iris-border, #dedee2));
 }
 
-.callout.info {
-  --tone: var(--iris-accent, #4374a6);
+.board-block .callout {
+  padding: var(--iris-space-sm, 8px) var(--iris-space-md, 12px) var(--iris-space-sm, 8px)
+    calc(var(--iris-space-md, 12px) + 3px);
+  border-radius: var(--iris-radius-ctrl, 6px);
 }
 
 .callout-tone {
@@ -252,32 +512,8 @@ body {
   margin-top: var(--iris-space-xs, 4px);
   font-size: var(--iris-text-md, 15px);
   overflow-wrap: anywhere;
+  hyphens: auto;
   white-space: pre-wrap;
-}
-
-/* The tone lives on the card (which paints bar and tint) and on the inner block. */
-.show-callout:has(.callout.success) {
-  --tone: var(--iris-status-good, #2c7549);
-}
-
-.show-callout:has(.callout.warning) {
-  --tone: var(--iris-status-warn, #8f5c00);
-}
-
-.show-callout:has(.callout.danger) {
-  --tone: var(--iris-status-bad, #b43f3d);
-}
-
-.callout.success {
-  --tone: var(--iris-status-good, #2c7549);
-}
-
-.callout.warning {
-  --tone: var(--iris-status-warn, #8f5c00);
-}
-
-.callout.danger {
-  --tone: var(--iris-status-bad, #b43f3d);
 }
 
 /* Documents */

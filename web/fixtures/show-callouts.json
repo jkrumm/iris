@@ -1,0 +1,26 @@
+{
+  "type": "board",
+  "title": "Callouts",
+  "blocks": [
+    {
+      "type": "callout",
+      "tone": "info",
+      "body": "An informational note."
+    },
+    {
+      "type": "callout",
+      "tone": "success",
+      "body": "Everything passed."
+    },
+    {
+      "type": "callout",
+      "tone": "warning",
+      "body": "The weekly limit resets on Friday."
+    },
+    {
+      "type": "callout",
+      "tone": "danger",
+      "body": "The nightly job failed twice."
+    }
+  ]
+}

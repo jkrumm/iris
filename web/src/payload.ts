@@ -6,7 +6,12 @@ export type Artifact =
 
 export type Theme = { scheme: Scheme; vars?: Record<string, string> };
 
-export type Payload = { artifact: Artifact; theme: Theme };
+/** What the host knows and the page does not: the reader's language (BCP 47) and the current time (epoch ms). */
+export type Clock = { locale: string; now: number };
+
+export type Payload = { artifact: Artifact; theme: Theme } & Clock;
+
+export const DEFAULT_LOCALE = "en";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -35,10 +40,32 @@ function parseTheme(value: unknown): Theme | null {
   return { scheme, vars: Object.fromEntries(entries) as Record<string, string> };
 }
 
+function isLocale(value: unknown): value is string {
+  if (typeof value !== "string" || value === "") return false;
+  try {
+    // Well-formed is enough: a tag the engine has no data for makes Intl fall back, and must not make the payload bad.
+    return Intl.getCanonicalLocales(value).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** `locale` is a BCP 47 tag, `now` an ISO 8601 instant; both are optional (the page falls back to English and its own clock). */
+function parseClock(value: Record<string, unknown>): Clock | null {
+  const { locale, now } = value;
+  if (locale !== undefined && !isLocale(locale)) return null;
+  if (now !== undefined && (typeof now !== "string" || Number.isNaN(Date.parse(now)))) return null;
+  return {
+    locale: locale ?? DEFAULT_LOCALE,
+    now: now === undefined ? Date.now() : Date.parse(now),
+  };
+}
+
 /** Hand-written guard for what the host sends to `window.iris.render`; `null` = not a payload. */
 export function parsePayload(value: unknown): Payload | null {
   if (!isRecord(value)) return null;
   const artifact = parseArtifact(value.artifact);
   const theme = parseTheme(value.theme);
-  return artifact && theme ? { artifact, theme } : null;
+  const clock = parseClock(value);
+  return artifact && theme && clock ? { artifact, theme, ...clock } : null;
 }

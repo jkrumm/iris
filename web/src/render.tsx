@@ -17,7 +17,10 @@ export function install(container: HTMLElement): void {
   window.iris = {
     render(raw) {
       const payload = parsePayload(raw);
-      if (payload) applyTheme(payload.theme);
+      if (payload) {
+        applyTheme(payload.theme);
+        document.documentElement.lang = payload.locale;
+      }
       generation += 1;
       flushSync(() => root.render(<App raw={raw} generation={generation} />));
     },

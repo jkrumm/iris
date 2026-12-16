@@ -4,7 +4,7 @@ import "../styles.css";
 import "./harness.css";
 import { install } from "../render";
 import type { Scheme } from "../payload";
-import { fixtures } from "./fixtures";
+import { fixtureLocales, fixtures } from "./fixtures";
 import { devTheme } from "./theme";
 
 const params = new URLSearchParams(location.search);
@@ -18,7 +18,11 @@ const state = {
   fixture: params.get("fixture") ?? names[0] ?? "",
   scheme: initialScheme,
   width: params.get("width") ?? (params.has("fixture") ? "full" : "390"),
+  locale: params.get("locale"),
 };
+
+/** A fixed clock: relative times in the screenshots must not move. The tests and the harness share it. */
+const FIXED_NOW = "2026-12-16T18:00:00Z";
 
 const frame = document.getElementById("frame");
 
@@ -26,7 +30,8 @@ function show() {
   const artifact = fixtures[state.fixture];
   if (!artifact) return;
   if (frame) frame.style.width = state.width === "full" ? "100%" : `${state.width}px`;
-  window.iris.render({ artifact, theme: devTheme(state.scheme) });
+  const locale = state.locale ?? fixtureLocales[state.fixture] ?? "en";
+  window.iris.render({ artifact, theme: devTheme(state.scheme), locale, now: FIXED_NOW });
 }
 
 function controls() {
@@ -46,7 +51,13 @@ function controls() {
   };
   select("fixture", names, state.fixture, (v) => (state.fixture = v));
   select("scheme", ["light", "dark"], state.scheme, (v) => (state.scheme = v as Scheme));
-  select("width", ["390", "600", "900", "full"], state.width, (v) => (state.width = v));
+  select(
+    "width",
+    ["320", "390", "600", "700", "900", "full"],
+    state.width,
+    (v) => (state.width = v),
+  );
+  select("locale", ["en", "de"], state.locale ?? "en", (v) => (state.locale = v));
 }
 
 if (!params.has("fixture")) controls();

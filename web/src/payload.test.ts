@@ -29,6 +29,37 @@ describe("parsePayload", () => {
     });
   });
 
+  test("takes the host's locale and clock, or falls back to English and its own clock", () => {
+    const sent = parsePayload({
+      artifact: { kind: "show", spec: {} },
+      theme,
+      locale: "de-DE",
+      now: "2026-12-16T18:00:00Z",
+    });
+    expect(sent?.locale).toBe("de-DE");
+    expect(sent?.now).toBe(Date.parse("2026-12-16T18:00:00Z"));
+    const before = Date.now();
+    const bare = parsePayload({ artifact: { kind: "show", spec: {} }, theme });
+    expect(bare?.locale).toBe("en");
+    expect(bare?.now).toBeGreaterThanOrEqual(before);
+  });
+
+  test("a well-formed locale the engine has no data for is kept, Intl falls back", () => {
+    expect(
+      parsePayload({ artifact: { kind: "show", spec: {} }, theme, locale: "tlh-Latn" })?.locale,
+    ).toBe("tlh-Latn");
+  });
+
+  test.each([
+    ["a non-string locale", { locale: 3 }],
+    ["an empty locale", { locale: "" }],
+    ["a malformed locale", { locale: "not a tag!" }],
+    ["a non-string now", { now: 1_765_000_000_000 }],
+    ["an unparsable now", { now: "yesterday" }],
+  ])("rejects %s", (_name, extra) => {
+    expect(parsePayload({ artifact: { kind: "show", spec: {} }, theme, ...extra })).toBeNull();
+  });
+
   test.each([
     ["null", null],
     ["a string", "payload"],

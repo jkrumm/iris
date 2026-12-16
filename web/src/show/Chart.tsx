@@ -35,6 +35,9 @@ Chart.register(
   Tooltip,
 );
 
+/** Axis labels stay legible at 320 px: at most this many per axis. */
+const MAX_TICKS = 5;
+
 function buildConfig(spec: ChartSpec): ChartConfiguration {
   const colors = seriesColors();
   const muted = cssVar("--iris-muted", "#525255");
@@ -42,7 +45,7 @@ function buildConfig(spec: ChartSpec): ChartConfiguration {
   const panel = cssVar("--iris-panel", "#f6f6fa");
   const font = {
     family: cssVar("--iris-font-body", "-apple-system, system-ui, sans-serif"),
-    size: 11,
+    size: 12,
   };
   const labels = spec.x.map(String);
   const pie = spec.kind === "pie";
@@ -105,13 +108,19 @@ function buildConfig(spec: ChartSpec): ChartConfiguration {
         : {
             x: {
               grid: { color: grid, display: spec.kind !== "bar" },
-              ticks: { color: muted, font },
+              ticks: {
+                color: muted,
+                font,
+                maxTicksLimit: MAX_TICKS,
+                maxRotation: 0,
+                autoSkip: true,
+              },
               border: { color: grid },
             },
             y: {
               grid: { color: grid },
               border: { display: false },
-              ticks: { color: muted, font },
+              ticks: { color: muted, font, maxTicksLimit: MAX_TICKS },
               title: { display: Boolean(spec.unit), text: spec.unit ?? "", color: muted, font },
             },
           },

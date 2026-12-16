@@ -2,6 +2,7 @@ import { Component, type ReactNode } from "react";
 import { DocArtifact } from "./DocArtifact";
 import { messages } from "./messages";
 import { parsePayload, type Payload } from "./payload";
+import { FormatContext } from "./show/format";
 import { ShowArtifact } from "./show/ShowArtifact";
 import { parseSpec } from "./spec";
 
@@ -35,6 +36,14 @@ export function App({ raw, generation }: { raw: unknown; generation: number }) {
   const payload = parsePayload(raw);
   // A new payload resets the boundary through the key.
   return (
-    <Boundary key={generation}>{payload ? <Content payload={payload} /> : <Notice />}</Boundary>
+    <Boundary key={generation}>
+      {payload ? (
+        <FormatContext value={{ locale: payload.locale, now: payload.now }}>
+          <Content payload={payload} />
+        </FormatContext>
+      ) : (
+        <Notice />
+      )}
+    </Boundary>
   );
 }

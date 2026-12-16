@@ -28,10 +28,10 @@ function Body({ spec, scheme }: { spec: ShowSpec; scheme: Scheme }) {
   return (
     <div className="board">
       {spec.blocks.map((block, index) => (
-        <div className={`board-block show-${block.type}`} key={index}>
+        <section className={`board-block block-${block.type}`} key={index}>
           {block.title ? <h3 className="board-block-title">{block.title}</h3> : null}
           <Block spec={block} scheme={scheme} />
-        </div>
+        </section>
       ))}
     </div>
   );
@@ -40,7 +40,9 @@ function Body({ spec, scheme }: { spec: ShowSpec; scheme: Scheme }) {
 export function ShowArtifact({ spec, scheme }: { spec: ShowSpec; scheme: Scheme }) {
   const title = spec.title;
   return (
-    <section className={`card show-${spec.type}`}>
+    <section
+      className={`card show-${spec.type}${spec.type === "callout" ? ` tone-${spec.tone}` : ""}`}
+    >
       {title ? <h2 className="card-title">{title}</h2> : null}
       <Body spec={spec} scheme={scheme} />
     </section>

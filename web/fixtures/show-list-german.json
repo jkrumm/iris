@@ -1,0 +1,39 @@
+{
+  "type": "list",
+  "title": "Berichte der Woche",
+  "items": [
+    {
+      "text": "Wöchentliche Zusammenfassung der Rechnungsprüfungsergebnisse",
+      "detail": "Verschickt an die Geschäftsführung, Rückfragen der Buchhaltung offen",
+      "tone": "success",
+      "value": "erledigt",
+      "time": "2026-12-16T06:00:00Z",
+      "url": "https://example.com/reports/weekly"
+    },
+    {
+      "text": "Kostenübersicht Infrastruktur",
+      "detail": "Die Abrechnungsdaten des Vormonats sind noch unvollständig",
+      "tone": "warning",
+      "value": "überfällig",
+      "time": "2026-12-14T08:00:00Z"
+    },
+    {
+      "text": "Sicherheitsüberprüfungsbericht",
+      "tone": "danger",
+      "value": "fehlgeschlagen",
+      "time": "2026-12-16T17:55:00Z",
+      "url": "https://example.com/reports/security"
+    },
+    {
+      "text": "Nächste Planungsrunde",
+      "detail": "Geplant für Freitag",
+      "tone": "info",
+      "value": "in Planung",
+      "time": "2026-12-18T09:00:00Z"
+    },
+    {
+      "text": "Archiv",
+      "tone": "neutral"
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 /// What an artifact's file becomes on screen: the page to load and, for the bundled renderer, the JSON its
-/// `window.iris.render({artifact, theme})` receives (`web/src/payload.ts`).
+/// `window.iris.render({artifact, theme, locale, now})` receives (`web/src/payload.ts`).
 ///
 /// A show spec and a markdown document render in the bundled page (`index.html`). An HTML document is served on its own as
 /// the island's inline page (`ArtifactEntry.html`): the document CSP forbids every script and every load from outside, so it
@@ -15,12 +15,15 @@ struct ArtifactContent: Equatable {
   let payloadJSON: String?
 
   /// `nil` when the file cannot be what `asset` says it is (not JSON, not UTF-8): the caller shows the fence as code.
-  init?(asset: ArtifactAsset, data: Data, scheme: ColorScheme) {
-    let theme: [String: Any] = ["scheme": scheme == .dark ? "dark" : "light"]
+  ///
+  /// `locale` and `now` go to the page, which words times in the reader's language relative to `now` ("in 2 h"). `now` is cut
+  /// to the minute so the payload, which the views compare to decide on a re-render, changes at most once a minute.
+  init?(asset: ArtifactAsset, data: Data, scheme: ColorScheme, locale: Locale = .current, now: Date = Date()) {
     switch asset.kind {
     case .show:
       guard let spec = try? JSONSerialization.jsonObject(with: data), spec is [String: Any] else { return nil }
-      guard let json = Self.json(["artifact": ["kind": "show", "spec": spec], "theme": theme]) else { return nil }
+      let artifact: [String: Any] = ["kind": "show", "spec": spec]
+      guard let json = Self.json(Self.payload(artifact, scheme: scheme, locale: locale, now: now)) else { return nil }
       entry = .bundled(Self.rendererPage)
       payloadJSON = json
     case .doc:
@@ -32,10 +35,30 @@ struct ArtifactContent: Equatable {
       }
       var artifact: [String: Any] = ["kind": "doc", "format": "markdown", "content": content]
       if let title = asset.title { artifact["title"] = title }
-      guard let json = Self.json(["artifact": artifact, "theme": theme]) else { return nil }
+      guard let json = Self.json(Self.payload(artifact, scheme: scheme, locale: locale, now: now)) else { return nil }
       entry = .bundled(Self.rendererPage)
       payloadJSON = json
     }
+  }
+
+  private static func payload(_ artifact: [String: Any], scheme: ColorScheme, locale: Locale, now: Date) -> [String:
+    Any]
+  {
+    [
+      "artifact": artifact,
+      "theme": ["scheme": scheme == .dark ? "dark" : "light"],
+      "locale": languageTag(locale),
+      "now": instant(now),
+    ]
+  }
+
+  /// The BCP 47 tag the page's `Intl` takes (`de-DE`), not the ICU identifier (`de_DE`).
+  static func languageTag(_ locale: Locale) -> String { locale.identifier(.bcp47) }
+
+  /// `date` as an ISO 8601 instant, cut to the minute.
+  static func instant(_ date: Date) -> String {
+    let minute = Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 60).rounded(.down) * 60)
+    return ISO8601DateFormatter().string(from: minute)
   }
 
   private static func json(_ object: [String: Any]) -> String? {

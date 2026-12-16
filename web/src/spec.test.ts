@@ -24,7 +24,14 @@ const chart = (over: object) => ({
   ...over,
 });
 
+const webFixtureDir = join(import.meta.dir, "../fixtures");
+const webSpecFixtures = readdirSync(webFixtureDir).filter((f) => /^show-.+\.json$/.test(f));
+
 describe("parseSpec", () => {
+  test.each(webSpecFixtures)("the page fixture %s is valid", (file) => {
+    expect(parseSpec(JSON.parse(readFileSync(join(webFixtureDir, file), "utf8")))).not.toBeNull();
+  });
+
   test("the contracts fixtures are all there", () => {
     expect(specFixtures.length).toBeGreaterThanOrEqual(12);
   });

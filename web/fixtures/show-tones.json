@@ -1,0 +1,98 @@
+{
+  "type": "board",
+  "title": "Every tone",
+  "blocks": [
+    {
+      "type": "stat",
+      "items": [
+        {
+          "label": "Queue",
+          "value": "idle",
+          "tone": "neutral",
+          "meter": 0
+        },
+        {
+          "label": "Open runs",
+          "value": 3,
+          "tone": "info",
+          "meter": 0.3
+        },
+        {
+          "label": "Last deploy",
+          "value": "ok",
+          "tone": "success",
+          "meter": 1,
+          "time": "2026-12-16T17:30:00Z",
+          "timeLabel": "at"
+        },
+        {
+          "label": "Weekly limit",
+          "value": 62,
+          "unit": "%",
+          "tone": "warning",
+          "meter": 0.62,
+          "time": "2026-12-18T09:00:00Z",
+          "timeLabel": "resets"
+        },
+        {
+          "label": "Error rate",
+          "value": 8.4,
+          "unit": "%",
+          "tone": "danger",
+          "meter": 0.84,
+          "delta": 2.1,
+          "hint": "over the 5 % budget"
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "title": "Reports",
+      "items": [
+        {
+          "text": "Neutral report",
+          "tone": "neutral",
+          "value": "n/a"
+        },
+        {
+          "text": "Info report",
+          "tone": "info",
+          "value": "queued",
+          "time": "2026-12-16T19:00:00Z"
+        },
+        {
+          "text": "Success report",
+          "tone": "success",
+          "value": "ok",
+          "time": "2026-12-16T06:00:00Z",
+          "url": "https://example.com/reports/ok"
+        },
+        {
+          "text": "Warning report",
+          "tone": "warning",
+          "value": "late",
+          "time": "2026-12-14T06:00:00Z"
+        },
+        {
+          "text": "Danger report",
+          "tone": "danger",
+          "value": "failed",
+          "detail": "Upstream timed out"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Jobs",
+      "columns": ["Job", "State"],
+      "columnKinds": ["text", "status"],
+      "rows": [
+        ["builder", "neutral:waiting"],
+        ["reports", "info:running"],
+        ["cleanup", "success:passed"],
+        ["sync", "warning:retrying"],
+        ["indexer", "danger:failed"]
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # web/ (the artifact page the WebView island loads)
 
-One static page (Vite, React 19, strict TypeScript, bun) that the iOS and Mac WebView island loads from the app bundle. The host calls `window.iris.render({artifact, theme})` after load and on change (`src/render.tsx`). Contracts, CSP reasoning, library choices and measurements: `docs/web-renderer.md`; read it before changing the CSP, the bundle shape or a library. Host side: `apple/Packages/IrisUI/AGENTS.md`.
+One static page (Vite, React 19, strict TypeScript, bun) that the iOS and Mac WebView island loads from the app bundle. The host calls `window.iris.render({artifact, theme, locale, now})` after load and on change (`src/render.tsx`). Contracts, CSP reasoning, library choices and measurements: `docs/web-renderer.md`; read it before changing the CSP, the bundle shape or a library. Host side: `apple/Packages/IrisUI/AGENTS.md`.
 
 ## Build and check
 
