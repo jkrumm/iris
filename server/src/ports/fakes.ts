@@ -140,14 +140,20 @@ export function fakeNotifier(options: { failWith?: Error } = {}): Notifier &
   Calls<{ memo: Memo; summary: Summary }> & {
     phaseCalls: { memo: Memo }[];
     announceCalls: Parameters<Notifier["announce"]>[0][];
+    askAlerts: Parameters<Notifier["askAlert"]>[0][];
+    askClosings: Parameters<Notifier["askClosed"]>[0][];
   } {
   const calls: { memo: Memo; summary: Summary }[] = [];
   const phaseCalls: { memo: Memo }[] = [];
   const announceCalls: Parameters<Notifier["announce"]>[0][] = [];
+  const askAlerts: Parameters<Notifier["askAlert"]>[0][] = [];
+  const askClosings: Parameters<Notifier["askClosed"]>[0][] = [];
   return {
     calls,
     phaseCalls,
     announceCalls,
+    askAlerts,
+    askClosings,
     async notify(params) {
       calls.push(params);
       if (options.failWith) throw options.failWith;
@@ -157,6 +163,14 @@ export function fakeNotifier(options: { failWith?: Error } = {}): Notifier &
     },
     async announce(params) {
       announceCalls.push(params);
+      return { delivered: 0 };
+    },
+    async askAlert(params) {
+      askAlerts.push(params);
+      return { delivered: 0 };
+    },
+    async askClosed(params) {
+      askClosings.push(params);
       return { delivered: 0 };
     },
   };

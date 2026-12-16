@@ -1,0 +1,28 @@
+{
+  "aps": {
+    "alert": {
+      "title": "builder",
+      "body": "Deploy the build to production?"
+    },
+    "badge": 2,
+    "sound": "default",
+    "category": "ASK",
+    "thread-id": "asks"
+  },
+  "ask": {
+    "id": "5a1f0c2e-7d3b-4e8a-9b61-2c4d8f0e7a19",
+    "options": [
+      {
+        "id": "deploy",
+        "label": "Deploy",
+        "destructive": false
+      },
+      {
+        "id": "cancel",
+        "label": "Cancel build",
+        "destructive": true
+      }
+    ],
+    "text": "optional"
+  }
+}

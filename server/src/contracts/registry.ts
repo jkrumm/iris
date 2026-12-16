@@ -43,7 +43,12 @@ import {
   TooLargeError,
   WhoamiResponse,
 } from "../http/schemas.js";
-import { AlertPayload, ContentState } from "../http/push-schemas.js";
+import {
+  AlertPayload,
+  AskAlertPayload,
+  AskClosedPayload,
+  ContentState,
+} from "../http/push-schemas.js";
 
 /**
  * Every JSON contract, by name (`<resource>.<operation>.<request|response|query>`). The name is the
@@ -109,6 +114,8 @@ export const CONTRACT_SCHEMAS: Record<string, TSchema> = {
   // Push payloads the server sends to APNs and the apps decode.
   "liveactivity.content-state": ContentState,
   "push.alert": AlertPayload,
+  "push.ask": AskAlertPayload,
+  "push.ask-closed": AskClosedPayload,
 };
 
 /**

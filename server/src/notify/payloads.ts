@@ -1,5 +1,11 @@
 import type { Static } from "typebox";
-import type { AlertPayload, ContentState } from "../http/push-schemas.js";
+import type { Ask } from "../ask/ask.js";
+import type {
+  AlertPayload,
+  AskAlertPayload,
+  AskClosedPayload,
+  ContentState,
+} from "../http/push-schemas.js";
 import { HEADLINE_MAX, type Memo, type MemoState, type Summary } from "../memo/memo.js";
 import type { ApnsMessage } from "../ports/apns.js";
 
@@ -21,6 +27,8 @@ const ROUTE_CHIP_MAX = 30;
 export type LiveActivityPhase = LiveActivityContentState["phase"];
 type LiveActivityContentState = Static<typeof ContentState>;
 type AlertPayloadBody = Static<typeof AlertPayload>;
+type AskAlertBody = Static<typeof AskAlertPayload>;
+type AskClosedBody = Static<typeof AskClosedPayload>;
 
 /** Cuts to `max` code points with an ellipsis, never splitting a surrogate pair. */
 export function truncate(text: string, max: number): string {
@@ -163,6 +171,41 @@ export function buildAlert(params: { topic: string; memo: Memo; summary: Summary
     headers: { topic, pushType: "alert", priority: 10, collapseId: memo.id },
     payload,
   };
+}
+
+/**
+ * A new ask, and its one reminder: the sender's name as the title, the question as the body, the options as the notification's
+ * actions. The collapse id is the ask id, so a reminder replaces the banner it reminds of. The schema caps (a 160-character question,
+ * a 40-character sender name, five options of 40 characters) keep the largest ask far under `MAX_PAYLOAD_BYTES`; no label is cut.
+ */
+export function buildAskAlert(params: { topic: string; ask: Ask; badge: number }): ApnsMessage {
+  const { topic, ask, badge } = params;
+  const { request } = ask;
+  const payload: AskAlertBody = {
+    aps: {
+      alert: { title: request.from, body: request.question },
+      badge,
+      sound: "default",
+      category: "ASK",
+      "thread-id": "asks",
+    },
+    ask: {
+      id: ask.id,
+      options: request.options.map(({ id, label, destructive }) => ({ id, label, destructive })),
+      text: request.text,
+    },
+  };
+  return { headers: { topic, pushType: "alert", priority: 10, collapseId: ask.id }, payload };
+}
+
+/**
+ * An ask no longer open (answered, lapsed or withdrawn): a silent background push that names it and sets the badge, so every device
+ * takes its banner away. No alert and no sound; Apple wants priority 5 for a background push.
+ */
+export function buildAskClosed(params: { topic: string; id: string; badge: number }): ApnsMessage {
+  const { topic, id, badge } = params;
+  const payload: AskClosedBody = { aps: { "content-available": 1, badge }, askClosed: id };
+  return { headers: { topic, pushType: "background", priority: 5 }, payload };
 }
 
 /** Cuts to at most `maxBytes` UTF-8 bytes on a code point boundary. */

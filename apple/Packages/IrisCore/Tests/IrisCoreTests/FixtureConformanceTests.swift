@@ -54,6 +54,8 @@ let fixtureTypes: [String: RoundTrip] = [
   "memos.retry.request": roundTrip(RetryMemoRequest.self),
   "memos.retry.response": roundTrip(Memo.self),
   "push.alert": roundTrip(PushAlert.self),
+  "push.ask": roundTrip(PushAsk.self),
+  "push.ask-closed": roundTrip(PushAskClosed.self),
   "stats.query": roundTrip(StatsQuery.self),
   "stats.response": roundTrip(Stats.self),
   "threads.detail.response": roundTrip(ThreadDetail.self),

@@ -1,6 +1,6 @@
 import type { ApnsEnv } from "./devices.js";
 
-export type ApnsPushType = "alert" | "liveactivity";
+export type ApnsPushType = "alert" | "background" | "liveactivity";
 
 /** The APNs request headers we set; the transport maps them onto `apns-*` headers. */
 export interface ApnsHeaders {

@@ -18,6 +18,7 @@ import { createPurger } from "./memo/purge.js";
 import { createRunner } from "./memo/runner.js";
 import { createReplyAssets } from "./memo/reply-assets.js";
 import { createMemoService } from "./memo/service.js";
+import { createAskPushes } from "./notify/asks.js";
 import { createNotifyLifecycle } from "./notify/lifecycle.js";
 import { bindPhaseUpdates } from "./notify/phases.js";
 import { createStepHandlers } from "./pipeline/steps.js";
@@ -107,6 +108,7 @@ const server = await lifecycle.boot("composition", () => {
   });
   const notifyLifecycle = createNotifyLifecycle({
     phases: bindPhaseUpdates({ events, store, devices, notifier }),
+    asks: createAskPushes({ asks, notifier, clock }),
     closeTransport,
   });
   const memos = createMemoService({
@@ -209,6 +211,8 @@ await lifecycle.boot("schedules", () => {
   purger.start();
   // Open asks past their fallback or expiry time lapse, closed ones past 30 days go: on boot, then every 15 s.
   askSweeper.start();
+  // The ask pushes: a reminder pass every 15 s, one per open ask 30 minutes before its fallback or expiry (notify/asks.ts).
+  notifyLifecycle.start();
   // Resume memos that were mid-pipeline when the process stopped; never blocks the boot.
   runner.driveAll().catch((err: unknown) => log("runner.drive_all_failed", { error: String(err) }));
   // Replies from before the Mermaid renders (or whose render was lost) get their assets: at most BACKFILL_LIMIT memos

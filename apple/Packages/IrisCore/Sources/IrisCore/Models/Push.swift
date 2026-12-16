@@ -33,6 +33,62 @@ public struct LiveActivityContentState: Codable, Hashable, Sendable {
   }
 }
 
+/// A new ask or its one reminder. `aps.alert` is the sender's name and the question; `ask` carries the options its actions offer.
+/// `ask.id` is also the collapse id, so a reminder replaces the banner.
+public struct PushAsk: Codable, Hashable, Sendable {
+  public struct Aps: Codable, Hashable, Sendable {
+    public struct Alert: Codable, Hashable, Sendable {
+      public var title: String
+      public var body: String
+    }
+
+    public var alert: Alert
+    public var badge: Int
+    public var sound: String
+    public var category: String
+    public var threadID: String
+
+    private enum CodingKeys: String, CodingKey {
+      case alert
+      case badge
+      case sound
+      case category
+      case threadID = "thread-id"
+    }
+  }
+
+  public struct AskBody: Codable, Hashable, Sendable {
+    public struct Option: Codable, Hashable, Sendable {
+      public var id: String
+      public var label: String
+      public var destructive: Bool
+    }
+
+    public var id: String
+    public var options: [Option]
+    public var text: String
+  }
+
+  public var aps: Aps
+  public var ask: AskBody
+}
+
+/// An ask no longer open (answered, lapsed or withdrawn): a silent background push that names it and carries the new badge.
+public struct PushAskClosed: Codable, Hashable, Sendable {
+  public struct Aps: Codable, Hashable, Sendable {
+    public var contentAvailable: Int
+    public var badge: Int
+
+    private enum CodingKeys: String, CodingKey {
+      case contentAvailable = "content-available"
+      case badge
+    }
+  }
+
+  public var aps: Aps
+  public var askClosed: String
+}
+
 /// The whole alert push body. `memo` is the id the app opens on tap.
 public struct PushAlert: Codable, Hashable, Sendable {
   public struct Aps: Codable, Hashable, Sendable {

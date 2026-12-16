@@ -739,6 +739,16 @@
       "name": "push.alert",
       "schema": "push.alert",
       "notes": "The whole alert body. The custom memo key is the memo id the app opens on tap. category is MEMO_DONE; the title is the memo's kind (omitted kind: \"Iris\"), the body its headline, never transcript or reply text. The alert's collapse id is the memo id, so a re-send replaces the banner."
+    },
+    {
+      "name": "push.ask",
+      "schema": "push.ask",
+      "notes": "A new open ask, or its one reminder (the reminder repeats the same push). aps.alert is the sender's name as the title and the question as the body, never more; aps.badge is the open asks. The top-level ask carries the id, the options (id, label, destructive) for the notification's actions, and the text mode. The collapse id is the ask id, so the reminder replaces the banner."
+    },
+    {
+      "name": "push.ask-closed",
+      "schema": "push.ask-closed",
+      "notes": "An ask that was answered, lapsed or withdrawn: a silent background push (content-available, no alert, no sound) that names it in askClosed and carries the new open-ask badge. Every device removes that ask's notification."
     }
   ],
   "artifacts": [

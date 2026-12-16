@@ -4,7 +4,14 @@ import { join } from "node:path";
 import { call, MAC, PHONE, testApp } from "../http/test-support.js";
 import type { StepHandler } from "../memo/runner.js";
 import type { HandlerStep } from "../memo/memo.js";
-import { buildAlert, buildLiveActivityEnd, buildLiveActivityUpdate } from "../notify/payloads.js";
+import {
+  buildAlert,
+  buildAskAlert,
+  buildAskClosed,
+  buildLiveActivityEnd,
+  buildLiveActivityUpdate,
+} from "../notify/payloads.js";
+import { sampleAsk } from "../ask/test-support.js";
 import { legacyParkedMemo, seedMemo } from "../memo/test-support.js";
 import { createReplyAssets } from "../memo/reply-assets.js";
 import { fakeAssetStore, fakeDiagramRenderer } from "../ports/fakes.js";
@@ -887,6 +894,33 @@ describe("push payloads", () => {
     for (const [stem, state] of cases) {
       conforms({ schema: "liveactivity.content-state", value: state, fixtures: [stem] });
     }
+  });
+
+  it("builds ask pushes that match the ask fixtures", () => {
+    const ask = sampleAsk({
+      request: {
+        options: [
+          { id: "deploy", label: "Deploy", detail: null, recommended: false, destructive: false },
+          {
+            id: "cancel",
+            label: "Cancel build",
+            detail: null,
+            recommended: false,
+            destructive: true,
+          },
+        ],
+      },
+    });
+    conforms({
+      schema: "push.ask",
+      value: buildAskAlert({ topic: "t", ask, badge: 2 }).payload,
+      fixtures: ["push.ask"],
+    });
+    conforms({
+      schema: "push.ask-closed",
+      value: buildAskClosed({ topic: "t", id: ask.id, badge: 1 }).payload,
+      fixtures: ["push.ask-closed"],
+    });
   });
 
   it("builds alerts that match the alert fixtures", () => {

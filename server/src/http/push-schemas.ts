@@ -1,4 +1,5 @@
 import { t } from "elysia";
+import { ASK_TEXT_MODES } from "../ask/ask.js";
 
 // The push shapes the Swift clients decode (built by `notify/payloads.ts`); `contracts/` exports them.
 
@@ -28,4 +29,29 @@ export const AlertPayload = t.Object({
     sound: t.Literal("default"),
   }),
   memo: t.String(),
+});
+
+/**
+ * A new ask or its one reminder (`buildAskAlert`): the sender's name as the title, the question as the body, and the options the
+ * notification offers. `ask.id` is also the collapse id, so a reminder replaces the banner.
+ */
+export const AskAlertPayload = t.Object({
+  aps: t.Object({
+    alert: t.Object({ title: t.String(), body: t.String() }),
+    badge: t.Number({ multipleOf: 1 }),
+    sound: t.Literal("default"),
+    category: t.Literal("ASK"),
+    "thread-id": t.Literal("asks"),
+  }),
+  ask: t.Object({
+    id: t.String(),
+    options: t.Array(t.Object({ id: t.String(), label: t.String(), destructive: t.Boolean() })),
+    text: t.UnionEnum([...ASK_TEXT_MODES]),
+  }),
+});
+
+/** An ask no longer open: a silent background push (`content-available`) that names it and carries the new badge. */
+export const AskClosedPayload = t.Object({
+  aps: t.Object({ "content-available": t.Literal(1), badge: t.Number({ multipleOf: 1 }) }),
+  askClosed: t.String(),
 });

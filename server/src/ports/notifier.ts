@@ -1,3 +1,4 @@
+import type { Ask } from "../ask/ask.js";
 import type { Memo, Summary } from "../memo/memo.js";
 
 export interface Notifier {
@@ -10,4 +11,13 @@ export interface Notifier {
    * app. Never throws: `delivered` counts the accepted sends, a refused or transient one is logged. `key` replaces an earlier banner.
    */
   announce(params: { title: string; body: string; key?: string }): Promise<{ delivered: number }>;
+  /**
+   * A new open ask, or its one reminder: an alert to every device with an APNs token. The reminder shares the ask's collapse id, so it
+   * replaces the banner. Never throws; `delivered` counts the accepted sends.
+   */
+  askAlert(params: { ask: Ask; badge: number; reminder: boolean }): Promise<{ delivered: number }>;
+  /**
+   * An ask that is no longer open: a silent push to every device, so its banner goes and the badge reads `badge`. Never throws.
+   */
+  askClosed(params: { id: string; badge: number }): Promise<{ delivered: number }>;
 }

@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "aps": {
+      "properties": {
+        "alert": {
+          "properties": {
+            "body": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "body"
+          ],
+          "type": "object"
+        },
+        "badge": {
+          "type": "integer"
+        },
+        "category": {
+          "const": "ASK",
+          "type": "string"
+        },
+        "sound": {
+          "const": "default",
+          "type": "string"
+        },
+        "thread-id": {
+          "const": "asks",
+          "type": "string"
+        }
+      },
+      "required": [
+        "alert",
+        "badge",
+        "sound",
+        "category",
+        "thread-id"
+      ],
+      "type": "object"
+    },
+    "ask": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "properties": {
+              "destructive": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "destructive"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "text": {
+          "enum": [
+            "none",
+            "optional",
+            "required"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "options",
+        "text"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "aps",
+    "ask"
+  ],
+  "title": "push.ask",
+  "type": "object"
+}

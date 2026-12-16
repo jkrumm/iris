@@ -1,9 +1,12 @@
 import { describe, expect, it } from "bun:test";
+import { createSqliteAskStore } from "../adapters/sqlite-asks.js";
 import { createSqliteDeviceStore } from "../adapters/sqlite-devices.js";
+import { createAskService } from "../ask/service.js";
 import { createMemoEvents, memoEvent } from "../memo/events.js";
 import type { Memo } from "../memo/memo.js";
 import { deferred, seedMemo, testStore, transition } from "../memo/test-support.js";
 import { fakeNotifier } from "../ports/fakes.js";
+import { createAskPushes } from "./asks.js";
 import { createNotifyLifecycle } from "./lifecycle.js";
 import { bindPhaseUpdates } from "./phases.js";
 
@@ -18,7 +21,9 @@ function setup(options: { closeTransport?: () => Promise<void> } = {}) {
   const push = deferred();
   const notifier = { ...fakeNotifier(), phase: () => push.promise };
   const phases = bindPhaseUpdates({ events, store, devices, notifier });
-  const lifecycle = createNotifyLifecycle({ phases, ...options });
+  const asks = createAskService({ store: createSqliteAskStore({ db }), devices, clock });
+  const askPushes = createAskPushes({ asks, notifier, clock });
+  const lifecycle = createNotifyLifecycle({ phases, asks: askPushes, ...options });
   const emit = () => {
     transition(store, { id: memo.id, from: "received", to: "transcribed" });
     events.publish(memoEvent({ memo: store.getMemo(memo.id) as Memo, step: "transcribe", clock }));

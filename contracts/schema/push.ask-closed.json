@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "aps": {
+      "properties": {
+        "badge": {
+          "type": "integer"
+        },
+        "content-available": {
+          "const": 1,
+          "type": "number"
+        }
+      },
+      "required": [
+        "content-available",
+        "badge"
+      ],
+      "type": "object"
+    },
+    "askClosed": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "aps",
+    "askClosed"
+  ],
+  "title": "push.ask-closed",
+  "type": "object"
+}

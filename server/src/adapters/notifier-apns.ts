@@ -7,6 +7,8 @@ import {
 } from "../notify/apns-result.js";
 import {
   buildAlert,
+  buildAskAlert,
+  buildAskClosed,
   buildLiveActivityDone,
   buildLiveActivityEnd,
   buildLiveActivityUpdate,
@@ -23,6 +25,9 @@ type Failure = ApnsFailure;
 type Kind =
   | "alert"
   | "notice"
+  | "ask_alert"
+  | "ask_reminder"
+  | "ask_closed"
   | "live_activity_update"
   | "live_activity_done"
   | "live_activity_end";
@@ -56,7 +61,7 @@ export function createApnsNotifier(deps: {
   const { transport, devices, topic, clock } = deps;
   const logger = deps.logger ?? log;
 
-  /** What a log line names: a memo's push carries its id, a notice has none. */
+  /** What a log line names: a memo's push carries its id, a notice or an ask push has none. */
   type Subject = { memo_id?: string; device: string };
   const memoSubject = (memo: Memo): Subject => ({ memo_id: memo.id, device: memo.device });
 
@@ -118,6 +123,30 @@ export function createApnsNotifier(deps: {
     if (devices.getActivityToken(memo.id) === token) devices.clearActivityToken(memo.id);
   };
 
+  /** One push to every device with an APNs token. A failure is logged, never thrown; the count is the accepted sends. */
+  async function toEveryDevice(kind: Kind, message: ApnsMessage): Promise<number> {
+    let delivered = 0;
+    for (const device of devices.listDevices()) {
+      const token = device.apnsToken;
+      if (!token) continue;
+      try {
+        const result = await push({
+          kind,
+          subject: { device: device.device },
+          token,
+          message,
+          clearToken: () => {
+            devices.clearApnsToken({ device: device.device, expected: token });
+          },
+        });
+        if (result.ok) delivered++;
+      } catch (err) {
+        logger("notify.apns_transient", { device: device.device, kind, error: String(err) });
+      }
+    }
+    return delivered;
+  }
+
   return {
     async notify({ memo, summary }) {
       const activityToken = devices.getActivityToken(memo.id);
@@ -174,31 +203,17 @@ export function createApnsNotifier(deps: {
     },
 
     async announce({ title, body, key }) {
-      let delivered = 0;
       const message = buildNotice({ topic, title, body, ...(key !== undefined && { key }) });
-      for (const device of devices.listDevices()) {
-        const token = device.apnsToken;
-        if (!token) continue;
-        try {
-          const result = await push({
-            kind: "notice",
-            subject: { device: device.device },
-            token,
-            message,
-            clearToken: () => {
-              devices.clearApnsToken({ device: device.device, expected: token });
-            },
-          });
-          if (result.ok) delivered++;
-        } catch (err) {
-          logger("notify.apns_transient", {
-            device: device.device,
-            kind: "notice",
-            error: String(err),
-          });
-        }
-      }
-      return { delivered };
+      return { delivered: await toEveryDevice("notice", message) };
+    },
+
+    async askAlert({ ask, badge, reminder }) {
+      const message = buildAskAlert({ topic, ask, badge });
+      return { delivered: await toEveryDevice(reminder ? "ask_reminder" : "ask_alert", message) };
+    },
+
+    async askClosed({ id, badge }) {
+      return { delivered: await toEveryDevice("ask_closed", buildAskClosed({ topic, id, badge })) };
     },
 
     async phase({ memo }) {
