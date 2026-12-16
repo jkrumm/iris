@@ -693,6 +693,98 @@
     },
     {
       "method": "GET",
+      "path": "/v1/pins",
+      "auth": "bearer",
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "pins.list.response"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/pins/:key",
+      "auth": "bearer",
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "pins.detail.response"
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/pins/:key",
+      "auth": "bearer",
+      "request": {
+        "mediaType": "application/json",
+        "schema": "pins.put.request"
+      },
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "pins.put.response"
+        },
+        "201": {
+          "mediaType": "application/json",
+          "schema": "pins.put.response"
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "409": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/pins/:key",
+      "auth": "bearer",
+      "responses": {
+        "204": {
+          "mediaType": "none",
+          "description": "Empty body."
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "GET",
       "path": "/v1/events",
       "auth": "bearer",
       "responses": {
@@ -725,6 +817,10 @@
         {
           "name": "ask.updated",
           "schema": "events.ask-updated"
+        },
+        {
+          "name": "pin.updated",
+          "schema": "events.pin-updated"
         }
       ]
     }

@@ -5,6 +5,8 @@ import { startTelemetry } from "basalt-server/telemetry";
 import { createFsAudioStore } from "./adapters/audio-fs.js";
 import { createSqliteMemoStore, openDatabase } from "./adapters/sqlite.js";
 import { createSqliteAskStore } from "./adapters/sqlite-asks.js";
+import { createSqlitePinStore } from "./adapters/sqlite-pins.js";
+import { createPinService } from "./pin/service.js";
 import { createSqliteDeviceStore } from "./adapters/sqlite-devices.js";
 import { createApp } from "./app.js";
 import { createAskService, createAskSweeper } from "./ask/service.js";
@@ -66,6 +68,7 @@ const server = await lifecycle.boot("composition", () => {
   const devices = createSqliteDeviceStore({ db, clock });
   const asks = createAskService({ store: createSqliteAskStore({ db }), devices, clock });
   const askSweeper = createAskSweeper({ asks });
+  const pins = createPinService({ store: createSqlitePinStore({ db }), clock });
   const events = createMemoEvents();
   const progress = createReplyProgress();
   const audio = createFsAudioStore(join(env.IRIS_DATA, "audio"));
@@ -146,6 +149,7 @@ const server = await lifecycle.boot("composition", () => {
     stats,
     devices,
     asks,
+    pins,
     media,
     notifier,
     telemetry: relay,

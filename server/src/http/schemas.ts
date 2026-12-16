@@ -6,7 +6,14 @@ import {
   MAX_ASK_OPTIONS,
   OUTCOME_TONES,
 } from "../ask/ask.js";
+import type { TSchema } from "typebox";
 import { MEMO_ERROR_CODES } from "../memo/errors.js";
+import {
+  MAX_STALE_AFTER,
+  MIN_STALE_AFTER,
+  PIN_TONES,
+  type PinContent as PinContentValue,
+} from "../pin/pin.js";
 import { MEMO_MODES, MEMO_STATES, STEPS, THREAD_KINDS } from "../memo/memo.js";
 import { showSpecJsonSchema } from "../memo/show-spec-schema.js";
 import { SPEECH_VARIANTS } from "../memo/speech-text.js";
@@ -549,3 +556,73 @@ export const AskClosedError = t.Object({
 
 /** `ask.updated` on `GET /events`: an ask was created, closed or got an outcome; clients refetch it. */
 export const AskEventPayload = t.Object({ id: t.String(), state: t.UnionEnum([...ASK_STATES]) });
+
+// ── Pins ─────────────────────────────────────────────────────────────────────
+
+/** `:key` of `/pins/:key`: 1..64 of lowercase letters, digits, `.`, `_` and `-`. */
+export const PinKeyParams = t.Object({
+  key: t.String({ minLength: 1, maxLength: 64, pattern: "^[a-z0-9._-]+$" }),
+});
+
+/** A pin's content: one `iris-show` spec (`contracts/schema/artifacts.show-spec.json`, 64 KiB), or a document (up to 200 KiB). */
+const PinContent = t.Union([
+  t.Object({
+    format: t.UnionEnum(["markdown", "html"]),
+    content: t.String({ minLength: 1 }),
+  }),
+  t.Unsafe<Record<string, unknown>>(showSpecJsonSchema()),
+]);
+
+/**
+ * `PUT /v1/pins/:key`: the whole card, replacing the stored one. A union reports only its first branch's fault, so the route
+ * takes `content` as any object (`PutPinBody`) and the server checks it against the contract below and refuses with the path of
+ * the fault (400); a new key past 20 pins is 409. `PutPinContract` is the same body with the strict `content`: what the contract
+ * exports and the fixtures satisfy.
+ */
+const putPinBody = <C extends TSchema>(content: C) =>
+  t.Object({
+    title: t.String({ minLength: 1, maxLength: 60 }),
+    /** The sender's shown name. */
+    from: t.String({ minLength: 1, maxLength: 40 }),
+    /** The one line shown while the card is collapsed. */
+    summary: t.Optional(t.String({ minLength: 1, maxLength: 120 })),
+    tone: t.Optional(t.UnionEnum([...PIN_TONES], { default: undefined })),
+    content,
+    /** Seconds since the last put after which the card shows as stale. */
+    staleAfter: t.Optional(
+      t.Number({ multipleOf: 1, minimum: MIN_STALE_AFTER, maximum: MAX_STALE_AFTER }),
+    ),
+  });
+
+export const PutPinBody = putPinBody(t.Unsafe<PinContentValue>(t.Record(t.String(), t.Unknown())));
+export const PutPinContract = putPinBody(PinContent);
+
+const PinHead = {
+  key: t.String(),
+  title: t.String(),
+  from: t.String(),
+  summary: Nullable(t.String()),
+  tone: Nullable(t.UnionEnum([...PIN_TONES])),
+  /** `show` (a spec), `markdown` or `html` (a document): what `content` holds. */
+  kind: t.UnionEnum(["show", "markdown", "html"]),
+  staleAfter: Nullable(Int),
+  /** True when `staleAfter` seconds passed since `checkedAt`, at the moment of the read. */
+  stale: t.Boolean(),
+  createdAt: t.String(),
+  /** When the card last changed. */
+  updatedAt: t.String(),
+  /** When a producer last sent the card, changed or not. */
+  checkedAt: t.String(),
+};
+
+/** A pin in the list: no `content`, fetch `GET /pins/:key` for it. */
+export const PinListItem = t.Object(PinHead);
+
+/** A pin with its card. */
+export const Pin = t.Object({ ...PinHead, content: PinContent });
+
+/** In order of first creation. */
+export const PinList = t.Object({ items: t.Array(PinListItem) });
+
+/** `pin.updated` on `GET /events`: a pin was created, replaced or deleted; clients refetch it (404: it is gone). */
+export const PinEventPayload = t.Object({ key: t.String() });

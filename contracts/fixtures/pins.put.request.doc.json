@@ -1,0 +1,8 @@
+{
+  "title": "Quota",
+  "from": "reports",
+  "content": {
+    "format": "markdown",
+    "content": "## Quota\n\n- Used: 412 of 400 runs\n- Resets on Friday"
+  }
+}

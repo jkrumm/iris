@@ -1,0 +1,36 @@
+{
+  "key": "agents",
+  "title": "Agents",
+  "from": "builder",
+  "summary": "3 running, 1 waiting",
+  "tone": "info",
+  "kind": "show",
+  "staleAfter": 3600,
+  "stale": false,
+  "createdAt": "2026-12-16T16:00:00.000Z",
+  "updatedAt": "2026-12-16T16:20:00.000Z",
+  "checkedAt": "2026-12-16T16:40:00.000Z",
+  "content": {
+    "type": "stat",
+    "title": "Agents",
+    "items": [
+      {
+        "label": "Running",
+        "value": 3,
+        "tone": "info"
+      },
+      {
+        "label": "Waiting",
+        "value": 1,
+        "tone": "warning",
+        "meter": 0.25
+      },
+      {
+        "label": "Last run",
+        "value": "ok",
+        "tone": "success",
+        "time": "2026-12-16T17:30:00+01:00"
+      }
+    ]
+  }
+}

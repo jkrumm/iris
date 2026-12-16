@@ -1,6 +1,8 @@
 import { createApp } from "../app.js";
 import { createSqliteAskStore } from "../adapters/sqlite-asks.js";
 import { createAskService } from "../ask/service.js";
+import { createSqlitePinStore } from "../adapters/sqlite-pins.js";
+import { createPinService } from "../pin/service.js";
 import { createSqliteDeviceStore } from "../adapters/sqlite-devices.js";
 import { createSqliteStatsStore } from "../adapters/sqlite-stats.js";
 import { createMemoEvents, type MemoEvents } from "../memo/events.js";
@@ -90,6 +92,7 @@ export function testApp(
   });
   const devices = createSqliteDeviceStore({ db, clock });
   const asks = createAskService({ store: createSqliteAskStore({ db }), devices, clock });
+  const pins = createPinService({ store: createSqlitePinStore({ db }), clock });
   const combiner = options.combiner ?? fakeCombiner();
   const speaker = options.speaker === false ? undefined : (options.speaker ?? fakeSpeaker());
   const assets = options.assets ?? fakeAssetStore();
@@ -115,6 +118,7 @@ export function testApp(
     stats: createSqliteStatsStore({ db, clock }),
     devices,
     asks,
+    pins,
     media,
     telemetry: options.telemetry === false ? undefined : telemetry,
     progress,
@@ -134,6 +138,7 @@ export function testApp(
     memos,
     devices,
     asks,
+    pins,
     combiner,
     speaker,
     speechCache,

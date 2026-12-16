@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "key": "agents",
+      "title": "Agents",
+      "from": "builder",
+      "summary": "3 running, 1 waiting",
+      "tone": "info",
+      "kind": "show",
+      "staleAfter": 3600,
+      "stale": false,
+      "createdAt": "2026-12-16T16:00:00.000Z",
+      "updatedAt": "2026-12-16T16:20:00.000Z",
+      "checkedAt": "2026-12-16T16:40:00.000Z"
+    },
+    {
+      "key": "quota",
+      "title": "Quota",
+      "from": "reports",
+      "summary": null,
+      "tone": null,
+      "kind": "markdown",
+      "staleAfter": 3600,
+      "stale": true,
+      "createdAt": "2026-12-16T16:05:00.000Z",
+      "updatedAt": "2026-12-16T16:05:00.000Z",
+      "checkedAt": "2026-12-16T16:05:00.000Z"
+    }
+  ]
+}

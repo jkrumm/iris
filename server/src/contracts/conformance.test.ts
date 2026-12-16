@@ -789,6 +789,106 @@ describe("flows: asks conform", () => {
   });
 });
 
+describe("flows: pins conform", () => {
+  const pin = (stem: string) => fixture(stem).value as Record<string, unknown>;
+
+  it("put, replace, list, detail, delete and the error shapes", async () => {
+    const { app } = testApp();
+    const empty = await call(app, { path: "/v1/pins" });
+    await conformingBody({
+      route: "GET /v1/pins",
+      res: empty,
+      fixtures: ["pins.list.response.empty"],
+    });
+
+    const created = await call(app, {
+      method: "PUT",
+      path: "/v1/pins/agents",
+      json: pin("pins.put.request"),
+    });
+    expect(created.status).toBe(201);
+    await conformingBody({
+      route: "PUT /v1/pins/:key",
+      res: created,
+      fixtures: ["pins.put.response"],
+    });
+    const doc = await call(app, {
+      method: "PUT",
+      path: "/v1/pins/quota",
+      json: pin("pins.put.request.doc"),
+    });
+    await conformingBody({
+      route: "PUT /v1/pins/:key",
+      res: doc,
+      fixtures: ["pins.put.response.doc"],
+    });
+    const minimal = await call(app, {
+      method: "PUT",
+      path: "/v1/pins/heartbeat",
+      json: pin("pins.put.request.minimal"),
+    });
+    await conformingBody({
+      route: "PUT /v1/pins/:key",
+      res: minimal,
+      fixtures: ["pins.put.response"],
+    });
+    const replaced = await call(app, {
+      method: "PUT",
+      path: "/v1/pins/agents",
+      json: { ...pin("pins.put.request"), summary: "4 running" },
+    });
+    expect(replaced.status).toBe(200);
+    await conformingBody({
+      route: "PUT /v1/pins/:key",
+      res: replaced,
+      fixtures: ["pins.put.response"],
+    });
+
+    const list = await call(app, { path: "/v1/pins" });
+    await conformingBody({ route: "GET /v1/pins", res: list, fixtures: ["pins.list.response"] });
+    const detail = await call(app, { path: "/v1/pins/agents" });
+    await conformingBody({
+      route: "GET /v1/pins/:key",
+      res: detail,
+      fixtures: ["pins.detail.response"],
+    });
+    const detailDoc = await call(app, { path: "/v1/pins/quota" });
+    await conformingBody({
+      route: "GET /v1/pins/:key",
+      res: detailDoc,
+      fixtures: ["pins.detail.response.doc"],
+    });
+
+    const deleted = await call(app, { method: "DELETE", path: "/v1/pins/heartbeat" });
+    expect(deleted.status).toBe(204);
+    for (const [route, res, status] of [
+      [
+        "PUT /v1/pins/:key",
+        await call(app, { method: "PUT", path: "/v1/pins/agents", json: { title: "x" } }),
+        400,
+      ],
+      ["GET /v1/pins/:key", await call(app, { path: "/v1/pins/nope" }), 404],
+      ["DELETE /v1/pins/:key", await call(app, { method: "DELETE", path: "/v1/pins/nope" }), 404],
+      ["GET /v1/pins/:key", await call(app, { path: "/v1/pins/Bad%20Key" }), 400],
+    ] as const) {
+      expect([route, res.status]).toEqual([route, status]);
+      await conformingBody({ route, res });
+    }
+  });
+
+  it("accepts every request fixture", async () => {
+    const { app } = testApp();
+    for (const f of fixturesOf("pins.put.request")) {
+      const res = await call(app, {
+        method: "PUT",
+        path: `/v1/pins/${f.stem.replace(/[^a-z0-9]/g, "-")}`,
+        json: f.value,
+      });
+      expect([f.stem, res.status]).toEqual([f.stem, 201]);
+    }
+  });
+});
+
 describe("GET /v1/events", () => {
   it("streams frames whose data satisfies the manifest's event schemas", async () => {
     const { app, progress } = testApp({ handlers: handlers(), sseKeepaliveMs: 20 });
@@ -804,6 +904,11 @@ describe("GET /v1/events", () => {
       method: "POST",
       path: "/v1/asks",
       json: fixture("asks.create.request").value,
+    });
+    await call(app, {
+      method: "PUT",
+      path: "/v1/pins/agents",
+      json: fixture("pins.put.request").value,
     });
     await record(app);
 

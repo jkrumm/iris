@@ -1,4 +1,5 @@
 import type { Ask } from "../ask/ask.js";
+import { kindOf, type PinView } from "../pin/pin.js";
 import type { MemoEvent } from "../memo/events.js";
 import {
   isTyped,
@@ -168,3 +169,20 @@ export const askJson = (ask: Ask) => ({
   answer: ask.answer,
   outcome: ask.outcome,
 });
+
+/** A pin without its card: what the list answers. */
+export const pinListJson = (pin: PinView) => ({
+  key: pin.key,
+  title: pin.request.title,
+  from: pin.request.from,
+  summary: pin.request.summary,
+  tone: pin.request.tone,
+  kind: kindOf(pin.request.content),
+  staleAfter: pin.request.staleAfter,
+  stale: pin.stale,
+  createdAt: pin.createdAt,
+  updatedAt: pin.updatedAt,
+  checkedAt: pin.checkedAt,
+});
+
+export const pinJson = (pin: PinView) => ({ ...pinListJson(pin), content: pin.request.content });

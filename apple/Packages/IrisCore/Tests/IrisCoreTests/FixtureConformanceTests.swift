@@ -72,11 +72,13 @@ let fixtureTypes: [String: RoundTrip] = [
 /// - `notify.*` (`POST /v1/notify`): server-only, sent by agents, never by an app.
 /// - `asks.*`, `error.ask-closed` and `events.ask-updated` (`/v1/asks`): no Swift type yet; the app's ask card maps them here
 ///   when it decodes them.
+/// - `pins.*` and `events.pin-updated` (`/v1/pins`): no Swift type yet; the Pins tab (row ia-app-tab) maps them here when it decodes them.
 let decodedElsewhere: Set<String> = [
   "telemetry.request", "telemetry.response", "notify.request", "notify.response",
   "asks.create.request", "asks.create.response", "asks.list.query", "asks.list.response", "asks.detail.query",
   "asks.detail.response", "asks.answer.request", "asks.answer.response", "asks.withdraw.response",
   "asks.outcome.request", "asks.outcome.response", "error.ask-closed", "events.ask-updated",
+  "pins.put.request", "pins.put.response", "pins.list.response", "pins.detail.response", "events.pin-updated",
 ]
 
 @Suite("Contract fixtures")

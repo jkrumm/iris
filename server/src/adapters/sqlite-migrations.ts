@@ -347,4 +347,16 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX asks_state_due ON asks (state, due_at);
   CREATE INDEX asks_closed_at ON asks (closed_at);
   `,
+  // Pins (`src/pin/`): a card a script keeps current under a key. `seq` is the order of first creation (a deleted key put again is
+  // new); the card is one JSON column replaced as a whole, `checked_at` moves on every put, `updated_at` only when the card changed.
+  `
+  CREATE TABLE pins (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL UNIQUE,
+    request_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    checked_at TEXT NOT NULL
+  );
+  `,
 ];

@@ -1,0 +1,15 @@
+{
+  "title": "Heartbeat",
+  "from": "builder",
+  "content": {
+    "type": "stat",
+    "title": "Agents",
+    "items": [
+      {
+        "label": "Running",
+        "value": 1,
+        "tone": "info"
+      }
+    ]
+  }
+}

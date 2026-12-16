@@ -1,0 +1,17 @@
+{
+  "key": "quota",
+  "title": "Quota",
+  "from": "reports",
+  "summary": null,
+  "tone": null,
+  "kind": "markdown",
+  "staleAfter": null,
+  "stale": false,
+  "createdAt": "2026-12-16T16:05:00.000Z",
+  "updatedAt": "2026-12-16T16:05:00.000Z",
+  "checkedAt": "2026-12-16T16:05:00.000Z",
+  "content": {
+    "format": "markdown",
+    "content": "## Quota\n\n- Used: 412 of 400 runs\n- Resets on Friday"
+  }
+}

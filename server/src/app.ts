@@ -4,12 +4,14 @@ import { requestSpan } from "basalt-server/elysia";
 import { Elysia } from "elysia";
 import { autoHead } from "elysia/auto-head";
 import type { AskService } from "./ask/service.js";
+import type { PinService } from "./pin/service.js";
 import type { MemoMedia } from "./memo/media.js";
 import type { ReplyProgress } from "./memo/progress.js";
 import type { MemoService } from "./memo/service.js";
 import { askRoutes } from "./http/asks.js";
 import { deviceAuth, requestDevice } from "./http/auth.js";
 import { deviceRoutes } from "./http/devices.js";
+import { pinRoutes } from "./http/pins.js";
 import { httpErrors } from "./http/errors.js";
 import { eventRoutes } from "./http/events.js";
 import { mediaRoutes } from "./http/media.js";
@@ -36,6 +38,8 @@ export interface AppDeps {
   stats?: StatsStore | undefined;
   /** Unset: `/v1/asks` answers 503 and the event stream carries no `ask.updated`. */
   asks?: AskService | undefined;
+  /** Unset: `/v1/pins` answers 503 and the event stream carries no `pin.updated`. */
+  pins?: PinService | undefined;
   /** Names of optional subsystems that are not configured; surfaced on /health. */
   degraded?: string[];
   /** The lifecycle's health (its version and drain state); unset is a build of unknown version. */
@@ -56,7 +60,7 @@ export function createApp(deps: AppDeps) {
   const health = deps.health ?? createHealth(undefined);
   for (const name of degraded) health.setReason(name, name);
   const auth = deviceAuth(deps.deviceTokens);
-  const { memos, stats, devices, media, telemetry, notifier, asks } = deps;
+  const { memos, stats, devices, media, telemetry, notifier, asks, pins } = deps;
   return new Elysia()
     .use(requestSpan({ ignorePaths: ["/health"] }))
     .use(httpErrors((request) => requestDevice(deps.deviceTokens, request) !== null))
@@ -80,10 +84,12 @@ export function createApp(deps: AppDeps) {
         .use(mediaRoutes({ media, auth }))
         .use(statsRoutes({ stats, auth }))
         .use(askRoutes({ asks, auth }))
+        .use(pinRoutes({ pins, auth }))
         .use(
           eventRoutes({
             memos,
             asks,
+            pins,
             auth,
             progress: deps.progress,
             closing: deps.closing,

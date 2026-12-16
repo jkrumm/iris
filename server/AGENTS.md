@@ -28,6 +28,10 @@ Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pip
 
 - `src/ask/` is the generic Ask offering (a question an agent puts to the owner): it knows a question, its options and its answer, never a sender; no sender-specific field or branch goes in. Iris never calls a sender back: senders long-poll or list. Logs carry the ask id, state, caller and counts, never the question, context or answer. Routes and rules: `docs/http-api.md` **Asks**.
 
+## Pins
+
+- `src/pin/` is the generic Pin offering (a card any script keeps current under a key): it knows a title, a one-line summary and a show spec or document, never a sender; no sender-specific field or branch goes in. Producers push, Iris fetches from nobody. `PUT` takes `content` as any object (a union would report only its first branch) and `normalizePin` names the path of a fault; the exported contract keeps the strict `PutPinContract`. Logs carry the key and bytes, never a title, summary or content. Routes and rules: the `/pins` rows of `docs/http-api.md`.
+
 ## Pipeline
 
 - Before changing anything under `src/memo/` or `src/pipeline/`, Read `src/memo/AGENTS.md`: the memo state machine, the store, the runner, the step handlers and the downstream rules.
