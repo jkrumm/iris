@@ -1,5 +1,6 @@
 import { Elysia, NotFound, ParseError, ValidationError } from "elysia";
 import { MemoError, type MemoErrorCode } from "../memo/errors.js";
+import { log } from "../telemetry/log.js";
 
 const STATUS: Record<MemoErrorCode, number> = {
   not_found: 404,
@@ -16,16 +17,23 @@ const STATUS: Record<MemoErrorCode, number> = {
 const isUnsupportedMediaType = (error: unknown) =>
   typeof error === "object" && error !== null && "status" in error && error.status === 415;
 
+/** The status Elysia answers a thrown value with: its numeric `status` property, else 500. */
+const statusOf = (error: unknown): number => {
+  if (typeof error !== "object" || error === null || !("status" in error)) return 500;
+  return typeof error.status === "number" ? error.status : 500;
+};
+
 /**
  * The single MemoError → HTTP mapping. Body shape is `{error: <code>, message}`, plus `missing`
  * for `missing_segments` and `maxBytes` for `too_large`. Schema and parse failures become
- * `bad_request` too. Anything else (401 from the guard, unknown routes, bugs) keeps Elysia's default.
+ * `bad_request` too. Anything else (401 from the guard, unknown routes, bugs) keeps Elysia's default;
+ * a thrown `Error` that answers 500 or more also writes one `http.error` line with its class and route, never its message.
  *
  * Bodies are parsed before the guard runs, so a parse failure of a request that is not `authenticated` is answered 401
  * here (only `/v1` routes take a body).
  */
 export const httpErrors = (authenticated: (request: Request) => boolean) =>
-  new Elysia({ name: "http-errors" }).onError("global", ({ error, request, set }) => {
+  new Elysia({ name: "http-errors" }).onError("global", ({ error, request, route, path, set }) => {
     if (error instanceof MemoError) {
       set.status = STATUS[error.code];
       return {
@@ -60,6 +68,13 @@ export const httpErrors = (authenticated: (request: Request) => boolean) =>
         message:
           error instanceof ParseError ? "unparseable request body" : "unsupported content type",
       };
+    }
+    if (error instanceof Error && statusOf(error) >= 500) {
+      log("http.error", {
+        error_type: error.constructor.name,
+        route: route ?? path,
+        aborted: request.signal.aborted,
+      });
     }
     return undefined;
   });

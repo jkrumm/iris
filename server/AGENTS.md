@@ -31,7 +31,7 @@ Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pip
 ## Telemetry
 
 - Cost: a downstream's own cost is stored as reported; one it does not report (Hermes, STT) is estimated from `memo/pricing.ts`, the one price table, and marked `cost_estimated` / `usage.costEstimated`. A model with no rate is no cost plus a log line, never a guess. Span and log attributes carry no credential, transcript, reply text, path or device name, except `host.name` of `iris-macos` records (LLM token counts are fine).
-- The trace id is the memo UUID without dashes; root span `memo`, a child per step. An export that fails is a log line, never an error to the client.
+- The trace id is the memo UUID without dashes; root span `memo`, a child per step. An export that fails is a log line, never an error to the client. An error `httpErrors` does not map answers Elysia's 500 and logs `http.error` with its class and route only.
 
 ## Where the detail is
 
