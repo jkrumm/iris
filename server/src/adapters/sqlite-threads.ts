@@ -13,6 +13,7 @@ interface ThreadRow {
   id: string;
   kind: string;
   title: string;
+  preset: string | null;
   created_at: string;
   updated_at: string;
   last_memo_id: string | null;
@@ -22,7 +23,7 @@ interface ThreadRow {
  * A thread's columns with `last_memo_id` moved off a soft-deleted memo: it becomes the thread's newest live memo
  * (null when none is left).
  */
-const THREAD_SELECT = `threads.id, threads.kind, threads.title, threads.created_at, threads.updated_at,
+const THREAD_SELECT = `threads.id, threads.kind, threads.title, threads.preset, threads.created_at, threads.updated_at,
   CASE WHEN EXISTS (SELECT 1 FROM memos m WHERE m.id = threads.last_memo_id AND m.deleted_at IS NOT NULL)
     THEN (SELECT m.id FROM memos m WHERE m.thread_id = threads.id AND m.deleted_at IS NULL ORDER BY m.seq DESC LIMIT 1)
     ELSE threads.last_memo_id
@@ -60,6 +61,7 @@ const toThread = (row: ThreadRow): Thread => ({
   id: row.id,
   kind: row.kind as ThreadKind,
   title: row.title,
+  preset: row.preset,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   lastMemoId: row.last_memo_id,

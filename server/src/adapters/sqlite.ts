@@ -66,6 +66,7 @@ interface MemoRow {
   summary_json: string | null;
   transcript_gist: string | null;
   thread_id: string | null;
+  preset: string | null;
   kind: string | null;
   /** The headline of Hermes's iris block, NULL before `act` and when the reply carried none. */
   hermes_headline: string | null;
@@ -256,6 +257,7 @@ const toMemo = (row: MemoRow): Memo => ({
   summary: parseSummary(row),
   transcriptGist: row.transcript_gist,
   threadId: row.thread_id,
+  preset: row.preset,
   kind: row.kind,
   hermesHeadline: row.hermes_headline,
   actions: parseActions(row),
@@ -414,10 +416,11 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
   /** Creates the thread, or bumps `updated_at` and `last_memo_id` of an existing one (its kind and title stay). The memo's `thread_id` is a patched column. */
   const upsertThread = (memoId: string, at: string, thread: ThreadUpsert) => {
     db.query(
-      `INSERT INTO threads (id, kind, title, created_at, updated_at, last_memo_id)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, last_memo_id = excluded.last_memo_id`,
-    ).run(thread.id, thread.kind, thread.title, at, at, memoId);
+      `INSERT INTO threads (id, kind, title, preset, created_at, updated_at, last_memo_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, last_memo_id = excluded.last_memo_id,
+         preset = COALESCE(excluded.preset, threads.preset)`,
+    ).run(thread.id, thread.kind, thread.title, thread.preset ?? null, at, at, memoId);
   };
 
   const startTranscriptThread = db.transaction((params: { id: string; title: string }): boolean => {
@@ -618,14 +621,14 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
   const memoStore: Omit<MemoStore, keyof ThreadStore> = {
     startTranscriptThread,
 
-    createMemo: db.transaction(({ id, mode, device, startedAt, threadId }) => {
+    createMemo: db.transaction(({ id, mode, device, startedAt, threadId, preset }) => {
       const at = stamp();
       const inserted = db
         .query(
-          `INSERT INTO memos (id, mode, device, started_at, state, thread_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 'receiving', ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+          `INSERT INTO memos (id, mode, device, started_at, state, thread_id, preset, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 'receiving', ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
         )
-        .run(id, mode, device, startedAt, threadId ?? null, at, at);
+        .run(id, mode, device, startedAt, threadId ?? null, preset ?? null, at, at);
       if (inserted.changes > 0) {
         touchTranscriptThread({ threadId, memoId: id, at });
         inheritFavorite({ id, threadId });
@@ -635,14 +638,14 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       return { memo: toMemo(row), created: inserted.changes > 0 };
     }),
 
-    createTextMemo: db.transaction(({ id, mode, device, startedAt, text, threadId }) => {
+    createTextMemo: db.transaction(({ id, mode, device, startedAt, text, threadId, preset }) => {
       const at = stamp();
       const inserted = db
         .query(
-          `INSERT INTO memos (id, mode, device, started_at, state, transcript, thread_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 'transcribed', ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+          `INSERT INTO memos (id, mode, device, started_at, state, transcript, thread_id, preset, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 'transcribed', ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
         )
-        .run(id, mode, device, startedAt, text, threadId ?? null, at, at);
+        .run(id, mode, device, startedAt, text, threadId ?? null, preset ?? null, at, at);
       if (inserted.changes > 0) {
         touchTranscriptThread({ threadId, memoId: id, at });
         inheritFavorite({ id, threadId });
@@ -809,12 +812,12 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       return row?.n ?? 0;
     },
 
-    markReceived({ id, segmentCount }) {
+    markReceived({ id, segmentCount, preset }) {
       const result = db
         .query(
-          "UPDATE memos SET state = 'received', segment_count = ?, updated_at = ? WHERE id = ? AND state = 'receiving' AND deleted_at IS NULL",
+          "UPDATE memos SET state = 'received', segment_count = ?, preset = COALESCE(?, preset), updated_at = ? WHERE id = ? AND state = 'receiving' AND deleted_at IS NULL",
         )
-        .run(segmentCount, stamp(), id);
+        .run(segmentCount, preset ?? null, stamp(), id);
       return result.changes === 1;
     },
 

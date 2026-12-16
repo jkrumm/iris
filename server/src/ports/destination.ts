@@ -1,4 +1,5 @@
 import type { MemoMode, ThreadUpsert } from "../memo/memo.js";
+import type { PresetRequest } from "../memo/presets.js";
 
 /** What Hermes reported for the turn beyond its reply: the ```iris block (absent or invalid = none) and the tools it used. */
 export interface DeliveryMeta {
@@ -33,12 +34,17 @@ export interface Destination {
    * Hands the transcript to the destination and waits for its reply. `mode` is the owner's pick as the app sent it (the
    * destination turns `chat`, `journal` and `tab` into one hint line). `threadId` delivers into that existing session
    * instead of creating one. `onProgress` is told about the turn while it runs; a throwing callback never breaks the delivery.
+   * `model` is what the turn asks for (a preset's request); absent, nothing is asked and the destination runs its own default. A
+   * destination keeps the model of a conversation but not the effort: the first turn names the model, every turn the effort.
+   * `switchModel` says the conversation runs on another model than `model`, which the destination then switches before the turn.
    */
   deliver(params: {
     memoId: string;
     transcript: string;
     mode: MemoMode;
     threadId?: string;
+    model?: PresetRequest;
+    switchModel?: boolean;
     onProgress?: (progress: DeliveryProgress) => void;
   }): Promise<Delivery>;
 }

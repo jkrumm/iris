@@ -133,6 +133,8 @@ const memoFields = {
   // continues a thread; omitted, never null, otherwise. A transcribe memo carries it once it is a part of a continued transcript
   // (the first memo's id, on the first memo too).
   threadId: t.Optional(t.String()),
+  // The model preset (`GET /v1/presets`) the memo's turn runs on; omitted, never null, when the server has no presets and on memos from before them.
+  preset: t.Optional(t.String()),
   // Present only on an item of a collapsed list (`GET /memos?collapse=thread`) that stands for a conversation (a thread with at least
   // two live memos): the item is then the conversation's newest memo; omitted, never null, otherwise.
   conversation: t.Optional(Conversation),
@@ -187,6 +189,8 @@ export const Thread = t.Object({
   id: t.String(),
   kind: ThreadKind,
   title: t.String(),
+  // The preset of the thread's latest turn, the one its Hermes session runs on now; omitted, never null, until a turn ran on one.
+  preset: t.Optional(t.String()),
   createdAt: t.String(),
   updatedAt: t.String(),
   lastMemoId: Nullable(t.String()),
@@ -257,24 +261,40 @@ export const SegmentParams = t.Object({
 
 // `threadId` continues that thread: in a Hermes mode the memo is delivered into its Hermes session, in mode `transcribe` it is a further
 // part of the transcript whose first memo has that id (404 for an unknown thread, 409 `conflict` for a thread of the other kind).
+// `preset` is a preset id of `GET /v1/presets`: an unknown id runs on the default (never a 400, so an old client keeps working after the
+// configuration changes); omitted, a continuation keeps the preset its conversation last asked for (the newest live memo's, else the thread's) and any other memo runs on the default.
+const PresetId = t.String({ minLength: 1, maxLength: 64 });
 export const CreateMemoBody = t.Object({
   id: t.String(),
   mode: RequestMode,
   startedAt: t.String(),
   threadId: t.Optional(t.String({ minLength: 1 })),
+  preset: t.Optional(PresetId),
 });
 export const CreateTextMemoBody = t.Object({
   id: t.String(),
   mode: RequestMode,
   startedAt: t.String(),
   threadId: t.Optional(t.String({ minLength: 1 })),
+  preset: t.Optional(PresetId),
   // No minLength/maxLength: the rule applies to the trimmed text, counted in Unicode code points, which a
   // schema length on the raw string cannot express. The service answers 400 for 0 or more than 20 000.
   text: t.String({
     description: "Trimmed server-side; 1 to 20000 Unicode code points after trimming, else 400.",
   }),
 });
-export const CompleteBody = t.Object({ segmentCount: Int });
+// The last `preset` wins until `complete`, so a pick made while recording replaces the one the take started with.
+export const CompleteBody = t.Object({ segmentCount: Int, preset: t.Optional(PresetId) });
+
+/** One model preset the owner can pick; never the provider, the model or a key name behind it. */
+export const PresetItem = t.Object({
+  id: t.String(),
+  label: t.String(),
+  detail: t.String(),
+  default: t.Boolean(),
+});
+/** `GET /presets`: the configured presets in their configured order, exactly one of them the default; empty when the server has none. */
+export const PresetList = t.Object({ items: t.Array(PresetItem) });
 // `UnionEnum` defaults a missing value to its first member; a missing `from` must be a 400, not "ingest".
 export const RetryBody = t.Object({
   from: t.UnionEnum([...STEPS], {

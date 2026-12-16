@@ -50,6 +50,7 @@ export function memoRoutes(deps: {
           device,
           startedAt: body.startedAt,
           threadId: body.threadId,
+          preset: body.preset,
         });
         set.status = created ? 201 : 200;
         return memoJson(memo);
@@ -69,6 +70,7 @@ export function memoRoutes(deps: {
           startedAt: body.startedAt,
           text: body.text,
           threadId: body.threadId,
+          preset: body.preset,
         });
         set.status = 202;
         return memoJson(memo);
@@ -106,7 +108,11 @@ export function memoRoutes(deps: {
         },
       },
       ({ params, body, set }) => {
-        const memo = memos.complete({ id: params.id, segmentCount: body.segmentCount });
+        const memo = memos.complete({
+          id: params.id,
+          segmentCount: body.segmentCount,
+          preset: body.preset,
+        });
         set.status = 202;
         return memoJson(memo);
       },

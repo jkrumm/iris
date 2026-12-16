@@ -368,4 +368,10 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX asks_memo ON asks (memo_id) WHERE memo_id IS NOT NULL;
   CREATE INDEX asks_thread_open ON asks (thread_id, state) WHERE thread_id IS NOT NULL;
   `,
+  // The model preset (`memo/presets.ts`) a memo's turn runs on, and the one its thread's Hermes session runs on now. NULL: none
+  // configured, or the row is from before presets.
+  `
+  ALTER TABLE memos ADD COLUMN preset TEXT;
+  ALTER TABLE threads ADD COLUMN preset TEXT;
+  `,
 ];

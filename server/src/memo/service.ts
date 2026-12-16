@@ -27,6 +27,7 @@ import {
   threadMessages,
   threadTitle,
 } from "./memo.js";
+import type { Presets } from "./presets.js";
 import type { ReplyAsks } from "./reply-asks.js";
 import type { Runner } from "./runner.js";
 import type { MemoStore } from "./store.js";
@@ -56,6 +57,8 @@ export interface MemoService {
     startedAt: string;
     /** Continues this thread (404 when unknown): the memo is delivered into its Hermes session. */
     threadId?: string | undefined;
+    /** The preset the client picked (`memo/presets.ts`): an unknown id is the default; none is the conversation's last (newest live memo, else the thread's), else the default. */
+    preset?: string | undefined;
   }): {
     memo: Memo;
     created: boolean;
@@ -71,9 +74,11 @@ export interface MemoService {
     startedAt: string;
     text: string;
     threadId?: string | undefined;
+    preset?: string | undefined;
   }): { memo: Memo; created: boolean };
   putSegment(params: { id: string; index: number; bytes: Uint8Array }): Promise<void>;
-  complete(params: { id: string; segmentCount: number }): Memo;
+  /** `preset` replaces the memo's while it is still `receiving`: the last value wins; a replay of a completed memo changes nothing. */
+  complete(params: { id: string; segmentCount: number; preset?: string | undefined }): Memo;
   retry(params: { id: string; from: Step }): Memo;
   /**
    * Sets the given flags (at least one). `bad_state` on a soft-deleted memo. Publishes a flag-change `memo.updated`
@@ -184,8 +189,46 @@ export function createMemoService(deps: {
   hermes?: boolean | undefined;
   /** The asks of replies follow the memos of their conversation: a new turn, a retry and a delete reach them. */
   replyAsks?: Pick<ReplyAsks, "onTurn" | "drop" | "withdraw"> | undefined;
+  /** The configured model presets; absent, a memo carries none and Hermes is asked for no model. */
+  presets?: Presets | undefined;
 }): MemoService {
-  const { store, runner, events, audio, clock, maxSegmentBytes, hermes = false, replyAsks } = deps;
+  const {
+    store,
+    runner,
+    events,
+    audio,
+    clock,
+    maxSegmentBytes,
+    hermes = false,
+    replyAsks,
+    presets,
+  } = deps;
+
+  /**
+   * The preset id a memo is stored with. A named preset that is not configured is the default (logged); none named is the preset
+   * the conversation last asked for (its newest live memo's, which counts a turn still queued or running; else the thread's, which
+   * only moves when a turn completes), so a conversation keeps its preset, else the default. Null without presets and for a memo that never
+   * reaches Hermes.
+   */
+  const presetFor = (params: {
+    id: string;
+    mode: MemoMode;
+    requested: string | undefined;
+    threadId?: string | undefined;
+  }): string | null => {
+    const { id, mode, requested, threadId } = params;
+    if (!presets || !runsAct(mode)) return null;
+    if (requested !== undefined) {
+      const { preset, fellBack } = presets.resolve(requested);
+      if (fellBack) log("memo.preset_unknown", { memo_id: id, preset: requested });
+      return preset.id;
+    }
+    const inherited =
+      threadId === undefined
+        ? undefined
+        : (store.listThreadMemos(threadId).at(-1)?.preset ?? store.getThread(threadId)?.preset);
+    return presets.resolve(inherited).preset.id;
+  };
 
   const writing = new Map<string, Promise<unknown>>();
   const serialized = async (key: string, work: () => Promise<void>) => {
@@ -276,14 +319,21 @@ export function createMemoService(deps: {
   return {
     maxSegmentBytes,
 
-    createMemo({ id, mode, device, startedAt, threadId }) {
+    createMemo({ id, mode, device, startedAt, threadId, preset }) {
       if (!UUID.test(id)) throw new MemoError("bad_request", "id must be a UUID");
       if (!MEMO_MODES.includes(mode)) throw new MemoError("bad_request", `unknown mode ${mode}`);
       if (Number.isNaN(Date.parse(startedAt))) {
         throw new MemoError("bad_request", "startedAt must be an ISO timestamp");
       }
       assertCanContinue({ id, mode, threadId });
-      const result = store.createMemo({ id, mode, device, startedAt, threadId });
+      const result = store.createMemo({
+        id,
+        mode,
+        device,
+        startedAt,
+        threadId,
+        preset: presetFor({ id, mode, requested: preset, threadId }),
+      });
       if (!result.created) {
         if (result.memo.device !== device) {
           throw new MemoError("conflict", `memo ${id} belongs to another device`);
@@ -296,7 +346,7 @@ export function createMemoService(deps: {
       return result;
     },
 
-    createTextMemo({ id, mode, device, startedAt, text, threadId }) {
+    createTextMemo({ id, mode, device, startedAt, text, threadId, preset }) {
       if (!UUID.test(id)) throw new MemoError("bad_request", "id must be a UUID");
       if (!MEMO_MODES.includes(mode)) throw new MemoError("bad_request", `unknown mode ${mode}`);
       if (Number.isNaN(Date.parse(startedAt))) {
@@ -310,7 +360,15 @@ export function createMemoService(deps: {
         throw new MemoError("bad_request", `text exceeds ${MAX_TEXT_CHARS} characters`);
       }
       assertCanContinue({ id, mode, threadId });
-      const result = store.createTextMemo({ id, mode, device, startedAt, text: trimmed, threadId });
+      const result = store.createTextMemo({
+        id,
+        mode,
+        device,
+        startedAt,
+        text: trimmed,
+        threadId,
+        preset: presetFor({ id, mode, requested: preset, threadId }),
+      });
       if (!result.created) {
         const { memo } = result;
         if (memo.device !== device) {
@@ -364,7 +422,7 @@ export function createMemoService(deps: {
       });
     },
 
-    complete({ id, segmentCount }) {
+    complete({ id, segmentCount, preset }) {
       if (!Number.isInteger(segmentCount) || segmentCount < 1 || segmentCount > MAX_SEGMENTS) {
         throw new MemoError("bad_request", "segmentCount must be a positive integer");
       }
@@ -390,7 +448,9 @@ export function createMemoService(deps: {
       if (missing.length > 0) {
         throw new MemoError("missing_segments", `${missing.length} segments missing`, { missing });
       }
-      if (!store.markReceived({ id, segmentCount })) {
+      const picked =
+        preset === undefined ? null : presetFor({ id, mode: memo.mode, requested: preset });
+      if (!store.markReceived({ id, segmentCount, preset: picked })) {
         throw new MemoError("bad_state", `memo ${id} is no longer receiving`);
       }
       const received = mustGet(id);

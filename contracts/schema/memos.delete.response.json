@@ -109,6 +109,9 @@
       ],
       "type": "string"
     },
+    "preset": {
+      "type": "string"
+    },
     "purgeAt": {
       "type": "string"
     },

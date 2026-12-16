@@ -889,6 +889,7 @@ describe("threads", () => {
         title: "first words",
         created_at: clock.now().toISOString(),
         updated_at: clock.now().toISOString(),
+        preset: null,
         last_memo_id: id,
       },
     ]);
@@ -912,6 +913,7 @@ describe("threads", () => {
         title: "first words",
         created_at: created,
         updated_at: clock.now().toISOString(),
+        preset: null,
         last_memo_id: second.id,
       },
     ]);
@@ -989,6 +991,7 @@ describe("threads", () => {
         title: "buy milk",
         created_at: "c1",
         updated_at: "u1",
+        preset: null,
         last_memo_id: "h1",
       },
       {
@@ -997,6 +1000,7 @@ describe("threads", () => {
         title: `${"word ".repeat(11)}word…`,
         created_at: "c2",
         updated_at: "u2",
+        preset: null,
         last_memo_id: "h2",
       },
     ]);
@@ -1638,5 +1642,52 @@ describe("reply assets", () => {
         db.query("SELECT reply_assets_failed AS failed FROM memos WHERE id = ?").get(id),
       ).toEqual({ failed: 0 });
     });
+  });
+});
+
+describe("presets", () => {
+  const base = { mode: "auto" as const, device: "iphone", startedAt: "2026-01-01T00:00:00.000Z" };
+
+  it("stores a memo's preset on create and none by default", () => {
+    const { store } = testStore();
+    expect(store.createMemo({ id: "a", ...base, preset: "smart" }).memo.preset).toBe("smart");
+    expect(store.createMemo({ id: "b", ...base }).memo.preset).toBeNull();
+    expect(
+      store.createTextMemo({ id: "c", ...base, text: "hi", preset: "smart" }).memo.preset,
+    ).toBe("smart");
+    // An existing memo is returned untouched.
+    expect(store.createMemo({ id: "a", ...base, preset: "other" }).memo.preset).toBe("smart");
+  });
+
+  it("replaces the preset when the take completes and keeps it when none is given", () => {
+    const { store } = testStore();
+    store.createMemo({ id: "a", ...base, preset: "smart" });
+    store.createMemo({ id: "b", ...base, preset: "smart" });
+    expect(store.markReceived({ id: "a", segmentCount: 1, preset: "thorough" })).toBe(true);
+    expect(store.markReceived({ id: "b", segmentCount: 1 })).toBe(true);
+    expect(store.getMemo("a")?.preset).toBe("thorough");
+    expect(store.getMemo("b")?.preset).toBe("smart");
+    // The compare-and-set lost: nothing changes.
+    expect(store.markReceived({ id: "a", segmentCount: 1, preset: "standard" })).toBe(false);
+    expect(store.getMemo("a")?.preset).toBe("thorough");
+  });
+
+  it("records the preset of the latest turn on the thread and keeps it when a turn names none", () => {
+    const { store } = testStore();
+    const first = seedMemo(store, "transcribed");
+    act(store, first.id, {
+      thread: { id: "session", kind: "hermes", title: "t", preset: "smart" },
+    });
+    expect(store.getThread("session")?.preset).toBe("smart");
+
+    const second = seedMemo(store, "transcribed");
+    act(store, second.id, { thread: { id: "session", kind: "hermes", title: "t" } });
+    expect(store.getThread("session")?.preset).toBe("smart");
+
+    const third = seedMemo(store, "transcribed");
+    act(store, third.id, {
+      thread: { id: "session", kind: "hermes", title: "t", preset: "thorough" },
+    });
+    expect(store.getThread("session")?.preset).toBe("thorough");
   });
 });

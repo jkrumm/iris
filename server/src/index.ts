@@ -12,6 +12,7 @@ import { createApp } from "./app.js";
 import { createAskService, createAskSweeper } from "./ask/service.js";
 import { compose } from "./compose.js";
 import { createMemoEvents } from "./memo/events.js";
+import { createPresets } from "./memo/presets.js";
 import { createReplyProgress } from "./memo/progress.js";
 import { createMemoMedia } from "./memo/media.js";
 import { createImages } from "./media/images.js";
@@ -73,6 +74,7 @@ const server = await lifecycle.boot("composition", () => {
   const askSweeper = createAskSweeper({ asks });
   const pins = createPinService({ store: createSqlitePinStore({ db }), clock });
   const events = createMemoEvents();
+  const presets = env.IRIS_MODEL_PRESETS && createPresets(env.IRIS_MODEL_PRESETS);
   const progress = createReplyProgress();
   const audio = createFsAudioStore(join(env.IRIS_DATA, "audio"));
 
@@ -105,6 +107,7 @@ const server = await lifecycle.boot("composition", () => {
     notifier,
     progress,
     replyAsks,
+    presets,
   });
   log("runner.handlers_registered", { steps: Object.keys(handlers) });
   const retention = createAudioRetention({ store, audio, clock });
@@ -129,6 +132,7 @@ const server = await lifecycle.boot("composition", () => {
     maxSegmentBytes: env.IRIS_MAX_SEGMENT_BYTES,
     hermes: ports.destination !== undefined,
     replyAsks,
+    presets,
   });
   const images = createImages({
     store: ports.imageStore,
@@ -168,6 +172,7 @@ const server = await lifecycle.boot("composition", () => {
     pins,
     media,
     images,
+    presets,
     notifier,
     telemetry: relay,
     progress,

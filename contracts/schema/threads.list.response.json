@@ -28,6 +28,9 @@
               }
             ]
           },
+          "preset": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },

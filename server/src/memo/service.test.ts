@@ -11,6 +11,7 @@ import {
   legacyParkedMemo,
   markFailed,
   seedMemo,
+  testPresets,
   testStore,
   transition,
 } from "./test-support.js";
@@ -21,6 +22,7 @@ function setup(
   handlers: Partial<Record<HandlerStep, StepHandler>> = {},
   maxSegmentBytes = 16,
   hermes = true,
+  presets?: ReturnType<typeof testPresets>,
 ) {
   const { store, clock } = testStore();
   const base = createMemoEvents();
@@ -46,6 +48,7 @@ function setup(
     clock,
     maxSegmentBytes,
     hermes,
+    presets,
   });
   return { store, clock, events, audio, runner, service, listenerCount: () => listeners };
 }
@@ -794,5 +797,108 @@ describe("modes", () => {
       expect(service.createMemo({ ...input(), mode }).memo.mode).toBe(mode);
       expect(service.createTextMemo({ ...typed(), mode }).memo.mode).toBe(mode);
     }
+  });
+});
+
+describe("model presets", () => {
+  const withPresets = () => setup({}, 16, true, testPresets());
+  const text = (id: string = crypto.randomUUID()) => ({ ...input(id), text: "hello" });
+
+  /** A Hermes thread whose latest turn ran on `preset`. */
+  function threadOn(store: ReturnType<typeof testStore>["store"], preset: string | null) {
+    const memo = seedMemo(store, "transcribed");
+    store.completeStep({
+      id: memo.id,
+      step: "act",
+      from: "transcribed",
+      to: "acted",
+      patch: { thread: { id: "session-1", kind: "hermes", title: "t", preset } },
+    });
+    return "session-1";
+  }
+
+  it("stores the preset the client picked", () => {
+    const { service } = withPresets();
+    expect(service.createMemo({ ...input(), preset: "smart" }).memo.preset).toBe("smart");
+    expect(service.createTextMemo({ ...text(), preset: "thorough" }).memo.preset).toBe("thorough");
+  });
+
+  it("starts a new conversation on the default when none is picked", () => {
+    const { service } = withPresets();
+    expect(service.createMemo(input()).memo.preset).toBe("standard");
+    expect(service.createTextMemo(text()).memo.preset).toBe("standard");
+  });
+
+  it("falls back to the default for an unknown id and logs it", async () => {
+    const { service } = withPresets();
+    const { result, lines } = await captureLogs(async () =>
+      service.createMemo({ ...input(), preset: "gone" }),
+    );
+    expect(result.memo.preset).toBe("standard");
+    expect(lines.filter((l) => l["event"] === "memo.preset_unknown")).toEqual([
+      expect.objectContaining({ memo_id: result.memo.id, preset: "gone" }),
+    ]);
+  });
+
+  it("keeps no preset when none is configured, whatever the client sends", () => {
+    const { service } = setup();
+    expect(service.createMemo({ ...input(), preset: "smart" }).memo.preset).toBeNull();
+    expect(service.createTextMemo({ ...text(), preset: "smart" }).memo.preset).toBeNull();
+  });
+
+  it("keeps no preset on a memo that never reaches Hermes", () => {
+    const { service } = withPresets();
+    const { memo } = service.createMemo({ ...input(), mode: "transcribe", preset: "smart" });
+    expect(memo.preset).toBeNull();
+  });
+
+  it("lets the last value win until complete, and a replay changes nothing", async () => {
+    const { service } = withPresets();
+    const { memo } = service.createMemo({ ...input(), preset: "smart" });
+    await service.putSegment({ id: memo.id, index: 0, bytes: bytes() });
+    expect(service.complete({ id: memo.id, segmentCount: 1, preset: "thorough" }).preset).toBe(
+      "thorough",
+    );
+    expect(service.complete({ id: memo.id, segmentCount: 1, preset: "standard" }).preset).toBe(
+      "thorough",
+    );
+  });
+
+  it("keeps the preset of the take when complete names none", async () => {
+    const { service } = withPresets();
+    const { memo } = service.createMemo({ ...input(), preset: "smart" });
+    await service.putSegment({ id: memo.id, index: 0, bytes: bytes() });
+    expect(service.complete({ id: memo.id, segmentCount: 1 }).preset).toBe("smart");
+  });
+
+  it("falls back to the default for an unknown id on complete", async () => {
+    const { service } = withPresets();
+    const { memo } = service.createMemo({ ...input(), preset: "smart" });
+    await service.putSegment({ id: memo.id, index: 0, bytes: bytes() });
+    expect(service.complete({ id: memo.id, segmentCount: 1, preset: "gone" }).preset).toBe(
+      "standard",
+    );
+  });
+
+  it("keeps the preset of the thread it continues, unless another is picked", () => {
+    const { service, store } = withPresets();
+    const threadId = threadOn(store, "thorough");
+    expect(service.createMemo({ ...input(), threadId }).memo.preset).toBe("thorough");
+    expect(service.createTextMemo({ ...text(), threadId }).memo.preset).toBe("thorough");
+    expect(service.createMemo({ ...input(), threadId, preset: "smart" }).memo.preset).toBe("smart");
+  });
+
+  it("keeps the preset a turn of the thread asked for while it is still running", () => {
+    const { service, store } = withPresets();
+    const threadId = threadOn(store, "standard");
+    service.createMemo({ ...input(), threadId, preset: "smart" });
+    expect(store.getThread(threadId)?.preset).toBe("standard");
+    expect(service.createMemo({ ...input(), threadId }).memo.preset).toBe("smart");
+  });
+
+  it("runs a thread from before presets on the default", () => {
+    const { service, store } = withPresets();
+    const threadId = threadOn(store, null);
+    expect(service.createMemo({ ...input(), threadId }).memo.preset).toBe("standard");
   });
 });

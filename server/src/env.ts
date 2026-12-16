@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parsePresets } from "./memo/presets.js";
 
 const emptyToUndefined = (v: unknown) => (v === "" ? undefined : v);
 
@@ -60,6 +61,18 @@ export const Env = z.object({
       )
       .optional(),
   ),
+  // Model presets (`memo/presets.ts`): JSON, 1 to 5 of {id, label, detail, provider?, model?, effort?, default?}, exactly one default.
+  // Unset: no presets, `GET /v1/presets` is empty and Hermes gets no model request. A bad value fails the boot.
+  IRIS_MODEL_PRESETS: z
+    .preprocess(emptyToUndefined, z.string().optional())
+    .transform((raw, ctx) => {
+      try {
+        return parsePresets(raw);
+      } catch (err) {
+        ctx.addIssue({ code: "custom", message: err instanceof Error ? err.message : String(err) });
+        return z.NEVER;
+      }
+    }),
   // APNs credentials. The APNs notifier needs all four (else the log notifier runs, which is not
   // `degraded`). `APNS_KEY_P8` is the .p8 PEM, literal `\n` escapes allowed; `APNS_TOPIC` the bundle id.
   APNS_KEY_P8: z.preprocess(emptyToUndefined, z.string().optional()),

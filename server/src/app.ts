@@ -7,6 +7,7 @@ import type { AskService } from "./ask/service.js";
 import type { Images } from "./media/images.js";
 import type { PinService } from "./pin/service.js";
 import type { MemoMedia } from "./memo/media.js";
+import type { Presets } from "./memo/presets.js";
 import type { ReplyProgress } from "./memo/progress.js";
 import type { MemoService } from "./memo/service.js";
 import { artifactRoutes } from "./http/artifacts.js";
@@ -14,6 +15,7 @@ import { askRoutes } from "./http/asks.js";
 import { deviceAuth, requestDevice } from "./http/auth.js";
 import { deviceRoutes } from "./http/devices.js";
 import { pinRoutes } from "./http/pins.js";
+import { presetRoutes } from "./http/presets.js";
 import { httpErrors } from "./http/errors.js";
 import { eventRoutes } from "./http/events.js";
 import { mediaRoutes } from "./http/media.js";
@@ -45,6 +47,8 @@ export interface AppDeps {
   pins?: PinService | undefined;
   /** Uploaded images: unset, `POST /v1/uploads` answers 503 and `iris-image:` references are served as they are. */
   images?: Images | undefined;
+  /** The model presets (`IRIS_MODEL_PRESETS`); unset, `GET /v1/presets` lists none. */
+  presets?: Presets | undefined;
   /** Names of optional subsystems that are not configured; surfaced on /health. */
   degraded?: string[];
   /** The lifecycle's health (its version and drain state); unset is a build of unknown version. */
@@ -65,7 +69,7 @@ export function createApp(deps: AppDeps) {
   const health = deps.health ?? createHealth(undefined);
   for (const name of degraded) health.setReason(name, name);
   const auth = deviceAuth(deps.deviceTokens);
-  const { memos, stats, devices, media, telemetry, notifier, asks, pins, images } = deps;
+  const { memos, stats, devices, media, telemetry, notifier, asks, pins, images, presets } = deps;
   return new Elysia()
     .use(requestSpan({ ignorePaths: ["/health"] }))
     .use(httpErrors((request) => requestDevice(deps.deviceTokens, request) !== null))
@@ -82,6 +86,7 @@ export function createApp(deps: AppDeps) {
         .use(auth)
         .get("/whoami", { response: WhoamiResponse }, ({ device }) => ({ device }))
         .use(memoRoutes({ memos, auth, progress: deps.progress }))
+        .use(presetRoutes({ presets, auth }))
         .use(threadRoutes({ memos, auth }))
         .use(artifactRoutes({ memos, auth }))
         .use(deviceRoutes({ devices, memos, auth }))

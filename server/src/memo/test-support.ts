@@ -4,9 +4,40 @@ import { bytesRecording, type AudioStore } from "../ports/audio.js";
 import { manualClock } from "basalt-server/test";
 import type { Clock } from "../ports/clock.js";
 import type { Memo, MemoState, Step } from "./memo.js";
+import { createPresets, parsePresets } from "./presets.js";
 import type { MemoStore } from "./store.js";
 
 export { fakeFactoryArtifacts, type FakeFactoryArtifacts } from "../ports/fakes.js";
+
+/** Three presets in the shape a deployment configures: a default and two stronger ones. Provider and model names are placeholders. */
+export const TEST_PRESETS_JSON = JSON.stringify([
+  {
+    id: "standard",
+    label: "Standard",
+    detail: "Fast, for everyday memos",
+    provider: "gateway",
+    model: "small-model",
+    effort: "high",
+    default: true,
+  },
+  {
+    id: "smart",
+    label: "Smart",
+    detail: "A stronger model",
+    provider: "gateway",
+    model: "large-model",
+    effort: "medium",
+  },
+  {
+    id: "thorough",
+    label: "Thorough",
+    detail: "The stronger model, thinking longer",
+    provider: "gateway",
+    model: "large-model",
+    effort: "high",
+  },
+]);
+export const testPresets = () => createPresets(parsePresets(TEST_PRESETS_JSON) ?? []);
 
 export interface FakeAudio extends AudioStore {
   files: Map<string, Uint8Array>;

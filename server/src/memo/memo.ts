@@ -164,6 +164,12 @@ export interface Memo {
    * memo that continues a thread. Null before then.
    */
   threadId: string | null;
+  /**
+   * The model preset the memo's turn runs on (`memo/presets.ts`): the id the client asked for, or the default when it asked for
+   * none or an unknown one, kept as written when the preset leaves the configuration. Null when no presets are configured and on
+   * memos from before they existed.
+   */
+  preset: string | null;
   /** What Hermes called the memo (`normalizeKind`); null before `act`, in mode `transcribe` and when the reply carried no block. */
   kind: string | null;
   /** The headline of Hermes's iris block (`HEADLINE_MAX`); `notify`'s fallback when the summary is missing. Null before `act` and without a block. Not on the wire. */
@@ -272,6 +278,8 @@ export interface Thread {
   id: string;
   kind: ThreadKind;
   title: string;
+  /** The preset of the thread's latest turn, which the Hermes session runs on now; null before one ran on a preset. */
+  preset: string | null;
   createdAt: string;
   updatedAt: string;
   lastMemoId: string | null;
@@ -349,6 +357,8 @@ export interface ThreadUpsert {
   kind: ThreadKind;
   /** Only used when the thread is new; a thread keeps the title of its first transcript. */
   title: string;
+  /** The preset the turn ran on: the thread's current one from now on. Absent leaves the stored one. */
+  preset?: string | null;
 }
 
 /**

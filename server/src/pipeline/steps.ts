@@ -11,6 +11,7 @@ import {
   TRANSCRIBE_ROUTE,
   type Summary,
 } from "../memo/memo.js";
+import { requestOf, type Presets } from "../memo/presets.js";
 import type { ReplyProgress } from "../memo/progress.js";
 import type { LateResult, LateWork, StepHandler } from "../memo/runner.js";
 import { isSpokenWhole } from "../memo/speech-text.js";
@@ -70,6 +71,8 @@ export function createStepHandlers(deps: {
   replyAsks?: Pick<ReplyAsks, "pending"> | undefined;
   /** Relays Hermes's text and tool starts to clients while `act` runs; absent, a turn shows no progress. */
   progress?: ReplyProgress | undefined;
+  /** The model presets: absent, a turn asks Hermes for no model. */
+  presets?: Presets | undefined;
 }): Partial<Record<HandlerStep, StepHandler>> {
   const {
     store,
@@ -81,6 +84,7 @@ export function createStepHandlers(deps: {
     notifier,
     progress,
     replyAsks,
+    presets,
   } = deps;
 
   // Turns into one Hermes session run one at a time (a session's key is its thread id, else the opening memo's id): a second memo for the same thread waits for the first's reply, up
@@ -131,14 +135,24 @@ export function createStepHandlers(deps: {
       // The turn starts when delivery does (not while queued behind the thread) and ends with the handler, so a client
       // connecting during asset rendering still sees the partial.
       let turn: ReturnType<ReplyProgress["begin"]> | undefined;
+      // The preset the turn runs on; a memo with none (or one the configuration dropped) runs on the default.
+      const asked = presets?.resolve(memo.preset).preset;
       const deliver = async () => {
         const current = progress?.begin(memo.id);
         turn = current;
+        // The session runs on the preset of its latest turn; a thread from before presets ran on the default. Read here, inside the
+        // thread's queue, so it is the turn ahead's.
+        // A stored id the configuration dropped names no known model, so it always locks.
+        const stored = threadId ? store.getThread(threadId)?.preset : undefined;
+        const running = stored == null ? presets?.default : presets?.get(stored);
+        const switchModel = Boolean(threadId && asked) && running?.id !== asked?.id;
         const delivered = await destination.deliver({
           memoId: memo.id,
           transcript,
           mode: memo.mode,
           ...(threadId && { threadId }),
+          ...(asked && { model: requestOf(asked) }),
+          ...(switchModel && { switchModel: true }),
           ...(current && { onProgress: (p: DeliveryProgress) => current.onProgress(p) }),
         });
         current?.finish(delivered.replyText);
@@ -155,6 +169,7 @@ export function createStepHandlers(deps: {
           reply_chars: delivery.replyText.length,
           kind: delivery.meta?.kind ?? "",
           actions: delivery.meta?.actions.length ?? 0,
+          ...(asked && { preset: asked.id }),
           cost_usd: delivery.costUsd,
           ...costAttributes(delivery),
         });
@@ -163,7 +178,9 @@ export function createStepHandlers(deps: {
           patch: {
             destinationRef: delivery.ref,
             replyText: delivery.replyText,
-            ...(delivery.thread && { thread: delivery.thread }),
+            ...(delivery.thread && {
+              thread: { ...delivery.thread, ...(asked && { preset: asked.id }) },
+            }),
             // Always written, so a re-run of `act` replaces what the first run left.
             kind: delivery.meta?.kind ?? null,
             hermesHeadline: delivery.meta?.headline ?? null,

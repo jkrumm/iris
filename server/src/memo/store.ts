@@ -53,6 +53,8 @@ export interface MemoStore extends ThreadStore {
     device: string;
     startedAt: string;
     threadId?: string | undefined;
+    /** The resolved preset id (`MemoService` checks it); ignored for an existing memo. */
+    preset?: string | null | undefined;
   }): {
     memo: Memo;
     created: boolean;
@@ -68,6 +70,7 @@ export interface MemoStore extends ThreadStore {
     startedAt: string;
     text: string;
     threadId?: string | undefined;
+    preset?: string | null | undefined;
   }): { memo: Memo; created: boolean };
   getMemo(id: string): Memo | null;
   /**
@@ -117,8 +120,15 @@ export interface MemoStore extends ThreadStore {
    */
   countActiveTakes(since: string): number;
 
-  /** receiving → received compare-and-set; false when the memo is not `receiving` or is soft-deleted. */
-  markReceived(params: { id: string; segmentCount: number }): boolean;
+  /**
+   * receiving → received compare-and-set; false when the memo is not `receiving` or is soft-deleted. A `preset` replaces the memo's
+   * (the last value wins until here); absent or null keeps it.
+   */
+  markReceived(params: {
+    id: string;
+    segmentCount: number;
+    preset?: string | null | undefined;
+  }): boolean;
 
   /** Replaces any earlier row for the step, so a re-run starts a clean timeline entry. */
   markStepStarted(params: { id: string; step: Step }): void;

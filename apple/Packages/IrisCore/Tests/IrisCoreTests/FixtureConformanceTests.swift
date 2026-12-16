@@ -87,11 +87,13 @@ let fixtureTypes: [String: RoundTrip] = [
 /// - `asks.create.request`, `asks.outcome.request` and `pins.put.request` (`POST /v1/asks`, `POST /v1/asks/:id/outcome`, `PUT /v1/pins/:key`):
 ///   sent by agents, never by an app. `asks.detail.query` is the agents' long poll; the app learns of an answer from `ask.updated`.
 /// - `artifacts.list.*` (`GET /v1/artifacts`): no Swift type yet; the Artifacts tab (row ia-app-tab) maps them here when it decodes them.
+/// - `presets.list.response` (`GET /v1/presets`): no Swift type yet; the preset picker (row ia-app-presets) maps it here when it decodes it, together with the `preset` field of the memo, thread and request types.
 /// - `uploads.*` (`POST /v1/uploads`): sent by agents that put images into documents; no app uploads yet.
 let decodedElsewhere: Set<String> = [
   "telemetry.request", "telemetry.response", "notify.request", "notify.response",
   "asks.create.request", "asks.detail.query", "asks.outcome.request", "pins.put.request",
   "uploads.create.response", "artifacts.list.query", "artifacts.list.response",
+  "presets.list.response",
 ]
 
 @Suite("Contract fixtures")

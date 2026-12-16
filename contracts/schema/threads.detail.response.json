@@ -112,6 +112,9 @@
             ],
             "type": "string"
           },
+          "preset": {
+            "type": "string"
+          },
           "purgeAt": {
             "type": "string"
           },
@@ -414,6 +417,9 @@
               "type": "null"
             }
           ]
+        },
+        "preset": {
+          "type": "string"
         },
         "title": {
           "type": "string"

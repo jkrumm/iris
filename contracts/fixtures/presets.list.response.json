@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "id": "standard",
+      "label": "Standard",
+      "detail": "Fast and cheap, for everyday memos",
+      "default": true
+    },
+    {
+      "id": "smart",
+      "label": "Smart",
+      "detail": "A stronger model for a harder request",
+      "default": false
+    },
+    {
+      "id": "thorough",
+      "label": "Thorough",
+      "detail": "The stronger model, thinking longer",
+      "default": false
+    }
+  ]
+}

@@ -128,6 +128,9 @@
       ],
       "type": "object"
     },
+    "preset": {
+      "type": "string"
+    },
     "purgeAt": {
       "type": "string"
     },

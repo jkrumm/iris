@@ -3,7 +3,14 @@ import { createMemoEvents } from "../memo/events.js";
 import { createMemoMedia } from "../memo/media.js";
 import { MEMO_MODES, type Memo } from "../memo/memo.js";
 import { createRunner } from "../memo/runner.js";
-import { deferred, fakeAudio, seedMemo, testStore, transition } from "../memo/test-support.js";
+import {
+  deferred,
+  fakeAudio,
+  seedMemo,
+  testPresets,
+  testStore,
+  transition,
+} from "../memo/test-support.js";
 import {
   FAKE_META,
   fakeAssetStore,
@@ -32,6 +39,7 @@ function setup(
     /** `null` leaves the pipeline without agw: `summarize` fails and is skipped. */
     summarizer?: Pick<ReturnType<typeof fakeSummarizer>, "calls" | "summarize" | "gist"> | null;
     replyAssets?: (store: MemoStore) => ReplyAssets;
+    presets?: ReturnType<typeof testPresets>;
   } = {},
 ) {
   const { store, clock, db } = testStore();
@@ -52,6 +60,7 @@ function setup(
     summarizer,
     replyAssets: options.replyAssets?.(store),
     notifier,
+    presets: options.presets,
   });
   const events = createMemoEvents();
   const runner = createRunner({ store, handlers, events, clock });
@@ -1074,5 +1083,126 @@ describe("a memo that continues a thread", () => {
       for (const gate of gates) gate();
       await Promise.all(running);
     });
+  });
+});
+
+describe("act with model presets", () => {
+  const THREAD = "0b1f6c52-4a7d-4e90-8c13-9d2a5e7f1b34";
+  const LARGE = { provider: "gateway", model: "large-model" };
+  const SMALL = { provider: "gateway", model: "small-model" };
+
+  /** A text memo on `preset`, continuing a thread whose latest turn ran on `threadPreset` (no thread row when undefined). */
+  function memoOn(
+    ctx: ReturnType<typeof setup>,
+    params: { preset: string | null; threadPreset?: string | null },
+  ) {
+    if (params.threadPreset !== undefined) {
+      ctx.db
+        .query(
+          "INSERT INTO threads (id, kind, title, preset, created_at, updated_at) VALUES (?, 'hermes', 'earlier', ?, 'c', 'u')",
+        )
+        .run(THREAD, params.threadPreset);
+    }
+    return ctx.store.createTextMemo({
+      id: crypto.randomUUID(),
+      mode: "auto",
+      device: "iphone",
+      startedAt: "2026-01-01T00:00:00.000Z",
+      text: "and then?",
+      ...(params.threadPreset !== undefined && { threadId: THREAD }),
+      preset: params.preset,
+    }).memo;
+  }
+
+  it("asks Hermes for the preset's provider, model and effort when it opens a conversation", async () => {
+    const ctx = setup({ presets: testPresets() });
+    const memo = memoOn(ctx, { preset: "smart" });
+    await ctx.handlers.act?.({ memo });
+    expect(ctx.destination.calls).toEqual([
+      {
+        memoId: memo.id,
+        transcript: "and then?",
+        mode: "auto",
+        model: { ...LARGE, effort: "medium" },
+      },
+    ]);
+  });
+
+  it("runs a memo with no preset on the default", async () => {
+    const ctx = setup({ presets: testPresets() });
+    const memo = memoOn(ctx, { preset: null });
+    await ctx.handlers.act?.({ memo });
+    expect(ctx.destination.calls[0]?.model).toEqual({ ...SMALL, effort: "high" });
+  });
+
+  it("asks for no model, as before, when no presets are configured", async () => {
+    const ctx = setup();
+    const memo = memoOn(ctx, { preset: "smart" });
+    await ctx.handlers.act?.({ memo });
+    expect(ctx.destination.calls[0]).not.toHaveProperty("model");
+    expect(ctx.destination.calls[0]).not.toHaveProperty("switchModel");
+  });
+
+  it("keeps the thread on its model when the preset is the one it runs on", async () => {
+    const ctx = setup({ presets: testPresets() });
+    const memo = memoOn(ctx, { preset: "smart", threadPreset: "smart" });
+    await ctx.handlers.act?.({ memo });
+    expect(ctx.destination.calls[0]).toMatchObject({
+      threadId: THREAD,
+      model: { effort: "medium" },
+    });
+    expect(ctx.destination.calls[0]).not.toHaveProperty("switchModel");
+  });
+
+  it("switches the thread's model when another preset is asked for", async () => {
+    const ctx = setup({ presets: testPresets() });
+    const memo = memoOn(ctx, { preset: "smart", threadPreset: "standard" });
+    await ctx.handlers.act?.({ memo });
+    expect(ctx.destination.calls[0]).toMatchObject({
+      threadId: THREAD,
+      model: { ...LARGE, effort: "medium" },
+      switchModel: true,
+    });
+  });
+
+  it("treats a thread from before presets as running on the default", async () => {
+    const ctx = setup({ presets: testPresets() });
+    const onDefault = memoOn(ctx, { preset: "standard", threadPreset: null });
+    await ctx.handlers.act?.({ memo: onDefault });
+    expect(ctx.destination.calls[0]).not.toHaveProperty("switchModel");
+
+    const other = setup({ presets: testPresets() });
+    const smart = memoOn(other, { preset: "smart", threadPreset: null });
+    await other.handlers.act?.({ memo: smart });
+    expect(other.destination.calls[0]).toMatchObject({ switchModel: true });
+  });
+
+  it("locks the model again when the thread's stored preset left the configuration", async () => {
+    const ctx = setup({ presets: testPresets() });
+    const memo = memoOn(ctx, { preset: "standard", threadPreset: "retired" });
+    await ctx.handlers.act?.({ memo });
+    expect(ctx.destination.calls[0]).toMatchObject({ switchModel: true });
+  });
+
+  it("records the preset it ran on as the thread's current one", async () => {
+    const ctx = setup({ presets: testPresets() });
+    const memo = memoOn(ctx, { preset: "thorough", threadPreset: "standard" });
+    const result = await ctx.handlers.act?.({ memo });
+    expect(result?.patch).toMatchObject({ thread: { id: THREAD, preset: "thorough" } });
+  });
+
+  it("runs a memo whose preset left the configuration on the default", async () => {
+    const ctx = setup({ presets: testPresets() });
+    const memo = memoOn(ctx, { preset: "retired" });
+    const result = await ctx.handlers.act?.({ memo });
+    expect(ctx.destination.calls[0]?.model).toEqual({ ...SMALL, effort: "high" });
+    expect(result?.patch).toMatchObject({ thread: { preset: "standard" } });
+  });
+
+  it("leaves the thread's preset alone when no presets are configured", async () => {
+    const ctx = setup();
+    const memo = memoOn(ctx, { preset: null });
+    const result = await ctx.handlers.act?.({ memo });
+    expect((result?.patch as { thread?: object } | undefined)?.thread).not.toHaveProperty("preset");
   });
 });

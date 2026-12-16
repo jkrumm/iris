@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { captureLogs } from "../memo/test-support.js";
+import { requestOf } from "../memo/presets.js";
+import { captureLogs, testPresets } from "../memo/test-support.js";
 import type { MemoMode } from "../memo/memo.js";
 import type { DeliveryProgress } from "../ports/destination.js";
 import { transientKind } from "../ports/transient.js";
@@ -57,6 +58,8 @@ interface Call {
 
 function fakeHermes(opts: {
   sessionStatus?: number;
+  /** What `POST /api/sessions/{id}/model` answers (default 200). */
+  modelStatus?: number;
   idleMs?: number;
   chat: (init: RequestInit) => Response | Promise<Response>;
   /** What `GET /api/sessions/{id}` answers, one entry per read in order (the read before the turn, then the one after); 404 once used up. */
@@ -76,6 +79,11 @@ function fakeHermes(opts: {
         : new Response("", { status: 404 });
     }
     calls.push({ url, init: init ?? {} });
+    if (url.endsWith("/model")) {
+      return opts.modelStatus === undefined || opts.modelStatus === 200
+        ? Response.json({ object: "hermes.session.model_lock", session_id: MEMO_ID })
+        : Response.json({ error: { message: "lock refused" } }, { status: opts.modelStatus });
+    }
     if (url.endsWith("/api/sessions")) {
       return opts.sessionStatus === 409
         ? Response.json({ error: { message: "exists", code: "session_exists" } }, { status: 409 })
@@ -922,5 +930,151 @@ describe("hermes destination, progress", () => {
     );
     expect(result.replyText).toBe("ab");
     expect(lines.filter((l) => l["event"] === "hermes.progress_error")).toHaveLength(1);
+  });
+});
+
+describe("hermes destination: model presets", () => {
+  const ok = () => sseResponse([completed("ok"), done]);
+  const bodyOf = (call: { init: RequestInit } | undefined) => JSON.parse(String(call?.init.body));
+  const presets = testPresets();
+  const requestOf_ = (id: string) => requestOf(presets.resolve(id).preset);
+
+  it("sends today's exact body when no model is asked for", async () => {
+    const fresh = fakeHermes({ chat: ok });
+    await fresh.destination.deliver({ memoId: MEMO_ID, transcript: "x", mode: "auto" });
+    expect(bodyOf(fresh.calls[1])).toEqual({ message: "x", system_message: IRIS_SYSTEM_MESSAGE });
+
+    const follow = fakeHermes({ chat: ok });
+    await follow.destination.deliver({
+      memoId: "m2",
+      transcript: "x",
+      mode: "auto",
+      threadId: MEMO_ID,
+    });
+    expect(follow.calls).toHaveLength(1);
+    expect(bodyOf(follow.calls[0])).toEqual({ message: "x", system_message: IRIS_SYSTEM_MESSAGE });
+  });
+
+  it.each([
+    [
+      "standard",
+      { provider: "gateway", model: "small-model", model_options: { reasoning_effort: "high" } },
+    ],
+    [
+      "smart",
+      { provider: "gateway", model: "large-model", model_options: { reasoning_effort: "medium" } },
+    ],
+    [
+      "thorough",
+      { provider: "gateway", model: "large-model", model_options: { reasoning_effort: "high" } },
+    ],
+  ])(
+    "names provider, model and effort on the first turn of a conversation: %s",
+    async (id, fields) => {
+      const { calls, destination } = fakeHermes({ chat: ok });
+      await destination.deliver({
+        memoId: MEMO_ID,
+        transcript: "x",
+        mode: "auto",
+        model: requestOf_(id),
+      });
+      expect(bodyOf(calls[1])).toEqual({
+        message: "x",
+        system_message: IRIS_SYSTEM_MESSAGE,
+        ...fields,
+      });
+    },
+  );
+
+  it("sends only the effort on a follow-up turn, since Hermes keeps the model but not the effort", async () => {
+    const { calls, destination } = fakeHermes({ chat: ok });
+    await destination.deliver({
+      memoId: "m2",
+      transcript: "x",
+      mode: "auto",
+      threadId: MEMO_ID,
+      model: requestOf_("thorough"),
+    });
+    expect(calls).toHaveLength(1);
+    expect(bodyOf(calls[0])).toEqual({
+      message: "x",
+      system_message: IRIS_SYSTEM_MESSAGE,
+      model_options: { reasoning_effort: "high" },
+    });
+  });
+
+  it("sends no model_options for a preset without an effort", async () => {
+    const { calls, destination } = fakeHermes({ chat: ok });
+    await destination.deliver({
+      memoId: MEMO_ID,
+      transcript: "x",
+      mode: "auto",
+      model: { model: "m" },
+    });
+    expect(bodyOf(calls[1])).toEqual({
+      message: "x",
+      system_message: IRIS_SYSTEM_MESSAGE,
+      model: "m",
+    });
+  });
+
+  it("locks the new model on the session before the turn when the conversation switches preset", async () => {
+    const { calls, destination } = fakeHermes({ chat: ok });
+    const { lines } = await captureLogs(() =>
+      destination.deliver({
+        memoId: "m2",
+        transcript: "x",
+        mode: "auto",
+        threadId: MEMO_ID,
+        model: requestOf_("smart"),
+        switchModel: true,
+      }),
+    );
+    expect(calls.map((c) => c.url)).toEqual([
+      `http://127.0.0.1:1234/api/sessions/${MEMO_ID}/model`,
+      `http://127.0.0.1:1234/api/sessions/${MEMO_ID}/chat/stream`,
+    ]);
+    expect(bodyOf(calls[0])).toEqual({
+      model: "large-model",
+      provider: "gateway",
+      model_options: { reasoning_effort: "medium" },
+    });
+    // The turn after the lock names no model: the lock holds it.
+    expect(bodyOf(calls[1])).toEqual({
+      message: "x",
+      system_message: IRIS_SYSTEM_MESSAGE,
+      model_options: { reasoning_effort: "medium" },
+    });
+    expect(lines.find((l) => l["event"] === "hermes.model_switched")).toMatchObject({
+      model: "large-model",
+    });
+  });
+
+  it("does not switch a conversation it is opening", async () => {
+    const { calls, destination } = fakeHermes({ chat: ok });
+    await destination.deliver({
+      memoId: MEMO_ID,
+      transcript: "x",
+      mode: "auto",
+      model: requestOf_("smart"),
+      switchModel: true,
+    });
+    expect(calls.map((c) => c.url.split("/").at(-1))).toEqual(["sessions", "stream"]);
+  });
+
+  it("fails the turn, without sending it, when Hermes refuses the model lock", async () => {
+    const { calls, destination } = fakeHermes({ chat: ok, modelStatus: 500 });
+    const failure = await destination
+      .deliver({
+        memoId: "m2",
+        transcript: "x",
+        mode: "auto",
+        threadId: MEMO_ID,
+        model: requestOf_("smart"),
+        switchModel: true,
+      })
+      .catch((err: unknown) => err);
+    expect(String(failure)).toContain("hermes model switch failed: 500 lock refused");
+    expect(calls.map((c) => c.url.split("/").at(-1))).toEqual(["model"]);
   });
 });

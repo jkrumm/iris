@@ -8,6 +8,7 @@ import {
   type MemoMode,
 } from "../memo/memo.js";
 import { estimateTurnCostUsd } from "../memo/pricing.js";
+import type { PresetRequest } from "../memo/presets.js";
 import type {
   Delivery,
   DeliveryMeta,
@@ -44,6 +45,23 @@ const PICKED: Partial<Record<MemoMode, string>> = {
   journal: "Journal.",
   tab: "Tab.",
 };
+
+/**
+ * The model fields of a chat turn. Hermes keeps the model a session started on but not the effort (`model_options` applies per
+ * turn), so `withModel`, the first turn of a conversation, names provider and model and every turn names the effort. A request that
+ * names nothing adds no field: no request at all is today's body.
+ */
+export function modelFields(model: PresetRequest | undefined, withModel: boolean) {
+  if (!model) return {};
+  return {
+    ...(withModel && model.provider !== undefined && { provider: model.provider }),
+    ...(withModel && model.model !== undefined && { model: model.model }),
+    ...effortOptions(model.effort),
+  };
+}
+
+const effortOptions = (effort: PresetRequest["effort"]) =>
+  effort === undefined ? {} : { model_options: { reasoning_effort: effort } };
 
 /** The `system_message` of a turn in `mode`. */
 export function systemMessage(mode: MemoMode): string {
@@ -360,7 +378,15 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
   };
 
   return {
-    async deliver({ memoId, transcript, mode, threadId, onProgress }): Promise<Delivery> {
+    async deliver({
+      memoId,
+      transcript,
+      mode,
+      threadId,
+      model,
+      switchModel,
+      onProgress,
+    }): Promise<Delivery> {
       // A continuation talks into its thread's session, which already exists; a fresh memo gets a session named after it.
       const sessionId = threadId ?? memoId;
       const attrs = { memo_id: memoId, downstream: "hermes" };
@@ -389,6 +415,40 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
         });
       }
 
+      // Another preset inside a running conversation: Hermes keeps the model the session started on and ignores the one a later
+      // turn names, so the model is locked on the session first (`POST /api/sessions/:id/model`, read back from agent.log in the
+      // live check of docs/server-design.md). The lock holds for the turns after it, which then send only their effort.
+      if (switchModel === true && threadId !== undefined && model?.model !== undefined) {
+        await withSpan("hermes.set_model", attrs, async (span) => {
+          const timeout = AbortSignal.timeout(SESSION_TIMEOUT_MS);
+          const res = await doFetch(
+            new URL(
+              `/api/sessions/${encodeURIComponent(sessionId)}/model`,
+              opts.baseUrl,
+            ).toString(),
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                model: model.model,
+                ...(model.provider !== undefined && { provider: model.provider }),
+                ...effortOptions(model.effort),
+              }),
+              signal: timeout,
+            },
+          ).catch((err: unknown) => {
+            throw fetchFailure(err);
+          });
+          span.setAttributes({ status: res.status });
+          if (res.status === 200) return;
+          throw httpFailure(
+            `hermes model switch failed: ${res.status} ${await failureMessage(res, timeout)}`,
+            res.status,
+          );
+        });
+        log("hermes.model_switched", { memo_id: memoId, model: model.model });
+      }
+
       const url = new URL(
         `/api/sessions/${encodeURIComponent(sessionId)}/chat/stream`,
         opts.baseUrl,
@@ -407,7 +467,11 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
         const res = await doFetch(url, {
           method: "POST",
           headers,
-          body: JSON.stringify({ message: transcript, system_message: systemMessage(mode) }),
+          body: JSON.stringify({
+            message: transcript,
+            system_message: systemMessage(mode),
+            ...modelFields(model, threadId === undefined),
+          }),
           signal: controller.signal,
         }).catch((err: unknown) => {
           clearTimeout(timer);

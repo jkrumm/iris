@@ -14,6 +14,7 @@ import { documentReferrers } from "../media/referrers.js";
 import { ffmpegImageNormalizer } from "../adapters/image-ffmpeg.js";
 import { createReplyProgress, type ReplyProgress } from "../memo/progress.js";
 import { createReplyAsks, type ReplyAsks } from "../memo/reply-asks.js";
+import type { Presets } from "../memo/presets.js";
 import { createMemoService } from "../memo/service.js";
 import type { MemoStore } from "../memo/store.js";
 import { fakeAudio, testStore } from "../memo/test-support.js";
@@ -61,6 +62,8 @@ export function testApp(
     images?: false;
     /** Hermes is registered (a thread can be continued); default yes. */
     hermes?: boolean;
+    /** The model presets; default none. */
+    presets?: Presets;
     /** The collector behind the telemetry relay; default a recording fake, `{down: true}` rejects. */
     otlp?: ReturnType<typeof fakeOtlpExporter>;
     /** `false` leaves the telemetry relay unconfigured (503). */
@@ -113,6 +116,7 @@ export function testApp(
     maxSegmentBytes: options.maxSegmentBytes ?? 1024,
     hermes: options.hermes ?? true,
     replyAsks,
+    presets: options.presets,
   });
   replyAsks.answerWith(memos);
   const pins = createPinService({ store: createSqlitePinStore({ db }), clock });
@@ -155,6 +159,7 @@ export function testApp(
     pins,
     media,
     images,
+    presets: options.presets,
     telemetry: options.telemetry === false ? undefined : telemetry,
     progress,
     sseKeepaliveMs: options.sseKeepaliveMs,
