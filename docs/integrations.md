@@ -6,7 +6,7 @@ The examples send as `builder`. Every route and field named here is in `contract
 
 ## Get a token
 
-The server reads `IRIS_DEVICE_TOKENS` at boot: `token=name,token=name`. Add one entry per agent. A token is 32 characters or more with no whitespace; the name is letters, digits, `-` and `_`. The name is the sender the owner sees. Iris takes identity from the token, never from the body. Keep the token in your agent's secret store.
+The server reads `IRIS_DEVICE_TOKENS` at boot: `token=name,token=name`. Add one entry per agent. A token is 32 characters or more with no whitespace; the name is letters, digits, `-` and `_`. The name identifies the caller: Iris takes it from the token, never from the body. The body's `from` is the name the owner sees on the card. Keep the token in your agent's secret store.
 
 ```sh
 export IRIS_URL=<your-server-url>
