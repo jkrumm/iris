@@ -279,5 +279,13 @@ smoke: ## Send a real German recording end to end (IRIS_URL=https://iris.mini.<d
 e2e: ## Pipeline end to end against a fake-booted server
 	bun scripts/e2e.ts
 
+# Questions, pins and documents end to end against a fake-booted server, then every artifact rendered through web/ into .artifacts/demo/index.html.
+# The page it needs is the Vite build of web/ (untracked web/dist, not the committed bundle), rendered in the Chromium web/ installs for its own tests.
+.PHONY: demo
+demo: ## Questions, pins and documents end to end, rendered into one page of pictures (.artifacts/demo/index.html)
+	cd server && bun install --frozen-lockfile
+	cd web && bun install --frozen-lockfile && bunx playwright install chromium && bun run build
+	bun scripts/demo.ts
+
 # The Apple targets and variables live in apple/Makefile.mk: apple.yml filters on that file, so a web or server Makefile edit does not run the Apple jobs.
 include apple/Makefile.mk

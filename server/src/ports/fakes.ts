@@ -109,6 +109,32 @@ export function fakeDestination(
   };
 }
 
+const SCRIPTED_ASK_FENCE = "```iris-ask";
+
+/**
+ * A fake Hermes a scenario can steer through the memo's text (`make demo`): a transcript that opens with an `iris-ask` fence is
+ * answered with a short lead-in and that fence, so the question and any `iris-show` fence after it ride the real reply path; the turn
+ * that continues such a conversation confirms what it was told. Every other transcript goes to `inner` unchanged.
+ */
+export function scriptedDestination(inner: Destination): Destination {
+  const scripted = new Set<string>();
+  return {
+    async deliver(params) {
+      const opens = params.transcript.trimStart().startsWith(SCRIPTED_ASK_FENCE);
+      const continues = params.threadId !== undefined && scripted.has(params.threadId);
+      if (!opens && !continues) return inner.deliver(params);
+      const { onProgress, ...quiet } = params;
+      const delivery = await inner.deliver(quiet);
+      scripted.add(delivery.ref);
+      const replyText = opens
+        ? `One decision before I go on.\n\n${params.transcript.trim()}`
+        : `Understood: ${params.transcript.trim().replaceAll("\n", " \u2014 ")}. I will take it from here.`;
+      onProgress?.({ type: "text", delta: replyText });
+      return { ...delivery, replyText };
+    },
+  };
+}
+
 const DEFAULT_SUMMARY: Summary = { headline: "Headline", detail: "Detail", spoken: "Spoken." };
 
 const DEFAULT_GIST = "Gist.";

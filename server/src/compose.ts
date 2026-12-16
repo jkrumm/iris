@@ -34,6 +34,7 @@ import {
   fakeSpeechCache,
   fakeSummarizer,
   fakeTranscriber,
+  scriptedDestination,
 } from "./ports/fakes.js";
 import type { ImageNormalizer } from "./ports/images.js";
 import type { Notifier } from "./ports/notifier.js";
@@ -80,14 +81,16 @@ MP3_FRAME.set([0xff, 0xfb, 0x90, 0x00]);
 const fakePorts = () => ({
   transcriber: fakeTranscriber(),
   // Like Hermes: a session per memo, and (as the `iris` skill would) a kind, a headline and two tool names.
-  destination: fakeDestination({
-    sessionPerMemo: true,
-    // Spaced wider than the 150 ms delta coalescing, so `make e2e` sees separate `memo.delta` events.
-    stream: {
-      chunks: ["Noted. ", "Two things ", "are done.", `\n\n${FAKE_ARTIFACTS}`],
-      gapMs: 200,
-    },
-  }),
+  destination: scriptedDestination(
+    fakeDestination({
+      sessionPerMemo: true,
+      // Spaced wider than the 150 ms delta coalescing, so `make e2e` sees separate `memo.delta` events.
+      stream: {
+        chunks: ["Noted. ", "Two things ", "are done.", `\n\n${FAKE_ARTIFACTS}`],
+        gapMs: 200,
+      },
+    }),
+  ),
   summarizer: fakeSummarizer(),
   factory: fakeFactoryArtifacts(),
   notifier: fakeNotifier(),
