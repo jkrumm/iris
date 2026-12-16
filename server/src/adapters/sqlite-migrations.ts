@@ -1,5 +1,5 @@
 /** The summary headline inside `summary_json` of the memo row aliased `row` (a malformed value indexes as no headline). */
-const summaryHeadline = (row: string) =>
+export const summaryHeadline = (row: string) =>
   `CASE WHEN json_valid(${row}.summary_json) THEN json_extract(${row}.summary_json, '$.headline') END`;
 
 /** The five indexed texts of migration 19, in the column order of `memo_fts`, for the memo row aliased `row` and a thread title expression. */

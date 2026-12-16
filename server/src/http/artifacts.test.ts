@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { captureLogs, seedMemo } from "../memo/test-support.js";
+import { captureLogs, seedMemo, transition } from "../memo/test-support.js";
 import { createReplyAssets } from "../memo/reply-assets.js";
 import { fakeAssetStore, fakeDiagramRenderer } from "../ports/fakes.js";
 import { call, testApp } from "./test-support.js";
@@ -82,5 +82,84 @@ describe("reply artifacts on the wire", () => {
       "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
     );
     expect(page.headers.get("cache-control")).toContain("immutable");
+  });
+});
+
+type ArtifactPage = {
+  items: {
+    memoId: string;
+    assetId: string;
+    kind: string;
+    format: string | null;
+    title: string | null;
+  }[];
+  nextCursor: string | null;
+};
+
+describe("the artifact list", () => {
+  async function library() {
+    const assets = fakeAssetStore();
+    const h = testApp({ assets });
+    const replies = createReplyAssets({ store: h.store, assets, renderer: fakeDiagramRenderer() });
+    const answer = async (headline: string, replyText: string) => {
+      const { id } = seedMemo(h.store, "acted");
+      await replies.sync({ memoId: id, replyText });
+      h.store.completeStep({
+        id,
+        step: "act",
+        from: "acted",
+        to: "acted",
+        patch: { replyText, summary: { headline, detail: "", spoken: "" } },
+      });
+      await replies.idle();
+      transition(h.store, { id, from: "acted", to: "summarized" });
+      transition(h.store, { id, from: "summarized", to: "notified" });
+      return id;
+    };
+    const older = await answer(
+      "Wochenplan",
+      [
+        fence("iris-show", JSON.stringify(SPEC)),
+        fence("iris-doc format=html", "<h1>Plan</h1>"),
+      ].join("\n\n"),
+    );
+    const newer = await answer(
+      "Budget",
+      fence('iris-doc title="Budget" format=markdown', "# Budget"),
+    );
+    const list = async (query: string) => {
+      const res = await call(h.app, { path: "/v1/artifacts" + query });
+      return { status: res.status, body: (await res.json()) as ArtifactPage };
+    };
+    return { h, older, newer, list };
+  }
+
+  it("pages newest memo first, each artifact once, and a cursor resumes inside a memo", async () => {
+    const { list, older, newer } = await library();
+    const first = await list("?limit=2");
+    expect(first.body.items.map((a) => a.memoId)).toEqual([newer, older]);
+    const second = await list("?limit=2&cursor=" + encodeURIComponent(first.body.nextCursor ?? ""));
+    expect(second.body.items.map((a) => a.memoId)).toEqual([older]);
+    expect(second.body.nextCursor).toBeNull();
+    expect(new Set([...first.body.items, ...second.body.items].map((a) => a.assetId)).size).toBe(3);
+  });
+
+  it("q matches the title or the headline, ignoring case", async () => {
+    const { list, older, newer } = await library();
+    expect((await list("?q=BUDGET")).body.items.map((a) => a.memoId)).toEqual([newer]);
+    expect((await list("?q=wochen")).body.items.map((a) => a.memoId)).toEqual([older, older]);
+  });
+
+  it("falls back to the memo headline for a title, and drops a deleted memo's artifacts", async () => {
+    const { h, list, older, newer } = await library();
+    const plan = (await list("")).body.items.find((a) => a.memoId === older && a.kind === "doc");
+    expect([plan?.title, plan?.format]).toEqual(["Wochenplan", "html"]);
+    await call(h.app, { method: "DELETE", path: "/v1/memos/" + older });
+    expect((await list("")).body.items.map((a) => a.memoId)).toEqual([newer]);
+  });
+
+  it("answers 400 to a malformed cursor", async () => {
+    const { list } = await library();
+    expect((await list("?cursor=nope")).status).toBe(400);
   });
 });

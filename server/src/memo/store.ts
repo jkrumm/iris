@@ -6,6 +6,7 @@ import type {
   MemoPatch,
   MemoState,
   ReplyArtifact,
+  ArtifactListItem,
   ReplyAsset,
   Step,
   StepRecord,
@@ -90,6 +91,19 @@ export interface MemoStore extends ThreadStore {
     collapse?: boolean | undefined;
   }): {
     memos: Memo[];
+    nextCursor: string | null;
+  };
+
+  /**
+   * Every reply artifact of the live memos, archived ones included, newest memo first and then by asset id. `q` is a
+   * case-insensitive substring of the artifact's title or of the memo's headline. A malformed cursor is a `bad_request`.
+   */
+  listArtifacts(params: {
+    limit: number;
+    cursor?: string | null | undefined;
+    q?: string | undefined;
+  }): {
+    artifacts: ArtifactListItem[];
     nextCursor: string | null;
   };
 

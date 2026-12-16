@@ -197,6 +197,22 @@
     },
     {
       "method": "GET",
+      "path": "/v1/artifacts",
+      "auth": "bearer",
+      "query": "artifacts.list.query",
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "artifacts.list.response"
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "GET",
       "path": "/v1/memos/:id",
       "auth": "bearer",
       "responses": {

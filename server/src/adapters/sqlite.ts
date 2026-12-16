@@ -14,6 +14,7 @@ import {
   type MemoColumnPatch,
   type MemoMode,
   type MemoState,
+  type ArtifactListItem,
   type ReplyArtifact,
   type ReplyAsset,
   type Step,
@@ -24,7 +25,7 @@ import {
 import type { MemoStore, StagedReplyAssets, ThreadStore } from "../memo/store.js";
 import type { Clock } from "../ports/clock.js";
 import { log } from "../telemetry/log.js";
-import { MIGRATIONS } from "./sqlite-migrations.js";
+import { MIGRATIONS, summaryHeadline } from "./sqlite-migrations.js";
 import { correctedMatch, ftsMatch, type VocabTerm } from "./fts-search.js";
 import { createSqliteThreadStore } from "./sqlite-threads.js";
 
@@ -92,6 +93,30 @@ interface ReplyArtifactRow {
   format: string | null;
   bytes: number;
 }
+
+interface ArtifactRow {
+  asset_id: string;
+  kind: string;
+  format: string | null;
+  own_title: string | null;
+  headline: string | null;
+  memo_id: string;
+  thread_id: string | null;
+  seq: number;
+  created_at: string;
+  favorite: number;
+}
+
+const toArtifactListItem = (row: ArtifactRow): ArtifactListItem => ({
+  memoId: row.memo_id,
+  threadId: row.thread_id,
+  assetId: row.asset_id,
+  kind: row.kind as ArtifactListItem["kind"],
+  format: row.format as ArtifactListItem["format"],
+  title: row.own_title ?? row.headline,
+  createdAt: row.created_at,
+  favorite: row.favorite === 1,
+});
 
 const toReplyArtifact = (row: ReplyArtifactRow): ReplyArtifact => ({
   id: row.id,
@@ -630,6 +655,48 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
     getMemo(id) {
       const row = memoById(id);
       return row ? toMemo(row) : null;
+    },
+
+    listArtifacts({ limit, cursor, q }) {
+      let after: { seq: number; assetId: string } | null = null;
+      if (cursor) {
+        const at = cursor.indexOf(":");
+        const seq = Number(cursor.slice(0, at));
+        const assetId = cursor.slice(at + 1);
+        if (at < 1 || !Number.isInteger(seq) || seq < 1 || assetId === "") {
+          throw new MemoError("bad_request", "invalid cursor");
+        }
+        after = { seq, assetId };
+      }
+      const headline = summaryHeadline("m");
+      const where = ["m.deleted_at IS NULL"];
+      const args: (string | number)[] = [];
+      if (after) {
+        where.push("(m.seq < ? OR (m.seq = ? AND r.id > ?))");
+        args.push(after.seq, after.seq, after.assetId);
+      }
+      const term = q?.trim().toLowerCase() ?? "";
+      if (term !== "") {
+        where.push(
+          `instr(lower(COALESCE(r.title, ${headline}, '')), ?) > 0 OR instr(lower(COALESCE(${headline}, '')), ?) > 0`,
+        );
+        args.push(term, term);
+      }
+      const rows = db
+        .query<ArtifactRow, (string | number)[]>(
+          `SELECT r.id AS asset_id, r.kind, r.format, r.title AS own_title, ${headline} AS headline,
+            m.id AS memo_id, m.thread_id, m.seq, m.created_at, m.favorite
+          FROM reply_artifacts r JOIN memos m ON m.id = r.memo_id
+          WHERE ${where.join(" AND ")}
+          ORDER BY m.seq DESC, r.id ASC LIMIT ?`,
+        )
+        .all(...args, limit + 1);
+      const page = rows.slice(0, limit);
+      const last = page.at(-1);
+      return {
+        artifacts: page.map(toArtifactListItem),
+        nextCursor: rows.length > limit && last ? `${last.seq}:${last.asset_id}` : null,
+      };
     },
 
     listMemos({ limit, cursor, q, kind, state, favorite, archived, thread, collapse }) {

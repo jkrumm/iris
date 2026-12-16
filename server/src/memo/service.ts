@@ -13,6 +13,7 @@ import {
   normalizeKind,
   runsAct,
   stepsFrom,
+  type ArtifactListItem,
   type Conversation,
   type Memo,
   type MemoFlags,
@@ -106,6 +107,15 @@ export interface MemoService {
     memos: Memo[];
     nextCursor: string | null;
     conversations: Map<string, Conversation>;
+  };
+  /** Every reply artifact of the live memos, newest memo first; the same limit and cursor rules as `list`. */
+  listArtifacts(params: {
+    limit?: number;
+    cursor?: string | null | undefined;
+    q?: string | undefined;
+  }): {
+    artifacts: ArtifactListItem[];
+    nextCursor: string | null;
   };
   /** Newest `updated_at` first; the same limit and cursor rules as `list`. */
   listThreads(params: { limit?: number; cursor?: string | null | undefined }): {
@@ -494,6 +504,14 @@ export function createMemoService(deps: {
         }
       }
       return { ...page, conversations };
+    },
+
+    listArtifacts({ limit = DEFAULT_LIMIT, cursor, q }) {
+      return store.listArtifacts({
+        limit: Math.min(Math.max(Math.floor(limit), 1), MAX_LIMIT),
+        cursor,
+        q,
+      });
     },
 
     listThreads({ limit = DEFAULT_LIMIT, cursor }) {

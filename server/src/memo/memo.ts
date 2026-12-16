@@ -106,6 +106,22 @@ export interface ReplyArtifact {
   bytes: number;
 }
 
+/** A reply artifact of a live memo, as the artifact list shows it (`GET /artifacts`). */
+export interface ArtifactListItem {
+  memoId: string;
+  threadId: string | null;
+  /** The asset id of the file: `GET /memos/:id/assets/:assetId` serves it. */
+  assetId: string;
+  kind: "show" | "doc";
+  format: "markdown" | "html" | null;
+  /** The artifact's own title, else the memo's headline; null when neither. */
+  title: string | null;
+  /** The memo's creation time. */
+  createdAt: string;
+  /** The memo's own favorite flag. */
+  favorite: boolean;
+}
+
 /** Only the first `iris-ask` fence of a reply can be an ask. */
 export const REPLY_ASK_INDEX = 0;
 
