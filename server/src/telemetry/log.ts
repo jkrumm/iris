@@ -1,24 +1,20 @@
-import { logs, SeverityNumber } from "basalt-server/telemetry";
-import { severityFor, toLogAttributes, type LogSeverity } from "./log-format.js";
+import { createLog, type LogLine } from "basalt-server/telemetry";
+import { severityFor } from "./log-format.js";
 import { SCOPE } from "./trace.js";
 
 type Fields = Record<string, unknown>;
 
-const SEVERITY: Record<LogSeverity, { severityNumber: SeverityNumber; severityText: string }> = {
-  info: { severityNumber: SeverityNumber.INFO, severityText: "INFO" },
-  warn: { severityNumber: SeverityNumber.WARN, severityText: "WARN" },
-  error: { severityNumber: SeverityNumber.ERROR, severityText: "ERROR" },
-};
+const logger = createLog({
+  scope: SCOPE,
+  // The console line's shape is what fetch-bench, dozzle and the doc-quoted log lines depend on: createLog hands its
+  // line to this function, and the record goes out in the active context (additive: the event name is its body).
+  console: ({ message, attributes }: LogLine) => {
+    console.log(JSON.stringify({ ts: new Date().toISOString(), event: message, ...attributes }));
+  },
+});
 
-// The console line's shape is what fetch-bench, dozzle and the doc-quoted log lines depend on. The OTLP record is
-// additive (the event name is its body; inside a span it carries the trace and span id) and a no-op without an endpoint.
 export function log(event: string, fields: Fields = {}): void {
-  console.log(JSON.stringify({ ts: new Date().toISOString(), event, ...fields }));
-  logs.getLogger(SCOPE).emit({
-    ...SEVERITY[severityFor(event, fields)],
-    body: event,
-    attributes: toLogAttributes(fields),
-  });
+  logger[severityFor(event, fields)](event, fields);
 }
 
 /**

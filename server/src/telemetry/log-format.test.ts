@@ -1,34 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { toLogAttributes, severityFor } from "./log-format.js";
-
-describe("toLogAttributes", () => {
-  it("passes strings, numbers, and booleans through unchanged", () => {
-    expect(toLogAttributes({ memoId: "abc", chars: 123, ok: true })).toEqual({
-      memoId: "abc",
-      chars: 123,
-      ok: true,
-    });
-  });
-
-  it("drops undefined fields entirely", () => {
-    expect(toLogAttributes({ a: 1, b: undefined })).toEqual({ a: 1 });
-  });
-
-  it("JSON.stringifies objects and arrays rather than dropping them", () => {
-    expect(toLogAttributes({ raw: { x: 1 }, list: [1, 2] })).toEqual({
-      raw: '{"x":1}',
-      list: "[1,2]",
-    });
-  });
-
-  it("JSON.stringifies null rather than dropping it", () => {
-    expect(toLogAttributes({ reason: null })).toEqual({ reason: "null" });
-  });
-
-  it("returns an empty object for empty fields", () => {
-    expect(toLogAttributes({})).toEqual({});
-  });
-});
+import { severityFor } from "./log-format.js";
 
 describe("severityFor", () => {
   it("is error for an event name ending in .error", () => {

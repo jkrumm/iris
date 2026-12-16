@@ -21,7 +21,7 @@ export interface Span {
   setAttributes(attrs: SpanAttributes): void;
 }
 
-const KINDS = { internal: SpanKind.INTERNAL, server: SpanKind.SERVER, client: SpanKind.CLIENT };
+const KINDS = { internal: SpanKind.INTERNAL, client: SpanKind.CLIENT };
 type Kind = keyof typeof KINDS;
 
 const tracer = () => trace.getTracer(SCOPE);
@@ -71,7 +71,7 @@ export function withRootSpan<T>(
 ): Promise<T> {
   const span = startRootSpan(tracer(), params.name, {
     traceId: params.traceId,
-    kind: KINDS[params.kind ?? "server"],
+    kind: KINDS[params.kind ?? "internal"],
     attributes: present(params.attrs),
   });
   return context.with(trace.setSpan(context.active(), span), async () => {
