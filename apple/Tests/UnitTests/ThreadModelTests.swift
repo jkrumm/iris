@@ -66,6 +66,23 @@ struct ThreadModelTests {
     return model(anchor: memos[0], sends: sends)
   }
 
+  // MARK: Questions
+
+  @Test("text typed while the newest reply asks something is its answer, not a new reply")
+  func typedAnswer() async {
+    var asking = memo("a", age: 100, reply: "Ready.")
+    asking.replyAsk = ReplyAskRef(askId: AskSamples.reply.id)
+    await client.seed(AskSamples.reply)
+    let sends = Sends()
+    let thread = await openedOn([asking], sends: sends)
+    await thread.load()
+    thread.replyBar.draft = "Tomorrow"
+    await thread.sendDraft()
+    #expect(sends.sent.isEmpty)
+    let request = AnswerAskRequest(option: nil, text: "Tomorrow")
+    #expect(await client.calls.contains(.answerAsk(id: AskSamples.reply.id, request: request)))
+  }
+
   // MARK: Turns
 
   @Test("the anchor's own turns are on screen before the thread loads, and the loaded thread takes over in place")

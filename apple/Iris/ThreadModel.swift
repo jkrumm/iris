@@ -294,6 +294,13 @@ final class ThreadModel {
           comment: "Toast when text typed while a question was open could not be its answer"))
       await load()
       return
+    case .waiting:
+      replyBar.restoreDraft(text)
+      showFailure(
+        String(
+          localized: "Your answer is still on its way. Send this after it.",
+          comment: "Toast when text is typed while the answer to a question has not reached the server yet"))
+      return
     case .notAnAnswer:
       break
     }

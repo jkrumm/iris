@@ -165,21 +165,16 @@ struct MacComposerBar: View {
     }
   }
 
-  /// True when the text belonged to the conversation's open question, taken or not. The field empties at once, so a second
+  /// True when the text belonged to the conversation's question, taken or not. The field empties at once, so a second
   /// Return sends nothing, and gets the text back when the question did not take it.
   private func answered(by conversation: MacMemoDetailModel) async -> Bool {
     let text = model.text
     model.text = ""
-    switch await conversation.answer(text) {
-    case .answered: return true
-    case .rejected:
-      // Behind what was typed meanwhile, never over it.
-      model.text = model.text.isEmpty ? text : text + "\n" + model.text
-      return true
-    case .notAnAnswer:
-      model.text = text
-      return false
-    }
+    let outcome = await conversation.answer(text)
+    if outcome == .answered { return true }
+    // Ahead of what was typed meanwhile, never over it.
+    model.text = model.text.isEmpty ? text : text + "\n" + model.text
+    return outcome != .notAnAnswer
   }
 
   // MARK: Notes

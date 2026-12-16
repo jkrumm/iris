@@ -31,6 +31,8 @@ public enum ReplyBarAnswer: Hashable, Sendable {
   case answered
   /// The question did not take it (closed meanwhile, or refused): the text is still the owner's.
   case rejected
+  /// An answer to the question is still on its way: any new turn now would withdraw the question and lose that answer.
+  case waiting
 }
 
 /// The questions of one conversation's replies: a card per ask, the answer shown as the next turn before the server's
@@ -42,8 +44,10 @@ public final class ConversationAsks {
   public static let maxAnswerCharacters = 2000
 
   private var cards: [String: AskCardModel] = [:]
-  /// Asks that could not be read: their fence shows as code until a later load succeeds.
+  /// Asks the server does not have, or this client cannot read: their fence shows as code.
   private var unreadable: Set<String> = []
+  /// Asks a fetch did not reach: they stay loading and are read again on the next load or `ready`.
+  @ObservationIgnored private var unreached: Set<String> = []
 
   @ObservationIgnored private let api: any APIClient
   @ObservationIgnored private let store: any PendingAskAnswerStore
@@ -58,7 +62,7 @@ public final class ConversationAsks {
     self.now = now
   }
 
-  /// `nil` for a memo without a question, or one whose ask could not be read.
+  /// `nil` for a memo without a question, or one whose ask cannot be read at all.
   public func slot(for memo: Memo) -> ReplyAskSlot? {
     guard let ref = memo.replyAsk else { return nil }
     if let card = cards[ref.askId] { return .card(card) }
@@ -73,20 +77,32 @@ public final class ConversationAsks {
         if card.ask.state == .open { await card.refresh() }
         continue
       }
-      do {
-        let ask = try await api.ask(id: id)
-        // Another load may have made the card while this one waited: a card holds the answer in flight.
-        guard cards[id] == nil else { continue }
-        let card = AskCardModel(ask: ask, api: api, store: store, now: now)
-        await card.load()
-        cards[id] = card
-        unreadable.remove(id)
-        await card.resend()
-      } catch is CancellationError {
-        return
-      } catch {
-        unreadable.insert(id)
-      }
+      await read(id)
+    }
+  }
+
+  private func read(_ id: String) async {
+    do {
+      let ask = try await api.ask(id: id)
+      unreached.remove(id)
+      // Another load may have made the card while this one waited: a card holds the answer in flight.
+      guard cards[id] == nil else { return }
+      let card = AskCardModel(ask: ask, api: api, store: store, now: now)
+      await card.load()
+      cards[id] = card
+      unreadable.remove(id)
+      await card.resend()
+    } catch is CancellationError {
+      return
+    } catch {
+      if Self.isFinal(error) { unreadable.insert(id) } else { unreached.insert(id) }
+    }
+  }
+
+  private static func isFinal(_ error: any Error) -> Bool {
+    switch error as? APIError {
+    case .server(status: 404, body: _), .unexpectedStatus(404), .decoding: true
+    default: false
     }
   }
 
@@ -95,6 +111,7 @@ public final class ConversationAsks {
     switch event {
     case .ready:
       for card in cards.values { await card.handle(event) }
+      for id in unreached { await read(id) }
       return false
     case .askUpdated(let updated):
       guard let card = cards[updated.id] else { return false }
@@ -126,16 +143,20 @@ public final class ConversationAsks {
     return PendingReplyAnswer(askID: card.ask.id, text: text, isQueued: isQueued)
   }
 
-  /// Text from the reply bar answers the open question of the newest turn, when that question takes text.
+  /// Text from the reply bar answers the open question of the newest turn, when that question takes text. While an answer
+  /// to it is on its way, the text has to wait.
   public func answer(_ text: String, in memos: [Memo]) async -> ReplyBarAnswer {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty, trimmed.unicodeScalars.count <= Self.maxAnswerCharacters,
-      let card = newestCard(in: memos), card.ask.text != .off
-    else { return .notAnAnswer }
+    guard !trimmed.isEmpty, let ref = memos.last(where: { !$0.isDeleted })?.replyAsk else { return .notAnAnswer }
+    if cards[ref.askId] == nil, !unreadable.contains(ref.askId) { await read(ref.askId) }
+    guard let card = cards[ref.askId] else { return .notAnAnswer }
     switch card.phase {
     case .open, .confirming: break
-    default: return .notAnAnswer
+    case .sending, .queued: return .waiting
+    case .answered, .lapsed, .withdrawn: return .notAnAnswer
     }
+    // The server counts UTF-16 units.
+    guard card.ask.text != .off, trimmed.utf16.count <= Self.maxAnswerCharacters else { return .notAnAnswer }
     await card.send(text: trimmed)
     return card.wasRefused || card.lostRace ? .rejected : .answered
   }

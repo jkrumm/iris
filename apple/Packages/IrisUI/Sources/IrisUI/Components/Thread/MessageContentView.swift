@@ -26,7 +26,7 @@ public struct MessageContentView: View {
   /// `textRole` is the body size of the text blocks (headings, code and lists scale from it): the iPhone's 16 pt `.callout`, the
   /// Mac passes `.footnote` (13 pt).
   ///
-  /// `ask` is what stands for the reply's `iris-ask` fence: its card after the last block, nothing while the ask is read, and
+  /// `ask` is what stands for the reply's `iris-ask` fence: its card after the last block, a spinner while the ask is read, and
   /// with `nil` the fence as code. `onOwnAnswer` is the card's "Own answer" (the conversation's reply bar).
   public init(
     markdown: String, isStreaming: Bool = false, mermaid: [Int: MermaidAsset] = [:],
@@ -68,9 +68,14 @@ public struct MessageContentView: View {
           .modifier(BlockLead(gap: gap(at: position, in: blocks), role: textRole))
       }
       // The question stands at the end of the reply, wherever its fence was written.
-      if !isStreaming, case .card(let card) = ask, all.contains(where: { isReplacedByCard($0.block) }) {
-        AskCard(model: card, showsSender: false, onOwnAnswer: onOwnAnswer)
-          .padding(.top, blocks.isEmpty ? 0 : Theme.Spacing.cozy)
+      if !isStreaming, let ask, all.contains(where: { isReplacedByCard($0.block) }) {
+        Group {
+          switch ask {
+          case .loading: ProgressView()
+          case .card(let card): AskCard(model: card, showsSender: false, onOwnAnswer: onOwnAnswer)
+          }
+        }
+        .padding(.top, blocks.isEmpty ? 0 : Theme.Spacing.cozy)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

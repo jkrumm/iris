@@ -152,6 +152,10 @@ final class MacMemoDetailModel {
         localized: "The question no longer takes this answer. Your text is back in the field.",
         comment: "Detail: text typed while a question was open could not be its answer")
       await load()
+    case .waiting:
+      failure = String(
+        localized: "Your answer is still on its way. Send this after it.",
+        comment: "Detail: text typed while the answer to a question has not reached the server yet")
     case .notAnAnswer: break
     }
     return outcome

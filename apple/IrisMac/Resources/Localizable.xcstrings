@@ -954,6 +954,17 @@
         }
       }
     },
+    "Your answer is still on its way. Send this after it." : {
+      "comment" : "Text typed while the answer to a question has not reached the server yet",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Antwort ist noch unterwegs. Sende das danach."
+          }
+        }
+      }
+    },
     "Could not store the token in the Keychain." : {
       "localizations" : {
         "de" : {

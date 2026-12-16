@@ -37,6 +37,26 @@ struct ConversationAsksTests {
     #expect(asks.pendingAnswer(in: [asking]) == nil)
   }
 
+  @Test("an ask a fetch did not reach stays loading and is read on ready")
+  func unreached() async throws {
+    let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })
+    await fake.seed(AskSamples.reply)
+    await fake.enqueueFailure(.transport(.timedOut), for: .ask)
+    let asks = ConversationAsks(api: fake, now: { AskSamples.now })
+    await asks.load([asking])
+    guard case .loading = asks.slot(for: asking) else { throw Failure.noCard }
+    _ = await asks.handle(.ready)
+    #expect(try card(asks).ask.id == "ask-reply")
+  }
+
+  @Test("while an answer is on its way, further text waits instead of withdrawing the question")
+  func waiting() async throws {
+    let (asks, fake) = await make()
+    await fake.enqueueFailure(.transport(.notConnectedToInternet), for: .answerAsk)
+    #expect(await asks.answer("Tomorrow", in: [asking]) == .answered)
+    #expect(await asks.answer("And one more thing", in: [asking]) == .waiting)
+  }
+
   @Test("an ask that cannot be read has no slot until a later load reads it")
   func unreadable() async throws {
     let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })
