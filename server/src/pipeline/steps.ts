@@ -15,6 +15,7 @@ import type { ReplyProgress } from "../memo/progress.js";
 import type { LateResult, LateWork, StepHandler } from "../memo/runner.js";
 import { isSpokenWhole } from "../memo/speech-text.js";
 import type { ReplyAssets } from "../memo/reply-assets.js";
+import type { ReplyAsks } from "../memo/reply-asks.js";
 import type { AudioStore } from "../ports/audio.js";
 import type { DeliveryProgress, Destination } from "../ports/destination.js";
 import type { Notifier } from "../ports/notifier.js";
@@ -65,11 +66,22 @@ export function createStepHandlers(deps: {
   /** Renders the reply's Mermaid blocks once it is delivered; absent, a reply stays plain markdown. */
   replyAssets?: ReplyAssets | undefined;
   notifier: Notifier;
+  /** A reply that holds an open ask is announced by the ask's alert; absent, every memo gets its own. */
+  replyAsks?: Pick<ReplyAsks, "pending"> | undefined;
   /** Relays Hermes's text and tool starts to clients while `act` runs; absent, a turn shows no progress. */
   progress?: ReplyProgress | undefined;
 }): Partial<Record<HandlerStep, StepHandler>> {
-  const { store, audio, transcriber, destination, summarizer, replyAssets, notifier, progress } =
-    deps;
+  const {
+    store,
+    audio,
+    transcriber,
+    destination,
+    summarizer,
+    replyAssets,
+    notifier,
+    progress,
+    replyAsks,
+  } = deps;
 
   // Turns into one Hermes session run one at a time (a session's key is its thread id, else the opening memo's id): a second memo for the same thread waits for the first's reply, up
   // to `THREAD_WAIT_MS`; past that it fails and names the turn ahead (`POST /retry` re-queues it). The wait gives up the
@@ -224,7 +236,8 @@ export function createStepHandlers(deps: {
       (memo.hermesHeadline !== null
         ? { headline: memo.hermesHeadline, detail: "", spoken: "" }
         : transcriptSummary(required(memo.transcript, "transcript", "notify")));
-    await notifier.notify({ memo, summary });
+    const ask = replyAsks?.pending(memo.id);
+    await notifier.notify({ memo, summary, ...(ask && { ask }) });
     return {};
   };
 

@@ -1,5 +1,6 @@
 import { t } from "elysia";
 import {
+  ASK_ORIGINS,
   ASK_STATES,
   ASK_TEXT_MODES,
   MAX_ANSWER_TEXT,
@@ -87,6 +88,13 @@ export const ReplyArtifact = t.Object({
   bytes: Int,
 });
 
+/**
+ * The ask a reply holds as an `iris-ask` fence: `askId` names it (`GET /asks/:id` says whether it is still open, answered or withdrawn)
+ * and `index` is the fence's position among the reply's `iris-ask` fences (only the first can be an ask, so 0). An invalid fence has none
+ * and stays a code block.
+ */
+export const ReplyAskRef = t.Object({ askId: t.String(), index: Int });
+
 export const Summary = t.Object({ headline: t.String(), detail: t.String(), spoken: t.String() });
 
 /**
@@ -115,6 +123,8 @@ const memoFields = {
   replyBlocks: t.Optional(t.Array(ReplyBlock)),
   // Present only when the reply has valid `iris-show` / `iris-doc` fences; omitted, never empty or null, otherwise.
   replyArtifacts: t.Optional(t.Array(ReplyArtifact)),
+  // Present only when the reply holds a valid `iris-ask` fence; omitted, never null, otherwise. It stays once the ask is closed.
+  replyAsk: t.Optional(ReplyAskRef),
   summary: Nullable(Summary),
   // What the speaker said or asked, at most 240 characters, in the transcript's language; written with the summary only when the
   // transcript is longer than 400 characters, null otherwise (show the transcript whole) and null on memos from before it existed.
@@ -507,10 +517,16 @@ const AskAnswer = t.Object({
 
 /**
  * An ask as every client reads it. `state`: `open`, `answered`, `lapsed` (its fallback or expiry time passed; the sender applies
- * its own fallback) or `withdrawn` (the sender took it back). `outcome` is what the sender reported came of it.
+ * its own fallback) or `withdrawn` (the sender took it back). `outcome` is what the sender reported came of it. `origin` is `api`
+ * for an ask a sender put with `POST /asks` and `reply` for one a reply held as a fence: that one carries the `memoId` of the reply
+ * and the `threadId` of its conversation, and answering it creates the next turn of that conversation.
  */
 export const Ask = t.Object({
   id: t.String(),
+  origin: t.UnionEnum([...ASK_ORIGINS]),
+  // Present only on an ask of origin `reply`; omitted, never null, otherwise.
+  memoId: t.Optional(t.String()),
+  threadId: t.Optional(t.String()),
   from: t.String(),
   question: t.String(),
   context: Nullable(t.String()),

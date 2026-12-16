@@ -4,6 +4,7 @@ import { z } from "zod";
 import { MemoError } from "../memo/errors.js";
 import {
   groupReplyBlocks,
+  REPLY_ASK_INDEX,
   STEPS,
   isOptionalStep,
   stateAfter,
@@ -79,6 +80,8 @@ interface MemoRow {
   reply_assets_json: string;
   /** The memo's `reply_artifacts` rows as a JSON array (`REPLY_ARTIFACTS_JSON`), `[]` when it has none. */
   reply_artifacts_json: string;
+  /** The id of the memo's ask of origin `reply` (`REPLY_ASK_ID`), NULL when it has none. */
+  reply_ask_id: string | null;
 }
 
 interface ReplyArtifactRow {
@@ -224,6 +227,7 @@ const toMemo = (row: MemoRow): Memo => ({
   replyText: row.reply_text,
   replyBlocks: parseReplyBlocks(row),
   replyArtifacts: parseReplyArtifacts(row),
+  replyAsk: row.reply_ask_id === null ? null : { askId: row.reply_ask_id, index: REPLY_ASK_INDEX },
   summary: parseSummary(row),
   transcriptGist: row.transcript_gist,
   threadId: row.thread_id,
@@ -246,8 +250,11 @@ const REPLY_ARTIFACTS_JSON = `(SELECT json_group_array(json_object(
     'id', r.id, 'kind', r.kind, 'artifact_index', r.artifact_index, 'title', r.title, 'format', r.format, 'bytes', r.bytes))
   FROM reply_artifacts r WHERE r.memo_id = memos.id)`;
 
-/** `SELECT` list for a memo row: the columns, the reply's rendered blocks and its artifacts. */
-const MEMO_SELECT = `memos.*, ${REPLY_ASSETS_JSON} AS reply_assets_json, ${REPLY_ARTIFACTS_JSON} AS reply_artifacts_json`;
+const REPLY_ASK_ID = `(SELECT a.id FROM asks a WHERE a.origin = 'reply' AND a.memo_id = memos.id LIMIT 1)`;
+
+/** `SELECT` list for a memo row: the columns, the reply's rendered blocks, its artifacts and its ask. */
+const MEMO_SELECT = `memos.*, ${REPLY_ASSETS_JSON} AS reply_assets_json, ${REPLY_ARTIFACTS_JSON} AS reply_artifacts_json,
+  ${REPLY_ASK_ID} AS reply_ask_id`;
 
 /** The memo is the newest live one of its thread, or has no thread. */
 const NEWEST_OF_THREAD = `(memos.thread_id IS NULL OR memos.seq = (SELECT max(newest.seq) FROM memos newest

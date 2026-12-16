@@ -4,6 +4,7 @@
  * cache is keyed on the variant text, so a changed reply re-synthesizes and an unchanged one hits.
  */
 import { type ArtifactKind, readArtifact } from "./reply-artifacts.js";
+import { readAskFence, REPLY_ASK_LANG } from "./reply-asks.js";
 
 /** Cleaned replies up to this many characters (about 40 s aloud) are spoken whole; longer ones fall back to the summary. */
 export const SPEECH_MAX_CHARS = 600;
@@ -30,8 +31,16 @@ interface Phrases {
   show: (title: string | null) => string;
   doc: (title: string | null) => string;
   table: (rows: number) => string;
+  /** An `iris-ask` fence: the question, then the labels of its options; just the question for a free answer. */
+  ask: (question: string, labels: string[]) => string;
   details: string;
 }
+
+/** `A, B or C`: the labels of an ask's options, read as a choice. */
+const joinLabels = (labels: string[], or: string) =>
+  labels.length < 2
+    ? labels.join("")
+    : `${labels.slice(0, -1).join(", ")} ${or} ${labels.at(-1) ?? ""}`;
 
 const PHRASES: Record<Language, Phrases> = {
   de: {
@@ -40,6 +49,8 @@ const PHRASES: Record<Language, Phrases> = {
     show: (title) => (title ? `eine Darstellung: ${title}` : "eine Darstellung"),
     doc: (title) => (title ? `ein Dokument: ${title}` : "ein Dokument"),
     table: (rows: number) => `eine Tabelle mit ${rows} ${rows === 1 ? "Zeile" : "Zeilen"}`,
+    ask: (question, labels) =>
+      labels.length === 0 ? question : `${question} Zur Wahl: ${joinLabels(labels, "oder")}.`,
     details: "Details auf dem Bildschirm.",
   },
   en: {
@@ -48,6 +59,8 @@ const PHRASES: Record<Language, Phrases> = {
     show: (title) => (title ? `a visual: ${title}` : "a visual"),
     doc: (title) => (title ? `a document: ${title}` : "a document"),
     table: (rows: number) => `a table with ${rows} ${rows === 1 ? "row" : "rows"}`,
+    ask: (question, labels) =>
+      labels.length === 0 ? question : `${question} Choose from: ${joinLabels(labels, "or")}.`,
     details: "Details on screen.",
   },
 };
@@ -59,6 +72,7 @@ const NO_PHRASES: Phrases = {
   show: () => "",
   doc: () => "",
   table: () => "",
+  ask: () => "",
   details: "",
 };
 
@@ -190,6 +204,8 @@ function artifactTitle(params: {
 /** Fences and tables become one-line summaries; everything else passes through for the inline pass. */
 function summarizeBlocks(lines: string[], phrases: Phrases): string[] {
   const out: string[] = [];
+  // Only the first `iris-ask` fence is an ask; a later one stays a code block.
+  let askFences = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
 
@@ -206,6 +222,18 @@ function summarizeBlocks(lines: string[], phrases: Phrases): string[] {
         const title = artifactTitle({ kind, info: fence.info, body });
         if (title !== undefined)
           phrase = kind === "show" ? phrases.show(title) : phrases.doc(title);
+      }
+      if (fence.lang === REPLY_ASK_LANG && askFences++ === 0) {
+        const outcome = readAskFence({
+          info: fence.info,
+          source: lines.slice(i + 1, end).join("\n"),
+        });
+        if (outcome.ok) {
+          phrase = phrases.ask(
+            outcome.input.question.replace(/\s+/g, " ").trim(),
+            (outcome.input.options ?? []).map((o) => o.label.replace(/\s+/g, " ").trim()),
+          );
+        }
       }
       out.push("", phrase, "");
       i = end; // an unclosed fence runs to the end of the reply

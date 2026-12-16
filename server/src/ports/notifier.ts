@@ -2,8 +2,15 @@ import type { Ask } from "../ask/ask.js";
 import type { Memo, Summary } from "../memo/memo.js";
 
 export interface Notifier {
-  /** Tells the user the memo is done. A throw fails the notify step, which is retryable. */
-  notify(params: { memo: Memo; summary: Summary }): Promise<void>;
+  /**
+   * Tells the user the memo is done. A throw fails the notify step, which is retryable. `ask` is the open ask of the memo's reply: the
+   * announcement is then that ask's alert (its category and options) in place of the memo's own, so the user hears of it once.
+   */
+  notify(params: {
+    memo: Memo;
+    summary: Summary;
+    ask?: { ask: Ask; badge: number };
+  }): Promise<void>;
   /** Best-effort Live Activity update for a state change. Never throws into the pipeline. */
   phase(params: { memo: Memo }): Promise<void>;
   /**

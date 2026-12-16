@@ -1,5 +1,6 @@
 {
   "id": "5f0c2a9e-8d3b-4f61-a2c7-1e9b4d6f3a20",
+  "origin": "api",
   "from": "builder",
   "question": "Deploy build 1742 to production?",
   "context": "All checks are green. The release changes the **upload retry** and adds two strings.",

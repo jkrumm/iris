@@ -26,7 +26,7 @@ Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pip
 
 ## Asks
 
-- `src/ask/` is the generic Ask offering (a question an agent puts to the owner): it knows a question, its options and its answer, never a sender; no sender-specific field or branch goes in. Iris never calls a sender back: senders long-poll or list. Logs carry the ask id, state, caller and counts, never the question, context or answer. Routes and rules: `docs/http-api.md` **Asks**.
+- `src/ask/` is the generic Ask offering (a question an agent puts to the owner): it knows a question, its options and its answer, never a sender; no sender-specific field or branch goes in. Iris never calls a sender back: senders long-poll or list. Logs carry the ask id, state, caller and counts, never the question, context or answer. An ask of origin `reply` belongs to a memo and its conversation (a link, not a sender) and its answer is the next turn of that thread: `memo/reply-asks.ts`, `docs/TDD.md` §Reply asks. Routes and rules: `docs/http-api.md` **Asks**.
 
 ## Pins
 

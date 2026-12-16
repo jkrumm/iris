@@ -63,6 +63,8 @@ export function createAskPushes(deps: {
   function onEvent(event: AskEvent) {
     const ask = asks.get(event.id);
     if (event.state === "open") {
+      // An ask of a reply is announced by its memo's own alert (notify step), which carries the ask: a second push would be two banners.
+      if (ask.origin === "reply") return;
       track(
         notifier.askAlert({ ask, badge: asks.list({ state: "open" }).length, reminder: false }),
       );

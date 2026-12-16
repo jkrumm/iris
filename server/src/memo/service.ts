@@ -12,6 +12,7 @@ import {
   MEMO_MODES,
   normalizeKind,
   runsAct,
+  stepsFrom,
   type Conversation,
   type Memo,
   type MemoFlags,
@@ -25,6 +26,7 @@ import {
   threadMessages,
   threadTitle,
 } from "./memo.js";
+import type { ReplyAsks } from "./reply-asks.js";
 import type { Runner } from "./runner.js";
 import type { MemoStore } from "./store.js";
 
@@ -170,8 +172,10 @@ export function createMemoService(deps: {
   maxSegmentBytes: number;
   /** Hermes is registered: a thread can only be continued then. Default: no. */
   hermes?: boolean | undefined;
+  /** The asks of replies follow the memos of their conversation: a new turn, a retry and a delete reach them. */
+  replyAsks?: Pick<ReplyAsks, "onTurn" | "drop" | "withdraw"> | undefined;
 }): MemoService {
-  const { store, runner, events, audio, clock, maxSegmentBytes, hermes = false } = deps;
+  const { store, runner, events, audio, clock, maxSegmentBytes, hermes = false, replyAsks } = deps;
 
   const writing = new Map<string, Promise<unknown>>();
   const serialized = async (key: string, work: () => Promise<void>) => {
@@ -278,6 +282,7 @@ export function createMemoService(deps: {
         return result;
       }
       events.publish(memoEvent({ memo: result.memo, step: null, clock }));
+      if (threadId !== undefined) replyAsks?.onTurn({ threadId, memoId: id });
       return result;
     },
 
@@ -311,6 +316,7 @@ export function createMemoService(deps: {
         return result;
       }
       events.publish(memoEvent({ memo: result.memo, step: null, clock }));
+      if (threadId !== undefined) replyAsks?.onTurn({ threadId, memoId: id });
       void drive(id);
       return result;
     },
@@ -393,7 +399,10 @@ export function createMemoService(deps: {
           throw new MemoError("bad_request", "a typed memo has no recording, retry from act");
         }
       }
-      return runner.retry(params);
+      const retried = runner.retry(params);
+      // The reply an ask was read from is gone: the ask goes with it and `act` makes a new one if the new reply holds it.
+      if (stepsFrom(params.from).includes("act")) replyAsks?.drop(params.id);
+      return retried;
     },
 
     setFlags({ id, done, favorite, archived, thread }) {
@@ -426,6 +435,7 @@ export function createMemoService(deps: {
       const at = clock.now().toISOString();
       for (const target of targets) {
         store.markDeleted({ id: target.id, at });
+        replyAsks?.withdraw(target.id);
         publishFlagChange(mustGet(target.id));
       }
       return mustGet(id);

@@ -32,21 +32,25 @@ export interface ReplyTurn {
 }
 
 const DEFAULT_INTERVAL_MS = 150;
-const FENCE = "```iris";
 const FENCE_TAG = /```iris(?=[\s{])/;
+// A question put as a fence is a card in the conversation once the reply is stored, never a code block that streams in.
+const ASK_FENCE = "```iris-ask";
+const ASK_FENCE_TAG = /```iris-ask(?![\w-])/;
 
 /**
- * The part of the raw delta text a client may show: leading whitespace dropped, cut at the ```iris fence (never shown),
- * with a trailing fragment of the fence and trailing whitespace held back (the stored reply is `trimEnd`ed before the
+ * The part of the raw delta text a client may show: leading whitespace dropped, cut at the ```iris fence (never shown) and at an
+ * ```iris-ask fence, closed or not (held back until the reply is stored: the client then shows it as a card, or as a code block when
+ * it is invalid), with a trailing fragment of either fence and trailing whitespace held back (the stored reply is `trimEnd`ed before the
  * fence). Grows monotonically as `raw` grows, and stops growing once the fence is in.
  */
 export function visiblePrefix(raw: string): string {
   let text = raw.trimStart();
   // The tag stands alone (the same rule as `parseIrisBlock`): ```iris-show and ```iris-doc are artifacts, shown.
-  const fence = text.search(FENCE_TAG);
-  if (fence >= 0) return text.slice(0, fence).trimEnd();
-  for (let k = Math.min(text.length, FENCE.length); k >= 1; k--) {
-    if (text.endsWith(FENCE.slice(0, k))) {
+  const cuts = [text.search(FENCE_TAG), text.search(ASK_FENCE_TAG)].filter((at) => at >= 0);
+  if (cuts.length > 0) return text.slice(0, Math.min(...cuts)).trimEnd();
+  // The longest start of either fence the text ends with: ```iris- may turn into ```iris-ask or ```iris-show.
+  for (let k = Math.min(text.length, ASK_FENCE.length); k >= 1; k--) {
+    if (text.endsWith(ASK_FENCE.slice(0, k))) {
       text = text.slice(0, -k);
       break;
     }

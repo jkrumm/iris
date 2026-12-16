@@ -106,6 +106,15 @@ export interface ReplyArtifact {
   bytes: number;
 }
 
+/** Only the first `iris-ask` fence of a reply can be an ask. */
+export const REPLY_ASK_INDEX = 0;
+
+/** The ask a reply holds as an `iris-ask` fence: `index` is the fence's position among the reply's `iris-ask` fences (only the first counts, so 0). */
+export interface ReplyAskRef {
+  askId: string;
+  index: number;
+}
+
 export interface Memo {
   id: string;
   mode: MemoMode;
@@ -126,6 +135,8 @@ export interface Memo {
   replyBlocks: ReplyBlock[];
   /** The reply's valid artifacts, kind then index (`show` before `doc`); invalid fences stay code blocks and are absent. */
   replyArtifacts: ReplyArtifact[];
+  /** The ask of origin `reply` of this memo, whatever its state (`ask`'s own state says if it is open); null when the reply held none. Derived, never patched. */
+  replyAsk: ReplyAskRef | null;
   summary: Summary | null;
   /**
    * What the speaker said or asked, in the transcript's language (at most `GIST_MAX`); written by `summarize` only when the

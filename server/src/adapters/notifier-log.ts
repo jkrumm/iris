@@ -5,12 +5,13 @@ import { log } from "../telemetry/log.js";
 export function createLogNotifier(opts: { logger?: typeof log } = {}): Notifier {
   const logger = opts.logger ?? log;
   return {
-    async notify({ memo, summary }) {
+    async notify({ memo, summary, ask }) {
       logger("notify.log", {
         memo_id: memo.id,
         device: memo.device,
         headline: summary.headline,
         detail: summary.detail,
+        ...(ask && { ask_id: ask.ask.id }),
       });
     },
     async phase() {},

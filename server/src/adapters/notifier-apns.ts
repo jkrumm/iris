@@ -1,4 +1,5 @@
-import type { Memo } from "../memo/memo.js";
+import type { Ask } from "../ask/ask.js";
+import type { Memo, Summary } from "../memo/memo.js";
 import {
   isDeadToken,
   isEnvironmentMismatch,
@@ -147,10 +148,39 @@ export function createApnsNotifier(deps: {
     return delivered;
   }
 
+  /**
+   * A memo whose reply holds an open ask is announced by the ask's alert (category `ASK`, the options as actions) alone: the Live Activity
+   * ends without an alert of its own and no memo banner goes out, so the user hears of it once. The alert reaches every device, as an
+   * ask's does; a failed send is logged, like every ask push.
+   */
+  async function notifyAsk(params: {
+    memo: Memo;
+    summary: Summary;
+    ask: { ask: Ask; badge: number };
+    activityToken: string | null;
+  }) {
+    const { memo, summary, ask, activityToken } = params;
+    if (activityToken) {
+      await push({
+        kind: "live_activity_end",
+        subject: memoSubject(memo),
+        token: activityToken,
+        message: buildLiveActivityEnd({ topic, memo, summary, now: clock.now() }),
+        clearToken: clearActivityToken(memo, activityToken),
+      });
+    }
+    const delivered = await toEveryDevice(
+      "ask_alert",
+      buildAskAlert({ topic, ask: ask.ask, badge: ask.badge }),
+    );
+    if (delivered === 0) logger("notify.no_token", { memo_id: memo.id, device: memo.device });
+  }
+
   return {
-    async notify({ memo, summary }) {
+    async notify({ memo, summary, ask }) {
       const activityToken = devices.getActivityToken(memo.id);
       const alertToken = devices.getDevice(memo.device)?.apnsToken ?? null;
+      if (ask) return notifyAsk({ memo, summary, ask, activityToken });
       if (!activityToken && !alertToken) {
         logger("notify.no_token", { memo_id: memo.id, device: memo.device });
         return;

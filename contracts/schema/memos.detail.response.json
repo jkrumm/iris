@@ -171,6 +171,21 @@
       },
       "type": "array"
     },
+    "replyAsk": {
+      "properties": {
+        "askId": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "askId",
+        "index"
+      ],
+      "type": "object"
+    },
     "replyBlocks": {
       "items": {
         "properties": {

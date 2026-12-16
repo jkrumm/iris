@@ -140,13 +140,13 @@ export function fakeSummarizer(
 
 /** `calls` records `notify`, `phaseCalls` `phase`, `announceCalls` `announce`; `failWith` fails `notify` only. */
 export function fakeNotifier(options: { failWith?: Error } = {}): Notifier &
-  Calls<{ memo: Memo; summary: Summary }> & {
+  Calls<Parameters<Notifier["notify"]>[0]> & {
     phaseCalls: { memo: Memo }[];
     announceCalls: Parameters<Notifier["announce"]>[0][];
     askAlerts: Parameters<Notifier["askAlert"]>[0][];
     askClosings: Parameters<Notifier["askClosed"]>[0][];
   } {
-  const calls: { memo: Memo; summary: Summary }[] = [];
+  const calls: Parameters<Notifier["notify"]>[0][] = [];
   const phaseCalls: { memo: Memo }[] = [];
   const announceCalls: Parameters<Notifier["announce"]>[0][] = [];
   const askAlerts: Parameters<Notifier["askAlert"]>[0][] = [];

@@ -1,5 +1,6 @@
 {
   "id": "9a4e7c1b-2f6d-4b83-8e51-c3d0a7f92b64",
+  "origin": "api",
   "from": "reports",
   "question": "What should next week's report focus on?",
   "context": null,

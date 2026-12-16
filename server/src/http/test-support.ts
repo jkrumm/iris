@@ -1,6 +1,6 @@
 import { createApp } from "../app.js";
 import { createSqliteAskStore } from "../adapters/sqlite-asks.js";
-import { createAskService } from "../ask/service.js";
+import { createAskService, type AskService } from "../ask/service.js";
 import { createSqlitePinStore } from "../adapters/sqlite-pins.js";
 import { createPinService } from "../pin/service.js";
 import { createSqliteDeviceStore } from "../adapters/sqlite-devices.js";
@@ -13,6 +13,7 @@ import { createImages, type Images } from "../media/images.js";
 import { documentReferrers } from "../media/referrers.js";
 import { ffmpegImageNormalizer } from "../adapters/image-ffmpeg.js";
 import { createReplyProgress, type ReplyProgress } from "../memo/progress.js";
+import { createReplyAsks, type ReplyAsks } from "../memo/reply-asks.js";
 import { createMemoService } from "../memo/service.js";
 import type { MemoStore } from "../memo/store.js";
 import { fakeAudio, testStore } from "../memo/test-support.js";
@@ -40,7 +41,10 @@ export function testApp(
     /** Step handlers, or a function of the test's store (for `createStepHandlers`). */
     handlers?:
       | Partial<Record<HandlerStep, StepHandler>>
-      | ((store: MemoStore) => Partial<Record<HandlerStep, StepHandler>>);
+      | ((
+          store: MemoStore,
+          ctx: { asks: AskService; replyAsks: ReplyAsks },
+        ) => Partial<Record<HandlerStep, StepHandler>>);
     maxSegmentBytes?: number;
     sseKeepaliveMs?: number;
     closing?: AbortSignal;
@@ -92,8 +96,13 @@ export function testApp(
     },
   };
   const audio = fakeAudio();
+  const devices = createSqliteDeviceStore({ db, clock });
+  const asks = createAskService({ store: createSqliteAskStore({ db }), devices, clock });
+  const replyAsks = createReplyAsks({ asks, store });
   const handlers =
-    typeof options.handlers === "function" ? options.handlers(store) : (options.handlers ?? {});
+    typeof options.handlers === "function"
+      ? options.handlers(store, { asks, replyAsks })
+      : (options.handlers ?? {});
   const runner = createRunner({ store, handlers, events, clock });
   const memos = createMemoService({
     store,
@@ -103,9 +112,9 @@ export function testApp(
     clock,
     maxSegmentBytes: options.maxSegmentBytes ?? 1024,
     hermes: options.hermes ?? true,
+    replyAsks,
   });
-  const devices = createSqliteDeviceStore({ db, clock });
-  const asks = createAskService({ store: createSqliteAskStore({ db }), devices, clock });
+  replyAsks.answerWith(memos);
   const pins = createPinService({ store: createSqlitePinStore({ db }), clock });
   const combiner = options.combiner ?? fakeCombiner();
   const speaker = options.speaker === false ? undefined : (options.speaker ?? fakeSpeaker());
@@ -164,6 +173,7 @@ export function testApp(
     memos,
     devices,
     asks,
+    replyAsks,
     pins,
     combiner,
     speaker,

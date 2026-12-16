@@ -21,6 +21,7 @@ import { createAudioRetention } from "./memo/audio-retention.js";
 import { createPurger } from "./memo/purge.js";
 import { createRunner } from "./memo/runner.js";
 import { createReplyAssets } from "./memo/reply-assets.js";
+import { createReplyAsks } from "./memo/reply-asks.js";
 import { createMemoService } from "./memo/service.js";
 import { createAskPushes } from "./notify/asks.js";
 import { createNotifyLifecycle } from "./notify/lifecycle.js";
@@ -86,10 +87,12 @@ const server = await lifecycle.boot("composition", () => {
     telemetry: relay,
   } = compose({ env, db, devices, clock, dataDir: env.IRIS_DATA });
 
+  const replyAsks = createReplyAsks({ asks, store });
   const replyAssets = createReplyAssets({
     store,
     assets: ports.assets,
     renderer: ports.diagrams,
+    onCommitted: replyAsks.sync,
     ...(ports.factory && { factory: ports.factory }),
   });
   const handlers = createStepHandlers({
@@ -101,6 +104,7 @@ const server = await lifecycle.boot("composition", () => {
     summarizer: ports.summarizer,
     notifier,
     progress,
+    replyAsks,
   });
   log("runner.handlers_registered", { steps: Object.keys(handlers) });
   const retention = createAudioRetention({ store, audio, clock });
@@ -124,6 +128,7 @@ const server = await lifecycle.boot("composition", () => {
     clock,
     maxSegmentBytes: env.IRIS_MAX_SEGMENT_BYTES,
     hermes: ports.destination !== undefined,
+    replyAsks,
   });
   const images = createImages({
     store: ports.imageStore,
@@ -131,6 +136,7 @@ const server = await lifecycle.boot("composition", () => {
     clock,
     referrers: documentReferrers({ store, assets: ports.assets, asks, pins }),
   });
+  replyAsks.answerWith(memos);
   const purger = createPurger({
     store,
     audio,

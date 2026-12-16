@@ -832,6 +832,9 @@
         "id": {
           "type": "string"
         },
+        "memoId": {
+          "type": "string"
+        },
         "options": {
           "items": {
             "properties": {
@@ -868,6 +871,13 @@
             "type": "object"
           },
           "type": "array"
+        },
+        "origin": {
+          "enum": [
+            "api",
+            "reply"
+          ],
+          "type": "string"
         },
         "outcome": {
           "anyOf": [
@@ -922,6 +932,9 @@
           ],
           "type": "string"
         },
+        "threadId": {
+          "type": "string"
+        },
         "url": {
           "anyOf": [
             {
@@ -935,6 +948,7 @@
       },
       "required": [
         "id",
+        "origin",
         "from",
         "question",
         "context",

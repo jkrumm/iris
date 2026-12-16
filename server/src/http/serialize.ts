@@ -42,6 +42,7 @@ export const memoJson = (memo: Memo) => ({
       bytes: a.bytes,
     })),
   }),
+  ...(memo.replyAsk !== null && { replyAsk: memo.replyAsk }),
   summary: memo.summary,
   transcriptGist: memo.transcriptGist,
   ...(memo.threadId !== null && { threadId: memo.threadId }),
@@ -148,6 +149,8 @@ export const deviceJson = (device: Device) => ({
 /** An ask on the wire: the stored question, its state, answer and outcome (never the caller's key). */
 export const askJson = (ask: Ask) => ({
   id: ask.id,
+  origin: ask.origin,
+  ...(ask.link && { memoId: ask.link.memoId, threadId: ask.link.threadId }),
   from: ask.request.from,
   question: ask.request.question,
   context: ask.request.context,

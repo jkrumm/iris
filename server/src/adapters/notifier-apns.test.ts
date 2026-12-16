@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { sampleAsk } from "../ask/test-support.js";
 import { seedMemo, testStore } from "../memo/test-support.js";
 import type { Summary } from "../memo/memo.js";
 import { fixedClock } from "../ports/clock.js";
@@ -334,6 +335,74 @@ describe("notify", () => {
     expect(transport.calls.map((c) => c.headers.pushType)).toEqual(["liveactivity", "alert"]);
     expect(devices.getActivityToken(memo.id)).toBeNull();
     expect(devices.getDevice("iphone")?.apnsToken).toBe("aa11");
+  });
+});
+
+describe("notify with an ask", () => {
+  const ask = sampleAsk({
+    id: "ask-1",
+    request: { from: "Hermes", question: "Soll ich starten?" },
+    link: { memoId: "m", threadId: "t" },
+  });
+
+  it("sends the ask's alert to every device and an end without an alert, and no memo alert", async () => {
+    const { notifier, memo, transport, devices } = setup();
+    devices.registerDevice({ ...phone, apnsToken: "aa11" });
+    devices.registerDevice({
+      device: "macbook",
+      name: "Mac",
+      platform: "macos",
+      apnsToken: "cc33",
+    });
+    devices.setActivityToken({ memoId: memo.id, token: "bb22" });
+
+    await notifier.notify({ memo, summary, ask: { ask, badge: 3 } });
+
+    const sent = transport.calls.map((c) => ({
+      token: c.deviceToken,
+      type: c.headers.pushType,
+      category: (c.payload["aps"] as { category?: string }).category,
+      event: (c.payload["aps"] as { event?: string }).event,
+      alert: (c.payload["aps"] as { alert?: unknown }).alert !== undefined,
+      collapse: c.headers.collapseId,
+    }));
+    expect(sent).toEqual([
+      {
+        token: "bb22",
+        type: "liveactivity",
+        category: undefined,
+        event: "end",
+        alert: false,
+        collapse: undefined,
+      },
+      {
+        token: "aa11",
+        type: "alert",
+        category: "ASK",
+        event: undefined,
+        alert: true,
+        collapse: "ask-1",
+      },
+      {
+        token: "cc33",
+        type: "alert",
+        category: "ASK",
+        event: undefined,
+        alert: true,
+        collapse: "ask-1",
+      },
+    ]);
+    expect(transport.calls[1]?.payload).toMatchObject({
+      aps: { badge: 3, alert: { title: "Hermes", body: "Soll ich starten?" } },
+      ask: { id: "ask-1" },
+    });
+  });
+
+  it("logs and sends nothing when no device has a token", async () => {
+    const { notifier, memo, transport, lines } = setup();
+    await notifier.notify({ memo, summary, ask: { ask, badge: 1 } });
+    expect(transport.calls).toEqual([]);
+    expect(events(lines)).toEqual(["notify.no_token"]);
   });
 });
 

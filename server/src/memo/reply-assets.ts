@@ -65,8 +65,10 @@ export function createReplyAssets(deps: {
   renderer: DiagramRenderer;
   /** Resolves `iris-doc artifact=<id>` fences; without it such a fence stays a code block. */
   factory?: FactoryArtifacts;
+  /** Called synchronously when a reply this module staged is committed (the commit that moves the memo past `act`); it must not throw. */
+  onCommitted?: (params: { memoId: string; replyText: string }) => void;
 }): ReplyAssets {
-  const { store, assets, renderer, factory } = deps;
+  const { store, assets, renderer, factory, onCommitted } = deps;
   // Passes for one memo run one after another: a later pass's prune must not delete the files an earlier one just stored.
   const perMemo = createKeyedQueue();
   const running = new Set<Promise<unknown>>();
@@ -251,10 +253,12 @@ export function createReplyAssets(deps: {
     stored: readonly string[];
     failed: boolean;
     held: ReadonlySet<string>;
+    replyText: string;
   }) {
-    const { memoId, stored, failed, held } = params;
+    const { memoId, stored, failed, held, replyText } = params;
     return (outcome: "committed" | "discarded") => {
       release(memoId, held);
+      if (outcome === "committed") onCommitted?.({ memoId, replyText });
       if (outcome === "discarded") log("reply.assets_discarded", { memo_id: memoId });
       if (outcome === "committed" && failed) log("reply.assets_marked_failed", { memo_id: memoId });
       // Committed: the earlier reply's files are unreferenced now. Discarded: only this attempt's files go.
@@ -291,7 +295,7 @@ export function createReplyAssets(deps: {
         assets: stored,
         artifacts,
         failed,
-        onSettled: settled({ memoId, stored: files, failed, held: own }),
+        onSettled: settled({ memoId, stored: files, failed, held: own, replyText }),
       });
     } catch (err) {
       log("reply.assets_failed", { memo_id: memoId, error: String(err) });

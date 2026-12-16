@@ -19,6 +19,37 @@ describe("detectLanguage", () => {
 });
 
 describe("markdownToSpeech", () => {
+  it("reads the question and the labels of an iris-ask fence, only the question for a free answer", () => {
+    const ask = (body: object) => "```iris-ask\n" + JSON.stringify(body) + "\n```";
+    const options = [
+      { id: "a", label: "Ja" },
+      { id: "b", label: "Nein" },
+      { id: "c", label: "Später" },
+    ];
+    expect(
+      markdownToSpeech(`Das ist der Stand.\n\n${ask({ question: "Soll ich starten?", options })}`),
+    ).toBe("Das ist der Stand.\n\nSoll ich starten? Zur Wahl: Ja, Nein oder Später.");
+    expect(
+      markdownToSpeech(
+        `This is not the way.\n\n${ask({ question: "Shall I start?", options: options.slice(0, 2) })}`,
+      ),
+    ).toBe("This is not the way.\n\nShall I start? Choose from: Ja or Nein.");
+    expect(
+      markdownToSpeech(`Das ist es.\n\n${ask({ question: "Was nun?", text: "required" })}`),
+    ).toBe("Das ist es.\n\nWas nun?");
+  });
+
+  it("says a code block for an invalid iris-ask fence and for every one after the first", () => {
+    const valid =
+      '```iris-ask\n{"question":"Starten?","options":[{"id":"a","label":"Ja"},{"id":"b","label":"Nein"}]}\n```';
+    expect(markdownToSpeech("Das ist es.\n\n```iris-ask\n{ nope\n```")).toBe(
+      "Das ist es.\n\nein Codeblock",
+    );
+    expect(markdownToSpeech(`Das ist es.\n\n${valid}\n\n${valid}`)).toBe(
+      "Das ist es.\n\nStarten? Zur Wahl: Ja oder Nein.\n\nein Codeblock",
+    );
+  });
+
   it("summarizes a fenced code block in the reply's language", () => {
     const de = "Das ist der Fix für den Fehler:\n\n```ts\nconst a = 1;\n```\n\nDanach läuft es.";
     expect(markdownToSpeech(de)).toBe(

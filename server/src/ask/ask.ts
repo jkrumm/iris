@@ -15,6 +15,13 @@ export type AskTextMode = (typeof ASK_TEXT_MODES)[number];
 export const OUTCOME_TONES = ["neutral", "info", "success", "warning", "danger"] as const;
 export type OutcomeTone = (typeof OUTCOME_TONES)[number];
 
+/**
+ * Where an ask came from. `api`: a sender put it with `POST /asks`. `reply`: a Hermes reply held an `iris-ask` fence, so the ask belongs
+ * to that memo and its conversation and its answer is the next turn of the thread (`memo/reply-asks.ts`).
+ */
+export const ASK_ORIGINS = ["api", "reply"] as const;
+export type AskOrigin = (typeof ASK_ORIGINS)[number];
+
 export const MAX_ASK_OPTIONS = 5;
 export const MAX_ANSWER_TEXT = 2000;
 /** A closed ask is deleted this long after it closed. */
@@ -68,8 +75,17 @@ export interface AskOutcome {
   at: string;
 }
 
+/** The memo and conversation an ask of origin `reply` belongs to. */
+export interface AskLink {
+  memoId: string;
+  threadId: string;
+}
+
 export interface Ask {
   id: string;
+  origin: AskOrigin;
+  /** Set exactly when `origin` is `reply`. */
+  link: AskLink | null;
   /** The device name of the token that created it; with `key` the idempotency key. */
   caller: string;
   key: string;

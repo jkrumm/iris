@@ -4,6 +4,21 @@ import { createReplyProgress, visiblePrefix, type ProgressEvent } from "./progre
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("visiblePrefix", () => {
+  it("holds an iris-ask fence back from its first character, closed or not, and keeps the text before it", () => {
+    const ask = '```iris-ask\n{"question":"Ja?","options":[]}\n```';
+    expect(visiblePrefix(`Bereit.\n\n${ask}`)).toBe("Bereit.");
+    expect(visiblePrefix('Bereit.\n\n```iris-ask\n{"quest')).toBe("Bereit.");
+    expect(visiblePrefix(`Bereit.\n\n${ask}\n\nDanach.`)).toBe("Bereit.");
+  });
+
+  it("holds back a fragment of the fence tag but lets an iris-show fence through", () => {
+    for (const tail of ["`", "```", "```iris", "```iris-", "```iris-a", "```iris-as"]) {
+      expect(visiblePrefix(`Bereit.${tail}`)).toBe("Bereit.");
+    }
+    expect(visiblePrefix("Bereit.```iris-s")).toBe("Bereit.```iris-s");
+    expect(visiblePrefix("Bereit.```iris-doc")).toBe("Bereit.```iris-doc");
+  });
+
   it("drops leading whitespace and holds back trailing whitespace", () => {
     expect(visiblePrefix("\n\nHello ")).toBe("Hello");
     expect(visiblePrefix("\n\n")).toBe("");

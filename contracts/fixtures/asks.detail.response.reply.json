@@ -1,0 +1,35 @@
+{
+  "id": "c4f1a8d2-6b3e-4a97-9e05-7d2b8f10e3a6",
+  "origin": "reply",
+  "memoId": "6d0b9f52-1a7e-4c38-b4d6-2e8f31a05c97",
+  "threadId": "6d0b9f52-1a7e-4c38-b4d6-2e8f31a05c97",
+  "from": "Hermes",
+  "question": "Soll ich den Release jetzt starten?",
+  "context": null,
+  "attachment": null,
+  "options": [
+    {
+      "id": "yes",
+      "label": "Ja",
+      "detail": null,
+      "recommended": true,
+      "destructive": false
+    },
+    {
+      "id": "no",
+      "label": "Nein",
+      "detail": null,
+      "recommended": false,
+      "destructive": false
+    }
+  ],
+  "text": "optional",
+  "fallback": null,
+  "expiresAt": null,
+  "url": null,
+  "state": "open",
+  "createdAt": "2026-12-16T09:30:00.000Z",
+  "closedAt": null,
+  "answer": null,
+  "outcome": null
+}

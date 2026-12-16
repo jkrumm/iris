@@ -359,4 +359,13 @@ export const MIGRATIONS: readonly string[] = [
     checked_at TEXT NOT NULL
   );
   `,
+  // An ask of origin `reply` belongs to the memo whose reply held its `iris-ask` fence and to that memo's conversation; an ask a sender
+  // put with `POST /asks` is `api` and has neither. `memo_id` is the read model of `Memo.replyAsk`.
+  `
+  ALTER TABLE asks ADD COLUMN origin TEXT NOT NULL DEFAULT 'api' CHECK (origin IN ('api', 'reply'));
+  ALTER TABLE asks ADD COLUMN memo_id TEXT;
+  ALTER TABLE asks ADD COLUMN thread_id TEXT;
+  CREATE INDEX asks_memo ON asks (memo_id) WHERE memo_id IS NOT NULL;
+  CREATE INDEX asks_thread_open ON asks (thread_id, state) WHERE thread_id IS NOT NULL;
+  `,
 ];

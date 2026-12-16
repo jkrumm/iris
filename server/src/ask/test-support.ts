@@ -1,4 +1,4 @@
-import { type Ask, type AskRequest, dueAtOf } from "./ask.js";
+import { type Ask, type AskLink, type AskRequest, dueAtOf } from "./ask.js";
 
 /** An open ask for tests: a sender's question with two options, unless the request says otherwise. */
 export function sampleAsk(
@@ -6,6 +6,7 @@ export function sampleAsk(
     id?: string;
     createdAt?: string;
     request?: Partial<AskRequest>;
+    link?: AskLink;
   } = {},
 ): Ask {
   const id = params.id ?? "ask-1";
@@ -26,6 +27,8 @@ export function sampleAsk(
   };
   return {
     id,
+    origin: params.link ? "reply" : "api",
+    link: params.link ?? null,
     caller: "builder-token",
     key: id,
     request,

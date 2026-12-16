@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { Ask, AskAnswer, AskOutcome, AskRequest, AskState } from "../ask/ask.js";
+import type { Ask, AskAnswer, AskOrigin, AskOutcome, AskRequest, AskState } from "../ask/ask.js";
 import type { AskStore } from "../ask/store.js";
 import { migrate } from "./sqlite.js";
 
@@ -7,6 +7,9 @@ interface AskRow {
   id: string;
   caller: string;
   key: string;
+  origin: string;
+  memo_id: string | null;
+  thread_id: string | null;
   request_json: string;
   state: string;
   due_at: string | null;
@@ -18,6 +21,11 @@ interface AskRow {
 
 const toAsk = (row: AskRow): Ask => ({
   id: row.id,
+  origin: row.origin as AskOrigin,
+  link:
+    row.memo_id !== null && row.thread_id !== null
+      ? { memoId: row.memo_id, threadId: row.thread_id }
+      : null,
   caller: row.caller,
   key: row.key,
   request: JSON.parse(row.request_json) as AskRequest,
@@ -44,12 +52,15 @@ export function createSqliteAskStore(params: { db: Database }): AskStore {
   return {
     insert(ask) {
       db.query(
-        `INSERT INTO asks (id, caller, key, request_json, state, due_at, created_at, closed_at, answer_json, outcome_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO asks (id, caller, key, origin, memo_id, thread_id, request_json, state, due_at, created_at, closed_at, answer_json, outcome_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         ask.id,
         ask.caller,
         ask.key,
+        ask.origin,
+        ask.link?.memoId ?? null,
+        ask.link?.threadId ?? null,
         JSON.stringify(ask.request),
         ask.state,
         ask.dueAt,
@@ -70,6 +81,36 @@ export function createSqliteAskStore(params: { db: Database }): AskStore {
         .query<AskRow, [string, string]>("SELECT * FROM asks WHERE caller = ? AND key = ?")
         .get(caller, key);
       return row ? toAsk(row) : null;
+    },
+
+    findByMemo(memoId) {
+      const row = db
+        .query<AskRow, [string]>("SELECT * FROM asks WHERE origin = 'reply' AND memo_id = ?")
+        .get(memoId);
+      return row ? toAsk(row) : null;
+    },
+
+    listOpenOfThread(threadId) {
+      return db
+        .query<AskRow, [string]>(
+          "SELECT * FROM asks WHERE origin = 'reply' AND state = 'open' AND thread_id = ? ORDER BY created_at, rowid",
+        )
+        .all(threadId)
+        .map(toAsk);
+    },
+
+    listOrphanedReplyAsks() {
+      return db
+        .query<{ id: string }, []>(
+          `SELECT id FROM asks WHERE origin = 'reply' AND state = 'open'
+             AND NOT EXISTS (SELECT 1 FROM memos m WHERE m.id = asks.memo_id AND m.deleted_at IS NULL)`,
+        )
+        .all()
+        .map((row) => row.id);
+    },
+
+    delete(id) {
+      return db.query("DELETE FROM asks WHERE id = ?").run(id).changes === 1;
     },
 
     list({ state }) {
@@ -106,8 +147,13 @@ export function createSqliteAskStore(params: { db: Database }): AskStore {
     },
 
     purgeClosedBefore(at) {
-      return db.query("DELETE FROM asks WHERE closed_at IS NOT NULL AND closed_at < ?").run(at)
-        .changes;
+      // A reply ask is the read model of `Memo.replyAsk`: it stays as long as its memo does.
+      return db
+        .query(
+          `DELETE FROM asks WHERE closed_at IS NOT NULL AND closed_at < ?
+             AND NOT (origin = 'reply' AND EXISTS (SELECT 1 FROM memos m WHERE m.id = asks.memo_id))`,
+        )
+        .run(at).changes;
     },
   };
 }

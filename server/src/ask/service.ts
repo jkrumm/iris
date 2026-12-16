@@ -11,6 +11,7 @@ import {
   normalizeAsk,
   type Ask,
   type AskInput,
+  type AskLink,
   type AskState,
   type OutcomeTone,
 } from "./ask.js";
@@ -29,9 +30,34 @@ export type AskListener = (event: AskEvent) => void;
  */
 export type CloseResult = { result: "done" | "same" | "conflict" | "closed"; ask: Ask };
 
+/**
+ * What answering an ask of origin `reply` does first: it makes the answer the next turn of the ask's conversation. A throw refuses the
+ * answer and the ask stays open.
+ */
+export type ReplyAnswerHook = (params: {
+  ask: Ask;
+  option: { id: string; label: string } | null;
+  text: string | null;
+  device: string;
+}) => void;
+
 export interface AskService {
-  /** 201 when `created`, 200 for a replay of the same body; another body under the same key is a 409 `conflict`. */
-  create(params: { caller: string; key: string; input: AskInput }): { ask: Ask; created: boolean };
+  /**
+   * 201 when `created`, 200 for a replay of the same body; another body under the same key is a 409 `conflict`. `link` makes it an ask
+   * of origin `reply`, which belongs to that memo and conversation.
+   */
+  create(params: { caller: string; key: string; input: AskInput; link?: AskLink }): {
+    ask: Ask;
+    created: boolean;
+  };
+  /** The ask of origin `reply` of the memo, whatever its state; null when it has none. */
+  forMemo(memoId: string): Ask | null;
+  /** The open asks of origin `reply` in the conversation. */
+  openInThread(threadId: string): Ask[];
+  /** Takes an ask back for good: an open one is withdrawn first (clients drop its banner), then the row goes. A retry of its reply uses it. */
+  discard(id: string): void;
+  /** Sets what answering an ask of origin `reply` does first; without it such an answer is refused (503). */
+  onReplyAnswer(hook: ReplyAnswerHook): void;
   list(params: { state?: AskState | undefined }): Ask[];
   get(id: string): Ask;
   /** The ask once it is not open, or as it is after `waitSeconds` (or at its due time, when it lapses). */
@@ -62,6 +88,7 @@ export function createAskService(deps: {
 }): AskService {
   const { store, devices, clock, newId = () => crypto.randomUUID() } = deps;
   const listeners = new Set<AskListener>();
+  let replyAnswer: ReplyAnswerHook | undefined;
   const now = () => clock.now().toISOString();
 
   const publish = (ask: Ask) => {
@@ -97,8 +124,20 @@ export function createAskService(deps: {
   const sameAnswer = (ask: Ask, answer: { option: string | null; text: string | null }) =>
     ask.answer !== null && ask.answer.option === answer.option && ask.answer.text === answer.text;
 
+  const withdraw = ({ id, caller }: { id: string; caller: string }): CloseResult => {
+    const ask = get(id);
+    if (ask.state === "withdrawn") return { result: "same", ask };
+    if (ask.state !== "open" || !store.close({ id, state: "withdrawn", at: now() })) {
+      return { result: "closed", ask: mustGet(id) };
+    }
+    const withdrawn = mustGet(id);
+    log("ask.withdrawn", { ask_id: id, state: withdrawn.state, caller });
+    publish(withdrawn);
+    return { result: "done", ask: withdrawn };
+  };
+
   return {
-    create({ caller, key, input }) {
+    create({ caller, key, input, link }) {
       const request = normalizeAsk(input);
       const stored = store.findByKey({ caller, key });
       if (stored) {
@@ -113,6 +152,8 @@ export function createAskService(deps: {
       assertFuture(request, clock.now());
       const ask: Ask = {
         id: newId(),
+        origin: link ? "reply" : "api",
+        link: link ?? null,
         caller,
         key,
         request,
@@ -130,9 +171,34 @@ export function createAskService(deps: {
         caller,
         options: request.options.length,
         attachment: request.attachment !== null,
+        origin: ask.origin,
       });
       publish(ask);
       return { ask, created: true };
+    },
+
+    forMemo(memoId) {
+      const ask = store.findByMemo(memoId);
+      return ask ? current(ask) : null;
+    },
+
+    openInThread(threadId) {
+      return store
+        .listOpenOfThread(threadId)
+        .map(current)
+        .filter((ask) => ask.state === "open");
+    },
+
+    discard(id) {
+      const ask = store.get(id);
+      if (!ask) return;
+      withdraw({ id, caller: ask.caller });
+      store.delete(id);
+      log("ask.discarded", { ask_id: id });
+    },
+
+    onReplyAnswer(hook) {
+      replyAnswer = hook;
     },
 
     list({ state }) {
@@ -173,6 +239,18 @@ export function createAskService(deps: {
       const ask = get(id);
       const answer = normalizeAnswer(ask.request, { option, text });
       if (ask.state === "open") {
+        // The next turn of the conversation first: when it cannot be created the ask stays open and the answer is refused.
+        if (ask.origin === "reply") {
+          if (!replyAnswer) throw new MemoError("unavailable", "replies are not configured");
+          const chosen =
+            answer.option === null ? null : ask.request.options.find((o) => o.id === answer.option);
+          replyAnswer({
+            ask,
+            option: chosen ? { id: chosen.id, label: chosen.label } : null,
+            text: answer.text,
+            device,
+          });
+        }
         const at = now();
         if (store.close({ id, state: "answered", at, answer: { ...answer, device, at } })) {
           const answered = mustGet(id);
@@ -186,17 +264,7 @@ export function createAskService(deps: {
       return { result: sameAnswer(standing, answer) ? "same" : "conflict", ask: standing };
     },
 
-    withdraw({ id, caller }) {
-      const ask = get(id);
-      if (ask.state === "withdrawn") return { result: "same", ask };
-      if (ask.state !== "open" || !store.close({ id, state: "withdrawn", at: now() })) {
-        return { result: "closed", ask: mustGet(id) };
-      }
-      const withdrawn = mustGet(id);
-      log("ask.withdrawn", { ask_id: id, state: withdrawn.state, caller });
-      publish(withdrawn);
-      return { result: "done", ask: withdrawn };
-    },
+    withdraw,
 
     setOutcome({ id, text, tone }) {
       const ask = get(id);
@@ -215,6 +283,8 @@ export function createAskService(deps: {
     sweep() {
       const due = store.listDue(now());
       for (const id of due) current(mustGet(id));
+      // A reply ask whose memo was deleted, expired or purged is withdrawn: nothing is left to answer it into.
+      for (const id of store.listOrphanedReplyAsks()) withdraw({ id, caller: "sweep" });
       const purged = store.purgeClosedBefore(
         new Date(clock.now().getTime() - ASK_RETENTION_MS).toISOString(),
       );
