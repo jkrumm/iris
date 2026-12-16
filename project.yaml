@@ -8,6 +8,7 @@ deploy:
   hold: 10m # CI (~2 min) plus the poller's 120 s tick must land before `make version` is read
 ship:
   - { via: push }
+ciWorkflow: check.yml # the CI run `factory land` waits for and the merge guard judges; apple.yml is path-filtered
 checks: { fast: make check-fast, full: make check, ci: true } # a lead runs fast; CI (check.yml on ubuntu, apple.yml on hosted xcode-27) runs the full gate on the PR head and `make merge-guard` demands its green runs
 lanes:
   apple: 4 # measured for memory (a lead outside test slots peaks at 0.8 GiB, p80 of 34 attempts; admission fits it against free memory) and merges wait a median 0 min; Apple builds still queue on scripts/apple-slot
