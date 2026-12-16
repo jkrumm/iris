@@ -63,8 +63,8 @@ check-server: ## basalt-server doctor, oxlint, oxfmt --check, tsc --noEmit, bun 
 	bun install --frozen-lockfile
 	$(MAKE) --no-print-directory test-scripts
 
-# The four test steps of project.yaml `steps:`, each one slot named `iris <step>`. The factory runs them on a Linux step host
-# (`remote: true`), installs first and starts the step without a network; there it holds the slot (FACTORY_STEP_CORES), so these run bare.
+# The test steps of project.yaml `steps:`, each one slot named `iris <step>`. The `remote: true` ones run on a Linux step host
+# (`server` is `remote: false`, on the mini): they install first and start without a network; there they hold the slot (FACTORY_STEP_CORES), so these run bare.
 .PHONY: test-server test-scripts test-web test-strings
 test-server: ## server/ unit and integration tests (bun test, coverage floor); installs its own deps (a no-op once installed)
 	@echo "cd server && bun run test"

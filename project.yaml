@@ -20,14 +20,14 @@ signals:
 # whole gates a lead runs bare. `remote: true` means the step passed in the step image on the VPS (Ubuntu 24.04, bun 1.4.5): the install of
 # the root lockfile runs with a network and the step without one, so `server` and `web` (own lockfiles, own node_modules) say `needs: [network]`
 # and install themselves first. Each reads the worktree and writes only a temp dir or coverage/ (they ran with HOME=/tmp
-# and no home-directory file). `server` skips its 3 real-ffmpeg tests there (the image has no ffmpeg; CI and the
-# mini run them). `bun` is pinned because iris has no packageManager.
+# and no home-directory file). `server` stays on the mini: its per-file coverage floor (server/bunfig.toml) counts the image
+# code, which passes only with the real ffmpeg the step image lacks. `bun` is pinned because iris has no packageManager.
 steps:
   server:
     make: test-server
     needs: [network]
     bun: 1.4.5
-    remote: true
+    remote: false
   web:
     make: test-web
     needs: [network]
