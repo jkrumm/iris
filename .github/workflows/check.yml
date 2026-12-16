@@ -59,7 +59,9 @@ jobs:
       - name: Install bun and make
         run: |
           npm install -g bun@1.4.2
-          command -v make >/dev/null || (apt-get update && apt-get install -y --no-install-recommends make)
+          # apt-get update exits 100 when any one index fails (a security mirror mid-sync, run 49910463485). make is in noble's frozen
+          # release pocket, so the install decides whether the step failed, not the update.
+          command -v make >/dev/null || { apt-get update || true; apt-get install -y --no-install-recommends make; }
       - run: make check-web
         env:
           WEB_VISUAL: "1"
