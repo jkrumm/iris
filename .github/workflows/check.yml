@@ -28,11 +28,13 @@ jobs:
       timeout-minutes: 15
       # The runner's Azure apt mirror stalls for the whole step (runs 42278842768, f8d50cf, 13549f1: even four 150 s attempts with
       # resume got nowhere), so ffmpeg and ffprobe come from a static build on GitHub Releases, which the runner reaches fast,
-      # checked against the checksum file published beside it. The step runs with pipefail, so nothing here may end a pipe early.
+      # checked against the checksum file published beside it. BtbN retired its rolling `latest` tag (404 on 2026-12-16), so the
+      # build is pinned to a dated autobuild release, same master channel; bump the tag and archive name together.
+      # The step runs with pipefail, so nothing here may end a pipe early.
       setup: |
         command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null && exit 0
-        BASE=https://github.com/BtbN/FFmpeg-Builds/releases/download/latest
-        ARCHIVE=ffmpeg-master-latest-linux64-gpl.tar.xz
+        BASE=https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-16-13-58
+        ARCHIVE=ffmpeg-N-130073-g2a475454f8-linux64-gpl.tar.xz
         cd "$(mktemp -d)"
         curl -fsSL --retry 3 --max-time 300 -o "$ARCHIVE" "$BASE/$ARCHIVE"
         curl -fsSL --retry 3 --max-time 60 -o checksums.sha256 "$BASE/checksums.sha256"
