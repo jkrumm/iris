@@ -3,6 +3,8 @@ import { createSqliteAskStore } from "../adapters/sqlite-asks.js";
 import { createAskService, type AskService } from "../ask/service.js";
 import { createSqlitePinStore } from "../adapters/sqlite-pins.js";
 import { createPinService } from "../pin/service.js";
+import { createSqliteTopicStore } from "../adapters/sqlite-topics.js";
+import { createTopicService, type TopicService } from "../topic/service.js";
 import { createSqliteDeviceStore } from "../adapters/sqlite-devices.js";
 import { createSqliteStatsStore } from "../adapters/sqlite-stats.js";
 import { createMemoEvents, type MemoEvents } from "../memo/events.js";
@@ -44,7 +46,7 @@ export function testApp(
       | Partial<Record<HandlerStep, StepHandler>>
       | ((
           store: MemoStore,
-          ctx: { asks: AskService; replyAsks: ReplyAsks },
+          ctx: { asks: AskService; replyAsks: ReplyAsks; topics: TopicService },
         ) => Partial<Record<HandlerStep, StepHandler>>);
     maxSegmentBytes?: number;
     sseKeepaliveMs?: number;
@@ -102,9 +104,10 @@ export function testApp(
   const devices = createSqliteDeviceStore({ db, clock });
   const asks = createAskService({ store: createSqliteAskStore({ db }), devices, clock });
   const replyAsks = createReplyAsks({ asks, store });
+  const topics = createTopicService({ store: createSqliteTopicStore({ db }), clock });
   const handlers =
     typeof options.handlers === "function"
-      ? options.handlers(store, { asks, replyAsks })
+      ? options.handlers(store, { asks, replyAsks, topics })
       : (options.handlers ?? {});
   const runner = createRunner({ store, handlers, events, clock });
   const memos = createMemoService({
@@ -117,6 +120,7 @@ export function testApp(
     hermes: options.hermes ?? true,
     replyAsks,
     presets: options.presets,
+    topics,
   });
   replyAsks.answerWith(memos);
   const pins = createPinService({ store: createSqlitePinStore({ db }), clock });
@@ -157,6 +161,7 @@ export function testApp(
     devices,
     asks,
     pins,
+    topics,
     media,
     images,
     presets: options.presets,
@@ -180,6 +185,7 @@ export function testApp(
     asks,
     replyAsks,
     pins,
+    topics,
     combiner,
     speaker,
     speechCache,

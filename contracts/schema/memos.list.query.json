@@ -43,6 +43,11 @@
     "thread": {
       "const": "true",
       "type": "string"
+    },
+    "topic": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
     }
   },
   "title": "memos.list.query",

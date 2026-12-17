@@ -422,6 +422,9 @@
       },
       "type": "array"
     },
+    "suggestedTopic": {
+      "type": "string"
+    },
     "summary": {
       "anyOf": [
         {
@@ -449,6 +452,9 @@
       ]
     },
     "threadId": {
+      "type": "string"
+    },
+    "topicId": {
       "type": "string"
     },
     "transcript": {

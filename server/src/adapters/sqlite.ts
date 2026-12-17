@@ -81,6 +81,8 @@ interface MemoRow {
   done: number;
   favorite: number;
   archived_at: string | null;
+  topic_id: string | null;
+  suggested_topic_id: string | null;
   deleted_at: string | null;
   created_at: string;
   updated_at: string;
@@ -321,6 +323,8 @@ const toMemo = (row: MemoRow): Memo => ({
   done: row.done === 1,
   favorite: row.favorite === 1,
   archivedAt: row.archived_at,
+  topicId: row.topic_id,
+  suggestedTopicId: row.suggested_topic_id,
   deletedAt: row.deleted_at,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
@@ -347,6 +351,15 @@ const NEWEST_OF_THREAD = `(memos.thread_id IS NULL OR memos.seq = (SELECT max(ne
 /** The memo or a live memo of its thread is a favorite. */
 const ANY_FAVORITE_OF_THREAD = `(memos.favorite = 1 OR (memos.thread_id IS NOT NULL AND EXISTS (SELECT 1 FROM memos fav
   WHERE fav.thread_id = memos.thread_id AND fav.deleted_at IS NULL AND fav.favorite = 1)))`;
+
+/**
+ * The memo or a live memo of its thread is in a topic: a conversation filed anywhere is exempt from the retention sweep, like a
+ * favorite. `LEFT_TOPIC_AT` is when the memo's conversation last left one (the newest of its live memos).
+ */
+const ANY_TOPIC_OF_THREAD = `(memos.topic_id IS NOT NULL OR (memos.thread_id IS NOT NULL AND EXISTS (SELECT 1 FROM memos filed
+  WHERE filed.thread_id = memos.thread_id AND filed.deleted_at IS NULL AND filed.topic_id IS NOT NULL)))`;
+const LEFT_TOPIC_AT = `COALESCE((SELECT max(left_at.topic_left_at) FROM memos left_at
+  WHERE left_at.thread_id = memos.thread_id AND left_at.deleted_at IS NULL), memos.topic_left_at)`;
 
 /** Column behind each patchable memo field. */
 const PATCH_COLUMNS = {
@@ -504,6 +517,18 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       `UPDATE memos SET favorite = 1 WHERE id = ? AND EXISTS (SELECT 1 FROM memos o
          WHERE o.thread_id = ? AND o.id <> ? AND o.deleted_at IS NULL AND o.favorite = 1)`,
     ).run(params.id, params.threadId, params.id);
+  };
+
+  /** A memo that continues a conversation is filed where it is (and carries its refused suggestion), so a topic always holds a whole thread. */
+  const inheritTopic = (params: { id: string; threadId: string | undefined }) => {
+    if (params.threadId === undefined) return;
+    db.query(
+      `UPDATE memos SET topic_id = o.topic_id, topic_left_at = o.topic_left_at, suggested_topic_id = o.suggested_topic_id,
+         topic_dismissed = o.topic_dismissed
+       FROM (SELECT topic_id, topic_left_at, suggested_topic_id, topic_dismissed FROM memos
+             WHERE thread_id = ? AND id <> ? AND deleted_at IS NULL ORDER BY seq DESC LIMIT 1) o
+       WHERE memos.id = ?`,
+    ).run(params.threadId, params.id, params.id);
   };
 
   /** A part created into a transcript thread is its newest memo: `act` moves a Hermes thread, nothing runs it for a transcript. */
@@ -691,6 +716,7 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       if (inserted.changes > 0) {
         touchTranscriptThread({ threadId, memoId: id, at });
         inheritFavorite({ id, threadId });
+        inheritTopic({ id, threadId });
       }
       const row = memoById(id);
       if (!row) throw new Error(`memo ${id} vanished after insert`);
@@ -720,6 +746,7 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
         if (inserted.changes > 0) {
           touchTranscriptThread({ threadId, memoId: id, at });
           inheritFavorite({ id, threadId });
+          inheritTopic({ id, threadId });
         }
         const row = memoById(id);
         if (!row) throw new Error(`memo ${id} vanished after insert`);
@@ -774,7 +801,7 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       };
     },
 
-    listMemos({ limit, cursor, q, kind, state, favorite, archived, thread, collapse }) {
+    listMemos({ limit, cursor, q, kind, state, favorite, archived, thread, collapse, topic }) {
       let before: number | null = null;
       if (cursor) {
         before = Number(cursor);
@@ -796,6 +823,10 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
           `memos.thread_id IN (SELECT thread_id FROM memos WHERE thread_id IS NOT NULL AND deleted_at IS NULL
              GROUP BY thread_id HAVING count(*) >= 2)`,
         );
+      }
+      if (topic !== undefined) {
+        filters.push("memos.topic_id = ?");
+        args.push(topic);
       }
       if (kind !== undefined) {
         filters.push("memos.kind = ?");
@@ -1055,18 +1086,20 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
         .map((row) => row.id);
     },
 
-    listExpired(cutoff) {
+    listExpired(cutoff, graceCutoff) {
       return db
-        .query<{ id: string }, [string]>(
+        .query<{ id: string }, [string, string]>(
           `SELECT memos.id FROM memos
            WHERE memos.deleted_at IS NULL
              AND memos.state IN ('receiving', 'notified', 'failed', 'needs_route')
              AND NOT ${ANY_FAVORITE_OF_THREAD}
+             AND NOT ${ANY_TOPIC_OF_THREAD}
+             AND (${LEFT_TOPIC_AT} IS NULL OR ${LEFT_TOPIC_AT} <= ?)
              AND COALESCE((SELECT max(n.created_at) FROM memos n WHERE n.thread_id = memos.thread_id AND n.deleted_at IS NULL),
                           memos.created_at) <= ?
            ORDER BY memos.created_at, memos.seq`,
         )
-        .all(cutoff)
+        .all(graceCutoff, cutoff)
         .map((row) => row.id);
     },
 

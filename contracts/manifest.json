@@ -890,6 +890,148 @@
     },
     {
       "method": "GET",
+      "path": "/v1/topics",
+      "auth": "bearer",
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "topics.list.response"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/topics",
+      "auth": "bearer",
+      "request": {
+        "mediaType": "application/json",
+        "schema": "topics.create.request"
+      },
+      "responses": {
+        "201": {
+          "mediaType": "application/json",
+          "schema": "topics.create.response"
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "409": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/v1/topics/:id",
+      "auth": "bearer",
+      "request": {
+        "mediaType": "application/json",
+        "schema": "topics.update.request"
+      },
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "topics.update.response"
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "409": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/topics/:id",
+      "auth": "bearer",
+      "responses": {
+        "204": {
+          "mediaType": "none",
+          "description": "Empty body."
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/topics/:id/items/:memoId",
+      "auth": "bearer",
+      "responses": {
+        "204": {
+          "mediaType": "none",
+          "description": "Empty body."
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/topics/:id/items/:memoId",
+      "auth": "bearer",
+      "responses": {
+        "204": {
+          "mediaType": "none",
+          "description": "Empty body."
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "GET",
       "path": "/v1/events",
       "auth": "bearer",
       "responses": {

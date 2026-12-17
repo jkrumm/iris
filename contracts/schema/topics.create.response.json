@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "count": {
+      "type": "integer"
+    },
+    "emoji": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "lastActivityAt": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "order": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "emoji",
+    "order",
+    "count",
+    "lastActivityAt"
+  ],
+  "title": "topics.create.response",
+  "type": "object"
+}

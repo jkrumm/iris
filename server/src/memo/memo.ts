@@ -189,6 +189,10 @@ export interface Memo {
   done: boolean;
   favorite: boolean;
   archivedAt: string | null;
+  /** The topic the memo's conversation is filed in (`src/topic/`); null when it is in none. The same on every memo of a thread. */
+  topicId: string | null;
+  /** The topic the first turn's summary call named, waiting for the owner to file it (or to turn it down); null when there is none. Never filed by itself. */
+  suggestedTopicId: string | null;
   /** Soft delete: set by `DELETE`, cleared by restore; the sweeper purges the memo `PURGE_AFTER_MS` later. */
   deletedAt: string | null;
   createdAt: string;
@@ -200,6 +204,9 @@ export const PURGE_AFTER_MS = 10 * 60 * 1000;
 
 /** How long a conversation is kept from its last memo; a favorite (or a thread with a favorite turn) is kept for ever. The one definition. */
 export const MEMO_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** A conversation taken out of a topic (or freed by deleting it) is kept at least this long from that moment, even when its last memo is older than `MEMO_RETENTION_MS`. */
+export const TOPIC_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** How long a failed memo keeps its audio, so `POST /retry` from `transcribe` still has it. A notified memo keeps none. */
 export const FAILED_AUDIO_KEPT_MS = 7 * 24 * 60 * 60 * 1000;

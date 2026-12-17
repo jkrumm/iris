@@ -5,7 +5,7 @@ import type { Clock } from "../ports/clock.js";
 import type { SpeechCache } from "../ports/speaker.js";
 import { log } from "../telemetry/log.js";
 import type { AudioRetention } from "./audio-retention.js";
-import { MEMO_RETENTION_MS, PURGE_AFTER_MS } from "./memo.js";
+import { MEMO_RETENTION_MS, PURGE_AFTER_MS, TOPIC_GRACE_MS } from "./memo.js";
 import type { MemoStore } from "./store.js";
 
 /** How often the sweeper looks for soft-deleted memos past their undo window. */
@@ -66,7 +66,11 @@ export function createPurger(deps: {
     const nowMs = clock.now().getTime();
     // Memos past retention are soft-deleted with the undo window already over, so the loop below removes them in this pass.
     const expiredAt = new Date(nowMs - PURGE_AFTER_MS).toISOString();
-    for (const id of store.listExpired(new Date(nowMs - MEMO_RETENTION_MS).toISOString())) {
+    const expired = store.listExpired(
+      new Date(nowMs - MEMO_RETENTION_MS).toISOString(),
+      new Date(nowMs - TOPIC_GRACE_MS).toISOString(),
+    );
+    for (const id of expired) {
       try {
         if (store.markDeleted({ id, at: expiredAt })) log("memo.expired", { memo_id: id });
       } catch (err) {

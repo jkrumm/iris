@@ -172,6 +172,11 @@ const memoFields = {
   // What Hermes did in the turn, step by step (the `memo.activity` shape without `id` and `attempt`), at most 60; on a memo's detail and on the
   // memos of a conversation, never on a list; omitted, never empty or null, otherwise and on memos from before steps were kept.
   activity: t.Optional(t.Array(ToolStep)),
+  // The topic (`GET /v1/topics`) the memo's conversation is filed in; omitted, never null, when it is in none. The same on every memo of a thread.
+  topicId: t.Optional(t.String()),
+  // The topic the first turn's summary named for the conversation, waiting for the owner: file it with `PUT /topics/:id/items/:memoId` or turn it
+  // down with `DELETE` of the same path. Nothing is filed by itself; omitted, never null, otherwise.
+  suggestedTopic: t.Optional(t.String()),
   // User flags, always present. `archived` is derived from the archive time, which stays server-side.
   done: t.Boolean(),
   favorite: t.Boolean(),
@@ -300,12 +305,16 @@ const PresetId = t.String({ minLength: 1, maxLength: 64 });
 // stored copies together exceed 8 MiB is 413. A typed memo may carry pictures alone: its text is then a fixed line in `language` (the app's
 // language, English for a code that starts with `en`, else German).
 const ImageRefs = t.Array(t.String({ pattern: "^iris-image:[0-9a-f]{32}$" }), { maxItems: 6 });
+// `topicId` files the new memo's whole conversation in that topic (404 for an unknown one); omitted, a memo that continues a thread is filed where the thread is.
+// A replay of an existing memo ignores it.
+const TopicRef = t.String({ minLength: 1, maxLength: 64 });
 export const CreateMemoBody = t.Object({
   id: t.String(),
   mode: RequestMode,
   startedAt: t.String(),
   threadId: t.Optional(t.String({ minLength: 1 })),
   preset: t.Optional(PresetId),
+  topicId: t.Optional(TopicRef),
 });
 export const CreateTextMemoBody = t.Object({
   id: t.String(),
@@ -313,6 +322,7 @@ export const CreateTextMemoBody = t.Object({
   startedAt: t.String(),
   threadId: t.Optional(t.String({ minLength: 1 })),
   preset: t.Optional(PresetId),
+  topicId: t.Optional(TopicRef),
   // No minLength/maxLength: the rule applies to the trimmed text, counted in Unicode code points, which a
   // schema length on the raw string cannot express. The service answers 400 for 0 or more than 20 000 (0 is fine with `images`).
   text: t.String({
@@ -374,6 +384,8 @@ export const ListQuery = t.Object({
   thread: t.Optional(t.Literal("true")),
   // `collapse=thread` lists each conversation once, as its newest memo (with `conversation`); `q`, `favorite` and the cursor see the whole conversation.
   collapse: t.Optional(t.Literal("thread")),
+  // Keeps the memos filed in this topic (an unknown id lists nothing). With `collapse=thread` it lists the topic's conversations.
+  topic: t.Optional(TopicRef),
 });
 /** `?scope=thread` on `PATCH`, `DELETE` and `restore`: the change covers every live memo of the memo's thread (restore: the memos deleted with it). */
 export const ScopeQuery = t.Object({ scope: t.Optional(t.Literal("thread")) });
@@ -738,3 +750,42 @@ export const PinList = t.Object({ items: t.Array(PinListItem) });
 
 /** `pin.updated` on `GET /events`: a pin was created, replaced or deleted; clients refetch it (404: it is gone). */
 export const PinEventPayload = t.Object({ key: t.String() });
+
+// ── Topics ───────────────────────────────────────────────────────────────────
+
+/** `:id` of `/topics/:id`. */
+export const TopicIdParams = t.Object({ id: t.String({ minLength: 1, maxLength: 64 }) });
+/** `/topics/:id/items/:memoId`: the memo stands for its whole conversation (its thread, or itself without one). */
+export const TopicItemParams = t.Object({
+  id: t.String({ minLength: 1, maxLength: 64 }),
+  memoId: t.String({ minLength: 1, maxLength: 64 }),
+});
+
+// `name` is trimmed and counted in code points on the server (1 to 40, else 400), `emoji` is one emoji (else 400), `order` a sort key (ascending,
+// ties by creation; omitted on create: after the last topic). A name another topic has (case-insensitive) is 409, a 41st topic too.
+const TopicOrder = t.Number({ multipleOf: 1, minimum: 0, maximum: 1_000_000 });
+export const CreateTopicBody = t.Object({
+  name: t.String(),
+  emoji: t.Optional(t.String()),
+  order: t.Optional(TopicOrder),
+});
+export const UpdateTopicBody = t.Object(
+  {
+    name: t.Optional(t.String()),
+    emoji: t.Optional(t.String()),
+    order: t.Optional(TopicOrder),
+  },
+  { additionalProperties: false, minProperties: 1 },
+);
+
+/** A topic with the conversations in it and the creation time of the newest memo of any of them (null while it is empty). */
+export const Topic = t.Object({
+  id: t.String(),
+  name: t.String(),
+  emoji: t.String(),
+  order: Int,
+  count: Int,
+  lastActivityAt: Nullable(t.String()),
+});
+/** In `order`, then creation order. */
+export const TopicList = t.Object({ items: t.Array(Topic) });

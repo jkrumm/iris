@@ -37,6 +37,10 @@ Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pip
 
 - `src/media/` holds uploaded images (`POST /v1/uploads`): the server inlines `iris-image:<id>` references as `data:` URLs when a document, ask or pin is read, so the web views keep their no-network rule. Reads inline, writes echo the references; an image is deleted by `Images.sweep` (run by the purger) once no document names it, so a new place that stores document text must be added to `media/referrers.ts` (a memo's pictures are one). Limits and rules: `docs/http-api.md` **Images in documents**.
 
+## Topics
+
+- `src/topic/`: a conversation's topic is a memo column that the topic store writes on every memo of its thread; retention reads it. Rules: `docs/http-api.md` **Topics**.
+
 ## Pipeline
 
 - Before changing anything under `src/memo/` or `src/pipeline/`, Read `src/memo/AGENTS.md`: the memo state machine, the store, the runner, the step handlers and the downstream rules.

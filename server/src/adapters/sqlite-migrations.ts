@@ -384,4 +384,22 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE memos ADD COLUMN images_json TEXT;
   `,
+  // Topics (`src/topic/`): named folders for conversations. A memo carries its topic (`topic_id`, null: none), which the topic store keeps
+  // equal across the live and deleted memos of a thread; `topic_left_at` is when it last left one (retention grants it a grace period, `memo/memo.ts`
+  // `TOPIC_GRACE_MS`), `suggested_topic_id` the topic the first turn's summary call named, and `topic_dismissed` that the owner turned the suggestion down.
+  `
+  CREATE TABLE topics (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    emoji TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  ALTER TABLE memos ADD COLUMN topic_id TEXT;
+  ALTER TABLE memos ADD COLUMN topic_left_at TEXT;
+  ALTER TABLE memos ADD COLUMN suggested_topic_id TEXT;
+  ALTER TABLE memos ADD COLUMN topic_dismissed INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX memos_topic ON memos (topic_id) WHERE topic_id IS NOT NULL;
+  `,
 ];

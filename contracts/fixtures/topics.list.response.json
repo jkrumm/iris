@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "id": "3f0c2a5e-6b1d-4c8e-9a47-5d2e8b7c1f10",
+      "name": "Lisbon trip",
+      "emoji": "🧳",
+      "order": 0,
+      "count": 3,
+      "lastActivityAt": "2026-12-16T18:42:07.120Z"
+    },
+    {
+      "id": "9b7d4e21-0c3a-4f56-8e12-a6c5d9f03b84",
+      "name": "House project",
+      "emoji": "🏠",
+      "order": 1,
+      "count": 0,
+      "lastActivityAt": null
+    }
+  ]
+}

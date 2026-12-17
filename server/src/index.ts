@@ -6,6 +6,8 @@ import { createFsAudioStore } from "./adapters/audio-fs.js";
 import { createSqliteMemoStore, openDatabase } from "./adapters/sqlite.js";
 import { createSqliteAskStore } from "./adapters/sqlite-asks.js";
 import { createSqlitePinStore } from "./adapters/sqlite-pins.js";
+import { createSqliteTopicStore } from "./adapters/sqlite-topics.js";
+import { createTopicService } from "./topic/service.js";
 import { createPinService } from "./pin/service.js";
 import { createSqliteDeviceStore } from "./adapters/sqlite-devices.js";
 import { createApp } from "./app.js";
@@ -73,6 +75,7 @@ const server = await lifecycle.boot("composition", () => {
   const asks = createAskService({ store: createSqliteAskStore({ db }), devices, clock });
   const askSweeper = createAskSweeper({ asks });
   const pins = createPinService({ store: createSqlitePinStore({ db }), clock });
+  const topics = createTopicService({ store: createSqliteTopicStore({ db }), clock });
   const events = createMemoEvents();
   const presets = env.IRIS_MODEL_PRESETS && createPresets(env.IRIS_MODEL_PRESETS);
   const progress = createReplyProgress();
@@ -115,6 +118,7 @@ const server = await lifecycle.boot("composition", () => {
     replyAsks,
     presets,
     images,
+    topics,
   });
   log("runner.handlers_registered", { steps: Object.keys(handlers) });
   const retention = createAudioRetention({ store, audio, clock });
@@ -140,6 +144,7 @@ const server = await lifecycle.boot("composition", () => {
     hermes: ports.destination !== undefined,
     replyAsks,
     presets,
+    topics,
   });
   replyAsks.answerWith(memos);
   const purger = createPurger({
@@ -171,6 +176,7 @@ const server = await lifecycle.boot("composition", () => {
     devices,
     asks,
     pins,
+    topics,
     media,
     images,
     presets,

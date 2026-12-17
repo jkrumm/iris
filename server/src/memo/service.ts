@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import type { AudioStore } from "../ports/audio.js";
 import type { Clock } from "../ports/clock.js";
 import { log } from "../telemetry/log.js";
-import { MemoError } from "./errors.js";
+import type { TopicService } from "../topic/service.js";
+import { configured, MemoError } from "./errors.js";
 import { memoEvent, type MemoEvents, type MemoListener } from "./events.js";
 import {
   continuedThread,
@@ -62,6 +63,8 @@ export interface MemoService {
     threadId?: string | undefined;
     /** The preset the client picked (`memo/presets.ts`): an unknown id is the default; none is the conversation's last (newest live memo, else the thread's), else the default. */
     preset?: string | undefined;
+    /** Files the memo's conversation in this topic (404 when unknown; ignored for an existing memo). Without it a continuation stays where its thread is. */
+    topicId?: string | undefined;
   }): {
     memo: Memo;
     created: boolean;
@@ -80,6 +83,8 @@ export interface MemoService {
     text: string;
     threadId?: string | undefined;
     preset?: string | undefined;
+    /** As for `createMemo`. */
+    topicId?: string | undefined;
     images?: MemoImage[] | undefined;
     language?: string | undefined;
   }): { memo: Memo; created: boolean };
@@ -123,6 +128,8 @@ export interface MemoService {
     thread?: boolean | undefined;
     /** One row per conversation (see `MemoStore.listMemos`); `conversations` then says which listed memos stand for one, by memo id. */
     collapse?: boolean | undefined;
+    /** Only the memos filed in this topic. */
+    topic?: string | undefined;
   }): {
     memos: Memo[];
     nextCursor: string | null;
@@ -209,6 +216,8 @@ export function createMemoService(deps: {
   replyAsks?: Pick<ReplyAsks, "onTurn" | "drop" | "withdraw"> | undefined;
   /** The configured model presets; absent, a memo carries none and Hermes is asked for no model. */
   presets?: Presets | undefined;
+  /** Files a new memo into the topic it names; absent, `topicId` is 503 `unavailable`. */
+  topics?: Pick<TopicService, "assertExists" | "file"> | undefined;
 }): MemoService {
   const {
     store,
@@ -220,7 +229,21 @@ export function createMemoService(deps: {
     hermes = false,
     replyAsks,
     presets,
+    topics,
   } = deps;
+
+  /** 404 for a topic that does not exist, before anything is created: a replay of an existing memo never asks. */
+  const assertTopic = (id: string, topicId: string | undefined) => {
+    if (topicId === undefined || store.getMemo(id)) return;
+    configured(topics, "topics").assertExists(topicId);
+  };
+
+  /** A new memo goes into its topic in the same tick as its creation (nothing runs between the two synchronous writes); the memo is read back filed. */
+  const fileNew = (memo: Memo, topicId: string | undefined): Memo => {
+    if (topicId === undefined) return memo;
+    configured(topics, "topics").file({ topicId, memoId: memo.id });
+    return store.getMemo(memo.id) ?? memo;
+  };
 
   /**
    * The preset id a memo is stored with. A named preset that is not configured is the default (logged); none named is the preset
@@ -337,13 +360,14 @@ export function createMemoService(deps: {
   return {
     maxSegmentBytes,
 
-    createMemo({ id, mode, device, startedAt, threadId, preset }) {
+    createMemo({ id, mode, device, startedAt, threadId, preset, topicId }) {
       if (!UUID.test(id)) throw new MemoError("bad_request", "id must be a UUID");
       if (!MEMO_MODES.includes(mode)) throw new MemoError("bad_request", `unknown mode ${mode}`);
       if (Number.isNaN(Date.parse(startedAt))) {
         throw new MemoError("bad_request", "startedAt must be an ISO timestamp");
       }
       assertCanContinue({ id, mode, threadId });
+      assertTopic(id, topicId);
       const result = store.createMemo({
         id,
         mode,
@@ -359,12 +383,24 @@ export function createMemoService(deps: {
         assertSameThread(result.memo, threadId);
         return result;
       }
-      events.publish(memoEvent({ memo: result.memo, step: null, clock }));
+      const memo = fileNew(result.memo, topicId);
+      events.publish(memoEvent({ memo, step: null, clock }));
       if (threadId !== undefined) replyAsks?.onTurn({ threadId, memoId: id });
-      return result;
+      return { memo, created: true };
     },
 
-    createTextMemo({ id, mode, device, startedAt, text, threadId, preset, images = [], language }) {
+    createTextMemo({
+      id,
+      mode,
+      device,
+      startedAt,
+      text,
+      threadId,
+      preset,
+      topicId,
+      images = [],
+      language,
+    }) {
       if (!UUID.test(id)) throw new MemoError("bad_request", "id must be a UUID");
       if (!MEMO_MODES.includes(mode)) throw new MemoError("bad_request", `unknown mode ${mode}`);
       if (Number.isNaN(Date.parse(startedAt))) {
@@ -385,6 +421,7 @@ export function createMemoService(deps: {
         throw new MemoError("bad_request", `text exceeds ${MAX_TEXT_CHARS} characters`);
       }
       assertCanContinue({ id, mode, threadId });
+      assertTopic(id, topicId);
       const result = store.createTextMemo({
         id,
         mode,
@@ -410,10 +447,11 @@ export function createMemoService(deps: {
         if (!same) throw new MemoError("conflict", `memo ${id} already exists with another body`);
         return result;
       }
-      events.publish(memoEvent({ memo: result.memo, step: null, clock }));
+      const filed = fileNew(result.memo, topicId);
+      events.publish(memoEvent({ memo: filed, step: null, clock }));
       if (threadId !== undefined) replyAsks?.onTurn({ threadId, memoId: id });
       void drive(id);
-      return result;
+      return { memo: filed, created: true };
     },
 
     async putSegment({ id, index, bytes }) {
@@ -569,7 +607,18 @@ export function createMemoService(deps: {
       };
     },
 
-    list({ limit = DEFAULT_LIMIT, cursor, q, kind, state, favorite, archived, thread, collapse }) {
+    list({
+      limit = DEFAULT_LIMIT,
+      cursor,
+      q,
+      kind,
+      state,
+      favorite,
+      archived,
+      thread,
+      collapse,
+      topic,
+    }) {
       // A kind with nothing left after normalising names no memo: the filter still applies, and matches none.
       const wanted = kind === undefined ? undefined : (normalizeKind(kind) ?? "");
       const page = store.listMemos({
@@ -582,6 +631,7 @@ export function createMemoService(deps: {
         archived,
         thread,
         collapse,
+        topic,
       });
       const conversations = new Map<string, Conversation>();
       if (collapse) {

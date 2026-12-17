@@ -43,6 +43,11 @@
     "threadId": {
       "minLength": 1,
       "type": "string"
+    },
+    "topicId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
     }
   },
   "required": [

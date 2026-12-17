@@ -14,6 +14,7 @@ import type { PartialReply, ProgressEvent } from "../memo/progress.js";
 import type { ToolStep } from "../memo/step-label.js";
 import type { MemoDetail, ThreadDetail } from "../memo/service.js";
 import type { Device } from "../ports/devices.js";
+import type { TopicView } from "../topic/topic.js";
 
 // The wire format is camelCase (docs/TDD.md §3). Every response shape is spelled out here, in
 // the one file, so a domain rename can never change a contract by accident.
@@ -58,6 +59,8 @@ export const memoJson = (memo: Memo) => ({
       height: image.height,
     })),
   }),
+  ...(memo.topicId !== null && { topicId: memo.topicId }),
+  ...(memo.suggestedTopicId !== null && { suggestedTopic: memo.suggestedTopicId }),
   done: memo.done,
   favorite: memo.favorite,
   archived: memo.archivedAt !== null,
@@ -215,3 +218,12 @@ export const pinListJson = (pin: PinView) => ({
 });
 
 export const pinJson = (pin: PinView) => ({ ...pinListJson(pin), content: pin.request.content });
+
+export const topicJson = (topic: TopicView) => ({
+  id: topic.id,
+  name: topic.name,
+  emoji: topic.emoji,
+  order: topic.order,
+  count: topic.count,
+  lastActivityAt: topic.lastActivityAt,
+});
