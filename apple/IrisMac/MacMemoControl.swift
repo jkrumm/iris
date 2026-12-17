@@ -1,8 +1,9 @@
 import Foundation
 
-/// Every control the Mac offers on a memo, in the detail toolbar and in the row's context menu, with the tooltip (`.help`) that
-/// says what it does and what it acts on. One table, so a control cannot ship without its tooltip: the views read `help`, and a
-/// test walks `allCases`.
+/// Every control the Mac offers on a memo, in the detail toolbar and in the row's context menu, with the tooltip that says what it
+/// is (`title`), what it does and what it acts on (`help`, one sentence) and the key that does the same (`shortcut`). One table, so
+/// a control cannot ship without its tooltip: the toolbar and the row's buttons read `tip` (`MacTip`), a context-menu entry reads
+/// `help` as the system tooltip, and a test walks `allCases`.
 enum MacMemoControl: CaseIterable {
   case readReply, stopReply, readSummary, readFull
   case playRecording, stopRecording
@@ -68,6 +69,74 @@ enum MacMemoControl: CaseIterable {
     case .notDone:
       String(localized: "Mark this memo as not done", comment: "Tooltip of Not done")
     }
+  }
+
+  /// The tooltip's first line: the control's name, short enough for one line.
+  var title: String {
+    switch self {
+    case .readReply, .readSummary, .readFull:
+      String(localized: "Read reply aloud", comment: "Tooltip title of the speaker menu")
+    case .stopReply:
+      String(localized: "Stop reply", comment: "Tooltip title of the speaker button while the reply speaks")
+    case .playRecording:
+      String(localized: "Play recording", comment: "Tooltip title: plays what the user said")
+    case .stopRecording:
+      String(localized: "Stop recording", comment: "Tooltip title: stops the user's recording")
+    case .continueRecording:
+      String(localized: "Continue recording", comment: "Tooltip title of the toolbar's Continue recording")
+    case .copyMenu:
+      String(localized: "Copy", comment: "Tooltip title of the toolbar's Copy menu")
+    case .copyTranscript, .copyTranscriptNow, .copyTranscriptSection, .copyTranscriptRow:
+      String(localized: "Copy transcript", comment: "Tooltip title of a Copy of the transcript")
+    case .copyReply, .copyReplyNow:
+      String(localized: "Copy reply", comment: "Tooltip title of a Copy of the reply")
+    case .retryMenu:
+      String(localized: "Retry", comment: "Tooltip title of the Retry menu")
+    case .details:
+      String(localized: "Details", comment: "Tooltip title of the Details button")
+    case .favorite:
+      String(localized: "Favorite", comment: "Tooltip title of Favorite")
+    case .unfavorite:
+      String(localized: "Unfavorite", comment: "Tooltip title of Unfavorite")
+    case .archive:
+      String(localized: "Archive", comment: "Tooltip title of Archive")
+    case .unarchive:
+      String(localized: "Unarchive", comment: "Tooltip title of Unarchive")
+    case .delete:
+      String(localized: "Delete", comment: "Tooltip title of Delete")
+    case .done:
+      String(localized: "Done", comment: "Tooltip title of Done")
+    case .notDone:
+      String(localized: "Not done", comment: "Tooltip title of Not done")
+    }
+  }
+
+  /// The key that does the same, where the window binds one: Delete on the selected row.
+  var shortcut: String? {
+    switch self {
+    case .delete: "⌫"
+    default: nil
+    }
+  }
+
+  /// The rich tooltip; `disabledBecause` says why the control cannot be used right now.
+  func tip(disabledBecause: String? = nil) -> MacTip {
+    MacTip(title, help, shortcut: shortcut, disabledBecause: disabledBecause)
+  }
+
+  /// The tooltip of a Retry of one failed step: it names the step.
+  static func retryTip(from step: String, disabledBecause: String? = nil) -> MacTip {
+    MacTip(retryMenu.title, retry(from: step), disabledBecause: disabledBecause)
+  }
+
+  /// Why Retry is off while one runs.
+  static var retryRunning: String {
+    String(localized: "A retry is already running.", comment: "Tooltip of Retry while a retry runs")
+  }
+
+  /// Why Delete is off while the memo is being deleted.
+  static var deleteRunning: String {
+    String(localized: "This memo is already being deleted.", comment: "Tooltip of Delete while the delete runs")
   }
 
   /// Retry of a single failed step names the step.

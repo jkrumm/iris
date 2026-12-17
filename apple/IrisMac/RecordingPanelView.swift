@@ -75,12 +75,9 @@ struct RecordingPanelView: View {
     }
   }
 
-  /// `.panel .btn.stop`: the one red element. The key that stops the take is its tooltip and VoiceOver hint.
+  /// `.panel .btn.stop`: the one red element. The key that stops the take is on its tooltip.
   private var stopButton: some View {
-    let hint = shortcut().map {
-      String(localized: "\($0) to stop", comment: "Recording panel: the key that stops the take, e.g. ⌃⌥M")
-    }
-    return Button {
+    Button {
       model.stop()
     } label: {
       Image(systemName: "stop.fill")
@@ -92,9 +89,13 @@ struct RecordingPanelView: View {
     }
     .buttonStyle(.plain)
     .keyboardShortcut(.defaultAction)
-    .help(hint ?? String(localized: "Stop", comment: "Ends the running take and sends it"))
+    .macTip(
+      MacTip(
+        String(localized: "Stop", comment: "Ends the running take and sends it"),
+        String(localized: "Stop the take and send it", comment: "Tooltip of Stop on the recording panel"),
+        shortcut: shortcut() ?? "↩")
+    )
     .accessibilityLabel(String(localized: "Stop", comment: "Ends the running take and sends it"))
-    .accessibilityHint(hint ?? "")
     .accessibilityIdentifier("mac.recording.stop")
   }
 
@@ -112,7 +113,11 @@ struct RecordingPanelView: View {
         .contentShape(.circle)
     }
     .buttonStyle(.plain)
-    .help(String(localized: "Cancel", comment: "Drops the running take"))
+    .macTip(
+      MacTip(
+        String(localized: "Cancel", comment: "Drops the running take"),
+        String(localized: "Drop the take; nothing is sent", comment: "Tooltip of Cancel on the recording panel"))
+    )
     .accessibilityLabel(String(localized: "Cancel", comment: "Drops the running take"))
     .accessibilityIdentifier("mac.recording.cancel")
   }
@@ -154,7 +159,20 @@ struct RecordingPanelView: View {
     .buttonStyle(.plain)
     .menuIndicator(.hidden)
     .disabled(inputs.count < 2)
-    .help(name)
+    .macTip(
+      MacTip(
+        String(localized: "Microphone", comment: "Recording panel microphone picker"),
+        name.isEmpty
+          ? ""
+          : String(
+            localized: "Recording from \(name)",
+            comment: "Tooltip of the recording panel's microphone picker; the argument is the device's name"),
+        disabledBecause: inputs.count < 2 && !name.isEmpty
+          ? String(
+            localized: "\(name) is the only microphone connected.",
+            comment: "Tooltip of the recording panel's microphone picker with one input")
+          : nil)
+    )
     .accessibilityLabel(String(localized: "Microphone", comment: "Recording panel microphone picker"))
     .accessibilityValue(name)
     .accessibilityIdentifier("mac.recording.microphone")
@@ -173,16 +191,23 @@ struct RecordingPanelView: View {
           Button(String(localized: "Open Settings", comment: "Opens the Microphone privacy settings")) {
             Self.openMicrophoneSettings()
           }
-          .help(
-            String(
-              localized: "Open the Microphone privacy settings in System Settings",
-              comment: "Tooltip of Open Settings in the recording panel")
+          .macTip(
+            MacTip(
+              String(localized: "Open Settings", comment: "Opens the Microphone privacy settings"),
+              String(
+                localized: "Open the Microphone privacy settings in System Settings",
+                comment: "Tooltip of Open Settings in the recording panel"))
           )
           .accessibilityIdentifier("mac.recording.open-settings")
         }
         Button(String(localized: "Close", comment: "Closes the recording panel's message")) { model.cancel() }
           .keyboardShortcut(.cancelAction)
-          .help(String(localized: "Close this message", comment: "Tooltip of Close on a recording panel message"))
+          .macTip(
+            MacTip(
+              String(localized: "Close", comment: "Closes the recording panel's message"),
+              String(localized: "Close this message", comment: "Tooltip of Close on a recording panel message"),
+              shortcut: "⎋")
+          )
           .accessibilityIdentifier("mac.recording.close")
       }
     }

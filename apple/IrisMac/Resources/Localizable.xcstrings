@@ -232,17 +232,6 @@
         }
       }
     },
-    "Record a take and get its transcript only (⇧⌘T)" : {
-      "comment" : "Tooltip of the toolbar's Transcribe",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aufnahme machen und nur das Transkript erhalten (⇧⌘T)"
-          }
-        }
-      }
-    },
     "Stop the take and transcribe it" : {
       "comment" : "Tooltip of the toolbar's Transcribe while a take runs",
       "localizations" : {
@@ -648,16 +637,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spätere Antwort"
-          }
-        }
-      }
-    },
-    "%@ to stop" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ zum Stoppen"
           }
         }
       }
@@ -3517,6 +3496,226 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "A retry is already running." : {
+      "comment" : "Tooltip of Retry while a retry runs",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es läuft bereits ein neuer Versuch."
+          }
+        }
+      }
+    },
+    "This memo is already being deleted." : {
+      "comment" : "Tooltip of Delete while the delete runs",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Memo wird bereits gelöscht."
+          }
+        }
+      }
+    },
+    "Record a take and get its transcript only" : {
+      "comment" : "Tooltip of the toolbar's Transcribe",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Aufnahme machen und nur ihr Transkript erhalten"
+          }
+        }
+      }
+    },
+    "Stop the take and send it" : {
+      "comment" : "Tooltip of Stop on the recording panel",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Aufnahme beenden und senden"
+          }
+        }
+      }
+    },
+    "Drop the take; nothing is sent" : {
+      "comment" : "Tooltip of Cancel on the recording panel",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Aufnahme verwerfen; nichts wird gesendet"
+          }
+        }
+      }
+    },
+    "Recording from %@" : {
+      "comment" : "Tooltip of the recording panel's microphone picker; the argument is the device's name",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme über %@"
+          }
+        }
+      }
+    },
+    "%@ is the only microphone connected." : {
+      "comment" : "Tooltip of the recording panel's microphone picker with one input",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist das einzige angeschlossene Mikrofon."
+          }
+        }
+      }
+    },
+    "Reload the list and the open conversation (last update %@)" : {
+      "comment" : "Tooltip of the refresh button; the argument is the time of the last update",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste und offenes Gespräch neu laden (letztes Update %@)"
+          }
+        }
+      }
+    },
+    "Attach a file, or the picture on the pasteboard" : {
+      "comment" : "Tooltip of the composer's plus button",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Datei anhängen oder das Bild aus der Zwischenablage"
+          }
+        }
+      }
+    },
+    "The memo is being sent." : {
+      "comment" : "Tooltip of the composer's buttons while it sends",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Memo wird gerade gesendet."
+          }
+        }
+      }
+    },
+    "Record a voice memo for Hermes" : {
+      "comment" : "Tooltip of the composer's microphone",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Sprachmemo für Hermes aufnehmen"
+          }
+        }
+      }
+    },
+    "Record your reply to this conversation by voice" : {
+      "comment" : "Tooltip of the composer's microphone in a conversation",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Antwort in diesem Gespräch per Sprache aufnehmen"
+          }
+        }
+      }
+    },
+    "Send the text to Hermes as your reply" : {
+      "comment" : "Tooltip of the composer's send in a conversation",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den Text als deine Antwort an Hermes senden"
+          }
+        }
+      }
+    },
+    "Type something to send first." : {
+      "comment" : "Tooltip of the composer's send while the field is empty",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe zuerst etwas, das gesendet werden soll."
+          }
+        }
+      }
+    },
+    "A check for updates is already running." : {
+      "comment" : "Tooltip of Check for Updates while it runs",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Suche nach Updates läuft bereits."
+          }
+        }
+      }
+    },
+    "Start a take that Hermes acts on (model: %@)" : {
+      "comment" : "Tooltip of the popover's Hermes take button; the argument is the model's name",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Aufnahme starten, auf die Hermes reagiert (Modell: %@)"
+          }
+        }
+      }
+    },
+    "Type a question first." : {
+      "comment" : "Tooltip of the quick-ask send while the line is empty",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe zuerst eine Frage."
+          }
+        }
+      }
+    },
+    "Show the questions agents ask you and their pinned cards (%lld open)" : {
+      "comment" : "Tooltip of the sidebar's Agents; the argument is the number of open questions",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Fragen der Agenten an dich und ihre angepinnten Karten zeigen (%lld offen)"
+          }
+        }
+      }
+    },
+    "The text is longer than a memo may be." : {
+      "comment" : "Tooltip of Send while the text is over the limit",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Text ist länger, als ein Memo sein darf."
+          }
+        }
+      }
+    },
+    "A picture is still being prepared." : {
+      "comment" : "Tooltip of Send while a picture is prepared",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Bild wird noch vorbereitet."
           }
         }
       }

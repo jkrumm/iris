@@ -9,6 +9,7 @@ struct MacMemoRow: View {
   let model: HistoryModel
   let memo: Memo
   @State private var hovering = false
+  @State private var overCopy = false
 
   private var showsCopy: Bool { hovering && memo.macRowCopyText != nil }
 
@@ -54,17 +55,24 @@ struct MacMemoRow: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .help(String(localized: "Open this memo in the main window", comment: "Tooltip of a memo row in the popover"))
+    // Not over the Copy button: its own tooltip speaks there.
+    .help(
+      overCopy
+        ? "" : String(localized: "Open this memo in the main window", comment: "Tooltip of a memo row in the popover")
+    )
     // A transcript row copies without opening the memo: the button takes the time's place while the pointer is over the row.
     .overlay(alignment: .topTrailing) {
       if showsCopy {
-        MacRowCopyButton(root: root, memo: memo)
+        MacRowCopyButton(root: root, memo: memo, onHover: { overCopy = $0 })
           .foregroundStyle(Theme.Ink.muted)
           .padding(.horizontal, Theme.Spacing.menuRowHorizontal)
           .padding(.vertical, Theme.Spacing.menuRowVertical)
       }
     }
-    .onHover { hovering = $0 }
+    .onHover {
+      hovering = $0
+      if !$0 { overCopy = false }
+    }
     .accessibilityIdentifier("mac.history.row")
     .contextMenu { MacMemoContextMenu(actions: MacMemoActions(root: root, model: model), memo: memo) }
   }

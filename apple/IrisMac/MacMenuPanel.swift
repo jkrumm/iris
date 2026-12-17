@@ -50,7 +50,7 @@ struct MacConnectionLine: View {
       Text(verbatim: status.title)
         .themeFont(.caption)
         .foregroundStyle(Theme.Ink.faint)
-        .help(status.hint ?? "")
+        .macTip(status.hint.map { MacTip(status.title, $0) })
         .accessibilityIdentifier("mac.status")
     }
     .padding(.horizontal, Theme.Spacing.menuRowHorizontal)

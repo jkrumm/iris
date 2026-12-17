@@ -108,7 +108,25 @@ struct MacComposerBar: View {
     AttachmentMenu(size: Theme.Spacing.macComposerButtonSize, isEnabled: root.isConfigured && !model.isSending) {
       attachmentRequest = $0
     }
-    .help(String(localized: "Add a picture", comment: "Tooltip of the composer's plus button"))
+    .macTip(
+      MacTip(
+        String(localized: "Add a picture", comment: "Tooltip of the composer's plus button"),
+        String(
+          localized: "Attach a file, or the picture on the pasteboard",
+          comment: "Tooltip of the composer's plus button"),
+        disabledBecause: unavailableReason)
+    )
+  }
+
+  /// Why the composer's buttons are off: the connection is missing, or a memo is on its way.
+  private var unavailableReason: String? {
+    guard root.isConfigured else {
+      return String(localized: "Connect Iris in Settings first.", comment: "Composer placeholder without a connection")
+    }
+    guard !model.isSending else {
+      return String(localized: "The memo is being sent.", comment: "Tooltip of the composer's buttons while it sends")
+    }
+    return nil
   }
 
   private var microphone: some View {
@@ -122,10 +140,20 @@ struct MacComposerBar: View {
     }
     .buttonStyle(.plain)
     .disabled(!root.isConfigured)
-    .help(
-      model.threadId == nil
-        ? String(localized: "Talk to Hermes", comment: "Composer: starts a voice memo for Hermes")
-        : String(localized: "Reply by voice", comment: "Composer: records a spoken reply in the conversation")
+    .macTip(
+      MacTip(
+        model.threadId == nil
+          ? String(localized: "Talk to Hermes", comment: "Composer: starts a voice memo for Hermes")
+          : String(localized: "Reply by voice", comment: "Composer: records a spoken reply in the conversation"),
+        model.threadId == nil
+          ? String(localized: "Record a voice memo for Hermes", comment: "Tooltip of the composer's microphone")
+          : String(
+            localized: "Record your reply to this conversation by voice",
+            comment: "Tooltip of the composer's microphone in a conversation"),
+        shortcut: root.hotkey.shortcutDescription,
+        disabledBecause: root.isConfigured
+          ? nil
+          : String(localized: "Connect Iris in Settings first.", comment: "Composer placeholder without a connection"))
     )
     .accessibilityLabel(
       model.threadId == nil
@@ -178,7 +206,17 @@ struct MacComposerBar: View {
       }
     }
     .disabled(!model.canSend || !root.isConfigured)
-    .help(String(localized: "Send to Hermes", comment: "Composer: sends the text to Hermes"))
+    .macTip(
+      MacTip(
+        String(localized: "Send to Hermes", comment: "Composer: sends the text to Hermes"),
+        model.threadId == nil
+          ? String(localized: "Send the text to Hermes as a new memo", comment: "Tooltip of the composer's send")
+          : String(
+            localized: "Send the text to Hermes as your reply",
+            comment: "Tooltip of the composer's send in a conversation"),
+        shortcut: "↩",
+        disabledBecause: sendUnavailableReason)
+    )
     .accessibilityLabel(Text("Send to Hermes", comment: "Composer: sends the text to Hermes"))
     .accessibilityIdentifier("mac.composer.send")
     .background {
@@ -188,6 +226,14 @@ struct MacComposerBar: View {
         .opacity(0)
         .accessibilityHidden(true)
     }
+  }
+
+  private var sendUnavailableReason: String? {
+    unavailableReason
+      ?? model.macSendBlockedReason(
+        whenEmpty: String(
+          localized: "Type something to send first.",
+          comment: "Tooltip of the composer's send while the field is empty"))
   }
 
   private var sendFace: some View {
@@ -287,5 +333,22 @@ struct MacComposerBar: View {
     let count = model.characterCount
     let limit = CreateTextMemoRequest.maxTextCharacters
     return String(localized: "\(count) of \(limit) characters", comment: "Composer counter near the limit")
+  }
+}
+
+extension ComposerModel {
+  /// Why Send is off, by its cause, for its tooltip; nil when Send works (or the model is sending, which the caller names).
+  func macSendBlockedReason(whenEmpty empty: String) -> String? {
+    guard !canSend, !isSending else { return nil }
+    if isOverLimit {
+      return String(
+        localized: "The text is longer than a memo may be.", comment: "Tooltip of Send while the text is over the limit"
+      )
+    }
+    if tray.preparing > 0 {
+      return String(
+        localized: "A picture is still being prepared.", comment: "Tooltip of Send while a picture is prepared")
+    }
+    return empty
   }
 }

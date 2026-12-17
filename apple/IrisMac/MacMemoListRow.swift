@@ -9,6 +9,7 @@ struct MacMemoListRow: View {
   let root: MacCompositionRoot
   let memo: Memo
   @State private var hovering = false
+  @State private var overCopy = false
 
   var body: some View {
     HStack(alignment: .top, spacing: Theme.Spacing.cozy) {
@@ -31,7 +32,7 @@ struct MacMemoListRow: View {
           // A transcript row copies from the list, in addition to the context menu: the button takes the flags' place while the
           // pointer is over the row, in a slot of its own height, so the row does not move.
           if hovering, memo.macRowCopyText != nil {
-            MacRowCopyButton(root: root, memo: memo).macRowInk(Theme.Ink.muted)
+            MacRowCopyButton(root: root, memo: memo, onHover: { overCopy = $0 }).macRowInk(Theme.Ink.muted)
           } else {
             if !memo.images.isEmpty {
               Image(systemName: "photo").accessibilityHidden(true)
@@ -55,10 +56,16 @@ struct MacMemoListRow: View {
     .opacity(memo.done ? 0.6 : 1)
     .frame(minHeight: Theme.Spacing.macRowMinHeight, alignment: .topLeading)
     .padding(.vertical, Theme.Spacing.macRowVertical)
-    .onHover { hovering = $0 }
+    .onHover {
+      hovering = $0
+      if !$0 { overCopy = false }
+    }
+    // Not over the Copy button: its own tooltip speaks there.
     .help(
-      String(
-        localized: "Show this memo in the detail column", comment: "Tooltip of a memo row in the main window's list")
+      overCopy
+        ? ""
+        : String(
+          localized: "Show this memo in the detail column", comment: "Tooltip of a memo row in the main window's list")
     )
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("mac.list.row")

@@ -23,9 +23,11 @@ struct MacSidebarFilter: View {
           }
           .buttonStyle(.link)
           .macFont(.caption)
-          .help(
-            String(
-              localized: "Show all kinds and states again", comment: "Tooltip of Clear in the sidebar's filter")
+          .macTip(
+            MacTip(
+              String(localized: "Clear", comment: "Sidebar: removes the kind and state filter"),
+              String(
+                localized: "Show all kinds and states again", comment: "Tooltip of Clear in the sidebar's filter"))
           )
           .accessibilityIdentifier("mac.sidebar.filter.clear")
         }
@@ -99,7 +101,7 @@ struct MacFilterChip: View {
       .contentShape(.capsule)
     }
     .buttonStyle(.plain)
-    .help(help)
+    .macTip(MacTip(title, help))
     .accessibilityAddTraits(isOn ? .isSelected : [])
   }
 }
@@ -123,15 +125,19 @@ struct MacTranscribeButton: View {
       }
     }
     .keyboardShortcut("t", modifiers: [.command, .shift])
-    .help(
+    .macTip(
       recording
-        ? String(
-          localized: "Stop the take and transcribe it", comment: "Tooltip of the toolbar's Transcribe while a take runs"
-        )
-        : String(
-          localized: "Record a take and get its transcript only (⇧⌘T)",
-          comment: "Tooltip of the toolbar's Transcribe"
-        )
+        ? MacTip(
+          String(localized: "Stop", comment: "Stops the take"),
+          String(
+            localized: "Stop the take and transcribe it",
+            comment: "Tooltip of the toolbar's Transcribe while a take runs"),
+          shortcut: "⇧⌘T")
+        : MacTip(
+          String(localized: "Transcribe", comment: "Starts a transcript-only take from the main window's toolbar"),
+          String(
+            localized: "Record a take and get its transcript only", comment: "Tooltip of the toolbar's Transcribe"),
+          shortcut: "⇧⌘T")
     )
     .accessibilityIdentifier(recording ? "mac.toolbar.stop" : "mac.toolbar.transcribe")
   }

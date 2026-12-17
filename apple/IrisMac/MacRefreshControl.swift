@@ -29,12 +29,24 @@ struct MacRefreshControl: View {
           .symbolEffect(.rotate, options: .repeat(.continuous), isActive: isLoading)
       }
       .keyboardShortcut("r")
-      .help(
-        String(localized: "Reload the list and the open conversation", comment: "Tooltip of the refresh button")
+      .macTip(
+        MacTip(
+          String(localized: "Refresh", comment: "The refresh button"), sentence, shortcut: "⌘R")
       )
       .accessibilityLabel(Text("Refresh", comment: "The refresh button"))
       .accessibilityIdentifier("mac.refresh")
     }
+  }
+
+  /// What the button does, and when the list last heard from the server.
+  private var sentence: String {
+    guard let heardAt = root.history.freshAsOf else {
+      return String(localized: "Reload the list and the open conversation", comment: "Tooltip of the refresh button")
+    }
+    return String(
+      localized:
+        "Reload the list and the open conversation (last update \(heardAt.formatted(date: .omitted, time: .shortened)))",
+      comment: "Tooltip of the refresh button; the argument is the time of the last update")
   }
 
   private var isLoading: Bool {

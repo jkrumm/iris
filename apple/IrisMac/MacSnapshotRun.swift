@@ -120,6 +120,7 @@
       await writeConversationPlayer()
       await writeSpeakerMenu()
       await writeToolbarStrips()
+      await writeTooltips()
       await writeShellStates()
       // The memo with a run's steps: waterfall, copy rows, tools, ids.
       await writeDetails(memoID: replyMemoID, names: [("window-details", .aqua), ("window-details-dark", .darkAqua)])
@@ -252,6 +253,51 @@
           window.orderFrontRegardless()
           try? await Task.sleep(for: .seconds(1))
           write(window, as: "window-toolbar-detail-\(kind)\(suffix)", chrome: false)
+          window.close()
+        }
+      }
+    }
+
+    /// The tooltip beside the control it belongs to, light and dark: a toolbar icon, a disabled one, one with a key, and a long German
+    /// text that wraps at 260 pt. The tooltip is drawn in place (no hover on a host with no display); the panel, the delay and the
+    /// placement are covered by the unit tests.
+    private func writeTooltips() async {
+      let cases: [(name: String, symbol: String, tip: MacTip)] = [
+        ("icon", "info.circle", MacMemoControl.details.tip()),
+        ("disabled", "trash", MacMemoControl.delete.tip(disabledBecause: MacMemoControl.deleteRunning)),
+        (
+          "shortcut", "square.and.pencil",
+          MacTip("New memo", "Open the New memo page in the main window", shortcut: "⌘N")
+        ),
+        (
+          "long-de", "doc.on.doc",
+          MacTip(
+            "Transkript kopieren",
+            "Kopiert das gesamte Transkript dieses Memos, auch jede später angehängte Aufnahme, als reinen Text in die Zwischenablage.",
+            shortcut: "⇧⌘C")
+        ),
+      ]
+      for (name, symbol, tip) in cases {
+        for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
+          let host = NSHostingView(
+            rootView: VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+              Image(systemName: symbol)
+                .foregroundStyle(Theme.Ink.primary)
+                .frame(width: 28, height: 28)
+                .background(Theme.Surface.subtle, in: .rect(cornerRadius: Theme.Radius.control))
+              MacTooltipView(tip: tip)
+            }
+            .padding(Theme.Spacing.inset)
+            .background(Theme.Surface.background))
+          host.appearance = NSAppearance(named: appearance)
+          host.frame = NSRect(origin: .zero, size: host.fittingSize)
+          let window = Self.standaloneWindow(
+            contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+          window.appearance = NSAppearance(named: appearance)
+          window.contentView = host
+          window.orderFrontRegardless()
+          try? await Task.sleep(for: .seconds(0.5))
+          write(window, as: "tooltip-\(name)\(suffix)", chrome: false)
           window.close()
         }
       }

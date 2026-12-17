@@ -51,7 +51,12 @@ struct MacHomePage: View {
           hint: updater.availableVersion.map {
             String(localized: "Version \($0) available", comment: "Update badge; the argument is the version number")
           } ?? "",
-          emphasized: updater.availableVersion != nil
+          emphasized: updater.availableVersion != nil,
+          disabledBecause: updater.canCheckForUpdates
+            ? nil
+            : String(
+              localized: "A check for updates is already running.",
+              comment: "Tooltip of Check for Updates while it runs")
         ) { updater.checkForUpdates() }
         .disabled(!updater.canCheckForUpdates)
       }
@@ -110,9 +115,12 @@ struct MacHomePage: View {
         .modifier(TakeButtonStyle(prominent: true))
       }
       .buttonStyle(.plain)
-      .help(
-        String(
-          localized: "Stop the running take and send it", comment: "Tooltip of the popover's Stop while a take runs")
+      .macTip(
+        MacTip(
+          String(localized: "Stop", comment: "Stops the take"),
+          String(
+            localized: "Stop the running take and send it", comment: "Tooltip of the popover's Stop while a take runs"),
+          shortcut: root.hotkey.shortcutDescription)
       )
       .accessibilityIdentifier("mac.record")
     } else {
@@ -127,9 +135,11 @@ struct MacHomePage: View {
           .modifier(TakeButtonStyle(prominent: false))
         }
         .buttonStyle(.plain)
-        .help(
-          String(
-            localized: "Start a take and get its transcript only", comment: "Tooltip of the popover's Transcribe")
+        .macTip(
+          MacTip(
+            String(localized: "Transcribe", comment: "Starts a transcript-only take from the menu-bar panel"),
+            String(
+              localized: "Start a take and get its transcript only", comment: "Tooltip of the popover's Transcribe"))
         )
         .accessibilityIdentifier("mac.record.transcribe")
         Button {
@@ -145,13 +155,26 @@ struct MacHomePage: View {
           .modifier(TakeButtonStyle(prominent: true))
         }
         .buttonStyle(.plain)
-        .help(
-          String(
-            localized: "Start a take that Hermes acts on", comment: "Tooltip of the popover's Hermes take button")
+        .macTip(
+          MacTip(
+            String(localized: "Hermes", comment: "Starts a take Hermes acts on, from the menu-bar panel"),
+            hermesSentence,
+            shortcut: root.hotkey.shortcutDescription)
         )
         .accessibilityIdentifier("mac.record")
       }
     }
+  }
+
+  /// What the Hermes button starts, and the model the take runs on when the server offers a choice.
+  private var hermesSentence: String {
+    guard let preset = root.recording.shownPreset else {
+      return String(
+        localized: "Start a take that Hermes acts on", comment: "Tooltip of the popover's Hermes take button")
+    }
+    return String(
+      localized: "Start a take that Hermes acts on (model: \(preset.label))",
+      comment: "Tooltip of the popover's Hermes take button; the argument is the model's name")
   }
 
   @ViewBuilder private var recent: some View {
@@ -163,9 +186,11 @@ struct MacHomePage: View {
           .multilineTextAlignment(.center)
         Button(String(localized: "Set Up Iris", comment: "Opens the onboarding window")) { root.showOnboarding() }
           .buttonStyle(.borderedProminent)
-          .help(
-            String(
-              localized: "Open the setup window to connect Iris to the server", comment: "Tooltip of Set Up Iris")
+          .macTip(
+            MacTip(
+              String(localized: "Set Up Iris", comment: "Opens the onboarding window"),
+              String(
+                localized: "Open the setup window to connect Iris to the server", comment: "Tooltip of Set Up Iris"))
           )
           .accessibilityIdentifier("mac.menu.connect")
       }
@@ -199,6 +224,8 @@ struct MacMenuLine: View {
   let hint: String
   /// The hint is a notice (an update is waiting), not a key: it shows in the accent colour.
   var emphasized = false
+  /// Set while the line cannot be used: the tooltip says why.
+  var disabledBecause: String?
   let action: () -> Void
   @State private var hovering = false
 
@@ -215,7 +242,7 @@ struct MacMenuLine: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .help(help)
+    .macTip(MacTip(title, help, shortcut: emphasized || hint.isEmpty ? nil : hint, disabledBecause: disabledBecause))
     .onHover { hovering = $0 }
     .accessibilityIdentifier(id)
   }
@@ -267,9 +294,16 @@ private struct MacQuickAsk: View {
         }
         .buttonStyle(.plain)
         .disabled(!composer.canSend)
-        .help(
-          String(
-            localized: "Send the question to Hermes as a new memo", comment: "Tooltip of the popover's quick-ask send")
+        .macTip(
+          MacTip(
+            String(localized: "Send to Hermes", comment: "Composer: sends the text to Hermes"),
+            String(
+              localized: "Send the question to Hermes as a new memo", comment: "Tooltip of the popover's quick-ask send"
+            ),
+            shortcut: "↩",
+            disabledBecause: composer.macSendBlockedReason(
+              whenEmpty: String(
+                localized: "Type a question first.", comment: "Tooltip of the quick-ask send while the line is empty")))
         )
         .accessibilityLabel(Text("Send to Hermes", comment: "Composer: sends the text to Hermes"))
         .accessibilityIdentifier("mac.menu.ask.send")
@@ -328,16 +362,20 @@ private struct MacQuickAnswer: View {
         Button(String(localized: "Open in window", comment: "Popover: continues the quick answer in the main window")) {
           root.openQuickAnswerInWindow()
         }
-        .help(
-          String(
-            localized: "Continue this answer in the main window", comment: "Tooltip of the popover's Open in window")
+        .macTip(
+          MacTip(
+            String(localized: "Open in window", comment: "Popover: continues the quick answer in the main window"),
+            String(
+              localized: "Continue this answer in the main window", comment: "Tooltip of the popover's Open in window"))
         )
         .accessibilityIdentifier("mac.menu.ask.open")
         Spacer()
         Button(String(localized: "Done", comment: "Popover: dismisses the quick answer")) { root.dismissQuickAnswer() }
-          .help(
-            String(
-              localized: "Dismiss this quick answer", comment: "Tooltip of the popover's Done on a quick answer")
+          .macTip(
+            MacTip(
+              String(localized: "Done", comment: "Popover: dismisses the quick answer"),
+              String(
+                localized: "Dismiss this quick answer", comment: "Tooltip of the popover's Done on a quick answer"))
           )
           .accessibilityIdentifier("mac.menu.ask.dismiss")
       }

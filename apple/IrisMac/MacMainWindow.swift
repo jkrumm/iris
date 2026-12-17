@@ -28,7 +28,14 @@ struct MacMainWindow: View {
           }
           .keyboardShortcut("n")
           .macToolbarInk()
-          .help(String(localized: "New memo", comment: "Main window toolbar: opens the New memo page"))
+          .macTip(
+            MacTip(
+              String(localized: "New memo", comment: "Main window toolbar: opens the New memo page"),
+              String(
+                localized: "Open the New memo page in the main window",
+                comment: "Tooltip of the popover's New memo line"),
+              shortcut: "⌘N")
+          )
           .accessibilityIdentifier("mac.toolbar.new-memo")
         }
         ToolbarItem(placement: .navigation) { MacTranscribeButton(root: root).macToolbarInk() }

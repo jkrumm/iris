@@ -13,9 +13,7 @@ struct MacSidebar: View {
         row(
           .agents, String(localized: "Agents", comment: "Sidebar item: questions and pinned cards from agents"),
           "questionmark.bubble",
-          help: String(
-            localized: "Show the questions agents ask you and their pinned cards",
-            comment: "Tooltip of the sidebar's Agents"),
+          help: agentsHelp,
           badge: root.agents.openCount > 0 ? root.agents.openCount.formatted() : nil)
       }
       Section(String(localized: "Library", comment: "Sidebar section")) {
@@ -55,6 +53,19 @@ struct MacSidebar: View {
     .accessibilityIdentifier("mac.sidebar")
   }
 
+  /// What Agents holds, and how many questions wait for an answer.
+  private var agentsHelp: String {
+    let open = root.agents.openCount
+    guard open > 0 else {
+      return String(
+        localized: "Show the questions agents ask you and their pinned cards",
+        comment: "Tooltip of the sidebar's Agents")
+    }
+    return String(
+      localized: "Show the questions agents ask you and their pinned cards (\(open) open)",
+      comment: "Tooltip of the sidebar's Agents; the argument is the number of open questions")
+  }
+
   private func row(
     _ scope: MacLibraryScope, _ title: String, _ systemImage: String, help: String, badge: String? = nil
   ) -> some View {
@@ -74,7 +85,7 @@ struct MacSidebar: View {
       Image(systemName: systemImage).macRowInk(Theme.Ink.secondary)
     }
     .tag(scope)
-    .help(help)
+    .macTip(MacTip(title, help))
     .accessibilityIdentifier("mac.sidebar.\(String(describing: scope))")
   }
 
@@ -99,7 +110,7 @@ struct MacSidebar: View {
       Text(verbatim: status.title)
         .macFont(.caption)
         .foregroundStyle(Theme.Ink.muted)
-        .help(status.hint ?? "")
+        .macTip(status.hint.map { MacTip(status.title, $0) })
       Spacer(minLength: 0)
     }
     .padding(.horizontal, Theme.Spacing.cozy)

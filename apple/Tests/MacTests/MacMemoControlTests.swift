@@ -14,6 +14,25 @@ struct MacMemoControlTests {
     #expect(!MacMemoControl.retry(from: "Summarize").isEmpty)
   }
 
+  @Test("every control has a one-line title, and its tip carries the title, the sentence and the key")
+  func everyControlHasATitle() {
+    for control in MacMemoControl.allCases {
+      #expect(!control.title.isEmpty)
+      #expect(control.title.count <= 28)
+      #expect(!control.title.hasSuffix("."))
+      #expect(control.shortcut?.isEmpty != true)
+      let tip = control.tip()
+      #expect(tip.title == control.title)
+      #expect(tip.sentence == control.help)
+      #expect(tip.shortcut == control.shortcut)
+      #expect(tip.disabledBecause == nil)
+    }
+    #expect(
+      MacMemoControl.delete.tip(disabledBecause: MacMemoControl.deleteRunning).explanation
+        == MacMemoControl.deleteRunning)
+    #expect(MacMemoControl.retryTip(from: "Summarize").sentence == MacMemoControl.retry(from: "Summarize"))
+  }
+
   @Test("only a transcript memo with a transcript offers Copy on its row")
   @MainActor func rowCopy() async {
     let api = FakeAPIClient()

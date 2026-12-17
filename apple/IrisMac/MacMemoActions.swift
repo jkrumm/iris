@@ -187,6 +187,8 @@ struct MacRowStatusMark: View {
 struct MacRowCopyButton: View {
   let root: MacCompositionRoot
   let memo: Memo
+  /// Tells the row when the pointer is over the button, so the row's own tooltip stays quiet there and nowhere else.
+  var onHover: (Bool) -> Void = { _ in }
   @State private var requests = 0
   @State private var copied = false
 
@@ -206,7 +208,8 @@ struct MacRowCopyButton: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .help(MacMemoControl.copyTranscriptRow.help)
+    .macTip(MacMemoControl.copyTranscriptRow.tip())
+    .onHover { onHover($0) }
     // The copy and its confirmation run in the view's task, so a row that leaves the list takes them along.
     .task(id: requests) {
       guard requests > 0, let text = await root.wholeTranscript(of: memo) else { return }
