@@ -803,7 +803,10 @@ describe("GET /v1/memos/:id partialReply", () => {
     expect(await detail()).not.toHaveProperty("partialReply");
 
     const turn = progress.begin(id);
-    turn.onProgress({ type: "tool", tool: "terminal" });
+    turn.onProgress({
+      type: "step",
+      step: { step: 1, tool: "terminal", state: "started", title: "Terminal" },
+    });
     expect(await detail()).not.toHaveProperty("partialReply");
 
     turn.onProgress({ type: "text", delta: "\n\nOn it" });

@@ -1,5 +1,6 @@
 import type { MemoMode, ThreadUpsert } from "../memo/memo.js";
 import type { PresetRequest } from "../memo/presets.js";
+import type { ToolStep } from "../memo/step-label.js";
 
 /** What Hermes reported for the turn beyond its reply: the ```iris block (absent or invalid = none) and the tools it used. */
 export interface DeliveryMeta {
@@ -9,10 +10,16 @@ export interface DeliveryMeta {
   headline: string | null;
   /** Tool names of the turn, deduplicated in first-seen order and capped (`normalizeActions`). */
   actions: string[];
+  /** What the agent did, step by step (`memo/step-label.ts`): the tools it ran with their title, detail, state and duration, and its own lines between them. At most `STEPS_MAX`. */
+  steps: ToolStep[];
 }
 
-/** Live progress of a running turn: the destination's text as it sent it (fence and all), or the name of a tool it started (same rule as `DeliveryMeta.actions`). */
-export type DeliveryProgress = { type: "text"; delta: string } | { type: "tool"; tool: string };
+/**
+ * Live progress of a running turn: the destination's text as it sent it (fence and all), or a step of the agent's work. A step is
+ * reported when it starts and again when it is done or failed, with the same `step` number (its `tool` follows the rule of
+ * `DeliveryMeta.actions`).
+ */
+export type DeliveryProgress = { type: "text"; delta: string } | { type: "step"; step: ToolStep };
 
 export interface Delivery {
   /** Where the message landed: the Hermes session id. */

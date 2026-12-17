@@ -27,7 +27,10 @@ function streamingDestination(opts: { failFirst?: boolean } = {}): Destination &
     },
     async deliver(params) {
       calls += 1;
-      params.onProgress?.({ type: "tool", tool: "fake_search" });
+      params.onProgress?.({
+        type: "step",
+        step: { step: 1, tool: "fake_search", state: "started", title: "Fake search" },
+      });
       if (opts.failFirst && calls === 1) {
         params.onProgress?.({ type: "text", delta: "\n\nhalf" });
         throw new Error("hermes down");

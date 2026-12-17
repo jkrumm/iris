@@ -11,6 +11,7 @@ import {
   type ThreadMessage,
 } from "../memo/memo.js";
 import type { PartialReply, ProgressEvent } from "../memo/progress.js";
+import type { ToolStep } from "../memo/step-label.js";
 import type { MemoDetail, ThreadDetail } from "../memo/service.js";
 import type { Device } from "../ports/devices.js";
 
@@ -86,7 +87,7 @@ export const detailJson = (
   { memo, steps, segmentCount }: MemoDetail,
   partialReply: PartialReply | null = null,
 ) => ({
-  ...memoJson(memo),
+  ...withActivity(memo),
   segmentCount,
   steps: steps.map(stepJson),
   ...(partialReply && { partialReply }),
@@ -111,7 +112,7 @@ const messageJson = (message: ThreadMessage) => ({
 
 export const threadDetailJson = ({ thread, memos, messages }: ThreadDetail) => ({
   thread: threadJson(thread),
-  memos: memos.map(memoJson),
+  memos: memos.map(withActivity),
   messages: messages.map(messageJson),
 });
 
@@ -131,10 +132,26 @@ export const deltaJson = (event: Extract<ProgressEvent, { type: "delta" }>) => (
   text: event.text,
 });
 
+/** One step of a turn on the wire; `step` numbers it, a step's later states repeat the number. `tool` is what shipped clients read. */
+const toolStepJson = (step: ToolStep) => ({
+  step: step.step,
+  tool: step.tool,
+  state: step.state,
+  title: step.title,
+  ...(step.detail !== undefined && { detail: step.detail }),
+  ...(step.ms !== undefined && { ms: step.ms }),
+});
+
 export const activityJson = (event: Extract<ProgressEvent, { type: "activity" }>) => ({
   id: event.id,
   attempt: event.attempt,
-  tool: event.tool,
+  ...toolStepJson(event),
+});
+
+/** `activity` is on a memo's detail and on a conversation's memos, never on a list: omitted, not empty, without steps. */
+const withActivity = (memo: Memo) => ({
+  ...memoJson(memo),
+  ...(memo.activity.length > 0 && { activity: memo.activity.map(toolStepJson) }),
 });
 
 /** Token presence, never the tokens: a registration response is not a place to echo credentials. */

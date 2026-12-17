@@ -374,4 +374,9 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE memos ADD COLUMN preset TEXT;
   ALTER TABLE threads ADD COLUMN preset TEXT;
   `,
+  // The steps of a memo's turn (`memo/step-label.ts`) as a JSON array: title, detail, state and duration of each tool the agent ran.
+  // NULL: the row is from before steps were kept, or `act` has not run.
+  `
+  ALTER TABLE memos ADD COLUMN activity_json TEXT;
+  `,
 ];

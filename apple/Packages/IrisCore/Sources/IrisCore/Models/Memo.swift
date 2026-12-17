@@ -141,6 +141,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
   public var kind: String?
   /// The tools Hermes ran for the memo; empty when none, never `null` on the wire, omitted then.
   public var actions: [String]
+  /// What the agent did in the turn, step by step; on a memo's detail and a conversation's memos, empty (and omitted on the wire) otherwise.
+  public var activity: [AgentStep]
   /// User flags (swipe actions), always on the wire. None of them changes the pipeline; `done` dims a row.
   public var done: Bool
   public var favorite: Bool
@@ -182,6 +184,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     conversation: MemoConversation? = nil,
     kind: String? = nil,
     actions: [String] = [],
+    activity: [AgentStep] = [],
     isTyped: Bool = false,
     done: Bool = false,
     favorite: Bool = false,
@@ -213,6 +216,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     self.conversation = conversation
     self.kind = kind
     self.actions = actions
+    self.activity = activity
     self.isTyped = isTyped
     self.done = done
     self.favorite = favorite
@@ -227,7 +231,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     case id, mode, device, startedAt, state, failedStep, error, segmentCount, audioSeconds, transcript, route
     case destinationRef, replyText, replyBlocks, replyArtifacts, replyAsk, summary, transcriptGist, threadId, createdAt,
       updatedAt
-    case done, favorite, archived, deletedAt, purgeAt, kind, actions, conversation
+    case done, favorite, archived, deletedAt, purgeAt, kind, actions, activity, conversation
     case isTyped = "typed"
   }
 
@@ -255,6 +259,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     conversation = try container.decodeIfPresent(MemoConversation.self, forKey: .conversation)
     kind = try container.decodeIfPresent(String.self, forKey: .kind)
     actions = try container.decodeIfPresent([String].self, forKey: .actions) ?? []
+    activity = try container.decodeIfPresent([AgentStep].self, forKey: .activity) ?? []
     isTyped = try container.decodeIfPresent(Bool.self, forKey: .isTyped) ?? false
     // Always sent by a server with flags; a missing key (an older server) reads as unset.
     done = try container.decodeIfPresent(Bool.self, forKey: .done) ?? false
@@ -298,6 +303,28 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     try container.encode(updatedAt, forKey: .updatedAt)
     try container.encodeIfPresent(kind, forKey: .kind)
     if !actions.isEmpty { try container.encode(actions, forKey: .actions) }
+    if !activity.isEmpty { try container.encode(activity, forKey: .activity) }
+  }
+}
+
+/// One step of what the agent did in a turn: a tool it ran (`tool` is the same name as in `actions`) or, as `commentary`, a line of its
+/// own between tools. `title` and `detail` are made by the server (never a path, an argument value or a secret); `ms` is how long the tool
+/// ran. `state` is `started`, `done` or `failed`, kept as the server wrote it so a state added later still decodes.
+public struct AgentStep: Codable, Hashable, Sendable {
+  public var step: Int
+  public var tool: String
+  public var state: String
+  public var title: String
+  public var detail: String?
+  public var ms: Int?
+
+  public init(step: Int, tool: String, state: String, title: String, detail: String? = nil, ms: Int? = nil) {
+    self.step = step
+    self.tool = tool
+    self.state = state
+    self.title = title
+    self.detail = detail
+    self.ms = ms
   }
 }
 

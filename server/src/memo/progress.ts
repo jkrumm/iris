@@ -1,5 +1,6 @@
 import { log } from "../telemetry/log.js";
 import type { DeliveryProgress } from "../ports/destination.js";
+import type { ToolStep } from "./step-label.js";
 
 /**
  * What a running `act` shows clients before its reply is stored. A bus of its own, never `MemoEvents`: those drive the
@@ -7,7 +8,7 @@ import type { DeliveryProgress } from "../ports/destination.js";
  */
 export type ProgressEvent =
   | { type: "delta"; id: string; attempt: number; seq: number; text: string }
-  | { type: "activity"; id: string; attempt: number; tool: string };
+  | ({ type: "activity"; id: string; attempt: number } & ToolStep);
 
 export interface PartialReply {
   attempt: number;
@@ -148,8 +149,8 @@ export function createReplyProgress(opts: { intervalMs?: number } = {}): ReplyPr
       return {
         onProgress(p) {
           if (turn.ended) return;
-          if (p.type === "tool") {
-            publish({ type: "activity", id, attempt, tool: p.tool });
+          if (p.type === "step") {
+            publish({ type: "activity", id, attempt, ...p.step });
             return;
           }
           raw += p.delta;

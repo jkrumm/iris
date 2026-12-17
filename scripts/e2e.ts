@@ -61,7 +61,15 @@ async function waitHealthy(base: string) {
 
 interface SseEvent {
   event: string;
-  data: { id?: string; text?: string; tool?: string; attempt?: number; seq?: number };
+  data: {
+    id?: string;
+    text?: string;
+    tool?: string;
+    state?: string;
+    title?: string;
+    attempt?: number;
+    seq?: number;
+  };
 }
 
 /** Opens `GET /v1/events` and records every event until `stop()`; resolves once the server sent `ready`. */
@@ -179,6 +187,11 @@ function assertStreamed(events: SseEvent[], id: string) {
   assert(text === FAKE_REPLY, `the deltas add up to the reply (got ${JSON.stringify(text)})`);
   const tools = events.filter((e) => e.event === "memo.activity" && e.data.id === id);
   assert(tools.length >= 1, "a memo.activity event arrived");
+  const states = tools.map((e) => e.data.state);
+  assert(
+    states.includes("started") && states.includes("done") && tools.every((e) => e.data.title),
+    `a step is reported when it starts and when it ends, with a title (got ${states.join(",")})`,
+  );
   out(`e2e: streamed ${deltas.length} deltas for memo ${id}`);
 }
 

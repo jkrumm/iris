@@ -117,11 +117,13 @@ describe("createReplyProgress", () => {
   it("activity events are immediate and unthrottled", () => {
     const { progress, events } = collect(1000);
     const turn = progress.begin("m1");
-    turn.onProgress({ type: "tool", tool: "a" });
-    turn.onProgress({ type: "tool", tool: "b" });
+    const a = { step: 1, tool: "a", state: "started", title: "A" } as const;
+    const b = { step: 1, tool: "a", state: "done", title: "A", ms: 5 } as const;
+    turn.onProgress({ type: "step", step: a });
+    turn.onProgress({ type: "step", step: b });
     expect(events).toEqual([
-      { type: "activity", id: "m1", attempt: 1, tool: "a" },
-      { type: "activity", id: "m1", attempt: 1, tool: "b" },
+      { type: "activity", id: "m1", attempt: 1, ...a },
+      { type: "activity", id: "m1", attempt: 1, ...b },
     ]);
     expect(progress.partial("m1")).toBeNull();
   });
@@ -147,7 +149,9 @@ describe("createReplyProgress", () => {
       throw new Error("boom");
     });
     progress.subscribe((e) => seen.push(e));
-    progress.begin("m1").onProgress({ type: "tool", tool: "x" });
+    progress
+      .begin("m1")
+      .onProgress({ type: "step", step: { step: 1, tool: "x", state: "started", title: "X" } });
     expect(seen).toHaveLength(1);
   });
 });

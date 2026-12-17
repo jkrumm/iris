@@ -8,6 +8,7 @@ import {
   type MemoMode,
 } from "../memo/memo.js";
 import { estimateTurnCostUsd } from "../memo/pricing.js";
+import { createStepTracker, type ToolLabelRule } from "../memo/step-label.js";
 import type { PresetRequest } from "../memo/presets.js";
 import type {
   Delivery,
@@ -151,7 +152,15 @@ const SessionCounters = z.object({
 // `tool.started` frames carry the tool's name and its arguments at the top level (hermes-agent `gateway/platforms/api_server.py`,
 // `_tool_progress`). The arguments are read for one tool only: `skill_view`, whose `name` is the skill Hermes loaded.
 const AssistantDelta = z.object({ delta: z.string() });
-const ToolStarted = z.object({ tool_name: z.string(), args: z.unknown().optional() });
+const ToolStarted = z.object({
+  tool_name: z.string(),
+  args: z.unknown().optional(),
+  preview: z.string().nullish(),
+});
+// `tool.completed` and `tool.failed` name the tool only: their `args` and `preview` are null (docs/research/2026-11-hermes-frames.md).
+const ToolEnded = z.object({ tool_name: z.string() });
+// `assistant.commentary`: the agent's own words between tool calls.
+const Commentary = z.object({ text: z.string() });
 
 /** The skill whose load every Iris turn starts with: not something Hermes did for the memo. */
 const IRIS_SKILL = "iris";
@@ -195,6 +204,10 @@ export interface HermesDestinationOptions {
   fetch?: typeof fetch;
   /** Aborts the chat turn when Hermes sends no bytes for this long (default 5 min). */
   idleMs?: number;
+  /** Plain words for known tool calls (`IRIS_TOOL_LABELS`); none: every step is titled by the rules in `memo/step-label.ts`. */
+  toolLabels?: readonly ToolLabelRule[] | undefined;
+  /** Milliseconds, for the duration of a step; default `performance.now`. */
+  now?: () => number;
 }
 
 /** Hermes names a pre-stream failure in an OpenAI error envelope; anything else is truncated. */
@@ -497,6 +510,10 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
         let sawToken = false;
         let sawDone = false;
         const toolNames: string[] = [];
+        const tracker = createStepTracker({
+          ...(opts.toolLabels && { rules: opts.toolLabels }),
+          ...(opts.now && { now: opts.now }),
+        });
         const shape = frameShape();
         // A throwing callback must never break the delivery: logged once per turn.
         let progressFailed = false;
@@ -544,11 +561,34 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
               }
             } else if (frame.event === "tool.started") {
               const started = ToolStarted.safeParse(parseData(frame));
-              const action = started.success ? actionOf(started.data) : null;
-              if (action !== null) {
-                toolNames.push(action);
-                progress({ type: "tool", tool: action });
+              if (started.success) {
+                const raw = started.data.tool_name;
+                const action = actionOf(started.data);
+                if (action !== null) toolNames.push(action);
+                const step = tracker.start({
+                  raw,
+                  call:
+                    action === null
+                      ? null
+                      : {
+                          raw,
+                          tool: action,
+                          args: started.data.args,
+                          preview: started.data.preview,
+                        },
+                });
+                if (step) progress({ type: "step", step });
               }
+            } else if (frame.event === "tool.completed" || frame.event === "tool.failed") {
+              const ended = ToolEnded.safeParse(parseData(frame));
+              const step = ended.success
+                ? tracker.end({ raw: ended.data.tool_name, failed: frame.event === "tool.failed" })
+                : null;
+              if (step) progress({ type: "step", step });
+            } else if (frame.event === "assistant.commentary") {
+              const said = Commentary.safeParse(parseData(frame));
+              const step = said.success ? tracker.comment(said.data.text) : null;
+              if (step) progress({ type: "step", step });
             } else if (frame.event === "error") {
               const failed = ErrorEvent.safeParse(parseData(frame));
               throw new Error(`hermes error: ${failed.success ? failed.data.message : frame.data}`);
@@ -596,6 +636,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
           kind: parsed.meta?.kind ?? null,
           headline: parsed.meta?.headline ?? null,
           actions,
+          steps: tracker.steps(),
         };
         log("hermes.frames", { memo_id: memoId, ...shape.fields() });
         log("hermes.delivered", {
@@ -603,6 +644,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
           reply_chars: parsed.reply.length,
           kind: meta.kind,
           actions: actions.length,
+          steps: meta.steps.length,
         });
         return {
           ref: sessionId,

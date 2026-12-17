@@ -90,6 +90,25 @@ struct LiveTurnsTests {
     #expect(live.turn(for: "n")?.shownText == "fresh")
   }
 
+  @Test("a step's end and a line between tools add no row; only a start does")
+  func stepStates() {
+    var live = LiveTurns()
+    func step(_ tool: String, _ state: String?) -> ServerEvent {
+      .memoActivity(MemoActivity(id: "m", attempt: 1, tool: tool, step: 1, state: state, title: tool))
+    }
+    live.apply(step("terminal", "started"))
+    live.apply(step("terminal", "done"))
+    live.apply(step("commentary", "done"))
+    live.apply(step("web", "started"))
+    live.apply(step("web", "failed"))
+    live.apply(step("terminal", nil))
+    #expect(live.turn(for: "m")?.tools == ["terminal", "web", "terminal"])
+    // The first event of a turn that adds no row still opens the turn.
+    var other = LiveTurns()
+    other.apply(step("commentary", "done"))
+    #expect(other.turn(for: "m")?.tools == [])
+  }
+
   @Test("activity comes before text; tools keep their order, repeats included")
   func tools() {
     var live = LiveTurns()

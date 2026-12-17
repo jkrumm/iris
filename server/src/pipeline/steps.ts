@@ -185,6 +185,7 @@ export function createStepHandlers(deps: {
             kind: delivery.meta?.kind ?? null,
             hermesHeadline: delivery.meta?.headline ?? null,
             actions: delivery.meta?.actions ?? [],
+            activity: delivery.meta?.steps ?? [],
           },
           usage: delivery.costEstimated
             ? { ...(delivery.usage as object | undefined), ...costNote(delivery) }

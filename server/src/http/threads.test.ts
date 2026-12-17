@@ -127,6 +127,36 @@ describe("GET /v1/threads", () => {
   });
 });
 
+describe("the steps of a turn on the wire", () => {
+  it("are on a memo's detail and a conversation's memos, never on a list", async () => {
+    const ctx = setup();
+    const id = await say(ctx, { text: "what is a mutex?" });
+    const steps = [
+      { step: 1, tool: "fake_search", state: "done", title: "Fake search", ms: 40 },
+      { step: 2, tool: "fake_write", state: "done", title: "Fake write", ms: 25 },
+    ];
+
+    const detail = (await (await call(ctx.app, { path: `/v1/memos/${id}` })).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(detail["activity"]).toEqual(steps);
+    // The pipeline's own steps keep their name and shape.
+    expect(Array.isArray(detail["steps"]) && detail["steps"].length).toBeGreaterThan(0);
+
+    const thread = (await (await call(ctx.app, { path: `/v1/threads/${id}` })).json()) as {
+      memos: Record<string, unknown>[];
+    };
+    expect(thread.memos[0]?.["activity"]).toEqual(steps);
+
+    const list = (await (await call(ctx.app, { path: "/v1/memos" })).json()) as {
+      items: Record<string, unknown>[];
+    };
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).not.toHaveProperty("activity");
+  });
+});
+
 describe("GET /v1/threads/:id", () => {
   it("returns the thread, its memos oldest first and the conversation built from them", async () => {
     const ctx = setup();

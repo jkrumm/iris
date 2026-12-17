@@ -61,6 +61,10 @@ export const FAKE_META: DeliveryMeta = {
   kind: "note",
   headline: "Hermes headline",
   actions: ["fake_search", "fake_write"],
+  steps: [
+    { step: 1, tool: "fake_search", state: "done", title: "Fake search", ms: 40 },
+    { step: 2, tool: "fake_write", state: "done", title: "Fake write", ms: 25 },
+  ],
 };
 
 /**
@@ -91,7 +95,10 @@ export function fakeDestination(
         ...options.result,
       };
       if (stream && params.onProgress) {
-        params.onProgress({ type: "tool", tool: stream.tool ?? "fake_search" });
+        const tool = stream.tool ?? "fake_search";
+        const step = { step: 1, tool, state: "started" as const, title: tool };
+        params.onProgress({ type: "step", step });
+        params.onProgress({ type: "step", step: { ...step, state: "done", ms: 10 } });
         for (const [i, chunk] of stream.chunks.entries()) {
           if (i > 0) await new Promise((resolve) => setTimeout(resolve, stream.gapMs));
           params.onProgress({ type: "text", delta: i === 0 ? `\n\n${chunk}` : chunk });

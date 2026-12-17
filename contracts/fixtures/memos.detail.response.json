@@ -79,5 +79,35 @@
   "actions": [
     "todo_add",
     "calendar_search"
+  ],
+  "activity": [
+    {
+      "step": 1,
+      "tool": "calendar_search",
+      "state": "done",
+      "title": "Calendar search",
+      "ms": 620
+    },
+    {
+      "step": 2,
+      "tool": "terminal",
+      "state": "failed",
+      "title": "Liest deine Mails",
+      "detail": "reports mail list",
+      "ms": 1260
+    },
+    {
+      "step": 3,
+      "tool": "commentary",
+      "state": "done",
+      "title": "The mail tool failed, the calendar is enough."
+    },
+    {
+      "step": 4,
+      "tool": "todo_add",
+      "state": "done",
+      "title": "Todo add",
+      "ms": 95
+    }
   ]
 }

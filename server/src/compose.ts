@@ -63,6 +63,7 @@ export type ComposeEnv = Partial<
     | "AGW_API_SECRET"
     | "HERMES_URL"
     | "HERMES_TOKEN"
+    | "IRIS_TOOL_LABELS"
     | "FACTORY_URL"
     | "FACTORY_READ_TOKEN"
     | "FACTORY_CONSOLE_URL"
@@ -161,7 +162,11 @@ export function compose(deps: {
     // Hermes is the one destination; `act` is degraded without it.
     destination: choose<Destination>("act", fakes?.destination, () =>
       env.HERMES_URL && env.HERMES_TOKEN
-        ? createHermesDestination({ baseUrl: env.HERMES_URL, token: env.HERMES_TOKEN })
+        ? createHermesDestination({
+            baseUrl: env.HERMES_URL,
+            token: env.HERMES_TOKEN,
+            toolLabels: env.IRIS_TOOL_LABELS,
+          })
         : undefined,
     ),
     summarizer: choose<Summarizer>("summarize", fakes?.summarizer, () =>

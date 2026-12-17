@@ -47,10 +47,17 @@ const OPTIONAL_KEYS = [
   "replyBlocks",
   "replyArtifacts",
   "partialReply",
+  "activity",
 ];
 
 /** Validates `value` against `schema` and compares its keys with each fixture (default: all of them). */
-function conforms(params: { schema: string; value: unknown; fixtures?: string[] }) {
+function conforms(params: {
+  schema: string;
+  value: unknown;
+  fixtures?: string[];
+  /** Keys that may be absent on either side for this call only (a key name that other shapes hold as required, like `detail`). */
+  optional?: string[];
+}) {
   const { schema, value } = params;
   const validate = contracts.validators.get(schema);
   if (!validate) throw new Error(`no schema ${schema}`);
@@ -60,7 +67,11 @@ function conforms(params: { schema: string; value: unknown; fixtures?: string[] 
   for (const f of against) {
     expect([
       f.stem,
-      ...keyDifferences({ live: value, fixture: f.value, optionalKeys: OPTIONAL_KEYS }),
+      ...keyDifferences({
+        live: value,
+        fixture: f.value,
+        optionalKeys: [...OPTIONAL_KEYS, ...(params.optional ?? [])],
+      }),
     ]).toEqual([f.stem]);
   }
   return value;
@@ -898,7 +909,17 @@ describe("GET /v1/events", () => {
     const reader = (stream.body as ReadableStream<Uint8Array>).getReader();
 
     const turn = progress.begin(crypto.randomUUID());
-    turn.onProgress({ type: "tool", tool: "terminal" });
+    turn.onProgress({
+      type: "step",
+      step: {
+        step: 2,
+        tool: "terminal",
+        state: "done",
+        title: "Liest deine Mails",
+        detail: "reports mail list",
+        ms: 840,
+      },
+    });
     turn.onProgress({ type: "text", delta: "\n\nOn it" });
     turn.end();
     await call(app, {
@@ -927,7 +948,9 @@ describe("GET /v1/events", () => {
     expect(new Set(frames.map((f) => f.event))).toEqual(new Set(events.map((e) => e.name)));
     for (const frame of frames) {
       const schema = events.find((e) => e.name === frame.event)?.schema ?? "";
-      conforms({ schema, value: JSON.parse(frame.data) });
+      // A step has a detail and a duration only when it has something to say: the fixtures show both cases.
+      const optional = schema === "events.memo-activity" ? ["detail", "ms"] : [];
+      conforms({ schema, value: JSON.parse(frame.data), optional });
     }
     expect(frames[0]).toEqual({ event: "ready", data: "{}" });
   });

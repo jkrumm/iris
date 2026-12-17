@@ -76,6 +76,13 @@ else
   print -u2 "iris: ERROR $DOOR_TOKENS missing or unreadable — starting DEGRADED without STT/TTS."
 fi
 
+# Plain words for the agent's tool calls (IRIS_TOOL_LABELS, server/src/memo/step-label.ts): the real tool names stay out of this public
+# repo, in an untracked file. A bad value fails the start with its reason on stderr.
+TOOL_LABELS="$HOME/.config/iris/tool-labels.json"
+if [[ -r "$TOOL_LABELS" ]]; then
+  export IRIS_TOOL_LABELS="$(<"$TOOL_LABELS")"
+fi
+
 # HERMES_URL is composed here: the host is a secret, the port is not.
 exec "$SECRETS_RUN" run --env-file="$TPL_BASE" --env-file="$TPL_MINI" "${OTEL_ARGS[@]}" -- \
   /bin/zsh -c 'export HERMES_URL="http://${HERMES_HOST}:${HERMES_PORT}"; exec bun run src/index.ts'

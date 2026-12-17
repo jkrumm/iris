@@ -94,6 +94,18 @@ struct SSEParserTests {
     let activity = try ServerEvent.decode(
       SSEEvent(event: "memo.activity", data: #"{"id":"m1","attempt":2,"tool":"terminal"}"#))
     #expect(activity == .memoActivity(MemoActivity(id: "m1", attempt: 2, tool: "terminal")))
+    let step = try ServerEvent.decode(
+      SSEEvent(
+        event: "memo.activity",
+        data:
+          #"{"id":"m1","attempt":2,"step":3,"tool":"terminal","state":"done","title":"Liest deine Mails","detail":"reports mail list","ms":840}"#
+      ))
+    #expect(
+      step
+        == .memoActivity(
+          MemoActivity(
+            id: "m1", attempt: 2, tool: "terminal", step: 3, state: "done", title: "Liest deine Mails",
+            detail: "reports mail list", ms: 840)))
     #expect(throws: APIError.self) {
       try ServerEvent.decode(SSEEvent(event: "memo.delta", data: #"{"id":"m1"}"#))
     }

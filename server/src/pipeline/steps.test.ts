@@ -292,6 +292,7 @@ describe("act", () => {
         kind: "note",
         hermesHeadline: "Hermes headline",
         actions: ["fake_search", "fake_write"],
+        activity: FAKE_META.steps,
       },
       usage: { turns: 1 },
       costUsd: 0.1,

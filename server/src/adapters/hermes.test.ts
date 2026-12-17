@@ -1,7 +1,10 @@
 import { describe, expect, it } from "bun:test";
+import { z } from "zod";
+import { activityJson } from "../http/serialize.js";
 import { requestOf } from "../memo/presets.js";
 import { captureLogs, testPresets } from "../memo/test-support.js";
 import type { MemoMode } from "../memo/memo.js";
+import type { ToolLabelRule } from "../memo/step-label.js";
 import type { DeliveryProgress } from "../ports/destination.js";
 import { transientKind } from "../ports/transient.js";
 import { SpanStatusCode } from "basalt-server/telemetry";
@@ -64,6 +67,8 @@ function fakeHermes(opts: {
   chat: (init: RequestInit) => Response | Promise<Response>;
   /** What `GET /api/sessions/{id}` answers, one entry per read in order (the read before the turn, then the one after); 404 once used up. */
   sessions?: Record<string, unknown>[];
+  toolLabels?: ToolLabelRule[];
+  now?: () => number;
 }) {
   const calls: Call[] = [];
   const reads: Call[] = [];
@@ -96,6 +101,8 @@ function fakeHermes(opts: {
     token: "test-token",
     fetch: fakeFetch,
     ...(opts.idleMs !== undefined ? { idleMs: opts.idleMs } : {}),
+    ...(opts.toolLabels && { toolLabels: opts.toolLabels }),
+    ...(opts.now && { now: opts.now }),
   });
   return { calls, reads, destination };
 }
@@ -127,7 +134,7 @@ describe("hermes destination", () => {
       ref: MEMO_ID,
       replyText: "Done, milk is on the list.",
       thread: { id: MEMO_ID, kind: "hermes", title: "buy milk" },
-      meta: { kind: null, headline: null, actions: [] },
+      meta: { kind: null, headline: null, actions: [], steps: [] },
       usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
     });
 
@@ -723,6 +730,7 @@ describe("hermes destination, the iris block and tools", () => {
       kind: "task",
       headline: "Buy milk",
       actions: [],
+      steps: [],
     });
   });
 
@@ -794,7 +802,7 @@ describe("hermes destination, the iris block and tools", () => {
     ];
     for (const [content, reason] of cases) {
       const { result, lines } = await captureLogs(() => run([completed(content), done]));
-      expect(result.meta).toEqual({ kind: null, headline: null, actions: [] });
+      expect(result.meta).toEqual({ kind: null, headline: null, actions: [], steps: [] });
       const invalid = lines.filter((l) => l["event"] === "hermes.meta_invalid");
       expect(invalid).toHaveLength(1);
       expect(invalid[0]).toMatchObject({ memo_id: MEMO_ID, reason });
@@ -914,8 +922,11 @@ describe("hermes destination, progress", () => {
       (p) => seen.push(p),
     );
     expect(seen).toEqual([
-      { type: "tool", tool: "capture" },
-      { type: "tool", tool: "terminal" },
+      {
+        type: "step",
+        step: { step: 1, tool: "capture", state: "started", title: "Skill", detail: "capture" },
+      },
+      { type: "step", step: { step: 2, tool: "terminal", state: "started", title: "Terminal" } },
     ]);
   });
 
@@ -1076,5 +1087,276 @@ describe("hermes destination: model presets", () => {
       .catch((err: unknown) => err);
     expect(String(failure)).toContain("hermes model switch failed: 500 lock refused");
     expect(calls.map((c) => c.url.split("/").at(-1))).toEqual(["model"]);
+  });
+});
+
+describe("hermes destination, steps", () => {
+  const ended = (event: "tool.completed" | "tool.failed", tool: string) =>
+    frame(event, { message_id: "m1", tool_name: tool, preview: null, args: null });
+  const started = (tool: string, args: unknown, preview: string | null = null) =>
+    toolStarted({ message_id: "m1", tool_name: tool, preview, args });
+  const commentary = (text: unknown, already = false) =>
+    frame("assistant.commentary", { message_id: "m1", text, already_streamed: already });
+
+  /** A clock that moves 100 ms per reading, so a step's duration is the number of readings between its two frames. */
+  const ticking = () => {
+    let t = 0;
+    return () => (t += 100);
+  };
+
+  const run = async (
+    chunks: string[],
+    extra: { toolLabels?: ToolLabelRule[]; onProgress?: (p: DeliveryProgress) => void } = {},
+  ) => {
+    const { destination } = fakeHermes({
+      chat: () => sseResponse(chunks),
+      now: ticking(),
+      ...(extra.toolLabels && { toolLabels: extra.toolLabels }),
+    });
+    return destination.deliver({
+      memoId: MEMO_ID,
+      transcript: "buy milk",
+      mode: "auto",
+      ...(extra.onProgress && { onProgress: extra.onProgress }),
+    });
+  };
+
+  it("turns a recorded turn into steps with title, detail, state and duration, live and stored", async () => {
+    const seen: DeliveryProgress[] = [];
+    const delivery = await run(
+      [
+        frame("run.started", {}),
+        started("skill_view", { name: "iris" }),
+        ended("tool.completed", "skill_view"),
+        started(
+          "terminal",
+          {
+            command:
+              "cd ~/work && FACTORY_CALLER=agent builder read flow --format json | head -c 900",
+            timeout: 60,
+          },
+          "builder read flow --format json",
+        ),
+        ended("tool.completed", "terminal"),
+        started("web_search", { query: "swift 6.4 release date" }),
+        ended("tool.completed", "web_search"),
+        completed("Done."),
+        runCompleted,
+        done,
+      ],
+      { onProgress: (p) => seen.push(p) },
+    );
+    expect(delivery.meta?.steps).toEqual([
+      { step: 1, tool: "terminal", state: "done", title: "builder read flow", ms: 100 },
+      {
+        step: 2,
+        tool: "web_search",
+        state: "done",
+        title: "Web search",
+        detail: "swift 6.4 release date",
+        ms: 100,
+      },
+    ]);
+    expect(delivery.meta?.actions).toEqual(["terminal", "web_search"]);
+    // Live: each step is reported when it starts and again when it ends, with the same number.
+    expect(seen.map((p) => (p.type === "step" ? [p.step.step, p.step.state] : p.type))).toEqual([
+      [1, "started"],
+      [1, "done"],
+      [2, "started"],
+      [2, "done"],
+    ]);
+  });
+
+  it("marks a failed tool and keeps the tool name shipped clients read", async () => {
+    const delivery = await run([
+      started("terminal", { command: "builder issue show 7039" }),
+      ended("tool.failed", "terminal"),
+      completed("It failed."),
+      done,
+    ]);
+    expect(delivery.meta?.steps).toEqual([
+      { step: 1, tool: "terminal", state: "failed", title: "builder issue show", ms: 100 },
+    ]);
+  });
+
+  it("matches parallel tools to their own steps: by name, and oldest first within one name", async () => {
+    const seen: DeliveryProgress[] = [];
+    const delivery = await run(
+      [
+        started("terminal", { command: "reports mail list" }),
+        started("terminal", { command: "builder read flow" }),
+        started("web_search", { query: "weather" }),
+        ended("tool.completed", "web_search"),
+        ended("tool.failed", "terminal"),
+        ended("tool.completed", "terminal"),
+        completed("ok"),
+        done,
+      ],
+      { onProgress: (p) => seen.push(p) },
+    );
+    expect(delivery.meta?.steps?.map((s) => [s.step, s.title, s.state])).toEqual([
+      [1, "reports mail list", "failed"],
+      [2, "builder read flow", "done"],
+      [3, "Web search", "done"],
+    ]);
+    // The first end belongs to the web search, step 3, though it started last.
+    const ends = seen.flatMap((p) =>
+      p.type === "step" && p.step.state !== "started" ? [p.step.step] : [],
+    );
+    expect(ends).toEqual([3, 1, 2]);
+  });
+
+  it("does not let the iris skill's completion close another skill", async () => {
+    const delivery = await run([
+      started("skill_view", { name: "iris" }),
+      started("skill_view", { name: "capture" }),
+      ended("tool.completed", "skill_view"),
+      ended("tool.failed", "skill_view"),
+      completed("ok"),
+      done,
+    ]);
+    expect(delivery.meta?.steps).toEqual([
+      { step: 1, tool: "capture", state: "failed", title: "Skill", detail: "capture", ms: 100 },
+    ]);
+  });
+
+  it("passes the agent's own lines between tools on as steps of their own", async () => {
+    const seen: DeliveryProgress[] = [];
+    const delivery = await run(
+      [
+        started("terminal", { command: "builder read flow" }),
+        ended("tool.completed", "terminal"),
+        commentary("  Checking the second\n  entry now.  "),
+        commentary("   "),
+        commentary(7),
+        completed("ok"),
+        done,
+      ],
+      { onProgress: (p) => seen.push(p) },
+    );
+    expect(delivery.meta?.steps?.at(-1)).toEqual({
+      step: 2,
+      tool: "commentary",
+      state: "done",
+      title: "Checking the second entry now.",
+    });
+    expect(delivery.meta?.steps).toHaveLength(2);
+    // A line is no tool: it is not an action.
+    expect(delivery.meta?.actions).toEqual(["terminal"]);
+  });
+
+  it("applies the configured plain words and moves the command into the detail", async () => {
+    const delivery = await run(
+      [
+        started("terminal", { command: "cd ~ && reports mail list --unread" }),
+        ended("tool.completed", "terminal"),
+        started("terminal", { command: "reports calendar today" }),
+        ended("tool.completed", "terminal"),
+        completed("ok"),
+        done,
+      ],
+      { toolLabels: [{ tool: "terminal", match: "reports mail", title: "Liest deine Mails" }] },
+    );
+    expect(delivery.meta?.steps?.map((s) => [s.title, s.detail])).toEqual([
+      ["Liest deine Mails", "reports mail list"],
+      ["reports calendar today", undefined],
+    ]);
+  });
+
+  it("keeps a secret out of every step, and logs no title, detail or command", async () => {
+    const secret = "sk-proj-abcdefghijklmnop";
+    const { result, lines } = await captureLogs(() =>
+      run([
+        started("terminal", { command: "login " + secret + " --password hunter2hunter2" }),
+        ended("tool.completed", "terminal"),
+        started("web_search", { query: "my password: hunter2hunter2 for the portal" }),
+        ended("tool.completed", "web_search"),
+        commentary("The key is " + secret + " apparently."),
+        completed("ok"),
+        done,
+      ]),
+    );
+    const stored = JSON.stringify(result.meta?.steps);
+    expect(stored).not.toContain("sk-proj");
+    expect(stored).not.toContain("hunter2");
+    expect(stored).toContain("[redacted]");
+    const logged = JSON.stringify(lines);
+    for (const word of ["sk-proj", "hunter2", "portal", "login", "apparently"]) {
+      expect(logged).not.toContain(word);
+    }
+  });
+
+  it("stores at most 60 steps but reports every one live", async () => {
+    const seen: DeliveryProgress[] = [];
+    const frames = Array.from({ length: 70 }, (_, i) => [
+      started("terminal", { command: "builder read flow" }),
+      ended(i % 2 === 0 ? "tool.completed" : "tool.failed", "terminal"),
+    ]).flat();
+    const delivery = await run([...frames, completed("ok"), done], {
+      onProgress: (p) => seen.push(p),
+    });
+    expect(delivery.meta?.steps).toHaveLength(60);
+    expect(delivery.meta?.steps?.[59]).toMatchObject({ step: 60, state: "failed" });
+    expect(seen.filter((p) => p.type === "step")).toHaveLength(140);
+    // The tool names keep their own cap (a name once).
+    expect(delivery.meta?.actions).toEqual(["terminal"]);
+  });
+
+  it("closes a step whose end never came as done, without a duration", async () => {
+    const delivery = await run([
+      started("terminal", { command: "builder read flow" }),
+      completed("ok"),
+      done,
+    ]);
+    expect(delivery.meta?.steps).toEqual([
+      { step: 1, tool: "terminal", state: "done", title: "builder read flow" },
+    ]);
+  });
+
+  it("ignores an end or a line it cannot read", async () => {
+    const delivery = await run([
+      ended("tool.completed", "terminal"),
+      frame("tool.failed", { message_id: "m1" }),
+      frame("assistant.commentary", { message_id: "m1" }),
+      completed("ok"),
+      done,
+    ]);
+    expect(delivery.meta?.steps).toEqual([]);
+  });
+
+  it("reads Hermes's preview when a call has no arguments", async () => {
+    const delivery = await run([
+      started("terminal", null, "reports mail list --unread"),
+      started("web_extract", null, "https://user:pw@docs.example.com/guide?token=abc#x"),
+      completed("ok"),
+      done,
+    ]);
+    expect(delivery.meta?.steps?.map((s) => [s.title, s.detail])).toEqual([
+      ["reports mail list", undefined],
+      ["Read page", "docs.example.com"],
+    ]);
+  });
+});
+
+describe("memo.activity for a client that predates steps", () => {
+  it("still decodes as id, attempt and tool: the new fields are additions only", () => {
+    // What the shipped apps' decoder reads: unknown keys are ignored.
+    const Shipped = z.object({ id: z.string(), attempt: z.number(), tool: z.string() });
+    const wire = activityJson({
+      type: "activity",
+      id: "m1",
+      attempt: 2,
+      step: 3,
+      tool: "terminal",
+      state: "done",
+      title: "builder read flow",
+      detail: "x",
+      ms: 5,
+    });
+    expect(Shipped.parse(JSON.parse(JSON.stringify(wire)))).toEqual({
+      id: "m1",
+      attempt: 2,
+      tool: "terminal",
+    });
   });
 });

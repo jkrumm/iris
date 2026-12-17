@@ -655,6 +655,44 @@ describe("completeStep", () => {
     );
   });
 
+  it("persists the steps of the turn, replaces them on a re-run and reads NULL as none", () => {
+    const { store, db } = testStore();
+    const { id } = seedMemo(store, "transcribed");
+    expect(store.getMemo(id)?.activity).toEqual([]);
+    const steps = [
+      { step: 1, tool: "terminal", state: "done" as const, title: "builder read flow", ms: 120 },
+      { step: 2, tool: "commentary", state: "done" as const, title: "Checking." },
+    ];
+    store.markStepStarted({ id, step: "act" });
+    store.completeStep({
+      id,
+      step: "act",
+      from: "transcribed",
+      to: "acted",
+      patch: { activity: steps },
+    });
+    expect(store.getMemo(id)?.activity).toEqual(steps);
+    expect(
+      db
+        .query<{ activity_json: string }, [string]>("SELECT activity_json FROM memos WHERE id = ?")
+        .get(id)?.activity_json,
+    ).toBe(JSON.stringify(steps));
+  });
+
+  it("reads invalid stored steps as none and logs memo.activity_invalid without them", async () => {
+    const { store, db } = testStore();
+    const { id } = seedMemo(store, "acted");
+    for (const stored of ['{"a":1}', '[{"step":"one","title":"secret title"}]', "not json"]) {
+      db.query("UPDATE memos SET activity_json = ? WHERE id = ?").run(stored, id);
+      const { result, lines } = await captureLogs(async () => store.getMemo(id));
+      expect(result?.activity).toEqual([]);
+      expect(lines).toContainEqual(
+        expect.objectContaining({ event: "memo.activity_invalid", memo_id: id }),
+      );
+      expect(JSON.stringify(lines)).not.toContain("secret title");
+    }
+  });
+
   it("reads NULL actions (before act) as []", () => {
     const { store } = testStore();
     const { id } = seedMemo(store, "received");

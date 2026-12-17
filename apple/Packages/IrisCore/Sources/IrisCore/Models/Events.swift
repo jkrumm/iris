@@ -63,16 +63,34 @@ public struct MemoDelta: Codable, Hashable, Sendable {
   }
 }
 
-/// Payload of `memo.activity`: the name of a tool Hermes started (the same names as a memo's `actions`).
+/// Payload of `memo.activity`: a step of what Hermes is doing, sent when it starts and again when it is done or failed (the same
+/// `step` number). `tool` is the name of the tool (the same names as a memo's `actions`), the one field every server version sends;
+/// the others are optional so an older server's event still decodes.
 public struct MemoActivity: Codable, Hashable, Sendable {
   public var id: String
   public var attempt: Int
   public var tool: String
+  /// The step's number in the turn, from 1.
+  public var step: Int?
+  /// `started`, `done` or `failed`.
+  public var state: String?
+  public var title: String?
+  public var detail: String?
+  /// How long the tool ran; absent while it runs.
+  public var ms: Int?
 
-  public init(id: String, attempt: Int, tool: String) {
+  public init(
+    id: String, attempt: Int, tool: String, step: Int? = nil, state: String? = nil, title: String? = nil,
+    detail: String? = nil, ms: Int? = nil
+  ) {
     self.id = id
     self.attempt = attempt
     self.tool = tool
+    self.step = step
+    self.state = state
+    self.title = title
+    self.detail = detail
+    self.ms = ms
   }
 }
 

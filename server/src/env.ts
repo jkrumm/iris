@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parsePresets } from "./memo/presets.js";
+import { parseToolLabels } from "./memo/step-label.js";
 
 const emptyToUndefined = (v: unknown) => (v === "" ? undefined : v);
 
@@ -73,6 +74,18 @@ export const Env = z.object({
         return z.NEVER;
       }
     }),
+  // Plain words for known tool calls (`memo/step-label.ts`, `memo.activity`): JSON of {tool, match?, title}, first match wins; `match` is a
+  // word-wise prefix of a terminal command's program and subcommands, a query or a host. Unset: every step is titled by the rules alone.
+  // A bad value fails the boot. The mini's entries are in `~/.config/iris/tool-labels.json`, which scripts/launch.sh reads (real tool
+  // names stay out of this public repo).
+  IRIS_TOOL_LABELS: z.preprocess(emptyToUndefined, z.string().optional()).transform((raw, ctx) => {
+    try {
+      return parseToolLabels(raw);
+    } catch (err) {
+      ctx.addIssue({ code: "custom", message: err instanceof Error ? err.message : String(err) });
+      return z.NEVER;
+    }
+  }),
   // APNs credentials. The APNs notifier needs all four (else the log notifier runs, which is not
   // `degraded`). `APNS_KEY_P8` is the .p8 PEM, literal `\n` escapes allowed; `APNS_TOPIC` the bundle id.
   APNS_KEY_P8: z.preprocess(emptyToUndefined, z.string().optional()),

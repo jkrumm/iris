@@ -1,3 +1,5 @@
+import type { ToolStep } from "./step-label.js";
+
 export const MEMO_MODES = ["auto", "journal", "hermes", "tab", "chat", "transcribe"] as const;
 export type MemoMode = (typeof MEMO_MODES)[number];
 
@@ -176,6 +178,11 @@ export interface Memo {
   hermesHeadline: string | null;
   /** The tool names Hermes used in the turn (`normalizeActions`), first seen first; empty when none or unknown. */
   actions: string[];
+  /**
+   * What the agent did in the turn, one entry per tool it ran or line it said between tools, in order, at most `STEPS_MAX`
+   * (`memo/step-label.ts`); empty when none, unknown or the memo is from before steps were kept.
+   */
+  activity: ToolStep[];
   /** User flags (swipe actions): handled, starred, and when it was archived. None of them affects the pipeline. */
   done: boolean;
   favorite: boolean;
@@ -255,6 +262,7 @@ export type MemoColumnPatch = Partial<
     | "kind"
     | "hermesHeadline"
     | "actions"
+    | "activity"
   >
 >;
 

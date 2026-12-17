@@ -10,6 +10,43 @@
             },
             "type": "array"
           },
+          "activity": {
+            "items": {
+              "properties": {
+                "detail": {
+                  "type": "string"
+                },
+                "ms": {
+                  "type": "integer"
+                },
+                "state": {
+                  "enum": [
+                    "started",
+                    "done",
+                    "failed"
+                  ],
+                  "type": "string"
+                },
+                "step": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "tool": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "step",
+                "tool",
+                "state",
+                "title"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "archived": {
             "type": "boolean"
           },

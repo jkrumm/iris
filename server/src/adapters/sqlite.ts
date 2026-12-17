@@ -23,6 +23,7 @@ import {
   type ThreadUpsert,
 } from "../memo/memo.js";
 import type { MemoStore, StagedReplyAssets, ThreadStore } from "../memo/store.js";
+import type { ToolStep } from "../memo/step-label.js";
 import type { Clock } from "../ports/clock.js";
 import { log } from "../telemetry/log.js";
 import { MIGRATIONS, summaryHeadline } from "./sqlite-migrations.js";
@@ -72,6 +73,8 @@ interface MemoRow {
   hermes_headline: string | null;
   /** The tool names of the turn as a JSON array of strings, NULL before `act`. */
   actions_json: string | null;
+  /** The steps of the turn as a JSON array of `ToolStep`, NULL before `act` and on memos from before steps were kept. */
+  activity_json: string | null;
   done: number;
   favorite: number;
   archived_at: string | null;
@@ -187,6 +190,36 @@ function parseActions(row: MemoRow): string[] {
   return [];
 }
 
+const ActivitySchema = z.array(
+  z.object({
+    step: z.number().int(),
+    tool: z.string(),
+    state: z.enum(["started", "done", "failed"]),
+    title: z.string(),
+    detail: z.string().optional(),
+    ms: z.number().optional(),
+  }),
+);
+
+/** Like the actions: a stored list that no longer parses reads as none, with a warning (never the steps themselves). */
+function parseActivity(row: MemoRow): ToolStep[] {
+  if (row.activity_json === null) return [];
+  try {
+    const parsed = ActivitySchema.safeParse(JSON.parse(row.activity_json));
+    if (parsed.success) {
+      return parsed.data.map(({ detail, ms, ...step }) => ({
+        ...step,
+        ...(detail !== undefined && { detail }),
+        ...(ms !== undefined && { ms }),
+      }));
+    }
+    log("memo.activity_invalid", { memo_id: row.id, error: parsed.error.message });
+  } catch (err) {
+    log("memo.activity_invalid", { memo_id: row.id, error: String(err) });
+  }
+  return [];
+}
+
 const ReplyAssetsSchema = z.array(
   z.object({
     id: z.string(),
@@ -261,6 +294,7 @@ const toMemo = (row: MemoRow): Memo => ({
   kind: row.kind,
   hermesHeadline: row.hermes_headline,
   actions: parseActions(row),
+  activity: parseActivity(row),
   done: row.done === 1,
   favorite: row.favorite === 1,
   archivedAt: row.archived_at,
@@ -303,12 +337,13 @@ const PATCH_COLUMNS = {
   kind: "kind",
   hermesHeadline: "hermes_headline",
   actions: "actions_json",
+  activity: "activity_json",
 } as const satisfies Record<keyof MemoColumnPatch, string>;
 
 /** The data columns a step writes, cleared when the step is re-run. */
 const STEP_COLUMNS: Partial<Record<Step, (keyof MemoColumnPatch)[]>> = {
   transcribe: ["audioSeconds", "transcript"],
-  act: ["destinationRef", "replyText", "kind", "hermesHeadline", "actions"],
+  act: ["destinationRef", "replyText", "kind", "hermesHeadline", "actions", "activity"],
   summarize: ["summary", "transcriptGist"],
 };
 
@@ -528,7 +563,8 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
     if (fields.length === 0) return;
     const values = fields.map((field) => {
       const value = columns?.[field];
-      if (field !== "summary" && field !== "actions") return value as string | number | null;
+      if (field !== "summary" && field !== "actions" && field !== "activity")
+        return value as string | number | null;
       return value === null ? null : JSON.stringify(value);
     });
     db.query(

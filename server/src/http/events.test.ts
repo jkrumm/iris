@@ -147,12 +147,15 @@ describe("GET /v1/events", () => {
     const reader = (res.body as ReadableStream<Uint8Array>).getReader();
     expect(progressListenerCount()).toBe(1);
     const turn = progress.begin("memo-1");
-    turn.onProgress({ type: "tool", tool: "terminal" });
+    turn.onProgress({
+      type: "step",
+      step: { step: 1, tool: "terminal", state: "started", title: "Terminal" },
+    });
     turn.onProgress({ type: "text", delta: "\n\nHello" });
 
     const text = await readUntil(reader, (t) => t.includes("memo.delta"));
     expect(text).toContain(
-      'event: memo.activity\ndata: {"id":"memo-1","attempt":1,"tool":"terminal"}\n\n',
+      'event: memo.activity\ndata: {"id":"memo-1","attempt":1,"step":1,"tool":"terminal","state":"started","title":"Terminal"}\n\n',
     );
     expect(text).toContain(
       'event: memo.delta\ndata: {"id":"memo-1","attempt":1,"seq":1,"text":"Hello"}\n\n',
@@ -162,7 +165,10 @@ describe("GET /v1/events", () => {
     expect(listenerCount()).toBe(0);
     expect(progressListenerCount()).toBe(0);
     // Published after the cancel: the unsubscribed stream must not be written to.
-    turn.onProgress({ type: "tool", tool: "late" });
+    turn.onProgress({
+      type: "step",
+      step: { step: 2, tool: "late", state: "started", title: "Late" },
+    });
     turn.end();
   });
 });

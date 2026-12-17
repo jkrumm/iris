@@ -95,6 +95,23 @@ export const ReplyArtifact = t.Object({
  */
 export const ReplyAskRef = t.Object({ askId: t.String(), index: Int });
 
+/**
+ * One step of what Hermes did in a turn: a tool it ran (`tool` is its action name, the same names as `actions`) or, as `commentary`,
+ * a line of its own between tools. `step` numbers the steps of a turn from 1 and a step keeps its number across states. `title` and
+ * `detail` are made by rules, at most 80 characters each, and never hold a path, an argument value or what looks like a secret;
+ * `ms` is how long the tool ran, absent while it runs.
+ */
+const toolStepFields = {
+  step: Int,
+  tool: t.String(),
+  state: t.UnionEnum(["started", "done", "failed"]),
+  title: t.String(),
+  detail: t.Optional(t.String()),
+  ms: t.Optional(Int),
+};
+
+export const ToolStep = t.Object(toolStepFields);
+
 export const Summary = t.Object({ headline: t.String(), detail: t.String(), spoken: t.String() });
 
 /**
@@ -144,6 +161,9 @@ const memoFields = {
   kind: t.Optional(t.String()),
   // The tool names Hermes used in the turn, first used first, at most 12, names only; omitted, never empty or null, otherwise.
   actions: t.Optional(t.Array(t.String())),
+  // What Hermes did in the turn, step by step (the `memo.activity` shape without `id` and `attempt`), at most 60; on a memo's detail and on the
+  // memos of a conversation, never on a list; omitted, never empty or null, otherwise and on memos from before steps were kept.
+  activity: t.Optional(t.Array(ToolStep)),
   // User flags, always present. `archived` is derived from the archive time, which stays server-side.
   done: t.Boolean(),
   favorite: t.Boolean(),
@@ -358,11 +378,11 @@ export const MemoDeltaPayload = t.Object({
   text: t.String(),
 });
 
-/** `memo.activity` on `GET /events`: a tool Hermes started (the action name, as in `actions`). */
+/** `memo.activity` on `GET /events`: a step of what Hermes is doing, sent when it starts and again when it is done or failed. */
 export const MemoActivityPayload = t.Object({
   id: t.String(),
   attempt: Int,
-  tool: t.String(),
+  ...toolStepFields,
 });
 
 // ── Devices ──────────────────────────────────────────────────────────────────

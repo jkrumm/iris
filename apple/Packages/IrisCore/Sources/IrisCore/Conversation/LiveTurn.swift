@@ -83,11 +83,15 @@ public struct LiveTurns: Equatable, Sendable {
   }
 
   private mutating func apply(_ activity: MemoActivity) {
+    // A step is reported again when it ends, and a line the agent said between tools is no tool: only a start adds a row. A server
+    // from before steps sends no state, and each of its events is a start.
+    let isStart = activity.tool != "commentary" && (activity.state ?? "started") == "started"
+    let started = isStart ? [activity.tool] : []
     guard var turn = turns[activity.id], turn.attempt == activity.attempt else {
-      turns[activity.id] = LiveTurn(attempt: activity.attempt, tools: [activity.tool])
+      turns[activity.id] = LiveTurn(attempt: activity.attempt, tools: started)
       return
     }
-    turn.tools.append(activity.tool)
+    turn.tools += started
     turns[activity.id] = turn
   }
 }

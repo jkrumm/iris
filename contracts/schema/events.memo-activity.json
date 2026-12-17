@@ -4,7 +4,27 @@
     "attempt": {
       "type": "integer"
     },
+    "detail": {
+      "type": "string"
+    },
     "id": {
+      "type": "string"
+    },
+    "ms": {
+      "type": "integer"
+    },
+    "state": {
+      "enum": [
+        "started",
+        "done",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "step": {
+      "type": "integer"
+    },
+    "title": {
       "type": "string"
     },
     "tool": {
@@ -14,7 +34,10 @@
   "required": [
     "id",
     "attempt",
-    "tool"
+    "step",
+    "tool",
+    "state",
+    "title"
   ],
   "title": "events.memo-activity",
   "type": "object"
