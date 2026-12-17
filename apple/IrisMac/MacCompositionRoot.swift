@@ -632,7 +632,8 @@ final class MacCompositionRoot {
   }
 
   private func reconcileAskBanners(of model: AgentsModel) async {
-    guard model === agents, !model.isOffline, model.loadedAt != nil else { return }
+    // Only a list the server delivered counts: a snapshot shown before it is not "what is open now", so it never sets the baseline.
+    guard model === agents, !model.isOffline, model.fetchedAt != nil else { return }
     await askNotifier.reconcile(open: model.cards.values.map(\.ask).filter { $0.state == .open })
   }
 

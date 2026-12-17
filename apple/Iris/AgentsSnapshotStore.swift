@@ -7,6 +7,9 @@ nonisolated struct AgentsSnapshot: Codable, Equatable, Sendable {
   var asks: [Ask]
   var pins: [Pin]
   var at: Date
+  /// The server the state came from: a snapshot of another server is never shown (nil for one saved before this was kept, and for
+  /// a device with no server).
+  var server: String?
 }
 
 /// One JSON file for the last snapshot; without a `url` nothing outlives the process (fakes and tests).

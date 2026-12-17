@@ -103,6 +103,25 @@ struct AgentsModelTests {
     #expect(later.loadedAt != nil)
   }
 
+  @Test("A snapshot of another server is not shown, and only a fetched list counts as fetched")
+  func snapshotIsOfOneServer() async {
+    let snapshots = AgentsSnapshotStore()
+    let client = await seeded()
+    let first = AgentsModel(client: client, snapshots: snapshots, server: "one")
+    await first.load()
+    #expect(first.fetchedAt != nil)
+
+    await client.enqueueFailure(.transport(.notConnectedToInternet), for: .listAsks)
+    let other = AgentsModel(client: client, snapshots: snapshots, server: "two")
+    await other.load()
+    #expect(other.isOffline && other.openCount == 0 && other.loadedAt == nil && other.fetchedAt == nil)
+
+    await client.enqueueFailure(.transport(.notConnectedToInternet), for: .listAsks)
+    let same = AgentsModel(client: client, snapshots: snapshots, server: "one")
+    await same.load()
+    #expect(same.isOffline && same.openCount == 2 && same.loadedAt != nil && same.fetchedAt == nil)
+  }
+
   @Test(
     "A pin that cannot be had shows its line and the asks still arrive; a lost connection does not",
     arguments: [APIError.decoding("unknown show type"), .unexpectedStatus(500)])

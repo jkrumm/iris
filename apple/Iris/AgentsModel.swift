@@ -17,6 +17,9 @@ final class AgentsModel {
   private(set) var pins: [Pin] = []
   /// When what is shown came from the server; `nil` before the first load.
   private(set) var loadedAt: Date?
+  /// When the server last delivered the lists; `nil` while only the saved snapshot (or nothing) is shown. What a notifier may take
+  /// as "the questions open now".
+  private(set) var fetchedAt: Date?
   /// The last load failed: what is shown is the last state.
   private(set) var isOffline = false
   private(set) var hiddenKeys: Set<String>
@@ -110,7 +113,9 @@ final class AgentsModel {
   func load() async {
     generation += 1
     let current = generation
-    if loadedAt == nil, let snapshot = await snapshots.load(), current == generation, loadedAt == nil {
+    if loadedAt == nil, let snapshot = await snapshots.load(), snapshot.server == server, current == generation,
+      loadedAt == nil
+    {
       await apply(asks: snapshot.asks, pins: snapshot.pins, at: snapshot.at)
     }
     await sendKeptAnswers()
@@ -121,7 +126,8 @@ final class AgentsModel {
       let at = now()
       await apply(asks: asks, pins: pins, at: at)
       isOffline = false
-      await snapshots.save(AgentsSnapshot(asks: asks, pins: pins, at: at))
+      fetchedAt = at
+      await snapshots.save(AgentsSnapshot(asks: asks, pins: pins, at: at, server: server))
     } catch is CancellationError {
       return
     } catch {
@@ -165,6 +171,7 @@ final class AgentsModel {
     cards = [:]
     pins = []
     loadedAt = nil
+    fetchedAt = nil
     isOffline = false
     expanded = []
     await snapshots.clear()
