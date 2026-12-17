@@ -12,7 +12,7 @@
 # Re-entrant: IRIS_APPLE_SLOT marks a running wrapper, so a make target called by another one (or by the release hook) runs bare.
 # Exit 75 = no slot or lock within the wait (APPLE_LOCK_WAIT seconds, default 1800 for the lock; FACTORY_SLOT_WAIT_MS for the slot).
 # Exit 76 = a factory session asked for a run that already failed on this exact tree (see the memo block below).
-# Every run appends to APPLE_WAIT_LOG (default ~/Library/Logs/apple-slot.log): a `queued` line, then a `waited=<n>s` line once it holds the lock; a queued line with no waited line is a run that gave up (exit 75) or died in the queue.
+# Every run appends to APPLE_WAIT_LOG (default ~/Library/Logs/apple-slot.log): a `queued` line, then a `waited=<n>s` line once it holds the lock; a queued line with no waited line is a run that gave up (exit 75), died in the queue, or was refused by the memo (exit 76).
 set -u
 
 sim=0
