@@ -164,4 +164,20 @@ struct ConversationRouterVoiceTests {
     #expect(started.isEmpty)
     #expect(router.takeFocus(forAnyOf: ["m1"]) == .keyboard)
   }
+
+  @Test("an ask a notification names is held until the root takes it, once, and a newer one replaces it")
+  func askRequest() {
+    final class Count { var value = 0 }
+    let logged = Count()
+    let router = ConversationRouter(log: { _, _ in logged.value += 1 })
+    #expect(router.takeAsk() == nil)
+    router.openAsk("a1")
+    router.openAsk("a2", voice: true)
+    #expect(router.pendingAsk?.askID == "a2")
+    #expect(router.pendingAsk?.voice == true)
+    #expect(router.takeAsk()?.askID == "a2")
+    #expect(router.takeAsk() == nil)
+    #expect(router.pending == nil, "an ask never touches the conversation request")
+    #expect(logged.value == 2)
+  }
 }

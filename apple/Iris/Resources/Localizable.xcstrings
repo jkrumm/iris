@@ -31,6 +31,28 @@
         }
       }
     },
+    "Already answered" : {
+      "comment" : "Notice after an answer from a notification: the question was closed first",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schon beantwortet"
+          }
+        }
+      }
+    },
+    "Another device or a deadline was first. Tap to see it." : {
+      "comment" : "Body of the notice: the question was closed first",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein anderes Gerät oder die Frist war schneller. Tippen zum Ansehen."
+          }
+        }
+      }
+    },
     "Answer %lld of %lld" : {
       "localizations" : {
         "de" : {
@@ -41,12 +63,56 @@
         }
       }
     },
+    "Answer not accepted" : {
+      "comment" : "Notice after an answer from a notification: the server refused it",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwort nicht angenommen"
+          }
+        }
+      }
+    },
+    "Answer not sent" : {
+      "comment" : "Notice after an answer from a notification: no server is set up",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwort nicht gesendet"
+          }
+        }
+      }
+    },
+    "Answer not sent yet" : {
+      "comment" : "Notice after an answer from a notification: no connection",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwort noch nicht gesendet"
+          }
+        }
+      }
+    },
     "Charts, tables and documents from replies" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diagramme, Tabellen und Dokumente aus Antworten"
+          }
+        }
+      }
+    },
+    "Connect Iris to a server in Settings first." : {
+      "comment" : "Body of the notice: no server is set up",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinde Iris zuerst in den Einstellungen mit einem Server."
           }
         }
       }
@@ -117,6 +183,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auf diesem Gerät ausblenden"
+          }
+        }
+      }
+    },
+    "Iris sends it as soon as the server can be reached." : {
+      "comment" : "Body of the notice: the answer is kept",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris sendet sie, sobald der Server erreichbar ist."
           }
         }
       }
@@ -852,6 +929,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Sprachantwort ließ sich nicht senden"
+          }
+        }
+      }
+    },
+    "Tap to answer in the app." : {
+      "comment" : "Body of the notice: the server refused the answer",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippen, um in der App zu antworten."
           }
         }
       }

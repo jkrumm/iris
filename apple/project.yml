@@ -61,7 +61,8 @@ targets:
         CFBundleDisplayName: Iris
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UIBackgroundModes: [audio]
+        # remote-notification: the silent push that takes a closed question's banner away (`AskNotification.closedAskID`).
+        UIBackgroundModes: [audio, remote-notification]
         NSSupportsLiveActivities: true
         # `iris://memo/<id>[?focus=keyboard|voice]` (ConversationLink): notification actions, the Live Activity's buttons.
         CFBundleURLTypes:
@@ -122,7 +123,9 @@ targets:
   IrisNotifications:
     type: app-extension
     platform: iOS
-    sources: [IrisNotifications]
+    # The question's card fetches the ask with the saved connection (Keychain token, URL in the App Group's defaults), which is the app's
+    # own file, compiled in as it is.
+    sources: [IrisNotifications, Iris/ConnectionCredentials.swift]
     info:
       path: IrisNotifications/Info.plist
       properties:
@@ -133,7 +136,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.usernotifications.content-extension
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationViewController
           NSExtensionAttributes:
-            UNNotificationExtensionCategory: [MEMO_DONE]
+            UNNotificationExtensionCategory: [MEMO_DONE, ASK]
             UNNotificationExtensionInitialContentSizeRatio: 0.4
             UNNotificationExtensionDefaultContentHidden: true
     settings:

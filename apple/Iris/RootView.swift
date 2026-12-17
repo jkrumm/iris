@@ -131,8 +131,11 @@ struct RootView: View {
     .modifier(WhatsNewModifier(presenter: whatsNew, isCalm: { isCalmForWhatsNew }))
     // A link, a notification or the Live Activity wants a conversation. A running take is left alone; the composer sheet goes.
     .task(id: router.pending?.id) { await openPendingConversation() }
+    // A question's notification wants its card in the Agents tab.
+    .task(id: router.pendingAsk?.id) { await openPendingAsk() }
     // A conversation that opens takes the screen: the sheet is not stacked over it.
     .onChange(of: router.pending?.id) { whatsNew?.dismiss() }
+    .onChange(of: router.pendingAsk?.id) { whatsNew?.dismiss() }
     .onChange(of: visibleScreen, initial: true) { previous, screen in
       if previous != screen {
         DeviceLog.shared.event("ui.screen", ["screen": .string(previous), "shown": false])
@@ -153,9 +156,19 @@ struct RootView: View {
     router.startVoiceReply(opened, start: startReplyByVoice)
   }
 
+  /// Opens the Agents tab on the ask a notification named: its card is shown in full, and the list is read again, since the ask may
+  /// be newer than the last load.
+  private func openPendingAsk() async {
+    guard let request = router.takeAsk() else { return }
+    composer = nil
+    selection = .agents
+    agents.expand(request.askID)
+    if isConfigured { await agents.load() }
+  }
+
   /// Nothing is running or opening: no take, no composer, no link or notification waiting for its conversation.
   private var isCalmForWhatsNew: Bool {
-    !take.isActive && !take.showsFull && composer == nil && router.pending == nil
+    !take.isActive && !take.showsFull && composer == nil && router.pending == nil && router.pendingAsk == nil
   }
 
   /// What the owner is looking at, for `ui.screen`: the take screen over the selected tab.

@@ -19,8 +19,18 @@ final class ConversationRouter {
     let focus: ComposerFocus
   }
 
+  /// A notification wants one of the Agents tab's asks open.
+  struct AskRequest: Equatable, Identifiable {
+    let id: Int
+    let askID: String
+    /// The owner chose to answer by voice (the notification's button).
+    let voice: Bool
+  }
+
   /// The request waiting to be resolved.
   private(set) var pending: Request?
+  /// The ask waiting to be opened in the Agents tab.
+  private(set) var pendingAsk: AskRequest?
   /// The focus the screen of `memoID` still has to apply.
   private var routedFocus: (memoID: String, focus: ComposerFocus)?
   /// Bumped for every opened request, so a screen that is already showing the conversation can still apply a new focus.
@@ -35,6 +45,20 @@ final class ConversationRouter {
   func open(_ link: ConversationLink) {
     counter += 1
     pending = Request(id: counter, link: link)
+  }
+
+  /// Opens the ask in the Agents tab (a notification's tap, its voice button, an answer that could not be given there). The root
+  /// takes it with `takeAsk()`; a cold launch holds it here until the root exists.
+  func openAsk(_ askID: String, voice: Bool = false) {
+    counter += 1
+    pendingAsk = AskRequest(id: counter, askID: askID, voice: voice)
+    log("ui.route", ["ask": "open", "voice": .bool(voice)])
+  }
+
+  /// The ask waiting to be opened, once.
+  func takeAsk() -> AskRequest? {
+    defer { pendingAsk = nil }
+    return pendingAsk
   }
 
   /// The memo of `request`, from `local` (History's list) or else `fetch`. Takes the request off the router either way, so

@@ -66,4 +66,80 @@ struct NotificationRouteTests {
     #expect(NotificationRoute.presentationOptions(for: payload(), onScreenThreadID: nil, onScreenMemoIDs: [id]).isEmpty)
     #expect(NotificationRoute.presentationOptions(for: [:], onScreenThreadID: "t1") == shown)
   }
+
+  // MARK: Asks
+
+  private func askPayload(
+    options: [[String: Any]] = [
+      ["id": "wait", "label": "Wait", "destructive": false], ["id": "deploy", "label": "Deploy", "destructive": false],
+      ["id": "discard", "label": "Discard", "destructive": true],
+    ], text: String = "optional"
+  ) -> [AnyHashable: Any] {
+    [
+      "aps": ["alert": ["title": "builder", "body": "Deploy?"], "category": "ASK", "thread-id": "asks"],
+      "ask": ["id": "ask-1", "options": options, "text": text] as [String: Any],
+    ]
+  }
+
+  @Test("a tap on an ask opens it in the Agents tab")
+  func askTap() {
+    #expect(
+      NotificationRoute.route(actionIdentifier: UNNotificationDefaultActionIdentifier, userInfo: askPayload())
+        == .openAsk(askID: "ask-1", voice: false))
+  }
+
+  @Test("an option button posts that option, and only a destructive option is marked so")
+  func askOptions() {
+    #expect(
+      NotificationRoute.route(actionIdentifier: AskNotification.optionActionID("deploy"), userInfo: askPayload())
+        == .answerAsk(askID: "ask-1", choice: AskChoice(option: "deploy"), destructive: false))
+    #expect(
+      NotificationRoute.route(actionIdentifier: AskNotification.optionActionID("discard"), userInfo: askPayload())
+        == .answerAsk(askID: "ask-1", choice: AskChoice(option: "discard"), destructive: true))
+  }
+
+  @Test("an option the push does not list opens the ask instead of answering")
+  func askUnknownOption() {
+    #expect(
+      NotificationRoute.route(actionIdentifier: AskNotification.optionActionID("gone"), userInfo: askPayload())
+        == .openAsk(askID: "ask-1", voice: false))
+  }
+
+  @Test("the text input answers with the trimmed text; empty text, or an ask without text, opens the ask")
+  func askText() {
+    #expect(
+      NotificationRoute.route(
+        actionIdentifier: AskNotification.replyAction, userText: "  later, after lunch \n", userInfo: askPayload())
+        == .answerAsk(askID: "ask-1", choice: AskChoice(text: "later, after lunch"), destructive: false))
+    #expect(
+      NotificationRoute.route(actionIdentifier: AskNotification.replyAction, userText: "  ", userInfo: askPayload())
+        == .openAsk(askID: "ask-1", voice: false))
+    #expect(
+      NotificationRoute.route(
+        actionIdentifier: AskNotification.replyAction, userText: "hi", userInfo: askPayload(text: "none"))
+        == .openAsk(askID: "ask-1", voice: false))
+  }
+
+  @Test("Answer by voice opens the ask for voice")
+  func askVoice() {
+    #expect(
+      NotificationRoute.route(actionIdentifier: AskNotification.voiceAction, userInfo: askPayload())
+        == .openAsk(askID: "ask-1", voice: true))
+  }
+
+  @Test("a dismissal and an action of another category route nowhere on an ask")
+  func askNoRoute() {
+    #expect(
+      NotificationRoute.route(actionIdentifier: UNNotificationDismissActionIdentifier, userInfo: askPayload()) == nil)
+    #expect(NotificationRoute.route(actionIdentifier: NotificationRoute.playAction, userInfo: askPayload()) == nil)
+  }
+
+  @Test("the tap on a local notice opens its ask; nothing else on it does")
+  func noticeTap() {
+    let info: [AnyHashable: Any] = [AskNotification.noticeKey: "ask-1"]
+    #expect(
+      NotificationRoute.route(actionIdentifier: UNNotificationDefaultActionIdentifier, userInfo: info)
+        == .openAsk(askID: "ask-1", voice: false))
+    #expect(NotificationRoute.route(actionIdentifier: UNNotificationDismissActionIdentifier, userInfo: info) == nil)
+  }
 }

@@ -27,6 +27,7 @@
 			<key>UNNotificationExtensionCategory</key>
 			<array>
 				<string>MEMO_DONE</string>
+				<string>ASK</string>
 			</array>
 			<key>UNNotificationExtensionDefaultContentHidden</key>
 			<true/>

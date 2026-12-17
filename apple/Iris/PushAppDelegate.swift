@@ -1,5 +1,6 @@
 import IrisCapture
 import IrisCore
+import IrisUI
 import UIKit
 import UserNotifications
 
@@ -45,9 +46,21 @@ final class UIKitPushSystem: PushSystem {
         title: String(localized: "Play", comment: "Notification action: speak the memo's reply"),
         options: [.foreground]),
     ]
+    // `ASK` carries the two actions every ask can have. The option buttons are set per notification by the content extension
+    // (`IrisNotifications`), because the options are the ask's own; `AskNotificationContent.buttons` builds all of them.
+    let askActions: [UNNotificationAction] = [
+      UNTextInputNotificationAction(
+        identifier: AskNotification.replyAction, title: AskNotificationText.answerTitle, options: [],
+        textInputButtonTitle: AskNotificationText.sendTitle,
+        textInputPlaceholder: AskNotificationText.answerPlaceholder),
+      UNNotificationAction(
+        identifier: AskNotification.voiceAction, title: AskNotificationText.voiceTitle, options: [.foreground]),
+    ]
     center.setNotificationCategories([
       UNNotificationCategory(
-        identifier: NotificationRoute.category, actions: actions, intentIdentifiers: [], options: [])
+        identifier: NotificationRoute.category, actions: actions, intentIdentifiers: [], options: []),
+      UNNotificationCategory(
+        identifier: AskNotification.category, actions: askActions, intentIdentifiers: [], options: []),
     ])
   }
 
@@ -78,6 +91,9 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
   private var presence: ConversationPresence?
   private var play: ((String) async throws -> Void)?
   private var waiting: [NotificationRoute] = []
+  /// Posts the answer of a notification button. It needs neither the router nor the root, so a button works on a cold start with no
+  /// window.
+  var askAnswerer = AskNotificationAnswerer.live()
 
   func application(
     _ application: UIApplication,
@@ -116,9 +132,38 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
   @MainActor
   func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
     let route = NotificationRoute.route(
-      actionIdentifier: response.actionIdentifier, userInfo: response.notification.request.content.userInfo)
+      actionIdentifier: response.actionIdentifier, userText: (response as? UNTextInputNotificationResponse)?.userText,
+      userInfo: response.notification.request.content.userInfo)
     guard let route else { return }
-    handle(route)
+    await receive(route)
+  }
+
+  /// What a tap or a button asks. An answer is posted right here (the system keeps the app alive until this returns); the rest waits
+  /// for the root when it is not attached yet (a cold start).
+  @MainActor
+  func receive(_ route: NotificationRoute) async {
+    guard case .answerAsk(let askID, let choice, let destructive) = route else {
+      handle(route)
+      return
+    }
+    let result = await askAnswerer.answer(askID: askID, choice: choice, destructive: destructive)
+    DeviceLog.shared.event("ui.route", ["ask": "answer", "result": .string(String(describing: result))])
+    // A destructive answer on a locked phone is not sent: the ask opens, where it asks again.
+    if result == .needsUnlock { handle(.openAsk(askID: askID, voice: false)) }
+  }
+
+  /// The silent push of an ask that is no longer open: its banner goes, on this device and every other one.
+  func application(
+    _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
+  ) async -> UIBackgroundFetchResult {
+    guard let askID = AskNotification.closedAskID(in: userInfo) else { return .noData }
+    let center = UNUserNotificationCenter.current()
+    let delivered = await center.deliveredNotifications().map {
+      (identifier: $0.request.identifier, userInfo: $0.request.content.userInfo)
+    }
+    center.removeDeliveredNotifications(
+      withIdentifiers: AskNotification.deliveredIdentifiers(closing: askID, among: delivered) + ["ask-notice.\(askID)"])
+    return .newData
   }
 
   @MainActor
@@ -131,12 +176,20 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
       onScreenMemoIDs: onScreen?.memoIDs ?? [])
   }
 
-  private func handle(_ route: NotificationRoute) {
+  /// The routes that arrived before the root attached.
+  var waitingCount: Int { waiting.count }
+
+  func handle(_ route: NotificationRoute) {
     guard let router, let play else {
       waiting.append(route)
       return
     }
     switch route {
+    case .answerAsk:
+      // Answered by `receive`, never queued.
+      break
+    case .openAsk(let askID, let voice):
+      router.openAsk(askID, voice: voice)
     case .open(let link):
       router.open(link)
     case .play(let memoID):

@@ -84,9 +84,9 @@ nonisolated protocol ConnectionStorage: Sendable {
   func clear()
 }
 
-/// The token as a generic password item and the URL in `UserDefaults`. The item carries no explicit access group, so
-/// it lands in the first `keychain-access-groups` entry, the App Group's, which the widgets and the notification
-/// extension can read once they need it.
+/// The token as a generic password item and the URL in the App Group's `UserDefaults`. The item carries no explicit access group, so
+/// it lands in the first `keychain-access-groups` entry, the App Group's, which the notification extension reads (it fetches the
+/// ask it shows): the URL sits in the group's defaults for the same reason.
 ///
 /// The two halves are written one after the other, so a reader in between would see the new token with the old URL, and
 /// the telemetry relay would send the new server's token to the old server. Every read and write of the pair therefore
@@ -141,7 +141,24 @@ nonisolated struct KeychainDefaultsStorage: ConnectionStorage {
     return String(data: data, encoding: .utf8)
   }
 
-  func readURL() -> String? { UserDefaults.standard.string(forKey: urlKey) }
+  /// The App Group's defaults, shared with the extensions; `.standard` where the group is unavailable. The Mac app has no App Group
+  /// (a Developer ID app would need a profile for it, and a group it does not hold prompts), so it keeps the app's own defaults.
+  private var shared: UserDefaults {
+    #if os(iOS)
+      UserDefaults(suiteName: Self.appGroup) ?? .standard
+    #else
+      .standard
+    #endif
+  }
+  static let appGroup = "group.com.jkrumm.iris"
+
+  /// A URL saved before it moved to the group sits in the app's own defaults: it is read from there and moved.
+  func readURL() -> String? {
+    if let url = shared.string(forKey: urlKey) { return url }
+    guard let legacy = UserDefaults.standard.string(forKey: urlKey) else { return nil }
+    shared.set(legacy, forKey: urlKey)
+    return legacy
+  }
 
   func write(token: String, url: String) throws {
     let data = Data(token.utf8)
@@ -156,11 +173,13 @@ nonisolated struct KeychainDefaultsStorage: ConnectionStorage {
     } else if update != errSecSuccess {
       throw KeychainError(status: update)
     }
-    UserDefaults.standard.set(url, forKey: urlKey)
+    shared.set(url, forKey: urlKey)
+    UserDefaults.standard.removeObject(forKey: urlKey)
   }
 
   func clear() {
     SecItemDelete(tokenQuery as CFDictionary)
+    shared.removeObject(forKey: urlKey)
     UserDefaults.standard.removeObject(forKey: urlKey)
   }
 

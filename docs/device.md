@@ -32,6 +32,7 @@ the phone (`devicectl list devices`, the connected physical iOS device) resolves
 
 - **APNs on the phone:** `PushRegistrar` (apple/Iris, `PushAppDelegate` forwards the callbacks) registers once a connection is saved and sends the hex token
   with `apnsEnv` through `devices/register`: `sandbox` on a Debug build (`#if DEBUG`, what `make device` installs), `production` on Release (TestFlight).
+  `ASK` (a question, `docs/apple-app.md` "Ask notifications") shows its card and answers from its buttons; the hardware rows are N-9 to N-13 of the checklist.
   `MEMO_DONE` carries Reply, Reply by voice and Play; taps, actions and the Live Activity's Reply/card open `iris://memo/<id>` (`ConversationLink`, `ConversationRouter`). Reply by voice (`focus=voice`) opens the conversation and starts a Hermes take bound to its thread (`ConversationRouter.startVoiceReply`); `TakeRequest.threadID` binds any take to a thread, `holdToTalk` alone marks a thread's hold-to-talk (no take screen/banner/preview); a Hermes start (Control, Siri, Shortcuts) while a conversation with a known thread is on top continues it (`TakeThreadBinding`). Details: TDD §4 Notifications. Only the Iris iOS targets are built by `make device`; `IrisMac` and the test bundles are not.
 
 - **First install:** the first `-allowProvisioningUpdates` build registers the device; the owner must trust the developer once on the phone (Settings >

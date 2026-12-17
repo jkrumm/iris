@@ -61,12 +61,34 @@
         }
       }
     },
+    "Answer by voice" : {
+      "comment" : "Notification action of a question: opens the app to answer by voice",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per Sprache antworten"
+          }
+        }
+      }
+    },
     "Choose what to read" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vorlesen wählen"
+          }
+        }
+      }
+    },
+    "More options in the app" : {
+      "comment" : "Under the options of a question's notification: some have no button of their own",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitere Optionen in der App"
           }
         }
       }
