@@ -42,6 +42,16 @@ final class AgentsUITests: IrisUITestCase {
     XCTAssertEqual(XCTWaiter().wait(for: [lowered], timeout: 10), .completed)
   }
 
+  /// The tap on an ask notification: the app opens on the Agents tab with that ask shown in full, though it is not the most urgent.
+  @MainActor
+  func testAnAskNotificationTapOpensTheAskInTheAgentsTab() {
+    let app = XCUIApplication()
+    app.launchArguments = SampleClock.arguments + ["-IrisOpenAsk", "ask-report"]
+    start(app)
+    XCTAssertTrue(waitForPresence(element("agents.view", in: app), timeout: 15))
+    XCTAssertTrue(waitForPresence(element("ask.option.short", in: app), timeout: 10))
+  }
+
   @MainActor
   func testAPinCanBeHiddenAndShownAgain() {
     let app = launch()

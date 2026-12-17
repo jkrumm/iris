@@ -93,6 +93,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
   private let seedsAgents: Bool
   /// `-IrisOpenURL iris://memo/<id>` (fakes only, UI tests): opened once the sample memos are seeded, as a link would be.
   private var launchLink: ConversationLink?
+  /// `-IrisOpenAsk <id>` (fakes only, UI tests): opens the ask as a tap on its notification does, once the sample asks are seeded.
+  private var launchAskID: String?
   /// Whether the app is in the foreground and running; the tests set it.
   @ObservationIgnored var isAppActive: @MainActor () -> Bool = { UIApplication.shared.applicationState == .active }
 
@@ -119,6 +121,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       launchLink = arguments.firstIndex(of: "-IrisOpenURL")
         .flatMap { arguments.indices.contains($0 + 1) ? URL(string: arguments[$0 + 1]) : nil }
         .flatMap { ConversationLink(url: $0) }
+      launchAskID = arguments.firstIndex(of: "-IrisOpenAsk")
+        .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
       api = fake
       let presetStore = PresetStore(client: fake)
       presets = presetStore
@@ -373,6 +377,10 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       if let link = launchLink {
         launchLink = nil
         router.open(link)
+      }
+      if let askID = launchAskID {
+        launchAskID = nil
+        router.openAsk(askID)
       }
     }
     // Cached media that outlived its memo (deleted elsewhere, or while the app was gone) does not pile up.
