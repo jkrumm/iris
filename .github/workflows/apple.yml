@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - uses: ./.github/actions/apple
         with: { step: setup, name: check-apple }
       - name: Check (theme drift, lint, swift test, build all schemes, IrisMacTests)
@@ -79,7 +79,7 @@ jobs:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
       - uses: ./.github/actions/apple
         with: { step: setup, name: uitest }
       # A push or PR runs IrisTests plus the XCUITest classes whose screens changed (scripts/uitest-map.json; the smoke class when nothing
