@@ -43,10 +43,13 @@ export const ErrorBody = t.Object({
   message: t.String(),
 });
 
-export const MissingSegmentsError = t.Object({
-  error: t.Literal("missing_segments"),
+// The 422 of `complete` and of a typed memo: `missing_segments` lists the segment indexes a recording lacks, `unknown_image` the
+// references of `images` no upload answers for; the other field is omitted.
+export const UnprocessableError = t.Object({
+  error: t.UnionEnum(["missing_segments", "unknown_image"]),
   message: t.String(),
-  missing: t.Array(Int),
+  missing: t.Optional(t.Array(Int)),
+  unknown: t.Optional(t.Array(t.String())),
 });
 
 export const TooLargeError = t.Object({
@@ -58,6 +61,9 @@ export const TooLargeError = t.Object({
 // ── Memos ────────────────────────────────────────────────────────────────────
 
 const AssetIds = t.Object({ light: t.String(), dark: t.String() });
+
+/** One picture of a memo: its position (`GET /memos/:id/images/:index`) and the size of the stored copy in pixels. */
+const MemoImage = t.Object({ index: Int, width: Int, height: Int });
 
 /**
  * A ```mermaid fence of the reply that rendered. `index` counts the reply's mermaid fences from zero in document order, so a
@@ -161,6 +167,8 @@ const memoFields = {
   kind: t.Optional(t.String()),
   // The tool names Hermes used in the turn, first used first, at most 12, names only; omitted, never empty or null, otherwise.
   actions: t.Optional(t.Array(t.String())),
+  // The pictures the memo came with, in the order they were sent (`GET /memos/:id/images/:index`); omitted, never empty or null, otherwise.
+  images: t.Optional(t.Array(MemoImage)),
   // What Hermes did in the turn, step by step (the `memo.activity` shape without `id` and `attempt`), at most 60; on a memo's detail and on the
   // memos of a conversation, never on a list; omitted, never empty or null, otherwise and on memos from before steps were kept.
   activity: t.Optional(t.Array(ToolStep)),
@@ -274,6 +282,10 @@ export const SpeechQuery = t.Object({
   variant: t.Optional(t.UnionEnum([...SPEECH_VARIANTS], { default: undefined })),
 });
 export const AssetParams = t.Object({ id: t.String(), assetId: t.String() });
+export const ImageParams = t.Object({
+  id: t.String(),
+  index: t.String({ pattern: "^[0-9]{1,2}$" }),
+});
 export const SegmentParams = t.Object({
   id: t.String(),
   n: t.String({ pattern: "^[0-9]{1,7}$" }),
@@ -284,6 +296,10 @@ export const SegmentParams = t.Object({
 // `preset` is a preset id of `GET /v1/presets`: an unknown id runs on the default (never a 400, so an old client keeps working after the
 // configuration changes); omitted, a continuation keeps the preset its conversation last asked for (the newest live memo's, else the thread's) and any other memo runs on the default.
 const PresetId = t.String({ minLength: 1, maxLength: 64 });
+// `images` are references of `POST /v1/uploads` (0 to 6, Hermes modes only): an unknown one is 422 `unknown_image` naming it, a set whose
+// stored copies together exceed 8 MiB is 413. A typed memo may carry pictures alone: its text is then a fixed line in `language` (the app's
+// language, English for a code that starts with `en`, else German).
+const ImageRefs = t.Array(t.String({ pattern: "^iris-image:[0-9a-f]{32}$" }), { maxItems: 6 });
 export const CreateMemoBody = t.Object({
   id: t.String(),
   mode: RequestMode,
@@ -298,13 +314,21 @@ export const CreateTextMemoBody = t.Object({
   threadId: t.Optional(t.String({ minLength: 1 })),
   preset: t.Optional(PresetId),
   // No minLength/maxLength: the rule applies to the trimmed text, counted in Unicode code points, which a
-  // schema length on the raw string cannot express. The service answers 400 for 0 or more than 20 000.
+  // schema length on the raw string cannot express. The service answers 400 for 0 or more than 20 000 (0 is fine with `images`).
   text: t.String({
-    description: "Trimmed server-side; 1 to 20000 Unicode code points after trimming, else 400.",
+    description:
+      "Trimmed server-side; 1 to 20000 Unicode code points after trimming, else 400; empty is allowed with images.",
   }),
+  images: t.Optional(ImageRefs),
+  language: t.Optional(t.String({ minLength: 2, maxLength: 35 })),
 });
 // The last `preset` wins until `complete`, so a pick made while recording replaces the one the take started with.
-export const CompleteBody = t.Object({ segmentCount: Int, preset: t.Optional(PresetId) });
+export const CompleteBody = t.Object({
+  segmentCount: Int,
+  preset: t.Optional(PresetId),
+  // A non-empty list replaces the references of an earlier call while the memo is still `receiving`; a replay of a completed memo changes nothing.
+  images: t.Optional(ImageRefs),
+});
 
 /** One model preset the owner can pick; never the provider, the model or a key name behind it. */
 export const PresetItem = t.Object({

@@ -87,6 +87,18 @@
         "409": {
           "mediaType": "application/json",
           "schema": "error"
+        },
+        "413": {
+          "mediaType": "application/json",
+          "schema": "error.too-large"
+        },
+        "422": {
+          "mediaType": "application/json",
+          "schema": "error.missing-segments"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
         }
       }
     },
@@ -146,9 +158,17 @@
           "mediaType": "application/json",
           "schema": "error"
         },
+        "413": {
+          "mediaType": "application/json",
+          "schema": "error.too-large"
+        },
         "422": {
           "mediaType": "application/json",
           "schema": "error.missing-segments"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
         }
       }
     },
@@ -550,6 +570,33 @@
         "200": {
           "mediaType": "image/svg+xml",
           "description": "One rendered file of a reply's Mermaid block: image/svg+xml for an svg id, image/png for a png id (the ids are in the memo's replyBlocks). Immutable: an id is never reused. A document (text/markdown, text/html) is served with its iris-image: references replaced by data: URLs and revalidated by its ETag (an unchanged copy answers 304); the other files carry an ETag too."
+        },
+        "304": {
+          "mediaType": "none",
+          "description": "The If-None-Match entity tag still matches the served bytes. Empty body."
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "409": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/memos/:id/images/:index",
+      "auth": "bearer",
+      "responses": {
+        "200": {
+          "mediaType": "image/jpeg",
+          "description": "The stored copy of the memo's index-th picture (the memo's images list): image/jpeg or image/png as it was stored, at most 1600 px on the long side. Revalidated by its ETag."
         },
         "304": {
           "mediaType": "none",

@@ -4,7 +4,7 @@ import { configured } from "../memo/errors.js";
 import type { MemoMedia } from "../memo/media.js";
 import type { Recording } from "../ports/audio.js";
 import type { deviceAuth } from "./auth.js";
-import { AssetParams, ErrorBody, MemoIdParams, SpeechQuery } from "./schemas.js";
+import { AssetParams, ErrorBody, ImageParams, MemoIdParams, SpeechQuery } from "./schemas.js";
 
 // Building the recording or synthesizing speech can outlast Bun's 10 s idle timeout, which counts
 // silence on the socket. Bun accepts at most 255 seconds.
@@ -103,6 +103,30 @@ export function mediaRoutes(deps: {
         const bytes = await configured(media, "media").speech(params.id, query.variant);
         return new Response(bytes, {
           headers: { "content-type": "audio/mpeg", "content-length": String(bytes.byteLength) },
+        });
+      },
+    )
+    .get(
+      "/:id/images/:index",
+      { params: ImageParams, response: errors },
+      async ({ params, request }) => {
+        const { bytes, type } = await configured(media, "media").image(
+          params.id,
+          Number(params.index),
+        );
+        // The stored copy is named by the hash of what was uploaded and is never rewritten, but it goes with its memo: private, revalidated.
+        const etag = etagOf(bytes);
+        const headers = { etag, "cache-control": "private, no-cache" };
+        if (matchesEtag(request.headers.get("if-none-match"), etag)) {
+          return new Response(null, { status: 304, headers });
+        }
+        return new Response(bytes, {
+          headers: {
+            ...headers,
+            "content-type": type,
+            "content-length": String(bytes.byteLength),
+            "x-content-type-options": "nosniff",
+          },
         });
       },
     )

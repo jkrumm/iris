@@ -51,6 +51,13 @@ export const memoJson = (memo: Memo) => ({
   ...(isTyped(memo) && { typed: true as const }),
   ...(memo.kind !== null && { kind: memo.kind }),
   ...(memo.actions.length > 0 && { actions: memo.actions }),
+  ...(memo.images.length > 0 && {
+    images: memo.images.map((image, index) => ({
+      index,
+      width: image.width,
+      height: image.height,
+    })),
+  }),
   done: memo.done,
   favorite: memo.favorite,
   archived: memo.archivedAt !== null,

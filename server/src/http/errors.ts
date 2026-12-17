@@ -7,6 +7,7 @@ const STATUS: Record<MemoErrorCode, number> = {
   conflict: 409,
   bad_state: 409,
   missing_segments: 422,
+  unknown_image: 422,
   too_large: 413,
   bad_request: 400,
   unavailable: 503,
@@ -26,7 +27,7 @@ const statusOf = (error: unknown): number => {
 
 /**
  * The single MemoError → HTTP mapping. Body shape is `{error: <code>, message}`, plus `missing`
- * for `missing_segments` and `maxBytes` for `too_large`. Schema and parse failures become
+ * for `missing_segments`, `unknown` for `unknown_image` and `maxBytes` for `too_large`. Schema and parse failures become
  * `bad_request` too. Anything else (401 from the guard, unknown routes, bugs) keeps Elysia's default;
  * a thrown `Error` that answers 500 or more also writes one `http.error` line with its class and route, never its message.
  *
@@ -41,6 +42,7 @@ export const httpErrors = (authenticated: (request: Request) => boolean) =>
         error: error.code,
         message: error.message,
         ...(error.payload.missing && { missing: error.payload.missing }),
+        ...(error.payload.unknown && { unknown: error.payload.unknown }),
         ...(error.payload.maxBytes !== undefined && { maxBytes: error.payload.maxBytes }),
       };
     }

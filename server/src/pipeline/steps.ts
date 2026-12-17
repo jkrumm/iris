@@ -19,7 +19,9 @@ import type { ReplyAssets } from "../memo/reply-assets.js";
 import type { ReplyAsks } from "../memo/reply-asks.js";
 import type { AudioStore } from "../ports/audio.js";
 import type { DeliveryProgress, Destination } from "../ports/destination.js";
+import type { StoredImage } from "../ports/images.js";
 import type { Notifier } from "../ports/notifier.js";
+import type { Images } from "../media/images.js";
 import type { Summarizer } from "../ports/summarizer.js";
 import type { Transcriber } from "../ports/transcriber.js";
 import type { MemoStore } from "../memo/store.js";
@@ -73,6 +75,8 @@ export function createStepHandlers(deps: {
   progress?: ReplyProgress | undefined;
   /** The model presets: absent, a turn asks Hermes for no model. */
   presets?: Presets | undefined;
+  /** The stored copies of a memo's pictures, which `act` sends along; absent, a memo with pictures fails at `act`. */
+  images?: Pick<Images, "read"> | undefined;
 }): Partial<Record<HandlerStep, StepHandler>> {
   const {
     store,
@@ -85,6 +89,7 @@ export function createStepHandlers(deps: {
     progress,
     replyAsks,
     presets,
+    images,
   } = deps;
 
   // Turns into one Hermes session run one at a time (a session's key is its thread id, else the opening memo's id): a second memo for the same thread waits for the first's reply, up
@@ -137,6 +142,13 @@ export function createStepHandlers(deps: {
       let turn: ReturnType<ReplyProgress["begin"]> | undefined;
       // The preset the turn runs on; a memo with none (or one the configuration dropped) runs on the default.
       const asked = presets?.resolve(memo.preset).preset;
+      // Only this memo's own pictures: a turn that continues a conversation never repeats the earlier ones, Hermes keeps its history.
+      const pictures: StoredImage[] = [];
+      for (const { id } of memo.images) {
+        const image = await images?.read(id);
+        if (!image) throw new Error(`act: an image of memo ${memo.id} is gone`);
+        pictures.push(image);
+      }
       const deliver = async () => {
         const current = progress?.begin(memo.id);
         turn = current;
@@ -153,6 +165,7 @@ export function createStepHandlers(deps: {
           ...(threadId && { threadId }),
           ...(asked && { model: requestOf(asked) }),
           ...(switchModel && { switchModel: true }),
+          ...(pictures.length > 0 && { images: pictures }),
           ...(current && { onProgress: (p: DeliveryProgress) => current.onProgress(p) }),
         });
         current?.finish(delivered.replyText);
@@ -167,6 +180,7 @@ export function createStepHandlers(deps: {
         });
         getActiveSpan().setAttributes({
           reply_chars: delivery.replyText.length,
+          images: pictures.length,
           kind: delivery.meta?.kind ?? "",
           actions: delivery.meta?.actions.length ?? 0,
           ...(asked && { preset: asked.id }),

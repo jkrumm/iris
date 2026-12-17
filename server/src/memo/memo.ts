@@ -183,6 +183,8 @@ export interface Memo {
    * (`memo/step-label.ts`); empty when none, unknown or the memo is from before steps were kept.
    */
   activity: ToolStep[];
+  /** The pictures the memo came with, in the order the client sent them (`MemoImage`); empty for a memo without. */
+  images: MemoImage[];
   /** User flags (swipe actions): handled, starred, and when it was archived. None of them affects the pipeline. */
   done: boolean;
   favorite: boolean;
@@ -231,6 +233,23 @@ export function isDeletable(state: MemoState): boolean {
   return (
     state === "receiving" || state === "notified" || state === "failed" || state === "needs_route"
   );
+}
+
+/** One picture of a memo: the id of its stored copy (`media/images.ts`) and that copy's size in pixels. */
+export interface MemoImage {
+  id: string;
+  width: number;
+  height: number;
+}
+
+/** The most pictures one memo carries (the wire schema repeats it, the request is a 400 beyond it). */
+export const MAX_MEMO_IMAGES = 6;
+
+/** The text of a memo that came with pictures only, by the app's language: the one definition. */
+export function picturesOnlyText(language: string | undefined): string {
+  return language?.toLowerCase().startsWith("en") === true
+    ? "Take a look at the picture."
+    : "Schau dir das Bild an.";
 }
 
 /** The user flags `PATCH /memos/:id` sets; an absent key is left as it is. */

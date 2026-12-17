@@ -1,6 +1,7 @@
 import type { MemoMode, ThreadUpsert } from "../memo/memo.js";
 import type { PresetRequest } from "../memo/presets.js";
 import type { ToolStep } from "../memo/step-label.js";
+import type { StoredImage } from "./images.js";
 
 /** What Hermes reported for the turn beyond its reply: the ```iris block (absent or invalid = none) and the tools it used. */
 export interface DeliveryMeta {
@@ -44,6 +45,8 @@ export interface Destination {
    * `model` is what the turn asks for (a preset's request); absent, nothing is asked and the destination runs its own default. A
    * destination keeps the model of a conversation but not the effort: the first turn names the model, every turn the effort.
    * `switchModel` says the conversation runs on another model than `model`, which the destination then switches before the turn.
+   * `images` are the pictures of this memo alone (a later turn does not repeat the earlier ones: the session keeps its history),
+   * sent after the text in their order; none: the message is the plain `transcript`.
    */
   deliver(params: {
     memoId: string;
@@ -52,6 +55,7 @@ export interface Destination {
     threadId?: string;
     model?: PresetRequest;
     switchModel?: boolean;
+    images?: StoredImage[];
     onProgress?: (progress: DeliveryProgress) => void;
   }): Promise<Delivery>;
 }

@@ -3,7 +3,7 @@ import { MemoError } from "../memo/errors.js";
 import { captureLogs } from "../memo/test-support.js";
 import { manualClock } from "basalt-server/test";
 import { fakeImageNormalizer, fakeImageStore } from "../ports/fakes.js";
-import { createImages, UNREFERENCED_GRACE_MS } from "./images.js";
+import { createImages, MAX_TURN_IMAGE_BYTES, UNREFERENCED_GRACE_MS } from "./images.js";
 import { drawImage } from "./test-support.js";
 
 function setup(documents: string[] = []) {
@@ -142,5 +142,85 @@ describe("sweep", () => {
     });
     expect(await images.sweep()).toEqual({ removed: 0, kept: 0 });
     expect(read).toBe(0);
+  });
+});
+
+describe("attach", () => {
+  it("resolves references to their stored size, once each and in order, and restarts the grace period", async () => {
+    const { images, store, clock } = setup();
+    const a = await images.upload(png(20, 10));
+    const b = await images.upload(png(30, 15));
+    clock.advance(UNREFERENCED_GRACE_MS - 1000);
+    const found = await images.attach([b.ref, a.ref, b.ref]);
+    expect(found).toEqual([
+      { id: idOf(b.ref), width: 30, height: 15, bytes: expect.any(Number) },
+      { id: idOf(a.ref), width: 20, height: 10, bytes: expect.any(Number) },
+    ]);
+    expect(store.files.get(idOf(a.ref))?.storedAt).toBe(clock.now().getTime());
+  });
+
+  it("names every reference no upload answers for", async () => {
+    const { images } = setup();
+    const known = await images.upload(png());
+    const gone = `iris-image:${"a".repeat(32)}`;
+    const odd = "https://example.com/cat.png";
+    const refused = images.attach([known.ref, gone, odd]);
+    await expect(refused).rejects.toMatchObject({
+      code: "unknown_image",
+      payload: { unknown: [gone, odd] },
+    });
+    await expect(refused).rejects.toThrow(gone);
+  });
+
+  it("refuses pictures whose data URLs together pass the turn's cap", async () => {
+    const { images, store } = setup();
+    const fake = (n: number) => {
+      const bytes = new Uint8Array(2.5 * 1024 * 1024);
+      bytes.set([
+        0x89,
+        0x50,
+        0x4e,
+        0x47,
+        0x0d,
+        0x0a,
+        0x1a,
+        0x0a,
+        0,
+        0,
+        0,
+        13,
+        73,
+        72,
+        68,
+        82,
+        0,
+        0,
+        0,
+        n,
+        0,
+        0,
+        0,
+        9,
+      ]);
+      return bytes;
+    };
+    const refs: string[] = [];
+    for (const n of [1, 2, 3]) {
+      const id = n.toString(16).padStart(32, "0");
+      await store.put({ id, type: "image/png", bytes: fake(n) });
+      refs.push(`iris-image:${id}`);
+    }
+    expect((await images.attach(refs.slice(0, 2))).length).toBe(2);
+    await expect(images.attach(refs)).rejects.toMatchObject({
+      code: "too_large",
+      payload: { maxBytes: MAX_TURN_IMAGE_BYTES },
+    });
+  });
+
+  it("reads the stored copy back", async () => {
+    const { images } = setup();
+    const { ref } = await images.upload(png());
+    expect((await images.read(idOf(ref)))?.type).toBe("image/png");
+    expect(await images.read("f".repeat(32))).toBeNull();
   });
 });

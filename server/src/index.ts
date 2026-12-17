@@ -97,6 +97,12 @@ const server = await lifecycle.boot("composition", () => {
     onCommitted: replyAsks.sync,
     ...(ports.factory && { factory: ports.factory }),
   });
+  const images = createImages({
+    store: ports.imageStore,
+    normalizer: ports.imageNormalizer,
+    clock,
+    referrers: documentReferrers({ store, assets: ports.assets, asks, pins }),
+  });
   const handlers = createStepHandlers({
     store,
     audio,
@@ -108,6 +114,7 @@ const server = await lifecycle.boot("composition", () => {
     progress,
     replyAsks,
     presets,
+    images,
   });
   log("runner.handlers_registered", { steps: Object.keys(handlers) });
   const retention = createAudioRetention({ store, audio, clock });
@@ -133,12 +140,6 @@ const server = await lifecycle.boot("composition", () => {
     hermes: ports.destination !== undefined,
     replyAsks,
     presets,
-  });
-  const images = createImages({
-    store: ports.imageStore,
-    normalizer: ports.imageNormalizer,
-    clock,
-    referrers: documentReferrers({ store, assets: ports.assets, asks, pins }),
   });
   replyAsks.answerWith(memos);
   const purger = createPurger({

@@ -155,6 +155,47 @@ describe("hermes destination", () => {
     }
   });
 
+  it("sends the pictures after the text as data URLs, and a plain string without any", async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 4, 5]);
+    const withPictures = fakeHermes({ chat: () => sseResponse([completed("ok"), done]) });
+    await withPictures.destination.deliver({
+      memoId: MEMO_ID,
+      transcript: "what is this",
+      mode: "auto",
+      images: [
+        { type: "image/jpeg", bytes: jpeg },
+        { type: "image/png", bytes: png },
+      ],
+    });
+    expect(JSON.parse(String(withPictures.calls[1]?.init.body))).toEqual({
+      message: [
+        { type: "text", text: "what is this" },
+        {
+          type: "image_url",
+          image_url: { url: `data:image/jpeg;base64,${Buffer.from(jpeg).toString("base64")}` },
+        },
+        {
+          type: "image_url",
+          image_url: { url: `data:image/png;base64,${Buffer.from(png).toString("base64")}` },
+        },
+      ],
+      system_message: IRIS_SYSTEM_MESSAGE,
+    });
+
+    const without = fakeHermes({ chat: () => sseResponse([completed("ok"), done]) });
+    await without.destination.deliver({
+      memoId: MEMO_ID,
+      transcript: "what is this",
+      mode: "auto",
+      images: [],
+    });
+    expect(JSON.parse(String(without.calls[1]?.init.body))).toEqual({
+      message: "what is this",
+      system_message: IRIS_SYSTEM_MESSAGE,
+    });
+  });
+
   it("sends the system message for the mode the owner picked, on a new session", async () => {
     const sent: Record<MemoMode, string> = {} as Record<MemoMode, string>;
     for (const mode of ["auto", "hermes", "chat", "journal", "tab"] as const) {

@@ -33,7 +33,7 @@ import {
   MemoDeltaPayload,
   MemoEventPayload,
   MemoList,
-  MissingSegmentsError,
+  UnprocessableError,
   NotifyBody,
   NotifyResponse,
   RegisterDeviceBody,
@@ -117,7 +117,7 @@ export const CONTRACT_SCHEMAS: Record<string, TSchema> = {
   "health.response": HealthResponse,
   "whoami.response": WhoamiResponse,
   error: ErrorBody,
-  "error.missing-segments": MissingSegmentsError,
+  "error.missing-segments": UnprocessableError,
   "error.too-large": TooLargeError,
   "error.ask-closed": AskClosedError,
   // SSE `data:` payloads. `ready` carries an empty object.

@@ -16,6 +16,7 @@ import type {
   DeliveryProgress,
   Destination,
 } from "../ports/destination.js";
+import type { StoredImage } from "../ports/images.js";
 import { fetchFailure, hangGuardFailure, httpFailure } from "../ports/transient.js";
 import { log } from "../telemetry/log.js";
 import { withSpan } from "../telemetry/trace.js";
@@ -63,6 +64,24 @@ export function modelFields(model: PresetRequest | undefined, withModel: boolean
 
 const effortOptions = (effort: PresetRequest["effort"]) =>
   effort === undefined ? {} : { model_options: { reasoning_effort: effort } };
+
+/**
+ * The `message` of a turn: the transcript itself, or with pictures a list of parts, the text first and then one `data:` URL per picture
+ * (the OpenAI shape Hermes's chat endpoint takes).
+ */
+export function chatMessage(params: { transcript: string; images: readonly StoredImage[] }) {
+  const { transcript, images } = params;
+  if (images.length === 0) return transcript;
+  return [
+    { type: "text", text: transcript },
+    ...images.map((image) => ({
+      type: "image_url",
+      image_url: {
+        url: `data:${image.type};base64,${Buffer.from(image.bytes).toString("base64")}`,
+      },
+    })),
+  ];
+}
 
 /** The `system_message` of a turn in `mode`. */
 export function systemMessage(mode: MemoMode): string {
@@ -398,6 +417,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
       threadId,
       model,
       switchModel,
+      images = [],
       onProgress,
     }): Promise<Delivery> {
       // A continuation talks into its thread's session, which already exists; a fresh memo gets a session named after it.
@@ -481,7 +501,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
           method: "POST",
           headers,
           body: JSON.stringify({
-            message: transcript,
+            message: chatMessage({ transcript, images }),
             system_message: systemMessage(mode),
             ...modelFields(model, threadId === undefined),
           }),
@@ -642,6 +662,8 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
         log("hermes.delivered", {
           memo_id: memoId,
           reply_chars: parsed.reply.length,
+          images: images.length,
+          image_bytes: images.reduce((sum, image) => sum + image.bytes.byteLength, 0),
           kind: meta.kind,
           actions: actions.length,
           steps: meta.steps.length,

@@ -37,7 +37,7 @@ describe("schemas", () => {
       "ThreadDetail",
       "ThreadListQuery",
       "ErrorBody",
-      "MissingSegmentsError",
+      "UnprocessableError",
       "MemoEventPayload",
       "HealthResponse",
       "WhoamiResponse",

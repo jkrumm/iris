@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The History status label stays whole at accessibility text sizes: it wraps at word boundaries, and the time moves under it when the row cannot hold both.'
-time: 2026-12-16T20:33:47.852878+01:00

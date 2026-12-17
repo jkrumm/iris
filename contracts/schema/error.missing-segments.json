@@ -2,7 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "error": {
-      "const": "missing_segments",
+      "enum": [
+        "missing_segments",
+        "unknown_image"
+      ],
       "type": "string"
     },
     "message": {
@@ -13,12 +16,17 @@
         "type": "integer"
       },
       "type": "array"
+    },
+    "unknown": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     }
   },
   "required": [
     "error",
-    "message",
-    "missing"
+    "message"
   ],
   "title": "error.missing-segments",
   "type": "object"

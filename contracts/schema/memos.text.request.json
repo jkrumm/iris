@@ -4,6 +4,19 @@
     "id": {
       "type": "string"
     },
+    "images": {
+      "items": {
+        "pattern": "^iris-image:[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "maxItems": 6,
+      "type": "array"
+    },
+    "language": {
+      "maxLength": 35,
+      "minLength": 2,
+      "type": "string"
+    },
     "mode": {
       "enum": [
         "auto",
@@ -24,7 +37,7 @@
       "type": "string"
     },
     "text": {
-      "description": "Trimmed server-side; 1 to 20000 Unicode code points after trimming, else 400.",
+      "description": "Trimmed server-side; 1 to 20000 Unicode code points after trimming, else 400; empty is allowed with images.",
       "type": "string"
     },
     "threadId": {

@@ -1,6 +1,7 @@
 import type {
   Memo,
   MemoFlags,
+  MemoImage,
   MemoMode,
   MemoColumnPatch,
   MemoPatch,
@@ -71,6 +72,8 @@ export interface MemoStore extends ThreadStore {
     text: string;
     threadId?: string | undefined;
     preset?: string | null | undefined;
+    /** The pictures it came with (`MemoService` has resolved them); none when absent. */
+    images?: MemoImage[] | undefined;
   }): { memo: Memo; created: boolean };
   getMemo(id: string): Memo | null;
   /**
@@ -128,7 +131,11 @@ export interface MemoStore extends ThreadStore {
     id: string;
     segmentCount: number;
     preset?: string | null | undefined;
+    /** Replaces the memo's pictures while it is still `receiving`; absent keeps them. */
+    images?: MemoImage[] | undefined;
   }): boolean;
+  /** The id of every picture a memo names, deleted memos not yet purged included, repeats and all: what keeps the stored copies alive. */
+  listImageIds(): string[];
 
   /** Replaces any earlier row for the step, so a re-run starts a clean timeline entry. */
   markStepStarted(params: { id: string; step: Step }): void;

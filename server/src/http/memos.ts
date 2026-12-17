@@ -1,5 +1,8 @@
 import { Elysia } from "elysia";
-import { MemoError } from "../memo/errors.js";
+import { configured, MemoError } from "../memo/errors.js";
+import type { Images } from "../media/images.js";
+import type { MemoImage } from "../memo/memo.js";
+import { log } from "../telemetry/log.js";
 import type { ReplyProgress } from "../memo/progress.js";
 import type { MemoService } from "../memo/service.js";
 import type { deviceAuth } from "./auth.js";
@@ -16,12 +19,12 @@ import {
   MemoIdParams,
   MemoList,
   Memo,
-  MissingSegmentsError,
   ResultQuery,
   RetryBody,
   ScopeQuery,
   SegmentParams,
   TooLargeError,
+  UnprocessableError,
 } from "./schemas.js";
 import { collapsedMemoJson, detailJson, memoJson } from "./serialize.js";
 
@@ -32,8 +35,21 @@ export function memoRoutes(deps: {
   memos: MemoService;
   auth: ReturnType<typeof deviceAuth>;
   progress?: ReplyProgress | undefined;
+  /** Resolves the `images` of a request; unset, a request with pictures is 503. */
+  images?: Images | undefined;
 }) {
-  const { memos, auth, progress } = deps;
+  const { memos, auth, progress, images } = deps;
+
+  /** The pictures a request names, stored as the memo's: none for none, 422 for a reference no upload answers for, 413 for too many bytes. */
+  const attached = async (refs: readonly string[] | undefined): Promise<MemoImage[]> => {
+    if (!refs || refs.length === 0) return [];
+    const found = await configured(images, "uploads").attach(refs);
+    log("memo.images_attached", {
+      count: found.length,
+      bytes: found.reduce((sum, image) => sum + image.bytes, 0),
+    });
+    return found.map(({ id, width, height }) => ({ id, width, height }));
+  };
 
   return new Elysia({ prefix: "/memos" })
     .use(auth)
@@ -60,9 +76,17 @@ export function memoRoutes(deps: {
       "/text",
       {
         body: CreateTextMemoBody,
-        response: { 202: Memo, 400: ErrorBody, 404: ErrorBody, 409: ErrorBody },
+        response: {
+          202: Memo,
+          400: ErrorBody,
+          404: ErrorBody,
+          409: ErrorBody,
+          413: TooLargeError,
+          422: UnprocessableError,
+          503: ErrorBody,
+        },
       },
-      ({ body, device, set }) => {
+      async ({ body, device, set }) => {
         const { memo } = memos.createTextMemo({
           id: body.id,
           mode: body.mode,
@@ -71,6 +95,8 @@ export function memoRoutes(deps: {
           text: body.text,
           threadId: body.threadId,
           preset: body.preset,
+          images: await attached(body.images),
+          language: body.language,
         });
         set.status = 202;
         return memoJson(memo);
@@ -104,14 +130,17 @@ export function memoRoutes(deps: {
           400: ErrorBody,
           404: ErrorBody,
           409: ErrorBody,
-          422: MissingSegmentsError,
+          413: TooLargeError,
+          422: UnprocessableError,
+          503: ErrorBody,
         },
       },
-      ({ params, body, set }) => {
+      async ({ params, body, set }) => {
         const memo = memos.complete({
           id: params.id,
           segmentCount: body.segmentCount,
           preset: body.preset,
+          images: await attached(body.images),
         });
         set.status = 202;
         return memoJson(memo);

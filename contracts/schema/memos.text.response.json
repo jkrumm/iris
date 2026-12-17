@@ -132,6 +132,28 @@
     "id": {
       "type": "string"
     },
+    "images": {
+      "items": {
+        "properties": {
+          "height": {
+            "type": "integer"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "kind": {
       "type": "string"
     },

@@ -85,7 +85,7 @@ export function createApp(deps: AppDeps) {
       v1
         .use(auth)
         .get("/whoami", { response: WhoamiResponse }, ({ device }) => ({ device }))
-        .use(memoRoutes({ memos, auth, progress: deps.progress }))
+        .use(memoRoutes({ memos, auth, progress: deps.progress, images }))
         .use(presetRoutes({ presets, auth }))
         .use(threadRoutes({ memos, auth }))
         .use(artifactRoutes({ memos, auth }))

@@ -3,6 +3,7 @@ export const MEMO_ERROR_CODES = [
   "conflict",
   "bad_state",
   "missing_segments",
+  "unknown_image",
   "too_large",
   "bad_request",
   "unavailable",
@@ -13,6 +14,8 @@ export type MemoErrorCode = (typeof MEMO_ERROR_CODES)[number];
 
 export interface MemoErrorPayload {
   missing?: number[];
+  /** The `iris-image:` references of a request that no upload answers for (`unknown_image`). */
+  unknown?: string[];
   maxBytes?: number;
 }
 

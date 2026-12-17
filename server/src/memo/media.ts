@@ -9,7 +9,7 @@ import type { Images } from "../media/images.js";
 import type { AssetStore } from "../ports/assets.js";
 import type { Speaker, SpeechCache } from "../ports/speaker.js";
 import { log } from "../telemetry/log.js";
-import { MemoError } from "./errors.js";
+import { configured, MemoError } from "./errors.js";
 import { isTyped } from "./memo.js";
 import { artifactContentType } from "./reply-artifacts.js";
 import { speechText, type SpeechVariant } from "./speech-text.js";
@@ -34,6 +34,8 @@ export interface MemoMedia {
     id: string,
     assetId: string,
   ): Promise<{ bytes: Uint8Array; type: string; inlined: boolean }>;
+  /** The stored copy of the memo's `index`th picture (`Memo.images`), with its media type; `not_found` for an index the memo has none at. */
+  image(id: string, index: number): Promise<{ bytes: Uint8Array; type: string }>;
 }
 
 /** Concurrent callers of one key share a single run, so a burst of requests pays for one concat or one TTS call. */
@@ -120,6 +122,15 @@ export function createMemoMedia(deps: {
         await speechCache.put({ memoId: id, variant, text, bytes });
         return bytes;
       });
+    },
+
+    async image(id, index) {
+      const memo = mustGet(id);
+      const ref = memo.images[index];
+      if (!ref) throw new MemoError("not_found", `memo ${id} has no image ${index}`);
+      const stored = await configured(images, "uploads").read(ref.id);
+      if (!stored) throw new MemoError("not_found", `memo ${id} has no image ${index}`);
+      return { bytes: stored.bytes, type: stored.type };
     },
 
     async asset(id, assetId) {

@@ -12,6 +12,7 @@ import {
   stepsFrom,
   type Memo,
   type MemoColumnPatch,
+  type MemoImage,
   type MemoMode,
   type MemoState,
   type ArtifactListItem,
@@ -75,6 +76,8 @@ interface MemoRow {
   actions_json: string | null;
   /** The steps of the turn as a JSON array of `ToolStep`, NULL before `act` and on memos from before steps were kept. */
   activity_json: string | null;
+  /** The memo's pictures as a JSON array of `MemoImage`, NULL for a memo without. */
+  images_json: string | null;
   done: number;
   favorite: number;
   archived_at: string | null;
@@ -220,6 +223,25 @@ function parseActivity(row: MemoRow): ToolStep[] {
   return [];
 }
 
+/** The column value of a memo's pictures: NULL for none, so a memo without keeps today's row. */
+const imagesJson = (images: readonly MemoImage[] | undefined) =>
+  images && images.length > 0 ? JSON.stringify(images) : null;
+
+const ImagesSchema = z.array(z.object({ id: z.string(), width: z.number(), height: z.number() }));
+
+/** A stored list that no longer parses reads as no pictures, with a warning (never the ids). */
+function parseImages(row: MemoRow): MemoImage[] {
+  if (row.images_json === null) return [];
+  try {
+    const parsed = ImagesSchema.safeParse(JSON.parse(row.images_json));
+    if (parsed.success) return parsed.data;
+    log("memo.images_invalid", { memo_id: row.id, error: parsed.error.message });
+  } catch (err) {
+    log("memo.images_invalid", { memo_id: row.id, error: String(err) });
+  }
+  return [];
+}
+
 const ReplyAssetsSchema = z.array(
   z.object({
     id: z.string(),
@@ -295,6 +317,7 @@ const toMemo = (row: MemoRow): Memo => ({
   hermesHeadline: row.hermes_headline,
   actions: parseActions(row),
   activity: parseActivity(row),
+  images: parseImages(row),
   done: row.done === 1,
   favorite: row.favorite === 1,
   archivedAt: row.archived_at,
@@ -674,22 +697,35 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       return { memo: toMemo(row), created: inserted.changes > 0 };
     }),
 
-    createTextMemo: db.transaction(({ id, mode, device, startedAt, text, threadId, preset }) => {
-      const at = stamp();
-      const inserted = db
-        .query(
-          `INSERT INTO memos (id, mode, device, started_at, state, transcript, thread_id, preset, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 'transcribed', ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
-        )
-        .run(id, mode, device, startedAt, text, threadId ?? null, preset ?? null, at, at);
-      if (inserted.changes > 0) {
-        touchTranscriptThread({ threadId, memoId: id, at });
-        inheritFavorite({ id, threadId });
-      }
-      const row = memoById(id);
-      if (!row) throw new Error(`memo ${id} vanished after insert`);
-      return { memo: toMemo(row), created: inserted.changes > 0 };
-    }),
+    createTextMemo: db.transaction(
+      ({ id, mode, device, startedAt, text, threadId, preset, images }) => {
+        const at = stamp();
+        const inserted = db
+          .query(
+            `INSERT INTO memos (id, mode, device, started_at, state, transcript, thread_id, preset, images_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 'transcribed', ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+          )
+          .run(
+            id,
+            mode,
+            device,
+            startedAt,
+            text,
+            threadId ?? null,
+            preset ?? null,
+            imagesJson(images),
+            at,
+            at,
+          );
+        if (inserted.changes > 0) {
+          touchTranscriptThread({ threadId, memoId: id, at });
+          inheritFavorite({ id, threadId });
+        }
+        const row = memoById(id);
+        if (!row) throw new Error(`memo ${id} vanished after insert`);
+        return { memo: toMemo(row), created: inserted.changes > 0 };
+      },
+    ),
 
     getMemo(id) {
       const row = memoById(id);
@@ -848,13 +884,30 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       return row?.n ?? 0;
     },
 
-    markReceived({ id, segmentCount, preset }) {
+    markReceived({ id, segmentCount, preset, images }) {
       const result = db
         .query(
-          "UPDATE memos SET state = 'received', segment_count = ?, preset = COALESCE(?, preset), updated_at = ? WHERE id = ? AND state = 'receiving' AND deleted_at IS NULL",
+          "UPDATE memos SET state = 'received', segment_count = ?, preset = COALESCE(?, preset), images_json = COALESCE(?, images_json), updated_at = ? WHERE id = ? AND state = 'receiving' AND deleted_at IS NULL",
         )
-        .run(segmentCount, preset ?? null, stamp(), id);
+        .run(segmentCount, preset ?? null, imagesJson(images), stamp(), id);
       return result.changes === 1;
+    },
+
+    listImageIds() {
+      return db
+        .query<{ images_json: string }, []>(
+          "SELECT images_json FROM memos WHERE images_json IS NOT NULL",
+        )
+        .all()
+        .flatMap((row) => {
+          try {
+            const parsed = ImagesSchema.safeParse(JSON.parse(row.images_json));
+            return parsed.success ? parsed.data.map((image) => image.id) : [];
+          } catch {
+            // A row that does not parse names no pictures: `parseImages` logs it when the memo is read.
+            return [];
+          }
+        });
     },
 
     markStepStarted({ id, step }) {

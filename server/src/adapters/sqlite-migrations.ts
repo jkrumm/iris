@@ -379,4 +379,9 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE memos ADD COLUMN activity_json TEXT;
   `,
+  // The pictures a memo came with (`media/images.ts`) as a JSON array of id, width and height. NULL: none. The stored copies live as
+  // long as a memo names them (`media/referrers.ts`).
+  `
+  ALTER TABLE memos ADD COLUMN images_json TEXT;
+  `,
 ];

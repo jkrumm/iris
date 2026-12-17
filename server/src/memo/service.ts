@@ -9,6 +9,7 @@ import {
   isDeletable,
   isResultReady,
   isTyped,
+  MAX_MEMO_IMAGES,
   MEMO_MODES,
   normalizeKind,
   runsAct,
@@ -17,12 +18,14 @@ import {
   type Conversation,
   type Memo,
   type MemoFlags,
+  type MemoImage,
   type MemoMode,
   type MemoState,
   type Step,
   type StepRecord,
   type Thread,
   type ThreadMessage,
+  picturesOnlyText,
   purgeAt,
   threadMessages,
   threadTitle,
@@ -66,6 +69,8 @@ export interface MemoService {
   /**
    * A memo typed instead of spoken: created in `transcribed` with `transcript = text` and driven from
    * `act` (`notify` in mode `transcribe`). Idempotent by id: the same body returns the memo, any other body (or device) is a conflict.
+   * `images` are pictures the caller has resolved (`Images.attach`): Hermes modes only (`bad_request` in `transcribe`). With no text they
+   * are the whole memo, whose text is then the fixed line of `language` (`picturesOnlyText`).
    */
   createTextMemo(params: {
     id: string;
@@ -75,10 +80,20 @@ export interface MemoService {
     text: string;
     threadId?: string | undefined;
     preset?: string | undefined;
+    images?: MemoImage[] | undefined;
+    language?: string | undefined;
   }): { memo: Memo; created: boolean };
   putSegment(params: { id: string; index: number; bytes: Uint8Array }): Promise<void>;
-  /** `preset` replaces the memo's while it is still `receiving`: the last value wins; a replay of a completed memo changes nothing. */
-  complete(params: { id: string; segmentCount: number; preset?: string | undefined }): Memo;
+  /**
+   * `preset` replaces the memo's while it is still `receiving`: the last value wins; a replay of a completed memo changes nothing. The
+   * same goes for `images`, resolved by the caller (`Images.attach`), which only a Hermes mode takes (`bad_request` otherwise).
+   */
+  complete(params: {
+    id: string;
+    segmentCount: number;
+    preset?: string | undefined;
+    images?: MemoImage[] | undefined;
+  }): Memo;
   retry(params: { id: string; from: Step }): Memo;
   /**
    * Sets the given flags (at least one). `bad_state` on a soft-deleted memo. Publishes a flag-change `memo.updated`
@@ -166,6 +181,9 @@ function assertSameSegment(params: {
   if (stored === sha256) return;
   throw new MemoError("conflict", `segment ${index} of ${id} already holds other bytes`);
 }
+
+const sameImages = (stored: readonly MemoImage[], given: readonly MemoImage[]) =>
+  stored.length === given.length && stored.every((image, i) => image.id === given[i]?.id);
 
 /** A soft-deleted memo takes no change: restore it first. */
 function assertLive(memo: Memo) {
@@ -346,13 +364,20 @@ export function createMemoService(deps: {
       return result;
     },
 
-    createTextMemo({ id, mode, device, startedAt, text, threadId, preset }) {
+    createTextMemo({ id, mode, device, startedAt, text, threadId, preset, images = [], language }) {
       if (!UUID.test(id)) throw new MemoError("bad_request", "id must be a UUID");
       if (!MEMO_MODES.includes(mode)) throw new MemoError("bad_request", `unknown mode ${mode}`);
       if (Number.isNaN(Date.parse(startedAt))) {
         throw new MemoError("bad_request", "startedAt must be an ISO timestamp");
       }
-      const trimmed = text.trim();
+      if (images.length > 0 && !runsAct(mode)) {
+        throw new MemoError("bad_request", `mode ${mode} takes no images`);
+      }
+      if (images.length > MAX_MEMO_IMAGES) {
+        throw new MemoError("bad_request", `at most ${MAX_MEMO_IMAGES} images`);
+      }
+      const typed = text.trim();
+      const trimmed = typed === "" && images.length > 0 ? picturesOnlyText(language) : typed;
       if (trimmed === "") throw new MemoError("bad_request", "text must not be empty");
       // the limit counts code points, not UTF-16 units
       // oxlint-disable-next-line typescript/no-misused-spread
@@ -368,6 +393,7 @@ export function createMemoService(deps: {
         text: trimmed,
         threadId,
         preset: presetFor({ id, mode, requested: preset, threadId }),
+        images,
       });
       if (!result.created) {
         const { memo } = result;
@@ -379,6 +405,7 @@ export function createMemoService(deps: {
           memo.mode === mode &&
           memo.startedAt === startedAt &&
           memo.transcript === trimmed &&
+          sameImages(memo.images, images) &&
           continuedThread(memo) === (threadId ?? null);
         if (!same) throw new MemoError("conflict", `memo ${id} already exists with another body`);
         return result;
@@ -422,7 +449,7 @@ export function createMemoService(deps: {
       });
     },
 
-    complete({ id, segmentCount, preset }) {
+    complete({ id, segmentCount, preset, images = [] }) {
       if (!Number.isInteger(segmentCount) || segmentCount < 1 || segmentCount > MAX_SEGMENTS) {
         throw new MemoError("bad_request", "segmentCount must be a positive integer");
       }
@@ -435,6 +462,9 @@ export function createMemoService(deps: {
         );
       }
       assertLive(memo);
+      if (images.length > 0 && !runsAct(memo.mode)) {
+        throw new MemoError("bad_request", `mode ${memo.mode} takes no images`);
+      }
       const indices = store.listSegmentIndices(id);
       const extra = indices.filter((i) => i >= segmentCount);
       if (extra.length > 0) {
@@ -450,7 +480,7 @@ export function createMemoService(deps: {
       }
       const picked =
         preset === undefined ? null : presetFor({ id, mode: memo.mode, requested: preset });
-      if (!store.markReceived({ id, segmentCount, preset: picked })) {
+      if (!store.markReceived({ id, segmentCount, preset: picked, images })) {
         throw new MemoError("bad_state", `memo ${id} is no longer receiving`);
       }
       const received = mustGet(id);
