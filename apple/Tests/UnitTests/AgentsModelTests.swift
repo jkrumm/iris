@@ -106,6 +106,22 @@ struct AgentsModelTests {
     #expect(later.loadedAt != nil)
   }
 
+  @Test("A pin this version cannot read shows its line and the asks still arrive; a lost connection does not")
+  func unreadablePin() async {
+    let client = await seeded()
+    await client.enqueueFailure(.decoding("unknown show type"), for: .pin)
+    let newer = model(client)
+    await newer.load()
+    #expect(!newer.isOffline && newer.openCount == 2)
+    #expect(newer.visiblePins.count == 2)
+    #expect(newer.visiblePins.filter { $0.content == nil }.count == 1)
+
+    await client.enqueueFailure(.transport(.networkConnectionLost), for: .pin)
+    let lost = model(client)
+    await lost.load()
+    #expect(lost.isOffline)
+  }
+
   @Test("A hidden pin stays hidden on this device until it is restored")
   func hiding() async {
     let store = InMemoryHiddenMemoStore()
