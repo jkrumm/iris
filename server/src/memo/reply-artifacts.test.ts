@@ -101,6 +101,17 @@ describe("ShowSpec", () => {
         ["y", null, "neutral:a:b", null],
       ],
     },
+    "chart with the legend off": {
+      type: "chart",
+      kind: "line",
+      x: [1, 2],
+      series: [
+        { name: "a", values: [1, 2] },
+        { name: "b", values: [1, 2] },
+        { name: "c", values: [1, 2] },
+      ],
+      legend: false,
+    },
     "time chart with series tones": {
       type: "chart",
       kind: "line",

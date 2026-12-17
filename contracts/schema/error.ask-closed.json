@@ -156,6 +156,9 @@
                           ],
                           "type": "string"
                         },
+                        "legend": {
+                          "type": "boolean"
+                        },
                         "series": {
                           "items": {
                             "properties": {
@@ -609,6 +612,9 @@
                                       "pie"
                                     ],
                                     "type": "string"
+                                  },
+                                  "legend": {
+                                    "type": "boolean"
                                   },
                                   "series": {
                                     "items": {

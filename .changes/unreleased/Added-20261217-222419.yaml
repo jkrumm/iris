@@ -1,0 +1,3 @@
+kind: Added
+body: A chart can hide its legend with a legend switch set to false; charts without it are unchanged.
+time: 2026-12-17T22:24:19.336548+01:00

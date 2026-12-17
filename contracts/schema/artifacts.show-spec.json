@@ -80,6 +80,9 @@
           ],
           "type": "string"
         },
+        "legend": {
+          "type": "boolean"
+        },
         "series": {
           "items": {
             "additionalProperties": false,
@@ -546,6 +549,9 @@
                       "pie"
                     ],
                     "type": "string"
+                  },
+                  "legend": {
+                    "type": "boolean"
                   },
                   "series": {
                     "items": {

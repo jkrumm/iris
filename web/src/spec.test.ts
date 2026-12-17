@@ -110,6 +110,7 @@ describe("parseSpec", () => {
         series: [{ name: "s", values: [1] }],
       }),
     ],
+    ["legend not a boolean", chart({ legend: "no" })],
     ["series tone unknown", chart({ series: [{ name: "s", values: [1, 2], tone: "loud" }] })],
     ["meters without rows", meters([])],
     ["meters row without cells", meters([{ label: "a", cells: [] }])],

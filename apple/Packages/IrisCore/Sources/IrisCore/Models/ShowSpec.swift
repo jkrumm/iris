@@ -74,9 +74,12 @@ public enum ShowSpec: Hashable, Sendable {
     public var xKind: XKind?
     public var series: [Series]
     public var unit: String?
+    /// `nil` keeps the default legend; `false` hides it.
+    public var legend: Bool?
 
     public init(
-      title: String? = nil, kind: Kind, x: [Scalar], xKind: XKind? = nil, series: [Series], unit: String? = nil
+      title: String? = nil, kind: Kind, x: [Scalar], xKind: XKind? = nil, series: [Series], unit: String? = nil,
+      legend: Bool? = nil
     ) {
       self.title = title
       self.kind = kind
@@ -84,6 +87,7 @@ public enum ShowSpec: Hashable, Sendable {
       self.xKind = xKind
       self.series = series
       self.unit = unit
+      self.legend = legend
     }
   }
 

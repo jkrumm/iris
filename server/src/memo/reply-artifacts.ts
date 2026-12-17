@@ -95,6 +95,8 @@ const ChartSpec = z
       .min(1)
       .max(8),
     unit: unit.optional(),
+    /** Absent: a legend for a pie or a chart of several series. `false` hides it; the rows beside the chart name the series. */
+    legend: z.boolean().optional(),
   })
   .superRefine((spec, ctx) => {
     for (const [i, series] of spec.series.entries()) {

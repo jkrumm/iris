@@ -1,0 +1,12 @@
+{
+  "type": "chart",
+  "title": "Usage per account",
+  "kind": "line",
+  "x": [1, 2, 3, 4],
+  "series": [
+    { "name": "builder", "values": [12, 18, null, 9], "tone": "info" },
+    { "name": "reviewer", "values": [3, 5, 4, 6], "tone": "success" },
+    { "name": "lead", "values": [0, 1, 2, 2], "tone": "warning" }
+  ],
+  "legend": false
+}

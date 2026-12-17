@@ -21,6 +21,8 @@ export type ChartSpec = {
   xKind?: "time";
   series: ChartSeries[];
   unit?: string;
+  /** Absent: a legend for a pie or a chart of several series; `false` hides it, `true` shows it. */
+  legend?: boolean;
 };
 export type StatItem = {
   label: string;

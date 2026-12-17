@@ -20,6 +20,7 @@ import type { ChartSpec } from "../spec";
 import { cssVar } from "../theme";
 import { seriesColors, toneColor, withAlpha } from "./colors";
 import { useFormat } from "./format";
+import { showsLegend } from "./legend";
 import { timeAxis } from "./timeAxis";
 
 Chart.register(
@@ -116,7 +117,7 @@ function buildConfig(spec: ChartSpec, locale: string): ChartConfiguration {
       interaction: timed ? { mode: "index", intersect: false } : undefined,
       plugins: {
         legend: {
-          display: pie || spec.series.length > 1,
+          display: showsLegend(spec),
           position: "bottom",
           labels: { color: muted, font, boxWidth: 10, boxHeight: 10, usePointStyle: true },
         },
