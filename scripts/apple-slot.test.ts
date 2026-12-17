@@ -42,32 +42,91 @@ beforeEach(async () => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-/** Runs `apple-slot bash -c <body>`; the body appends to `runs` so a skipped run shows. */
-async function run(rc: number, env: Record<string, string> = {}, tag = "run") {
-  const body = `echo ${tag} >> "${dir}/runs"; echo boom; exit $RC`;
-  const proc = Bun.spawn(["bash", join(repo, "scripts", "apple-slot"), "bash", "-c", body], {
+/** Starts `apple-slot bash -c <body>` with the test's repo, lock, memo, wait log and stand-in factory. */
+function start(body: string, env: Record<string, string> = {}) {
+  return Bun.spawn(["bash", join(repo, "scripts", "apple-slot"), "bash", "-c", body], {
     env: {
       ...Bun.env,
       PATH: `${join(dir, "bin")}:${Bun.env["PATH"]}`,
       CI: "",
       IRIS_APPLE_SLOT: "",
       APPLE_LOCK: join(dir, "lock"),
+      APPLE_WAIT_LOG: join(dir, "wait.log"),
       IRIS_APPLE_MEMO: join(dir, "memo"),
       FACTORY_ROLE: "lead",
-      RC: String(rc),
+      RC: "0",
       ...env,
     } as Record<string, string>,
     stdout: "pipe",
     stderr: "pipe",
   });
+}
+
+/** Runs `apple-slot bash -c <body>`; the body appends to `runs` so a skipped run shows. */
+async function run(rc: number, env: Record<string, string> = {}, tag = "run") {
+  const body = `echo ${tag} >> "${dir}/runs"; echo boom; exit $RC`;
+  const proc = start(body, { RC: String(rc), ...env });
   const code = await proc.exited;
   const out = (await new Response(proc.stdout).text()) + (await new Response(proc.stderr).text());
   let runs = 0;
   try {
     runs = readFileSync(join(dir, "runs"), "utf8").trim().split("\n").length;
   } catch {}
-  return { code, runs, out };
+  return { code, runs, out, pid: proc.pid };
 }
+
+/** The wait log's lines, oldest first. */
+function waitLog(): string[] {
+  try {
+    return readFileSync(join(dir, "wait.log"), "utf8").trim().split("\n");
+  } catch {
+    return [];
+  }
+}
+
+/** Resolves once the wait log holds the `waited=` line of this pid, i.e. the run holds the lock. */
+async function holdsLock(pid: number) {
+  for (let i = 0; i < 100; i++) {
+    if (waitLog().some((l) => l.includes("pid=" + pid + " waited="))) return;
+    await Bun.sleep(50);
+  }
+  throw new Error("pid " + pid + " never got the lock");
+}
+
+describe("apple-slot wait log", () => {
+  const onMac = Bun.which("lockf") !== null;
+
+  it.skipIf(!onMac)("logs queued, then waited=0s, for a run on a free lock", async () => {
+    const r = await run(0);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("waited 0s for the Apple lock");
+    const lines = waitLog();
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("iris-apple pid=" + r.pid + " queued");
+    expect(lines[1]).toContain("iris-apple pid=" + r.pid + " waited=0s");
+  });
+
+  it.skipIf(!onMac)("logs the seconds a run waited behind the lock holder", async () => {
+    const holder = start("sleep 2");
+    await holdsLock(holder.pid);
+    const second = await run(0, {}, "second");
+    await holder.exited;
+    const waited = waitLog().find((l) => l.includes("pid=" + second.pid + " waited="));
+    expect(waited).toMatch(/waited=([1-9]\d*)s$/);
+  });
+
+  it.skipIf(!onMac)("leaves a queued line and no waited line for a run that gives up", async () => {
+    const holder = start("sleep 3");
+    await holdsLock(holder.pid);
+    const gave = await run(0, { APPLE_LOCK_WAIT: "1" }, "blocked");
+    await holder.exited;
+    expect(gave.code).toBe(75);
+    expect(gave.runs).toBe(0);
+    const mine = waitLog().filter((l) => l.includes("pid=" + gave.pid + " "));
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toContain("queued");
+  });
+});
 
 describe("apple-slot memo of a failed run", () => {
   it("refuses the same failing run on the same tree, with the log", async () => {
