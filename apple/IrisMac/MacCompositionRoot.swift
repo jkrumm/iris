@@ -212,8 +212,10 @@ final class MacCompositionRoot {
       mode = .production
       client = reconfigurable
       fakeAPI = nil
-      askAnswers = FilePendingAskAnswerStore(
-        url: URL.applicationSupportDirectory.appending(path: "Iris/ask-answers.json", directoryHint: .notDirectory))
+      askAnswers = ServerBoundAskAnswerStore(
+        FilePendingAskAnswerStore(
+          url: URL.applicationSupportDirectory.appending(path: "Iris/ask-answers.json", directoryHint: .notDirectory)),
+        serverKey: { store.load()?.serverKey })
       self.credentials = store
       let stack = MacCaptureStack.production(credentials: saved, log: log)
       capture = stack

@@ -20,11 +20,14 @@ public struct PendingAskAnswer: Codable, Hashable, Sendable {
   public var askID: String
   public var choice: AskChoice
   public var createdAt: Date
+  /// The server the ask lives on (`ServerBoundAskAnswerStore` sets it).
+  public var server: String?
 
-  public init(askID: String, choice: AskChoice, createdAt: Date) {
+  public init(askID: String, choice: AskChoice, createdAt: Date, server: String? = nil) {
     self.askID = askID
     self.choice = choice
     self.createdAt = createdAt
+    self.server = server
   }
 }
 
@@ -33,6 +36,31 @@ public protocol PendingAskAnswerStore: Sendable {
   func all() async -> [PendingAskAnswer]
   func save(_ answer: PendingAskAnswer) async
   func remove(askID: String) async
+}
+
+/// A store as the connection sees it: an answer is stamped with the server it was given to, and only that server's answers
+/// come back, so a changed connection neither sends them elsewhere nor drops them.
+public struct ServerBoundAskAnswerStore: PendingAskAnswerStore {
+  private let base: any PendingAskAnswerStore
+  private let serverKey: @Sendable () -> String?
+
+  public init(_ base: any PendingAskAnswerStore, serverKey: @escaping @Sendable () -> String?) {
+    self.base = base
+    self.serverKey = serverKey
+  }
+
+  public func all() async -> [PendingAskAnswer] {
+    let key = serverKey()
+    return await base.all().filter { $0.server == key }
+  }
+
+  public func save(_ answer: PendingAskAnswer) async {
+    var stamped = answer
+    stamped.server = serverKey()
+    await base.save(stamped)
+  }
+
+  public func remove(askID: String) async { await base.remove(askID: askID) }
 }
 
 /// Keeps pending answers in memory (tests, previews, fake data).

@@ -160,21 +160,33 @@ struct MacComposerBar: View {
 
   private func submit(_ mode: MemoMode) {
     Task {
-      if mode == .hermes, let conversation, await answered(by: conversation) { return }
-      await root.sendTyped(model, mode: mode)
+      if mode == .hermes, let conversation {
+        await send(through: conversation)
+      } else {
+        await root.sendTyped(model, mode: mode)
+      }
     }
   }
 
-  /// True when the text belonged to the conversation's question, taken or not. The field empties at once, so a second
-  /// Return sends nothing, and gets the text back when the question did not take it.
-  private func answered(by conversation: MacMemoDetailModel) async -> Bool {
+  /// The conversation's question first. The field empties at once, so a second Return sends nothing; text the question did
+  /// not take comes back ahead of what was typed meanwhile, and text that is no answer goes out on its own.
+  private func send(through conversation: MacMemoDetailModel) async {
     let text = model.text
     model.text = ""
-    let outcome = await conversation.answer(text)
-    if outcome == .answered { return true }
-    // Ahead of what was typed meanwhile, never over it.
-    model.text = model.text.isEmpty ? text : text + "\n" + model.text
-    return outcome != .notAnAnswer
+    switch await conversation.answer(text) {
+    case .answered: return
+    case .rejected, .waiting, .unreached:
+      model.text = Self.joined(text, model.text)
+    case .notAnAnswer:
+      let typed = model.text
+      model.text = text
+      await root.sendTyped(model, mode: .hermes)
+      model.text = Self.joined(model.text, typed)
+    }
+  }
+
+  private static func joined(_ first: String, _ second: String) -> String {
+    [first, second].filter { !$0.isEmpty }.joined(separator: "\n")
   }
 
   // MARK: Notes

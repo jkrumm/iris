@@ -144,6 +144,7 @@ final class MacMemoDetailModel {
 
   /// Text from the composer answers the newest reply's open question, when there is one.
   func answer(_ text: String) async -> ReplyBarAnswer {
+    failure = nil
     let outcome = await asks.answer(text, in: conversationMemos)
     switch outcome {
     case .answered: await load()

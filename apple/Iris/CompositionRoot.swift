@@ -170,8 +170,10 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       opensOnSettings = saved == nil
       launchSection = nil
       api = client
-      askAnswers = FilePendingAskAnswerStore(
-        url: URL.applicationSupportDirectory.appending(path: "Iris/ask-answers.json", directoryHint: .notDirectory))
+      askAnswers = ServerBoundAskAnswerStore(
+        FilePendingAskAnswerStore(
+          url: URL.applicationSupportDirectory.appending(path: "Iris/ask-answers.json", directoryHint: .notDirectory)),
+        serverKey: { credentials.load()?.serverKey })
       fakeAPI = nil
       self.credentials = credentials
       reconfigurable = client

@@ -155,9 +155,11 @@ public final class ConversationAsks {
     guard !trimmed.isEmpty, let ref = memos.last(where: { !$0.isDeleted })?.replyAsk else { return .notAnAnswer }
     if cards[ref.askId] == nil, !unreadable.contains(ref.askId) { await read(ref.askId) }
     guard let card = cards[ref.askId] else {
+      guard !unreadable.contains(ref.askId) else { return .notAnAnswer }
+      // An answer kept from before (a relaunch) is on its way, whether or not its question can be read.
+      if await store.all().contains(where: { $0.askID == ref.askId }) { return .waiting }
       // Not reached: it may well be open. A read that keeps failing must not block the conversation, so it warns once.
-      guard !unreadable.contains(ref.askId), warned.insert(ref.askId).inserted else { return .notAnAnswer }
-      return .unreached
+      return warned.insert(ref.askId).inserted ? .unreached : .notAnAnswer
     }
     switch card.phase {
     case .open, .confirming: break

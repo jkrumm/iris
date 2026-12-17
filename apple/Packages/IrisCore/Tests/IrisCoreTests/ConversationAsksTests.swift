@@ -67,6 +67,24 @@ struct ConversationAsksTests {
     #expect(await asks.answer("Tomorrow", in: [asking]) == .answered)
   }
 
+  @Test("a kept answer holds further text even when its question cannot be read")
+  func keptAnswerUnread() async {
+    let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })
+    await fake.enqueueFailure(.transport(.notConnectedToInternet), for: .ask)
+    let kept = PendingAskAnswer(askID: "ask-reply", choice: AskChoice(option: "deploy"), createdAt: AskSamples.now)
+    let asks = ConversationAsks(api: fake, store: InMemoryPendingAskAnswerStore([kept]), now: { AskSamples.now })
+    #expect(await asks.answer("Hello", in: [asking]) == .waiting)
+  }
+
+  @Test("a kept answer belongs to the server it was given to")
+  func serverBound() async {
+    let base = InMemoryPendingAskAnswerStore()
+    let answer = PendingAskAnswer(askID: "ask-reply", choice: AskChoice(option: "deploy"), createdAt: AskSamples.now)
+    await ServerBoundAskAnswerStore(base, serverKey: { "a.example.com" }).save(answer)
+    #expect(await ServerBoundAskAnswerStore(base, serverKey: { "b.example.com" }).all().isEmpty)
+    #expect(await ServerBoundAskAnswerStore(base, serverKey: { "a.example.com" }).all().map(\.askID) == ["ask-reply"])
+  }
+
   @Test("a question that keeps failing to load never blocks the conversation")
   func keepsFailing() async {
     let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })
