@@ -90,6 +90,25 @@ struct HistoryModelTests {
     #expect(pasteboard.copied == ["One.\n\nTwo."])
   }
 
+  @Test(
+    "the row glyph's Copy says whether the text reached the pasteboard, so its checkmark never confirms a failed read")
+  func rowCopyReportsTheOutcome() async {
+    let pasteboard = FakePasteboard()
+    let copying = HistoryModel(client: client, pasteboard: pasteboard)
+    await seed(
+      MemoFactory.memo("a", age: 30, mode: .transcribe, transcript: "One.", threadId: "a"),
+      MemoFactory.memo("b", age: 10, mode: .transcribe, transcript: "Two.", threadId: "a"))
+    await copying.load()
+    let row = copying.memos[0]
+    await client.enqueueFailure(.transport(.notConnectedToInternet), for: .thread)
+    #expect(await copying.copyTranscriptAndWait(of: row) == false)
+    #expect(pasteboard.copied.isEmpty)
+
+    #expect(await copying.copyTranscriptAndWait(of: row))
+    #expect(pasteboard.copied == ["One.\n\nTwo."])
+    #expect(await copying.copyTranscriptAndWait(of: MemoFactory.memo("c", transcript: "  ")) == false)
+  }
+
   @Test("a page that brings a conversation's row replaces the stand-in older turn the list held for it")
   func pageReplacesStandIn() async {
     for index in 1...51 { await seed(MemoFactory.memo("s\(index)", age: Double(index), threadId: "s\(index)")) }

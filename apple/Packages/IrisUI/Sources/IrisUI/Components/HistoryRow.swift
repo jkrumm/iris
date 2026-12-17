@@ -306,14 +306,26 @@ public struct HistoryRow: View {
   }
 }
 
+/// The List row insets of a History row: a transcript is two tight lines, so it is padded less. `HistoryView` sets them and the height
+/// test measures them.
+public enum HistoryListInsets {
+  public static let standard = EdgeInsets(
+    top: Theme.Spacing.rowVertical, leading: Theme.Spacing.screenMargin, bottom: Theme.Spacing.rowVertical,
+    trailing: Theme.Spacing.screenMargin)
+  public static let transcript = EdgeInsets(
+    top: Theme.Spacing.rowVerticalCompact, leading: Theme.Spacing.screenMargin,
+    bottom: Theme.Spacing.rowVerticalCompact, trailing: Theme.Spacing.screenMargin)
+}
+
 /// A History row and, for a transcript, its Copy glyph at the right edge, centred on the row. Copy is a button beside the row's link,
 /// not inside it, so a tap on it never opens the transcript and VoiceOver reads the row and Copy as two elements. `content` is the
 /// row inside its link; the list owns the insets, so the glyph sits on the margin through its 44 pt target.
 public struct HistoryRowCell<Content: View>: View {
-  private let onCopy: (() -> Void)?
+  private let onCopy: (() async -> Bool)?
   private let content: Content
 
-  public init(onCopy: (() -> Void)?, @ViewBuilder content: () -> Content) {
+  /// - Parameter onCopy: Copies and says whether it did: the glyph shows its checkmark only for a copy that happened.
+  public init(onCopy: (() async -> Bool)?, @ViewBuilder content: () -> Content) {
     self.onCopy = onCopy
     self.content = content()
   }
@@ -330,8 +342,10 @@ public struct HistoryRowCell<Content: View>: View {
 
 /// The copy glyph of a transcript row: 44 pt target, the glyph on the list margin, a checkmark for a moment after the tap.
 struct HistoryCopyButton: View {
-  let action: () -> Void
+  let action: () async -> Bool
   @State private var copied = false
+  /// Counts the taps; the copy runs in a task of this id, so a glyph that leaves the screen cancels it.
+  @State private var taps = 0
   private static let iconSize: CGFloat = 18
   private static let confirmation = Duration.milliseconds(1500)
 
@@ -347,8 +361,7 @@ struct HistoryCopyButton: View {
 
   var body: some View {
     Button {
-      action()
-      copied = true
+      taps += 1
     } label: {
       Image(systemName: copied ? "checkmark" : "doc.on.doc")
         .font(.system(size: Self.iconSize, weight: .regular))
@@ -362,8 +375,9 @@ struct HistoryCopyButton: View {
     .padding(.trailing, -(Theme.Spacing.tapTarget - Self.iconSize) / 2)
     .accessibilityLabel(label)
     .accessibilityIdentifier("history.row.copy")
-    .task(id: copied) {
-      guard copied else { return }
+    .task(id: taps) {
+      guard taps > 0, await action() else { return }
+      copied = true
       do { try await Task.sleep(for: Self.confirmation) } catch { return }
       copied = false
     }

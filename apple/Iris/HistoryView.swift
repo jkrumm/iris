@@ -18,15 +18,6 @@ struct HistoryView: View {
   let makeThread: (Memo) -> ThreadModel
   /// Opens the filter sheet once at launch (`-IrisOpen filters`, the proof run's screen tour).
   var opensFilters = false
-  /// The mockup's row: 12 pt above and below, 20 pt screen margin on both sides (`history.html` `.row`).
-  private static let rowInsets = EdgeInsets(
-    top: Theme.Spacing.rowVertical, leading: Theme.Spacing.screenMargin, bottom: Theme.Spacing.rowVertical,
-    trailing: Theme.Spacing.screenMargin)
-  /// A transcript row is two tight lines, so it is padded less.
-  private static let transcriptRowInsets = EdgeInsets(
-    top: Theme.Spacing.rowVerticalCompact, leading: Theme.Spacing.screenMargin,
-    bottom: Theme.Spacing.rowVerticalCompact,
-    trailing: Theme.Spacing.screenMargin)
   /// The day header draws its own margin: its solid backing has to reach both screen edges.
   private static let headerInsets = EdgeInsets()
   @State private var showingFilters = false
@@ -42,7 +33,7 @@ struct HistoryView: View {
           Section {
             ForEach(section.memos) { memo in
               cell(memo)
-                .listRowInsets(showsTranscriptRow(memo) ? Self.transcriptRowInsets : Self.rowInsets)
+                .listRowInsets(showsTranscriptRow(memo) ? HistoryListInsets.transcript : HistoryListInsets.standard)
                 .listRowBackground(HistoryRowBackground(needsAttention: false))
                 .modifier(MemoSwipeActions(memo: memo, model: model))
                 .task { await model.loadMoreIfNeeded(current: memo) }
@@ -136,7 +127,7 @@ struct HistoryView: View {
     let link = NavigationLink(value: memo) { row(memo) }
       .accessibilityIdentifier("history.row")
     if showsTranscriptRow(memo) {
-      HistoryRowCell(onCopy: memo.plainTranscript == nil ? nil : { model.copyTranscript(of: memo) }) {
+      HistoryRowCell(onCopy: memo.plainTranscript == nil ? nil : { await model.copyTranscriptAndWait(of: memo) }) {
         link.navigationLinkIndicatorVisibility(.hidden)
       }
     } else {

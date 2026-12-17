@@ -636,31 +636,52 @@ final class HistoryModel {
   @discardableResult
   func copyTranscript(of memo: Memo) -> Task<Void, Never>? {
     guard let pasteboard, let text = memo.plainTranscript else { return nil }
-    // The first part's row may predate the continuation (the server promotes it without an event): the loaded parts say so.
-    let thread = memo.threadId ?? (items.contains { $0.threadId == memo.id } ? memo.id : nil)
-    guard memo.mode == .transcribe, !memo.isDeleted, let thread else {
+    guard let thread = copyThread(of: memo) else {
       copied(text, to: pasteboard)
       return nil
     }
-    return Task {
-      let loaded: [Memo]?
-      do {
-        loaded = try await client.thread(id: thread).memos
-      } catch {
-        loaded = nil
-        // A conversation's row holds only its newest part: one part is not passed off as the transcript.
-        if memo.conversation != nil {
-          show(
-            error: String(
-              localized: "Could not load the conversation", comment: "Toast when Copy could not read every part"),
-            cause: error)
-          return
-        }
-      }
-      let parts = loaded ?? items.filter { $0.threadId == thread }
-      let ordered = parts.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
-      copied(TranscriptText.whole(of: ordered) ?? text, to: pasteboard)
+    return Task { _ = await copyWhole(memo, text: text, thread: thread, to: pasteboard) }
+  }
+
+  /// Copy for a row's glyph: the same as `copyTranscript`, but it returns once the pasteboard holds the text, and says whether it
+  /// does (false: nothing to copy, or the parts could not be read), so the glyph confirms only a copy that happened.
+  func copyTranscriptAndWait(of memo: Memo) async -> Bool {
+    guard let pasteboard, let text = memo.plainTranscript else { return false }
+    guard let thread = copyThread(of: memo) else {
+      copied(text, to: pasteboard)
+      return true
     }
+    return await copyWhole(memo, text: text, thread: thread, to: pasteboard)
+  }
+
+  /// The thread a transcript is copied whole from; nil for a single recording. The first part's row may predate the
+  /// continuation (the server promotes it without an event): the loaded parts say so.
+  private func copyThread(of memo: Memo) -> String? {
+    guard memo.mode == .transcribe, !memo.isDeleted else { return nil }
+    return memo.threadId ?? (items.contains { $0.threadId == memo.id } ? memo.id : nil)
+  }
+
+  private func copyWhole(_ memo: Memo, text: String, thread: String, to pasteboard: any Pasteboard) async -> Bool {
+    let loaded: [Memo]?
+    do {
+      loaded = try await client.thread(id: thread).memos
+    } catch {
+      // A glyph that left the screen cancels its copy: that is no failure to report.
+      guard !Task.isCancelled else { return false }
+      loaded = nil
+      // A conversation's row holds only its newest part: one part is not passed off as the transcript.
+      if memo.conversation != nil {
+        show(
+          error: String(
+            localized: "Could not load the conversation", comment: "Toast when Copy could not read every part"),
+          cause: error)
+        return false
+      }
+    }
+    let parts = loaded ?? items.filter { $0.threadId == thread }
+    let ordered = parts.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+    copied(TranscriptText.whole(of: ordered) ?? text, to: pasteboard)
+    return true
   }
 
   private func copied(_ text: String, to pasteboard: any Pasteboard) {
