@@ -98,6 +98,28 @@ describe("agw summarizer", () => {
   });
 });
 
+describe("agw summarizer topics", () => {
+  it("sends the topic names and hands the host's pick back beside the summary", async () => {
+    const { calls, summarizer } = setup(() => flat({ topic: "Lisbon trip" }));
+    const result = await summarizer.summarize({ ...params, topics: ["Lisbon trip", "House"] });
+    expect(calls[0]?.body).toEqual({
+      destination: "hermes",
+      transcript: "Kauf bitte Milch",
+      reply: "Erledigt.",
+      topics: ["Lisbon trip", "House"],
+    });
+    expect(result.topic).toBe("Lisbon trip");
+    expect(result.summary).toEqual(SUMMARY);
+  });
+
+  it("sends no topics when none are offered, and reads an answer without a pick", async () => {
+    const { calls, summarizer } = setup(() => flat({ topic: null }));
+    const result = await summarizer.summarize({ ...params, topics: [] });
+    expect(calls[0]?.body).not.toHaveProperty("topics");
+    expect(result).not.toHaveProperty("topic");
+  });
+});
+
 describe("agw gist", () => {
   const gistParams = { memoId: params.memoId, transcript: "Ein langer Gedanke. ".repeat(30) };
   const answer = (summary: string) =>
