@@ -85,14 +85,15 @@ if [[ "${IRIS_APPLE_RERUN:-}" != 1 && -n "$(find "$memo_dir" -name "$key.rc" -mm
   } >&2
   exit 76
 fi
-"${slot[@]}" 2>&1 | tee "$memo_dir/$key.log"
+"${slot[@]}" 2>&1 | tee "$memo_dir/$key.log.new"
 rc=${PIPESTATUS[0]}
 # 75: no lock or slot in time; above 128: a signal. Neither says anything about the tree.
 if (( rc == 0 )); then
-  rm -f "$memo_dir/$key.rc" "$memo_dir/$key.log"
+  rm -f "$memo_dir/$key.rc" "$memo_dir/$key.log" "$memo_dir/$key.log.new"
 elif (( rc != 75 && rc < 128 )); then
+  mv "$memo_dir/$key.log.new" "$memo_dir/$key.log"
   echo "$rc" > "$memo_dir/$key.rc"
 else
-  rm -f "$memo_dir/$key.log"
+  rm -f "$memo_dir/$key.log.new"
 fi
 exit "$rc"

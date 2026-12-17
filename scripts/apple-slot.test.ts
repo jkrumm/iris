@@ -43,8 +43,8 @@ beforeEach(async () => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 /** Runs `apple-slot bash -c <body>`; the body appends to `runs` so a skipped run shows. */
-async function run(rc: number, env: Record<string, string> = {}) {
-  const body = `echo run >> "${dir}/runs"; echo boom; exit $RC`;
+async function run(rc: number, env: Record<string, string> = {}, tag = "run") {
+  const body = `echo ${tag} >> "${dir}/runs"; echo boom; exit $RC`;
   const proc = Bun.spawn(["bash", join(repo, "scripts", "apple-slot"), "bash", "-c", body], {
     env: {
       ...Bun.env,
@@ -84,6 +84,19 @@ describe("apple-slot memo of a failed run", () => {
     expect(await run(65)).toMatchObject({ code: 65, runs: 2 });
     writeFileSync(join(repo, "a.swift"), "let a = 3\n");
     expect(await run(65)).toMatchObject({ code: 65, runs: 3 });
+  });
+
+  it("keys on the command too: another run on the same tree is not refused", async () => {
+    await run(65);
+    expect(await run(65, {}, "other")).toMatchObject({ code: 65, runs: 2 });
+  });
+
+  it("keeps the remembered log when a rerun finds no slot", async () => {
+    await run(65);
+    await run(75, { IRIS_APPLE_RERUN: "1" });
+    const again = await run(65);
+    expect(again.code).toBe(76);
+    expect(again.out).toContain("boom");
   });
 
   it("runs again with IRIS_APPLE_RERUN=1", async () => {
