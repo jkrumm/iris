@@ -196,6 +196,20 @@ actor UserAskNotificationPoster: AskNotificationPoster {
   static let askIDKey = "askID"
   private let logger = Logger(subsystem: "com.jkrumm.iris", category: "notifications")
   private var categories: [String: UNNotificationCategory] = [:]
+  /// Reads the categories a previous launch registered (the banners still shown from it keep their buttons), once.
+  private var seeding: Task<Void, Never>?
+
+  private func seedCategories(_ center: UNUserNotificationCenter) async {
+    let task =
+      seeding
+      ?? Task {
+        for existing in await center.notificationCategories() where categories[existing.identifier] == nil {
+          categories[existing.identifier] = existing
+        }
+      }
+    seeding = task
+    await task.value
+  }
 
   private static func categoryID(_ askID: String) -> String { "\(AskNotification.category).\(askID)" }
 
@@ -213,6 +227,7 @@ actor UserAskNotificationPoster: AskNotificationPoster {
     let category = UNNotificationCategory(
       identifier: Self.categoryID(notification.askID), actions: notification.buttons.map(Self.action),
       intentIdentifiers: [], options: [])
+    await seedCategories(center)
     categories[category.identifier] = category
     center.setNotificationCategories(Set(categories.values))
     let content = UNMutableNotificationContent()
@@ -231,6 +246,7 @@ actor UserAskNotificationPoster: AskNotificationPoster {
     let center = UNUserNotificationCenter.current()
     center.removeDeliveredNotifications(withIdentifiers: [askID])
     center.removePendingNotificationRequests(withIdentifiers: [askID])
+    await seedCategories(center)
     categories[Self.categoryID(askID)] = nil
     center.setNotificationCategories(Set(categories.values))
   }
