@@ -94,6 +94,7 @@ targets:
       - package: IrisTelemetry
       - target: IrisWidgets
       - target: IrisNotifications
+      - target: IrisShare
       # The App Intents metadata extractor warns on targets that do not link it; the app gets intents in R1.
       - sdk: AppIntents.framework
 
@@ -152,6 +153,37 @@ targets:
       - package: IrisCore
       - package: IrisUI
       - sdk: AppIntents.framework
+
+  # The share sheet (up to six pictures and one web link from any app): it sends the memo itself, with the connection saved in the Keychain group.
+  # No App Group: attaching an App ID to the group is a portal step only the owner can do, so the URL is a Keychain item too (ConnectionCredentials).
+  IrisShare:
+    type: app-extension
+    platform: iOS
+    sources: [IrisShare, Iris/ConnectionCredentials.swift]
+    info:
+      path: IrisShare/Info.plist
+      properties:
+        CFBundleDisplayName: Iris
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            # Images and a web link are alternatives: any one of the keys makes the extension appear.
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsImageWithMaxCount: 6
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jkrumm.iris.share
+        IRIS_SHARE_ENTITLEMENTS: IrisShare/IrisShare.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(IRIS_SHARE_ENTITLEMENTS)
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: IrisCore
+      - package: IrisUI
 
   IrisMac:
     type: application

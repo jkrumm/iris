@@ -48,14 +48,14 @@ signing_team() {
 
 # A Personal Team signs neither Push nor App Groups (the profile lacks both). Personal builds sign with copies of the tracked
 # entitlements minus those keys, derived at build time so they cannot drift; paid signs the tracked files as they are (Push and the
-# App Group `group.com.jkrumm.iris`, which the Account Holder registers and enables on the three App IDs in the portal).
+# App Group `group.com.jkrumm.iris`, which the Account Holder registers and enables on the first three App IDs in the portal; `com.jkrumm.iris.share` holds only the Keychain group).
 # Prints xcodebuild build settings, one per line.
 entitlement_settings() {
   local dir name var key dst pair
   [ "$DEVICE_SIGNING" = "personal" ] || return 0
   dir="$(cd "$APPLE_DIR" && pwd)/.dd.noindex/device-entitlements"
   mkdir -p "$dir"
-  for pair in "Iris:IRIS_APP_ENTITLEMENTS" "IrisWidgets:IRIS_WIDGETS_ENTITLEMENTS" "IrisNotifications:IRIS_NOTIFICATIONS_ENTITLEMENTS"; do
+  for pair in "Iris:IRIS_APP_ENTITLEMENTS" "IrisWidgets:IRIS_WIDGETS_ENTITLEMENTS" "IrisNotifications:IRIS_NOTIFICATIONS_ENTITLEMENTS" "IrisShare:IRIS_SHARE_ENTITLEMENTS"; do
     name="${pair%%:*}"; var="${pair##*:}"
     dst="$dir/$name.entitlements"
     cp "$APPLE_DIR/$name/$name.entitlements" "$dst"

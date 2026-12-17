@@ -23,7 +23,7 @@ Tests sit next to the scripts and run with `bun test scripts`. Deploy, release h
 ## Device scripts
 
 - `scripts/device-build.sh` reads the App Store Connect key with `secrets-run read` from `op://mini/apple-developer`, never `op`. `pem_normalize` (`scripts/apple-signing-key.sh`) rebuilds the `.p8` newlines into a 0600 temp file that a `trap` deletes on every exit; the key is in no argv, log or tracked file.
-- Never rename the three bundle ids (`com.jkrumm.iris`, `.widgets`, `.notifications`): a Personal Team allows 10 App IDs per 7 days. The App Group (`group.com.jkrumm.iris`) is an owner portal step; the key cannot create it. The phone must be unlocked for `launch`, and the owner trusts the developer on it once after the first install.
+- Never rename the four bundle ids (`com.jkrumm.iris`, `.widgets`, `.notifications`, `.share`; the last holds no App Group): a Personal Team allows 10 App IDs per 7 days. The App Group (`group.com.jkrumm.iris`) is an owner portal step; the key cannot create it. The phone must be unlocked for `launch`, and the owner trusts the developer on it once after the first install.
 - The phone resolves at runtime (`devicectl list devices`); nothing about it is tracked. Screenshot with `xcrun devicectl device capture screenshot`: `pymobiledevice3` does not work against the CoreDevice tunnel.
 
 ## Drivers

@@ -82,6 +82,39 @@
         }
       }
     },
+    "Could not reach Iris. Your text is still here." : {
+      "comment" : "Share sheet error when the server cannot be reached",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris ist nicht erreichbar. Der Text ist noch da."
+          }
+        }
+      }
+    },
+    "Hermes answers as a notification." : {
+      "comment" : "Second line of the share sheet's confirmation",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hermes antwortet als Benachrichtigung."
+          }
+        }
+      }
+    },
+    "Iris is not connected yet" : {
+      "comment" : "Share sheet title when no server connection is saved",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris ist noch nicht verbunden"
+          }
+        }
+      }
+    },
     "Model" : {
       "comment" : "VoiceOver label of the chip that picks the model of a memo",
       "localizations" : {
@@ -111,6 +144,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Weitere Optionen in der App"
+          }
+        }
+      }
+    },
+    "Open Iris and save the server address and device token in Settings, then share again." : {
+      "comment" : "Share sheet explanation when no server connection is saved",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne Iris und speichere Serveradresse und Geräte-Token in den Einstellungen, dann teile erneut."
           }
         }
       }
@@ -344,6 +388,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chat"
+          }
+        }
+      }
+    },
+    "Sending…" : {
+      "comment" : "Share sheet while the pictures upload and the memo is created",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird gesendet …"
+          }
+        }
+      }
+    },
+    "Sent" : {
+      "comment" : "Confirmation the share sheet shows once the memo is sent",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesendet"
+          }
+        }
+      }
+    },
+    "Shared link" : {
+      "comment" : "VoiceOver label of the link row in the share sheet",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geteilter Link"
           }
         }
       }
@@ -1247,6 +1324,28 @@
         }
       }
     },
+    "The server does not accept this device's token. Check the connection in Iris. Your text is still here." : {
+      "comment" : "Share sheet error when the token is rejected",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server akzeptiert den Token dieses Geräts nicht. Prüfe die Verbindung in Iris. Der Text ist noch da."
+          }
+        }
+      }
+    },
+    "The server refused it: %@. Your text is still here." : {
+      "comment" : "Share sheet error when the server refused the memo",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server hat es abgelehnt: %@. Der Text ist noch da."
+          }
+        }
+      }
+    },
     "Thread ID" : {
       "comment" : "Details: label of the thread's id",
       "localizations" : {
@@ -1254,6 +1353,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unterhaltungs-ID"
+          }
+        }
+      }
+    },
+    "Try again" : {
+      "comment" : "Button of the share sheet after a send failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nochmal versuchen"
           }
         }
       }
@@ -1282,6 +1392,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waiting"
+          }
+        }
+      }
+    },
+    "What should Hermes do with this?" : {
+      "comment" : "Placeholder of the field in the share sheet",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was soll Hermes damit tun?"
           }
         }
       }

@@ -73,7 +73,10 @@ hint() {
 MSG
   fi
   if grep -qiE "doesn.t (include|support) the (com\.apple\.security\.application-groups entitlement|App Groups? capability)|App Group .*(not (found|registered)|cannot be)" "$LOG"; then
-    echo "  The App Group group.com.jkrumm.iris is missing from the portal: the Account Holder creates it (Identifiers > App Groups) and adds it to the three App IDs." >&2
+    echo "  The App Group group.com.jkrumm.iris is missing from the portal: the Account Holder creates it (Identifiers > App Groups) and adds it to the first three App IDs (com.jkrumm.iris.share holds no group and needs only automatic registration)." >&2
+  fi
+  if grep -qiE "com\.jkrumm\.iris\.share" "$LOG" && grep -qiE "No profiles for|Provisioning profile|could not be registered|App ID" "$LOG"; then
+    echo "  Automatic signing could not register com.jkrumm.iris.share: the Account Holder creates the App ID (Identifiers > App IDs, no capabilities beyond Keychain sharing); keep the share target and raise one Errand with that step." >&2
   fi
   if grep -qiE "No profiles for|Cannot find|app record|appstoreconnect.*not found|App Store Connect app" "$LOG" && [ "$UPLOAD" = 1 ]; then
     echo "  If the upload names a missing app: the App Store Connect app record for com.jkrumm.iris is created by the Account Holder first." >&2
@@ -94,6 +97,15 @@ while IFS= read -r plist; do
   [ "$got" = "$version" ] || { echo "  $plist has version $got, not $version" >&2; exit 1; }
   echo "  $(basename "$(dirname "$plist")"): $got"
 done < <(find "$ARCHIVE/Products/Applications" -name Info.plist -path '*.app/Info.plist' -o -name Info.plist -path '*.appex/Info.plist')
+
+# All four bundles are in the archive: the app, its widgets, its notification extension and the share sheet.
+for id in com.jkrumm.iris com.jkrumm.iris.widgets com.jkrumm.iris.notifications com.jkrumm.iris.share; do
+  found=0
+  while IFS= read -r plist; do
+    if [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "$id" ]; then found=1; fi
+  done < <(find "$ARCHIVE/Products/Applications" -name Info.plist -path '*.app/Info.plist' -o -name Info.plist -path '*.appex/Info.plist')
+  [ "$found" = 1 ] || { echo "  the archive holds no bundle $id" >&2; exit 1; }
+done
 
 # The export options: the tracked template plus the team id and the destination, in a temp copy.
 options="$TMP_DIR/ExportOptions.plist"
@@ -121,3 +133,12 @@ echo "  signature of $(basename "$app") (the team id, the Authority chain):"
 codesign -dvv "$app" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier|Signed Time)=' | sed 's/^/    /'
 codesign -d --entitlements :- "$app" >"$TMP_DIR/entitlements.plist" 2>/dev/null || true
 echo "  aps-environment: $(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$TMP_DIR/entitlements.plist" 2>/dev/null || echo '<none>')"
+# Each extension is signed by the same team and holds the Keychain group (the team prefix is cut: nothing but the group name is logged).
+extensions=0
+for appex in "$app"/PlugIns/*.appex; do
+  extensions=$((extensions + 1))
+  codesign -d --entitlements :- "$appex" >"$TMP_DIR/appex.plist" 2>/dev/null || true
+  group="$(/usr/libexec/PlistBuddy -c 'Print :keychain-access-groups:0' "$TMP_DIR/appex.plist" 2>/dev/null || true)"
+  echo "  $(codesign -dvv "$appex" 2>&1 | sed -n 's/^Identifier=//p'): keychain group ${group#*.}"
+done
+[ "$extensions" = 3 ] || { echo "  the exported app holds $extensions extensions, not 3 (widgets, notifications, share)" >&2; exit 1; }

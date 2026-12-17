@@ -13,22 +13,29 @@ the phone (`devicectl list devices`, the connected physical iOS device) resolves
   to `xcodebuild`. The entitlements apply exactly as tracked (`aps-environment`, the App Group, the Keychain group).
 
 - **The App Group is on for paid builds** (verified 2026-11-05, iPhone 15): `group.com.jkrumm.iris` is registered in the developer portal and enabled on
-  `com.jkrumm.iris`, `.widgets` and `.notifications` (Push only on `com.jkrumm.iris`), so `make device` signs all three targets with
+  `com.jkrumm.iris`, `.widgets` and `.notifications` (Push only on `com.jkrumm.iris`), so `make device` signs those three targets with
   `com.apple.security.application-groups` and `aps-environment` (app) and `codesign -d --entitlements -` shows the group on the `.app` and both `.appex`.
   The App Group stays declared for later widgets (owner portal step, no widget code reads it now). A build failing with "Provisioning profile …
   doesn't match the entitlements file's value for the com.apple.security.application-groups entitlement" means the group is missing in the portal or on one
   of the App IDs (the ASC API key cannot create or attach it: owner step, portal > Identifiers > App Groups).
   `make testflight UPLOAD=0` with the tracked entitlements signs with Apple Distribution, `aps-environment` production and the group on the app and both extensions (verified 2026-11-05).
 
+- **The share extension `com.jkrumm.iris.share` holds no App Group** (attaching an App ID to the group is a portal step only the owner can do). It declares only the Keychain group
+  `$(AppIdentifierPrefix)group.com.jkrumm.iris` and reads the connection from there: the token as before, the server URL from a Keychain item of its own that the app writes next
+  to the group's defaults (`KeychainDefaultsStorage`; an install that predates the copy gets it on its next launch). `make device` and `make testflight UPLOAD=0` register the App ID
+  by automatic signing with the Team key; `scripts/testflight.sh` fails when the archive lacks one of the four bundles or the export does not hold three extensions. If the portal
+  refuses the new App ID, the Account Holder creates `com.jkrumm.iris.share` (Identifiers > App IDs) and the script's hint says so. The sheet itself, the Keychain read, the share-menu
+  entry for pictures and a link, and the real upload are hardware checks: share a screenshot from Photos and a link from Safari to Iris on the phone.
+
 - **The key file's life:** 1Password flattened the `.p8` newlines into spaces, so `pem_normalize` (`scripts/apple-signing-key.sh`, shared by device, TestFlight and Mac release; the same rule as
   `normalizePem` in `server/src/notify/select.ts`) rebuilds real newlines and 64-character body lines into a `mktemp` file with mode 0600; a `trap` on
   `EXIT` deletes it on every exit path. Only the path, key id and issuer id are in argv; the key is in no log and no tracked file.
 
 - **Personal Team is the fallback** (`DEVICE_SIGNING=personal`): the free team Xcode knows (`defaults export com.apple.dt.Xcode`), no key file. It signs
-  neither Push nor App Groups, so the three `CODE_SIGN_ENTITLEMENTS` variables (`IRIS_APP_ENTITLEMENTS` etc. in `apple/project.yml`, default the tracked
+  neither Push nor App Groups, so the four `CODE_SIGN_ENTITLEMENTS` variables (`IRIS_APP_ENTITLEMENTS` etc. in `apple/project.yml`, default the tracked
   files, so the simulator/CI build with `CODE_SIGNING_ALLOWED=NO` is unchanged) point at copies without `aps-environment` and the App Group, derived at
   build time (`entitlement_settings`), so nothing drifts. Limits: 7-day profiles, 10 App IDs per 7 days (`com.jkrumm.iris`, `.widgets`,
-  `.notifications` are three; never rename them), 3 devices, no APNs token and no remote Live Activity.
+  `.notifications`, `.share` are four; never rename them), 3 devices, no APNs token and no remote Live Activity.
 
 - **APNs on the phone:** `PushRegistrar` (apple/Iris, `PushAppDelegate` forwards the callbacks) registers once a connection is saved and sends the hex token
   with `apnsEnv` through `devices/register`: `sandbox` on a Debug build (`#if DEBUG`, what `make device` installs), `production` on Release (TestFlight).

@@ -1,0 +1,276 @@
+import IrisCore
+import SwiftUI
+
+/// The share extension's sheet: the pictures and the link that were shared, a field for what Hermes should do with them, the model
+/// chip when the server has presets, and Send. It sends from here; a failure keeps everything and the button turns to Try again.
+/// `onFinished` is called once the confirmation has been shown; `onCancel` when the user closes the sheet.
+public struct ShareSheetView: View {
+  @Bindable private var model: ShareModel
+  private let onCancel: () -> Void
+  private let onFinished: () -> Void
+  /// How long the confirmation stays before the sheet closes.
+  private let confirmationSeconds: Double
+  @FocusState private var isFocused: Bool
+
+  public init(
+    model: ShareModel, confirmationSeconds: Double = 1.2, onCancel: @escaping () -> Void,
+    onFinished: @escaping () -> Void
+  ) {
+    self.model = model
+    self.confirmationSeconds = confirmationSeconds
+    self.onCancel = onCancel
+    self.onFinished = onFinished
+  }
+
+  private var isSending: Bool { model.phase == .sending }
+
+  public var body: some View {
+    VStack(spacing: 0) {
+      header
+      if !model.hasConnection {
+        notConnected
+      } else if model.phase == .sent {
+        confirmation
+      } else {
+        form
+      }
+    }
+    .background(Theme.Surface.background)
+    .task(id: model.phase) {
+      guard model.phase == .sent else { return }
+      try? await Task.sleep(for: .seconds(confirmationSeconds))
+      onFinished()
+    }
+    .task { await model.refreshPresets() }
+  }
+
+  private var header: some View {
+    ZStack {
+      Text(verbatim: "Iris")  // l10n:ignore the app's name
+        .themeFont(.body, weight: .semibold)
+        .foregroundStyle(Theme.Ink.primary)
+        .accessibilityAddTraits(.isHeader)
+      HStack {
+        Button(action: onCancel) {
+          Text("Cancel", bundle: #bundle, comment: "Closes the share sheet")
+        }
+        .disabled(isSending)
+        .accessibilityIdentifier("share.cancel")
+        Spacer(minLength: 0)
+      }
+    }
+    .padding(.horizontal, Theme.Spacing.lg)
+    .padding(.vertical, Theme.Spacing.md)
+  }
+
+  private var form: some View {
+    VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+      AttachmentStrip(
+        pictures: model.tray.pictures, preparing: model.tray.preparing,
+        onRemove: { id in Task { await model.remove(picture: id) } })
+      linkRow
+      field
+      presetRow
+      status
+      Spacer(minLength: 0)
+      sendButton
+    }
+    .disabled(isSending)
+    .padding(.horizontal, Theme.Spacing.lg)
+    .padding(.bottom, Theme.Spacing.lg)
+  }
+
+  @ViewBuilder private var linkRow: some View {
+    if let link = model.link {
+      Label {
+        Text(verbatim: link.absoluteString)
+          .lineLimit(2)
+          .truncationMode(.middle)
+      } icon: {
+        Image(systemName: "link")
+          .foregroundStyle(Theme.Accent.tint)
+      }
+      .themeFont(.footnote)
+      .foregroundStyle(Theme.Ink.secondary)
+      .detailCard()
+      .accessibilityElement(children: .combine)
+      .accessibilityHint(
+        Text("Shared link", bundle: #bundle, comment: "VoiceOver label of the link row in the share sheet")
+      )
+      .accessibilityIdentifier("share.link")
+    }
+  }
+
+  private var field: some View {
+    let placeholder = String(
+      localized: "What should Hermes do with this?", bundle: #bundle,
+      comment: "Placeholder of the field in the share sheet")
+    return TextEditor(text: $model.text)
+      .focused($isFocused)
+      .scrollContentBackground(.hidden)
+      .font(.system(size: 17))
+      .foregroundStyle(Theme.Ink.primary)
+      .overlay(alignment: .topLeading) {
+        if model.text.isEmpty {
+          Text(verbatim: placeholder)
+            .font(.system(size: 17))
+            .foregroundStyle(Theme.Ink.faint)
+            .padding(.top, Theme.Spacing.sm)
+            .padding(.leading, Theme.Spacing.xs)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+      }
+      .frame(height: 96)
+      .detailCard()
+      .accessibilityLabel(Text(verbatim: placeholder))
+      .accessibilityIdentifier("share.field")
+      .task { isFocused = true }
+  }
+
+  @ViewBuilder private var presetRow: some View {
+    if model.offersPreset, let current = model.shownPreset {
+      HStack {
+        PresetChip(
+          current: current, options: model.presetOptions, isAboveDefault: model.isPresetAboveDefault,
+          identifier: "share.preset", onSelect: { model.chosenPreset = $0 })
+        Spacer(minLength: 0)
+      }
+    }
+  }
+
+  @ViewBuilder private var status: some View {
+    if isSending {
+      HStack(spacing: Theme.Spacing.sm) {
+        ProgressView()
+        Text("Sending…", bundle: #bundle, comment: "Share sheet while the pictures upload and the memo is created")
+          .themeFont(.footnote)
+          .foregroundStyle(Theme.Ink.secondary)
+      }
+      .accessibilityIdentifier("share.sending")
+    } else if case .failed(let failure) = model.phase {
+      Text(verbatim: message(for: failure))
+        .themeFont(.footnote)
+        .foregroundStyle(Theme.Status.bad)
+        .accessibilityIdentifier("share.error")
+    } else if let notice = model.tray.notice {
+      Text(verbatim: message(for: notice))
+        .themeFont(.footnote)
+        .foregroundStyle(Theme.Status.bad)
+        .accessibilityIdentifier("share.notice")
+    } else if model.isOverLimit {
+      Text(verbatim: "\(model.characterCount) / \(CreateTextMemoRequest.maxTextCharacters)")  // l10n:ignore a count
+        .themeFont(.footnote)
+        .foregroundStyle(Theme.Status.bad)
+        .monospacedDigit()
+    }
+  }
+
+  private var sendButton: some View {
+    Button {
+      Task { await model.send() }
+    } label: {
+      Group {
+        if case .failed = model.phase {
+          Label {
+            Text("Try again", bundle: #bundle, comment: "Button of the share sheet after a send failed")
+          } icon: {
+            Image(systemName: "arrow.clockwise")
+          }
+        } else {
+          Label {
+            Text("Send", bundle: #bundle, comment: "Button that sends the share sheet's memo")
+          } icon: {
+            Image(systemName: "arrow.up")
+          }
+        }
+      }
+      .frame(maxWidth: .infinity)
+      .foregroundStyle(model.canSend ? Theme.Accent.onFill : Theme.Ink.muted)
+    }
+    .buttonStyle(.borderedProminent)
+    .tint(model.canSend ? Theme.Accent.fill : Theme.Surface.elevated)
+    .controlSize(.large)
+    .disabled(!model.canSend)
+    .accessibilityIdentifier("share.send")
+  }
+
+  private var confirmation: some View {
+    VStack(spacing: Theme.Spacing.md) {
+      Spacer(minLength: 0)
+      Image(systemName: "checkmark.circle.fill")
+        .font(.system(size: 56))
+        .foregroundStyle(Theme.Status.good)
+        .accessibilityHidden(true)
+      Text("Sent", bundle: #bundle, comment: "Confirmation the share sheet shows once the memo is sent")
+        .themeFont(.title3, weight: .semibold)
+        .foregroundStyle(Theme.Ink.primary)
+      Text(
+        "Hermes answers as a notification.", bundle: #bundle, comment: "Second line of the share sheet's confirmation"
+      )
+      .themeFont(.footnote)
+      .foregroundStyle(Theme.Ink.secondary)
+      Spacer(minLength: 0)
+    }
+    .frame(maxWidth: .infinity)
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("share.sent")
+  }
+
+  private var notConnected: some View {
+    VStack(spacing: Theme.Spacing.md) {
+      Spacer(minLength: 0)
+      Image(systemName: "wifi.slash")
+        .font(.system(size: 40))
+        .foregroundStyle(Theme.Ink.muted)
+        .accessibilityHidden(true)
+      Text(
+        "Iris is not connected yet", bundle: #bundle, comment: "Share sheet title when no server connection is saved"
+      )
+      .themeFont(.title3, weight: .semibold)
+      .foregroundStyle(Theme.Ink.primary)
+      Text(
+        "Open Iris and save the server address and device token in Settings, then share again.", bundle: #bundle,
+        comment: "Share sheet explanation when no server connection is saved"
+      )
+      .themeFont(.footnote)
+      .foregroundStyle(Theme.Ink.secondary)
+      .multilineTextAlignment(.center)
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, Theme.Spacing.xl)
+    .frame(maxWidth: .infinity)
+    .accessibilityIdentifier("share.notConnected")
+  }
+
+  private func message(for failure: ShareModel.Failure) -> String {
+    switch failure {
+    case .offline:
+      String(
+        localized: "Could not reach Iris. Your text is still here.", bundle: #bundle,
+        comment: "Share sheet error when the server cannot be reached")
+    case .unauthorized:
+      String(
+        localized:
+          "The server does not accept this device's token. Check the connection in Iris. Your text is still here.",
+        bundle: #bundle, comment: "Share sheet error when the token is rejected")
+    case .rejected(let reason):
+      String(
+        localized: "The server refused it: \(reason). Your text is still here.", bundle: #bundle,
+        comment: "Share sheet error when the server refused the memo")
+    }
+  }
+
+  private func message(for notice: AttachmentTray.Notice) -> String {
+    switch notice {
+    case .limitReached:
+      String(
+        localized: "A memo carries at most 6 pictures.", bundle: #bundle,
+        comment: "Share sheet notice when more pictures are shared than a memo carries")
+    case .unreadable:
+      String(
+        localized: "That picture could not be read.", bundle: #bundle,
+        comment: "Share sheet notice when a shared picture cannot be decoded")
+    }
+  }
+}

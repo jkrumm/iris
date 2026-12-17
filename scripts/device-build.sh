@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Signed Debug build of Iris (+ widgets and notification extension) for the paired iPhone -> apple/.dd.noindex/Build/Products/Debug-iphoneos/Iris.app.
+# Signed Debug build of Iris (+ widgets, notification and share extension) for the paired iPhone -> apple/.dd.noindex/Build/Products/Debug-iphoneos/Iris.app.
 # DEVICE_SIGNING=paid (default): the paid team, headless. Team id and the App Store Connect Team key come from op://mini/apple-developer via
 # secrets-run; the key is written to a 0600 temp file for -authenticationKeyPath and deleted on every exit. DEVICE_SIGNING=personal: the free
 # Personal Team from Xcode's account (-allowProvisioningUpdates, no key). The first run registers the device with the team.
