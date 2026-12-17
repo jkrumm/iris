@@ -26,20 +26,14 @@ struct HistoryView: View {
     NavigationStack(path: $path) {
       List {
         // There is no title and no filter row: the tab bar says where you are, the bottom bar holds the filters.
-        ForEach(model.sections) { section in
+        ForEach(model.listSections) { section in
           Section {
             ForEach(section.memos) { memo in
-              NavigationLink(value: memo) {
-                HistoryRow(
-                  status: memo.rowStatus, headline: memo.listHeadline, secondary: memo.rowSecondary,
-                  timeText: memo.timeText, isDone: memo.done, isFavorite: memo.favorite,
-                  isThread: memo.isConversationRow, hasPictures: !memo.images.isEmpty)
-              }
-              .accessibilityIdentifier("history.row")
-              .listRowInsets(Self.rowInsets)
-              .listRowBackground(HistoryRowBackground(needsAttention: false))
-              .modifier(MemoSwipeActions(memo: memo, model: model))
-              .task { await model.loadMoreIfNeeded(current: memo) }
+              cell(memo)
+                .listRowInsets(Self.rowInsets)
+                .listRowBackground(HistoryRowBackground(needsAttention: false))
+                .modifier(MemoSwipeActions(memo: memo, model: model))
+                .task { await model.loadMoreIfNeeded(current: memo) }
             }
           } header: {
             Text(verbatim: section.title())
@@ -63,7 +57,7 @@ struct HistoryView: View {
       .accessibilityIdentifier("history.list")
       .scrollContentBackground(.hidden)
       .background(Theme.Surface.background)
-      .animation(.snappy, value: model.memoIDs)
+      .animation(.snappy, value: model.rowOrder)
       .overlay { emptyState }
       .takeBanner()
       .overlay(alignment: .bottom) { toastBanner }
@@ -71,14 +65,22 @@ struct HistoryView: View {
       .toolbar(.hidden, for: .navigationBar)
       .navigationDestination(for: Memo.self) { memo in
         // A Hermes memo is a conversation; a transcript (or a deleted memo) is a document.
-        if memo.isConversation {
-          threadView(memo)
-        } else {
-          BuiltOnce(make: { makeDetail(memo) }) { detail in
-            MemoDetailView(model: detail, refreshToken: { model.transcriptRevision(of: memo) })
+        Group {
+          if memo.isConversation {
+            threadView(memo)
+          } else {
+            BuiltOnce(make: { makeDetail(memo) }) { detail in
+              MemoDetailView(model: detail, refreshToken: { model.transcriptRevision(of: memo) })
+            }
+            .id(memo.id)
           }
-          .id(memo.id)
         }
+        // The answer is read once the conversation is open, and again when it closes: a turn that landed meanwhile is read too.
+        .onAppear { model.markSeen(model.row(for: memo)?.id ?? memo.id) }
+        .onDisappear { model.markSeen(model.row(for: memo)?.id ?? memo.id) }
+      }
+      .safeAreaInset(edge: .top, spacing: 0) {
+        scopePicker.background(Theme.Surface.background)
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
         HistorySearchBar(
@@ -113,6 +115,56 @@ struct HistoryView: View {
         model.dismissToast(id: id)
       }
     }
+  }
+
+  /// The row's link, and under it a finished transcript's length and Copy: a button beside the link, so a tap on it never opens the transcript.
+  @ViewBuilder private func cell(_ memo: Memo) -> some View {
+    let link = NavigationLink(value: memo) { row(memo) }
+      .accessibilityIdentifier("history.row")
+    if showsTranscriptFooter(memo) {
+      VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
+        link
+        HistoryTranscriptFooter(
+          lengthText: memo.audioSeconds.map(DurationText.string(seconds:)),
+          onCopy: memo.plainTranscript == nil ? nil : { model.copyTranscript(of: memo) })
+      }
+    } else {
+      link
+    }
+  }
+
+  private func showsTranscriptFooter(_ memo: Memo) -> Bool {
+    memo.mode == .transcribe && memo.state == .notified && !memo.isDeleted
+  }
+
+  /// One row: a chat is its title and its last answer's first line; a transcript is its title, its length and Copy.
+  private func row(_ memo: Memo) -> some View {
+    let isTranscript = memo.mode == .transcribe
+    return HistoryRow(
+      status: memo.rowStatus, headline: memo.listHeadline,
+      secondary: isTranscript ? (showsTranscriptFooter(memo) ? nil : memo.rowSecondary) : memo.chatSecondary,
+      timeText: memo.timeText, isDone: memo.done,
+      isFavorite: memo.favorite, isThread: !isTranscript && memo.isConversationRow,
+      // A search covers both kinds, so a hit says which one it is.
+      hasPictures: !memo.images.isEmpty,
+      kindBadge: model.filters.isSearching ? memo.historyKindName : nil, isUnread: model.isUnread(memo))
+  }
+
+  /// Chats, Transcripts, All. A search covers everything, so the switch rests while there is one.
+  private var scopePicker: some View {
+    Picker(
+      String(localized: "Show", comment: "Accessibility label of History's Chats, Transcripts, All switch"),
+      selection: Binding(get: { model.filters.scope }, set: { model.select(scope: $0) })
+    ) {
+      ForEach(HistoryScope.allCases, id: \.self) { scope in
+        Text(verbatim: scope.title).tag(scope)
+      }
+    }
+    .pickerStyle(.segmented)
+    .disabled(model.filters.isSearching)
+    .padding(.horizontal, Theme.Spacing.screenMargin)
+    .padding(.vertical, Theme.Spacing.sm)
+    .accessibilityIdentifier("history.scope")
   }
 
   private func threadView(_ memo: Memo) -> some View {
@@ -172,8 +224,14 @@ struct HistoryView: View {
     if let toast = model.toast {
       ToastBanner(
         message: toast.message,
-        actionTitle: toast.kind.isUndo ? String(localized: "Undo", comment: "Undoes a delete") : nil,
-        action: { Task { await model.undoDelete() } }
+        actionTitle: toast.kind.actionTitle,
+        action: {
+          if toast.kind.isNewTranscript {
+            model.showTranscripts()
+          } else {
+            Task { await model.undoDelete() }
+          }
+        }
       )
       .padding(.horizontal, Theme.Spacing.barInset)
       .padding(.bottom, Theme.Spacing.barInset)

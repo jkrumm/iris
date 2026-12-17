@@ -29,7 +29,12 @@ declaredClasses.delete("IrisUITestCase");
 describe("select", () => {
   it("maps a screen's file to that screen's classes", () => {
     const { classes } = select(["apple/Iris/HistoryView.swift"], uiTestMap);
-    expect(classes).toEqual(["HistorySwipeUITests", "SmokeUITests", "ThreadUITests"]);
+    expect(classes).toEqual([
+      "HistoryScopeUITests",
+      "HistorySwipeUITests",
+      "SmokeUITests",
+      "ThreadUITests",
+    ]);
   });
 
   it("unions the classes of several files", () => {

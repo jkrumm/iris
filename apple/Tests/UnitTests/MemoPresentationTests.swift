@@ -124,14 +124,38 @@ struct MemoPresentationTests {
     #expect(MemoState.needsRoute.label == "Not delivered")
   }
 
-  @Test("a memo the pipeline is driving says Acting next to its kind")
+  @Test("a memo the pipeline is driving names its current step next to its kind")
   func inFlightStatus() {
     let memo = MemoFactory.memo("a", state: .acted, kind: "answer")
     #expect(
       memo.rowStatus
         == .inFlight(
-          kind: "Answer", dot: memo.kindDotColor, label: "Acting", progress: StepProgress(completed: 2, total: 3)))
+          kind: "Answer", dot: memo.kindDotColor, label: "Summarizing",
+          progress: StepProgress(completed: 2, total: 3)))
     #expect(MemoFactory.memo("a", state: .received).rowStatus.isInFlight)
+  }
+
+  @Test(
+    "the running label is the step the state is on",
+    arguments: [
+      (MemoState.received, MemoMode.hermes, "Transcribing"), (.transcribed, .hermes, "Acting"),
+      (.transcribed, .transcribe, "Summarizing"), (.acted, .hermes, "Summarizing"),
+      (.summarized, .hermes, "Notifying"),
+    ])
+  func stepLabels(state: MemoState, mode: MemoMode, label: String) {
+    #expect(MemoFactory.memo("a", state: state, mode: mode).stepLabel == label)
+  }
+
+  @Test("a chat row's grey line is the answer's first line as plain words, a failure's hint when it failed")
+  func chatSecondary() {
+    let answer = MemoFactory.memo("a", replyText: "```\nignored\n```\n## **Plan** steht\n\nWeiter unten mehr.")
+    #expect(answer.answerLine == "Plan steht")
+    #expect(answer.chatSecondary == "Plan steht")
+    #expect(MemoFactory.memo("a").chatSecondary == nil, "no reply and no summary: nothing to say")
+    let summary = MemoSummary(headline: "Kopf", detail: "Montag PR-Review\nMehr", spoken: "s")
+    #expect(MemoFactory.memo("a", summary: summary).chatSecondary == "Montag PR-Review")
+    let failed = MemoFactory.memo("a", state: .failed, failedStep: .act, replyText: "Antwort")
+    #expect(failed.chatSecondary == failed.rowSecondary)
   }
 
   @Test("a take that has not ended reads as recording, and as processing once it ends")

@@ -46,3 +46,57 @@ struct HistoryDaySection: Identifiable {
     return day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
   }
 }
+
+/// One block of the iPhone's History list. In Chats the conversations that are still running come first, then the favorites under
+/// "Pinned", then the days as ever; Transcripts and All are the days alone, and so is a search.
+struct HistoryListSection: Identifiable {
+  enum Kind: Hashable {
+    case running
+    case pinned
+    case day(HistoryDaySection.ID)
+  }
+
+  let kind: Kind
+  /// The day of a `.day` section.
+  let day: Date?
+  let memos: [Memo]
+
+  var id: Kind { kind }
+
+  func title(now: Date = Date(), calendar: Calendar = .current) -> String {
+    switch kind {
+    case .running: String(localized: "Running", comment: "History section of the conversations that are still running")
+    case .pinned: String(localized: "Pinned", comment: "History section of the favorites")
+    case .day: day.map { HistoryDaySection.title(of: $0, now: now, calendar: calendar) } ?? ""
+    }
+  }
+
+  /// `memos` (newest first) laid out for `scope`. A running memo is never also pinned; each memo is in exactly one section.
+  static func arrange(_ memos: [Memo], scope: HistoryScope, calendar: Calendar = .current) -> [HistoryListSection] {
+    guard scope == .chats else { return days(memos, calendar: calendar) }
+    let running = memos.filter(\.isRunning)
+    let pinned = memos.filter { $0.favorite && !$0.isRunning }
+    let rest = memos.filter { !$0.favorite && !$0.isRunning }
+    var sections: [HistoryListSection] = []
+    if !running.isEmpty { sections.append(HistoryListSection(kind: .running, day: nil, memos: running)) }
+    if !pinned.isEmpty { sections.append(HistoryListSection(kind: .pinned, day: nil, memos: pinned)) }
+    return sections + days(rest, calendar: calendar)
+  }
+
+  private static func days(_ memos: [Memo], calendar: Calendar) -> [HistoryListSection] {
+    HistoryDaySection.group(memos, calendar: calendar).map {
+      HistoryListSection(kind: .day($0.id), day: $0.day, memos: $0.memos)
+    }
+  }
+}
+
+extension Memo {
+  /// The pipeline is still working on the memo: not finished, not failed, not an old parked one. A take that has not ended
+  /// (`receiving`) is not running: the server never expires one whose app was killed, so it would sit above everything for good.
+  var isRunning: Bool {
+    switch state {
+    case .received, .transcribed, .routed, .acted, .summarized: true
+    case .receiving, .needsRoute, .notified, .failed: false
+    }
+  }
+}

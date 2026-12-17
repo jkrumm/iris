@@ -177,6 +177,7 @@ export function memoRoutes(deps: {
         thread: query.thread === "true" ? true : undefined,
         collapse: query.collapse === "thread" ? true : undefined,
         topic: query.topic,
+        transcripts: query.transcripts,
       });
       return {
         items: items.map((memo) => collapsedMemoJson(memo, conversations.get(memo.id))),

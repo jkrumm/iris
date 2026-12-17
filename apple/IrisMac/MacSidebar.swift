@@ -20,6 +20,17 @@ struct MacSidebar: View {
       }
       Section(String(localized: "Library", comment: "Sidebar section")) {
         row(
+          .chats, String(localized: "Chats", comment: "History switch: the conversations"), "bubble.left",
+          help: String(
+            localized: "Show only the conversations with Hermes and what they answered",
+            comment: "Tooltip of the sidebar's Chats"))
+        row(
+          .transcripts, String(localized: "Transcripts", comment: "History switch: the transcript-only memos"),
+          "text.alignleft",
+          help: String(
+            localized: "Show only the transcripts: recordings turned into text",
+            comment: "Tooltip of the sidebar's Transcripts"))
+        row(
           .all, String(localized: "All memos", comment: "Sidebar item"), "tray.full",
           help: String(localized: "Show every memo", comment: "Tooltip of the sidebar's All memos"))
         row(

@@ -161,6 +161,7 @@ targets:
       - IrisMac
       - Iris/HistoryModel.swift
       - Iris/HiddenMemoStore.swift
+      - Iris/HistoryPreferences.swift
       - Iris/HistoryFilters.swift
       - Iris/HistoryToast.swift
       - Iris/MemoPresentation.swift

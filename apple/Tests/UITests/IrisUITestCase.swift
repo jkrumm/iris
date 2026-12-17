@@ -46,6 +46,8 @@ class IrisUITestCase: XCTestCase {
     // The tests read English labels. The app ships a de catalog, and a simulator whose language is German would otherwise
     // run the app in German.
     app.launchArguments += ["-AppleLanguages", "(\(appLanguage.language))", "-AppleLocale", appLanguage.region]
+    // History starts on Chats; the tests read every memo (a transcript row too) unless one asks for a scope itself.
+    if !app.launchArguments.contains("-IrisHistoryScope") { app.launchArguments += ["-IrisHistoryScope", "all"] }
     for _ in 0..<2 {
       Self.tolerateStalledTerminate { app.launch() }
       if app.state == .runningForeground { return }

@@ -24,7 +24,12 @@ public struct HistoryRow: View {
   private let isFavorite: Bool
   private let isThread: Bool
   private let hasPictures: Bool
+  private let kindBadge: String?
+  private let isUnread: Bool
 
+  /// - Parameters:
+  ///   - kindBadge: Names the kind of a search hit ("Chat", "Transcript"), because a search covers both.
+  ///   - isUnread: A finished answer nobody has opened: the one dot a settled row can carry.
   public init(
     status: HistoryRowStatus,
     headline: String,
@@ -33,7 +38,9 @@ public struct HistoryRow: View {
     isDone: Bool = false,
     isFavorite: Bool = false,
     isThread: Bool = false,
-    hasPictures: Bool = false
+    hasPictures: Bool = false,
+    kindBadge: String? = nil,
+    isUnread: Bool = false
   ) {
     self.hasPictures = hasPictures
     self.status = status
@@ -43,37 +50,66 @@ public struct HistoryRow: View {
     self.isDone = isDone
     self.isFavorite = isFavorite
     self.isThread = isThread
+    self.kindBadge = kindBadge
+    self.isUnread = isUnread
   }
 
   public var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
-      ViewThatFits(in: .horizontal) {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.rowColumnGap) {
-          statusLine(stacked: false)
-          Spacer(minLength: Theme.Spacing.rowColumnGap)
-          marks
-        }
-        VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
-          statusLine(stacked: true)
-          HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.rowColumnGap) { marks }
-        }
-      }
-      .themeFont(.caption)
-      Text(verbatim: headline)
-        .themeFont(.callout, weight: .semibold)
-        .foregroundStyle(Theme.Ink.primary)
-        .lineLimit(2)
-      if let secondary {
-        Text(verbatim: secondary)
-          .themeFont(.footnote)
-          .foregroundStyle(Theme.Ink.muted)
-          .lineLimit(1)
-          .truncationMode(.tail)
-      }
+      if isSettled { settledLines } else { activeLines }
+      if let secondary { secondaryText(secondary) }
     }
     .opacity(isDone ? 0.55 : 1)
     .accessibilityElement(children: .combine)
     .accessibilityValue(accessibilityValue)
+  }
+
+  private var isSettled: Bool {
+    if case .settled = status { true } else { false }
+  }
+
+  /// A finished row is the title and the time: no status line, and a dot only for an answer nobody has opened.
+  @ViewBuilder private var settledLines: some View {
+    HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.rowColumnGap) {
+      if isUnread {
+        Dot(color: Theme.Accent.tint)
+          .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+      }
+      Text(verbatim: headline)
+        .themeFont(.callout, weight: .semibold)
+        .foregroundStyle(Theme.Ink.primary)
+        .lineLimit(2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      marks
+    }
+  }
+
+  /// A row that is running, failed or recording keeps its status line above the title.
+  @ViewBuilder private var activeLines: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.rowColumnGap) {
+        statusLine(stacked: false)
+        Spacer(minLength: Theme.Spacing.rowColumnGap)
+        marks
+      }
+      VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
+        statusLine(stacked: true)
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.rowColumnGap) { marks }
+      }
+    }
+    .themeFont(.caption)
+    Text(verbatim: headline)
+      .themeFont(.callout, weight: .semibold)
+      .foregroundStyle(Theme.Ink.primary)
+      .lineLimit(2)
+  }
+
+  private func secondaryText(_ text: String) -> some View {
+    Text(verbatim: text)
+      .themeFont(.footnote)
+      .foregroundStyle(Theme.Ink.muted)
+      .lineLimit(1)
+      .truncationMode(.tail)
   }
 
   /// The trailing marks and the time; they sit beside the status when it fits, under it when it does not.
@@ -82,6 +118,12 @@ public struct HistoryRow: View {
       Image(systemName: "photo")
         .foregroundStyle(Theme.Ink.faint)
         .accessibilityHidden(true)
+    }
+    if let kindBadge {
+      Text(verbatim: kindBadge)
+        .themeFont(.caption, weight: .semibold)
+        .foregroundStyle(Theme.Ink.muted)
+        .fixedSize()
     }
     if isThread {
       Image(systemName: "text.bubble")
@@ -164,6 +206,12 @@ public struct HistoryRow: View {
           localized: "With pictures", bundle: #bundle,
           comment: "VoiceOver value of a History row whose memo was sent with pictures."))
     }
+    if isUnread {
+      parts.append(
+        String(
+          localized: "Unread", bundle: #bundle, comment: "VoiceOver value of a History row whose answer nobody opened.")
+      )
+    }
     if isThread {
       parts.append(
         String(
@@ -187,6 +235,57 @@ public struct HistoryRow: View {
           comment: "VoiceOver value of an in-flight History row: finished steps of all steps."))
     }
     return parts.formatted()
+  }
+}
+
+/// A transcript row's second line: how long it is, and Copy. It sits under the row's link, not inside it, so Copy is a button of its own
+/// and a tap on it never opens the transcript. At a large text size Copy goes under the length instead of wrapping.
+public struct HistoryTranscriptFooter: View {
+  private let lengthText: String?
+  private let onCopy: (() -> Void)?
+
+  public init(lengthText: String?, onCopy: (() -> Void)?) {
+    self.lengthText = lengthText
+    self.onCopy = onCopy
+  }
+
+  public var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.rowColumnGap) {
+        lengthLabel
+        Spacer(minLength: Theme.Spacing.rowColumnGap)
+        copyButton
+      }
+      VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
+        lengthLabel
+        copyButton
+      }
+    }
+  }
+
+  @ViewBuilder private var lengthLabel: some View {
+    if let lengthText {
+      Text(verbatim: lengthText)
+        .themeFont(.footnote)
+        .foregroundStyle(Theme.Ink.muted)
+    }
+  }
+
+  @ViewBuilder private var copyButton: some View {
+    if let onCopy {
+      Button(action: onCopy) {
+        Label {
+          Text("Copy", bundle: #bundle, comment: "Button on a transcript row in History: copies the transcript")
+        } icon: {
+          Image(systemName: "doc.on.doc")
+        }
+        .themeFont(.footnote, weight: .semibold)
+        .foregroundStyle(Theme.Accent.tint)
+        .fixedSize()
+      }
+      .buttonStyle(.borderless)
+      .accessibilityIdentifier("history.row.copy")
+    }
   }
 }
 

@@ -158,7 +158,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
         stack: stack, liveActivity: coordinator, outbox: service, microphone: mic, canRecord: true,
         isConfigured: { true }, requestPermission: { true }, speech: speech, preview: .fake(tap: capture.recorder))
       history = HistoryModel(
-        client: fake, evictMedia: { MediaDownloader.shared.evict(memoID: $0) }, pasteboard: SystemPasteboard())
+        client: fake, evictMedia: { MediaDownloader.shared.evict(memoID: $0) }, pasteboard: SystemPasteboard(),
+        scopeStore: UserDefaultsHistoryScopeStore())
       stats = StatsModel(client: fake)
       seedsAgents = !arguments.contains("-IrisFakeNoAgents")
       agents = AgentsModel(client: fake, answers: askAnswers)
@@ -206,7 +207,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
         preview: production.preview)
       history = HistoryModel(
         client: client, hiddenStore: UserDefaultsHiddenMemoStore(),
-        evictMedia: { MediaDownloader.shared.evict(memoID: $0) }, pasteboard: SystemPasteboard())
+        evictMedia: { MediaDownloader.shared.evict(memoID: $0) }, pasteboard: SystemPasteboard(),
+        scopeStore: UserDefaultsHistoryScopeStore(), seenStore: UserDefaultsHistorySeenStore())
       stats = StatsModel(client: client)
       seedsAgents = false
       let support = URL.applicationSupportDirectory.appending(path: "Iris", directoryHint: .isDirectory)

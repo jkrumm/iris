@@ -21,6 +21,17 @@
         }
       }
     },
+    "All" : {
+      "comment" : "History switch: every memo",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle"
+          }
+        }
+      }
+    },
     "All artifacts" : {
       "localizations" : {
         "de" : {
@@ -102,6 +113,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diagramme, Tabellen und Dokumente aus Antworten"
+          }
+        }
+      }
+    },
+    "Chats" : {
+      "comment" : "History switch: the conversations",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chats"
           }
         }
       }
@@ -933,6 +955,61 @@
         }
       }
     },
+    "New transcript" : {
+      "comment" : "Toast when a transcript finished while Chats is shown",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Transkript"
+          }
+        }
+      }
+    },
+    "Notifying" : {
+      "comment" : "History row status while the push goes out",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird gemeldet"
+          }
+        }
+      }
+    },
+    "Running" : {
+      "comment" : "History section of the conversations that are still running",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft"
+          }
+        }
+      }
+    },
+    "Show" : {
+      "comment" : "Toast action: opens the Transcripts list",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anzeigen"
+          }
+        }
+      }
+    },
+    "Summarizing" : {
+      "comment" : "History row status while the headline is written",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird zusammengefasst"
+          }
+        }
+      }
+    },
     "Tap to answer in the app." : {
       "comment" : "Body of the notice: the server refused the answer",
       "localizations" : {
@@ -962,6 +1039,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Frage ließ sich nicht laden. Sende erneut, um zu schreiben, ohne sie zu beantworten."
+          }
+        }
+      }
+    },
+    "Transcribing" : {
+      "comment" : "History row status while the recording is turned into text",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird transkribiert"
+          }
+        }
+      }
+    },
+    "Transcripts" : {
+      "comment" : "History switch: the transcript-only memos",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkripte"
           }
         }
       }

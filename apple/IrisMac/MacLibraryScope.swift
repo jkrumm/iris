@@ -5,6 +5,8 @@ import IrisCore
 enum MacLibraryScope: Hashable, CaseIterable {
   /// The Agents view: the window shows the questions and pins instead of the memo list, so no filter is touched.
   case agents
+  case chats
+  case transcripts
   case all
   case favorites
   case archive
@@ -23,6 +25,8 @@ enum MacLibraryScope: Hashable, CaseIterable {
     if let state { filters.toggleState(state) }
     switch self {
     case .agents, .all: break
+    case .chats: filters.scope = .chats
+    case .transcripts: filters.scope = .transcripts
     case .favorites: filters.toggle(.favorites)
     case .archive: filters.toggle(.archived)
     case .threads: filters.setThread(true)

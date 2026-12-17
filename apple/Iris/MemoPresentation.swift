@@ -111,9 +111,25 @@ extension Memo {
     case .notified:
       .settled(kind: kindLabel, dot: kindDotColor, duration: audioSeconds.map(DurationText.string(seconds:)))
     default:
-      .inFlight(
-        kind: kindLabel, dot: kindDotColor, label: String(localized: "Acting", comment: "History row status"),
-        progress: stepProgress)
+      .inFlight(kind: kindLabel, dot: kindDotColor, label: stepLabel, progress: stepProgress)
+    }
+  }
+
+  /// The step the pipeline is on, in the words of a running row. The state says which one: the list wire carries no step timeline.
+  var stepLabel: String {
+    switch state {
+    case .received:
+      String(localized: "Transcribing", comment: "History row status while the recording is turned into text")
+    case .transcribed, .routed:
+      mode == .transcribe
+        ? String(localized: "Summarizing", comment: "History row status while the headline is written")
+        : String(localized: "Acting", comment: "History row status")
+    case .acted:
+      String(localized: "Summarizing", comment: "History row status while the headline is written")
+    case .summarized:
+      String(localized: "Notifying", comment: "History row status while the push goes out")
+    default:
+      String(localized: "Acting", comment: "History row status")
     }
   }
 
@@ -141,6 +157,45 @@ extension Memo {
     default:
       return summary?.detail.split(whereSeparator: \.isNewline).first.map(String.init)
     }
+  }
+}
+
+extension Memo {
+  /// The first line of the answer, as plain words: no heading, list or emphasis marks. nil without a reply.
+  var answerLine: String? {
+    guard let replyText else { return nil }
+    var inFence = false
+    for raw in replyText.split(whereSeparator: \.isNewline) {
+      let trimmed = raw.trimmingCharacters(in: .whitespaces)
+      if trimmed.hasPrefix("```") {
+        inFence.toggle()
+        continue
+      }
+      guard !inFence else { continue }
+      let line = Self.plainLine(trimmed)
+      if !line.isEmpty { return line }
+    }
+    return nil
+  }
+
+  private static let leadingMarks = CharacterSet(charactersIn: "#>*-+ \t")
+
+  private static func plainLine(_ line: String) -> String {
+    var text = line.trimmingCharacters(in: leadingMarks)
+    for mark in ["**", "__", "`"] { text = text.replacingOccurrences(of: mark, with: "") }
+    return text.trimmingCharacters(in: .whitespaces)
+  }
+
+  /// The grey line of a chat row: what went wrong, else the last answer's first line, else the summary's.
+  var chatSecondary: String? {
+    state == .failed ? rowSecondary : (answerLine ?? rowSecondary)
+  }
+
+  /// "Chat" or "Transcript": the kind a search hit says it is.
+  var historyKindName: String {
+    mode == .transcribe
+      ? String(localized: "Transcript", comment: "Kind label of a transcript-only memo")
+      : String(localized: "Chat", comment: "Kind a search hit in History says it is")
   }
 }
 

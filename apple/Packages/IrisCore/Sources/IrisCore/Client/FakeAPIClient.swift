@@ -455,6 +455,7 @@ public actor FakeAPIClient: APIClient {
           && (query.state.map { memo.state == $0 } ?? true)
           && (query.kind.map { Self.normalized($0) == memo.kind.map(Self.normalized) } ?? true)
           && (!query.thread || turns.count >= 2) && found
+          && (query.transcripts.map { ($0 == .only) == (memo.mode == .transcribe) } ?? true)
       }
       .map { memo -> Memo in
         guard query.collapse, let threadId = memo.threadId, let turns = byThread[threadId], turns.count >= 2,

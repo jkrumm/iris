@@ -252,8 +252,15 @@ private struct MacToastModifier: ViewModifier {
         if let toast = model.toast {
           ToastBanner(
             message: toast.message,
-            actionTitle: toast.kind.isUndo ? String(localized: "Undo", comment: "Undoes a delete") : nil,
-            action: { root.perform(on: model) { await $0.undoDelete() } }
+            actionTitle: toast.kind.actionTitle,
+            action: {
+              if toast.kind.isNewTranscript {
+                root.scope = .transcripts
+                model.dismissToast(id: toast.id)
+              } else {
+                root.perform(on: model) { await $0.undoDelete() }
+              }
+            }
           )
           .padding(Theme.Spacing.sm)
           .transition(.move(edge: .bottom).combined(with: .opacity))

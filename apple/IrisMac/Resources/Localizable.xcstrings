@@ -1,6 +1,50 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "All" : {
+      "comment" : "History switch: every memo",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle"
+          }
+        }
+      }
+    },
+    "Chats" : {
+      "comment" : "History switch: the conversations",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chats"
+          }
+        }
+      }
+    },
+    "New transcript" : {
+      "comment" : "Toast when a transcript finished while Chats is shown",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Transkript"
+          }
+        }
+      }
+    },
+    "Notifying" : {
+      "comment" : "History row status while the push goes out",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird gemeldet"
+          }
+        }
+      }
+    },
     "Offline" : {
       "comment" : "Beside the refresh button: the server cannot be reached",
       "localizations" : {
@@ -8,6 +52,94 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Offline"
+          }
+        }
+      }
+    },
+    "Pinned" : {
+      "comment" : "History section of the favorites",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angeheftet"
+          }
+        }
+      }
+    },
+    "Running" : {
+      "comment" : "History section of the conversations that are still running",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft"
+          }
+        }
+      }
+    },
+    "Show" : {
+      "comment" : "Toast action: opens the Transcripts list",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anzeigen"
+          }
+        }
+      }
+    },
+    "Show only the conversations with Hermes and what they answered" : {
+      "comment" : "Tooltip of the sidebar's Chats",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur die Unterhaltungen mit Hermes und seine Antworten zeigen"
+          }
+        }
+      }
+    },
+    "Show only the transcripts: recordings turned into text" : {
+      "comment" : "Tooltip of the sidebar's Transcripts",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur die Transkripte zeigen: Aufnahmen als Text"
+          }
+        }
+      }
+    },
+    "Summarizing" : {
+      "comment" : "History row status while the headline is written",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird zusammengefasst"
+          }
+        }
+      }
+    },
+    "Transcribing" : {
+      "comment" : "History row status while the recording is turned into text",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird transkribiert"
+          }
+        }
+      }
+    },
+    "Transcripts" : {
+      "comment" : "History switch: the transcript-only memos",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkripte"
           }
         }
       }

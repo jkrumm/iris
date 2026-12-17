@@ -48,6 +48,13 @@
       "maxLength": 64,
       "minLength": 1,
       "type": "string"
+    },
+    "transcripts": {
+      "enum": [
+        "only",
+        "exclude"
+      ],
+      "type": "string"
     }
   },
   "title": "memos.list.query",

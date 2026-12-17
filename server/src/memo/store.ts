@@ -97,6 +97,8 @@ export interface MemoStore extends ThreadStore {
     collapse?: boolean | undefined;
     /** Keeps the memos filed in this topic (a thread is filed whole, so a collapsed list sees the same conversations). */
     topic?: string | undefined;
+    /** `only` keeps the memos of mode `transcribe`, `exclude` all others (a collapsed list reads the newest memo of a conversation). */
+    transcripts?: "only" | "exclude" | undefined;
   }): {
     memos: Memo[];
     nextCursor: string | null;

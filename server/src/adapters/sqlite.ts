@@ -801,7 +801,19 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       };
     },
 
-    listMemos({ limit, cursor, q, kind, state, favorite, archived, thread, collapse, topic }) {
+    listMemos({
+      limit,
+      cursor,
+      q,
+      kind,
+      state,
+      favorite,
+      archived,
+      thread,
+      collapse,
+      topic,
+      transcripts,
+    }) {
       let before: number | null = null;
       if (cursor) {
         before = Number(cursor);
@@ -828,6 +840,10 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
         filters.push("memos.topic_id = ?");
         args.push(topic);
       }
+      if (transcripts)
+        filters.push(
+          transcripts === "only" ? "memos.mode = 'transcribe'" : "memos.mode <> 'transcribe'",
+        );
       if (kind !== undefined) {
         filters.push("memos.kind = ?");
         args.push(kind);

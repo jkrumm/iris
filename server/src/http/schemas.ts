@@ -386,6 +386,8 @@ export const ListQuery = t.Object({
   collapse: t.Optional(t.Literal("thread")),
   // Keeps the memos filed in this topic (an unknown id lists nothing). With `collapse=thread` it lists the topic's conversations.
   topic: t.Optional(TopicRef),
+  // `transcripts=only` keeps the transcript-only memos (mode `transcribe`), `exclude` everything else (conversations and old memos). With `collapse=thread` it reads the item.
+  transcripts: t.Optional(t.UnionEnum(["only", "exclude"], { default: undefined })),
 });
 /** `?scope=thread` on `PATCH`, `DELETE` and `restore`: the change covers every live memo of the memo's thread (restore: the memos deleted with it). */
 export const ScopeQuery = t.Object({ scope: t.Optional(t.Literal("thread")) });

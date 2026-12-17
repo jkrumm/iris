@@ -22,7 +22,7 @@
         "apple/Iris/MemoSwipeActions.swift",
         "apple/Iris/RecordRow.swift"
       ],
-      "classes": ["HistorySwipeUITests", "SmokeUITests", "ThreadUITests"]
+      "classes": ["HistorySwipeUITests", "HistoryScopeUITests", "SmokeUITests", "ThreadUITests"]
     },
     {
       "name": "memo detail, waterfall, playback",
@@ -139,6 +139,11 @@
       "name": "a UI test file runs its own classes",
       "paths": ["apple/Tests/UITests/HistorySwipeUITests.swift"],
       "classes": ["HistorySwipeUITests"]
+    },
+    {
+      "name": "a UI test file runs its own classes",
+      "paths": ["apple/Tests/UITests/HistoryScopeUITests.swift"],
+      "classes": ["HistoryScopeUITests"]
     },
     {
       "name": "a UI test file runs its own classes",

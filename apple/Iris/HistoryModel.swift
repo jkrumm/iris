@@ -26,7 +26,12 @@ final class HistoryModel {
   private(set) var loadedAt: Date?
   /// When the server last told this list something: a page read or an event of the stream.
   var freshAsOf: Date? { [loadedAt, feed.heardAt].compactMap(\.self).max() }
-  var filters = HistoryFilters()
+  var filters = HistoryFilters() {
+    didSet {
+      // The scope (or a search, which lifts it) changes how the same rows are laid out.
+      if oldValue.effectiveScope != filters.effectiveScope { regroup() }
+    }
+  }
   /// Told the id of a memo when the server says it is result-ready (`memo.done`); the app speaks the reply from here.
   var onMemoDone: ((String) -> Void)?
   /// Told of every `ready` of the event stream.
@@ -45,6 +50,10 @@ final class HistoryModel {
   private(set) var sections: [HistoryDaySection] = []
   /// The ids of ``memos`` in order: what the list animates on, so a reorder animates and a flag change does not.
   private(set) var memoIDs: [String] = []
+  /// What the iPhone's History draws: ``memos`` laid out for the scope (running, pinned, then the days).
+  private(set) var listSections: [HistoryListSection] = []
+  /// The ids of ``listSections`` in the order they are drawn: a memo moving between sections animates on this.
+  private(set) var rowOrder: [String] = []
 
   /// What the lists show, newest first: one row per conversation. The server collapses a thread to its newest memo (`collapse=thread`),
   /// so the rows are ``memos`` as they are; a search finds a conversation by any of its turns.
@@ -54,6 +63,8 @@ final class HistoryModel {
     let rows = listedMemos
     sections = HistoryDaySection.group(rows)
     memoIDs = rows.map(\.id)
+    listSections = HistoryListSection.arrange(rows, scope: filters.effectiveScope)
+    rowOrder = listSections.flatMap { $0.memos.map(\.id) }
   }
 
   private let client: any APIClient
@@ -90,6 +101,13 @@ final class HistoryModel {
   private let evictMedia: (String) -> Void
   /// Where Copy puts a transcript; nil where the host has no Copy on a row (the Mac panel).
   private let pasteboard: (any Pasteboard)?
+  private let scopeStore: any HistoryScopeStore
+  private let seenStore: any HistorySeenStore
+  /// What this device has opened (see ``HistorySeen``); the set is the same ids, for the lookup a row makes.
+  private var seen: HistorySeen
+  private var seenIDs: Set<String>
+  /// Transcripts seen unfinished: the one that finishes while Chats is shown is announced, an old one that merely changed is not.
+  private var pendingTranscripts: Set<String> = []
   /// Bumped by every first-page load; a response that finds it changed belongs to filters that are gone.
   private var generation = 0
   /// Counts the first-page loads that ended in an answer or a failure of their own (not superseded ones); see `firstPage(after:timeout:)`.
@@ -108,7 +126,9 @@ final class HistoryModel {
   init(
     client: any APIClient, hiddenStore: any HiddenMemoStore = InMemoryHiddenMemoStore(),
     evictMedia: @escaping (String) -> Void = { _ in }, serverKey: (() -> String?)? = nil,
-    pasteboard: (any Pasteboard)? = nil, feed: LiveFeed? = nil
+    pasteboard: (any Pasteboard)? = nil, feed: LiveFeed? = nil,
+    scopeStore: any HistoryScopeStore = InMemoryHistoryScopeStore(),
+    seenStore: any HistorySeenStore = InMemoryHistorySeenStore()
   ) {
     self.feed = feed ?? LiveFeed()
     self.pasteboard = pasteboard
@@ -119,6 +139,42 @@ final class HistoryModel {
     let restored = hiddenStore.load()
     hidden = restored
     restoredHidden = restored
+    self.scopeStore = scopeStore
+    self.seenStore = seenStore
+    let stored = seenStore.load()
+    let loadedSeen = stored ?? HistorySeen(baseline: Date(), ids: [])
+    seen = loadedSeen
+    seenIDs = Set(loadedSeen.ids)
+    if stored == nil { seenStore.save(loadedSeen) }
+    filters.scope = scopeStore.load()
+  }
+
+  // MARK: Scope and unread
+
+  /// Switches History to Chats, Transcripts or All and remembers it.
+  func select(scope: HistoryScope) {
+    guard filters.scope != scope else { return }
+    filters.scope = scope
+    scopeStore.save(scope)
+  }
+
+  /// The toast's action: the transcript that finished is in Transcripts.
+  func showTranscripts() {
+    toast = nil
+    select(scope: .transcripts)
+  }
+
+  /// A finished chat this device has not opened since it was answered.
+  func isUnread(_ memo: Memo) -> Bool {
+    memo.mode != .transcribe && memo.state == .notified && !memo.done && memo.createdAt > seen.baseline
+      && !seenIDs.contains(memo.id)
+  }
+
+  /// The chat the row stands for was opened: its answer is read.
+  func markSeen(_ id: String) {
+    guard seenIDs.insert(id).inserted else { return }
+    seen.insert(id)
+    seenStore.save(seen)
   }
 
   // MARK: Loading
@@ -400,6 +456,7 @@ final class HistoryModel {
       let memo = try await client.memo(id: id).memo
       guard lifecycle[id] == started, server == serverKey() else { return }
       if memo.isDeleted { evictMedia(id) }
+      announceTranscript(memo)
       // A conversation row's star is the thread's (any turn), which the memo alone cannot say: when the newest turn reads unstarred under
       // a starred row, the server's list decides (another device unstarred the thread, or an older turn holds the star).
       if let held = items.first(where: { $0.id == memo.id }), held.conversation != nil, held.favorite, !memo.favorite {
@@ -506,7 +563,22 @@ final class HistoryModel {
   func insert(_ memo: Memo, origin: String? = nil) {
     if let origin, origin != serverKey() { return }
     guard !unhiddenThisSession.contains(memo.id) else { return }
+    announceTranscript(memo)
     place(memo, force: true)
+  }
+
+  /// A transcript that finishes while the list shows Chats would seem lost: say so, with a way to it. Only one this session saw
+  /// unfinished is new; a transcript that merely changed (a flag from another device) is not announced.
+  private func announceTranscript(_ memo: Memo) {
+    guard memo.mode == .transcribe, !memo.isDeleted, !memo.isTranscriptPart else { return }
+    guard memo.state == .notified else {
+      if !memo.state.isResultReady { pendingTranscripts.insert(memo.id) }
+      return
+    }
+    guard pendingTranscripts.remove(memo.id) != nil, filters.scope == .chats, !filters.isSearching else { return }
+    toast = HistoryToast(
+      kind: .newTranscript,
+      message: String(localized: "New transcript", comment: "Toast when a transcript finished while Chats is shown"))
   }
 
   /// Drops a memo this device discarded (a cancelled take) and keeps it out of the list from here on.

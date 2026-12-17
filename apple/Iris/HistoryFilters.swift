@@ -8,6 +8,39 @@ enum QuickFilter: CaseIterable, Hashable {
   case archived
 }
 
+/// The switch at the top of History: which kind of memo the list is about. A search ignores it and covers both.
+nonisolated enum HistoryScope: String, CaseIterable, Hashable, Sendable {
+  case chats
+  case transcripts
+  case all
+
+  var title: String {
+    switch self {
+    case .chats: String(localized: "Chats", comment: "History switch: the conversations")
+    case .transcripts: String(localized: "Transcripts", comment: "History switch: the transcript-only memos")
+    case .all: String(localized: "All", comment: "History switch: every memo")
+    }
+  }
+
+  /// The side of the transcript-only memos the server list keeps; `nil` keeps both.
+  var transcripts: ListMemosQuery.Transcripts? {
+    switch self {
+    case .chats: .exclude
+    case .transcripts: .only
+    case .all: nil
+    }
+  }
+
+  /// A memo the client already holds belongs to the scope (the server's `transcripts` filter, for an SSE update or a flag change).
+  func includes(_ memo: Memo) -> Bool {
+    switch self {
+    case .chats: memo.mode != .transcribe
+    case .transcripts: memo.mode == .transcribe
+    case .all: true
+    }
+  }
+}
+
 /// Everything that narrows the History list: a quick filter, a memo kind, a state and the search
 /// text. They combine; `query(cursor:)` is the one place that turns them into `GET /v1/memos` parameters.
 struct HistoryFilters: Hashable {
@@ -20,6 +53,11 @@ struct HistoryFilters: Hashable {
   /// Narrows to the memos in a thread besides the Threads filter: the Mac sidebar's Threads. Never set on the iPhone.
   private(set) var thread = false
   var searchText = ""
+  /// Which kind of memo the list shows. Not a filter of the sheet: it is History's switch, so it is not counted in `activeFilterCount`.
+  var scope = HistoryScope.all
+
+  /// The scope the list reads: a search always covers everything.
+  var effectiveScope: HistoryScope { isSearching ? .all : scope }
 
   /// How many filters of the sheet are on (quick filter, kind, state), for the badge on the filter button.
   var activeFilterCount: Int { (quick == nil ? 0 : 1) + (kind == nil ? 0 : 1) + (state == nil ? 0 : 1) }
@@ -72,13 +110,13 @@ struct HistoryFilters: Hashable {
     ListMemosQuery(
       limit: Self.pageSize, cursor: cursor, q: trimmedSearch, state: state,
       favorite: quick == .favorites, archived: quick == .archived, kind: kind, thread: quick == .threads || thread,
-      collapse: true)
+      collapse: true, transcripts: effectiveScope.transcripts)
   }
 
   /// The flag, kind and state half of the filter, for a memo the client already holds (an SSE update, an
   /// optimistic flag change). It cannot tell `q` or a thread; see `needsServerMatching`.
   func matches(_ memo: Memo) -> Bool {
-    guard !memo.isDeleted, memo.archived == (quick == .archived) else { return false }
+    guard !memo.isDeleted, memo.archived == (quick == .archived), effectiveScope.includes(memo) else { return false }
     if quick == .favorites, !memo.favorite { return false }
     if let kind, memo.kind.map(KindPalette.normalized) != KindPalette.normalized(kind) { return false }
     if let state, memo.state != state { return false }

@@ -131,6 +131,14 @@ public struct SetFlagsRequest: Codable, Hashable, Sendable {
 /// lists only the archived memos (they are hidden otherwise), `kind` keeps the memos of that Hermes kind (exact,
 /// case-insensitive), `thread` the memos that belong to a thread. The server accepts `favorite` and `archived` only as `true`, so `false` sends nothing. All combine.
 public struct ListMemosQuery: Hashable, Sendable {
+  /// The wire's `transcripts`: which side of the transcript-only memos a list keeps.
+  public enum Transcripts: String, Codable, Hashable, Sendable {
+    /// Only the transcript-only memos (mode `transcribe`).
+    case only
+    /// Everything else: conversations and old memos.
+    case exclude
+  }
+
   public var limit: Int?
   public var cursor: String?
   public var q: String?
@@ -143,11 +151,13 @@ public struct ListMemosQuery: Hashable, Sendable {
   public var thread: Bool
   /// Lists each conversation once, as its newest memo (with `Memo.conversation`); the wire's `collapse=thread`.
   public var collapse: Bool
+  /// Keeps only the transcripts, or everything but them; nil keeps both.
+  public var transcripts: Transcripts?
 
   public init(
     limit: Int? = nil, cursor: String? = nil, q: String? = nil,
     state: MemoState? = nil, favorite: Bool = false, archived: Bool = false, kind: String? = nil,
-    thread: Bool = false, collapse: Bool = false
+    thread: Bool = false, collapse: Bool = false, transcripts: Transcripts? = nil
   ) {
     self.limit = limit
     self.cursor = cursor
@@ -158,6 +168,7 @@ public struct ListMemosQuery: Hashable, Sendable {
     self.kind = kind
     self.thread = thread
     self.collapse = collapse
+    self.transcripts = transcripts
   }
 
   public var queryItems: [URLQueryItem] {
@@ -171,6 +182,7 @@ public struct ListMemosQuery: Hashable, Sendable {
     if let kind { items.append(URLQueryItem(name: "kind", value: kind)) }
     if thread { items.append(URLQueryItem(name: "thread", value: "true")) }
     if collapse { items.append(URLQueryItem(name: "collapse", value: "thread")) }
+    if let transcripts { items.append(URLQueryItem(name: "transcripts", value: transcripts.rawValue)) }
     return items
   }
 }
@@ -178,7 +190,7 @@ public struct ListMemosQuery: Hashable, Sendable {
 /// The query as the contract fixtures spell it: the values of the query string, so a flag is the string `"true"`.
 extension ListMemosQuery: Codable {
   private enum CodingKeys: String, CodingKey {
-    case limit, cursor, q, state, favorite, archived, kind, thread, collapse
+    case limit, cursor, q, state, favorite, archived, kind, thread, collapse, transcripts
   }
 
   public init(from decoder: any Decoder) throws {
@@ -192,7 +204,8 @@ extension ListMemosQuery: Codable {
       archived: try Self.decodeFlag(container, .archived),
       kind: try container.decodeIfPresent(String.self, forKey: .kind),
       thread: try Self.decodeFlag(container, .thread),
-      collapse: try Self.decodeFlag(container, .collapse, value: "thread"))
+      collapse: try Self.decodeFlag(container, .collapse, value: "thread"),
+      transcripts: try container.decodeIfPresent(Transcripts.self, forKey: .transcripts))
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -206,6 +219,7 @@ extension ListMemosQuery: Codable {
     try container.encodeIfPresent(kind, forKey: .kind)
     if thread { try container.encode("true", forKey: .thread) }
     if collapse { try container.encode("thread", forKey: .collapse) }
+    try container.encodeIfPresent(transcripts, forKey: .transcripts)
   }
 
   private static func decodeFlag(

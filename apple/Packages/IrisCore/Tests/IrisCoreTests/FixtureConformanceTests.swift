@@ -257,6 +257,14 @@ struct FixtureConformanceTests {
     #expect(throws: DecodingError.self) {
       try decoder.decode(ListMemosQuery.self, from: Data(#"{"collapse":"all"}"#.utf8))
     }
+    let transcripts = try decoder.decode(
+      ListMemosQuery.self, from: Contracts.fixtureData("memos.list.query.transcripts"))
+    #expect(transcripts.transcripts == .only && transcripts.collapse)
+    #expect(
+      transcripts.queryItems == [
+        URLQueryItem(name: "limit", value: "20"), URLQueryItem(name: "collapse", value: "thread"),
+        URLQueryItem(name: "transcripts", value: "only"),
+      ])
     let row = try decoder.decode(MemoPage.self, from: Contracts.fixtureData("memos.list.response.collapsed")).items[0]
     #expect(
       row.conversation

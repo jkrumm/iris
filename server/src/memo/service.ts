@@ -130,6 +130,8 @@ export interface MemoService {
     collapse?: boolean | undefined;
     /** Only the memos filed in this topic. */
     topic?: string | undefined;
+    /** `only` keeps the transcript-only memos, `exclude` all others. */
+    transcripts?: "only" | "exclude" | undefined;
   }): {
     memos: Memo[];
     nextCursor: string | null;
@@ -618,6 +620,7 @@ export function createMemoService(deps: {
       thread,
       collapse,
       topic,
+      transcripts,
     }) {
       // A kind with nothing left after normalising names no memo: the filter still applies, and matches none.
       const wanted = kind === undefined ? undefined : (normalizeKind(kind) ?? "");
@@ -632,6 +635,7 @@ export function createMemoService(deps: {
         thread,
         collapse,
         topic,
+        transcripts,
       });
       const conversations = new Map<string, Conversation>();
       if (collapse) {

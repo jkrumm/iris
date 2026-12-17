@@ -104,6 +104,8 @@ struct MacMainWindow: View {
   private var subtitle: String {
     switch root.scope ?? .all {
     case .agents: String(localized: "Agents", comment: "Sidebar item: questions and pinned cards from agents")
+    case .chats: String(localized: "Chats", comment: "History switch: the conversations")
+    case .transcripts: String(localized: "Transcripts", comment: "History switch: the transcript-only memos")
     case .all: String(localized: "All memos", comment: "Sidebar item")
     case .favorites: String(localized: "Favorites", comment: "Sidebar item")
     case .archive: String(localized: "Archive", comment: "Sidebar item")
