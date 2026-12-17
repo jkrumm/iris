@@ -379,7 +379,7 @@ struct HistoryCopyButton: View {
       guard taps > 0 else { return }
       // A tap during a confirmation cancels it at its sleep: a copy that fails must not leave that checkmark up.
       copied = false
-      guard await action() else { return }
+      guard await action(), !Task.isCancelled else { return }
       copied = true
       do { try await Task.sleep(for: Self.confirmation) } catch { return }
       copied = false
