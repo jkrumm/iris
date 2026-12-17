@@ -194,10 +194,18 @@ final class ModesUITests: IrisUITestCase {
     ).firstMatch
     XCTAssertTrue(waitForPresence(headset, timeout: 10))
     scrollSettings(to: headset, in: app)
-    headset.tap()
-    // The pick is stored asynchronously; the trait follows it, so wait for it instead of reading it straight after the tap.
-    let checked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: headset)
-    XCTAssertEqual(XCTWaiter().wait(for: [checked], timeout: 5), .completed, "the chosen input is checked")
+    // The pick is stored asynchronously and the trait follows it. A loaded simulator now and then drops a tap or answers a query
+    // late (run 49992332577: the trait stayed off for the whole wait). Tapped again only while a query has confirmed the row is
+    // still unchecked; picking the same input twice changes nothing.
+    let checked = app.buttons.matching(identifier: "settings.mic.choice").matching(
+      NSPredicate(format: "label CONTAINS %@ AND selected == true", "Fake Headset")
+    ).firstMatch
+    var taps = 0
+    repeat {
+      headset.tap()
+      taps += 1
+    } while taps < 3 && presence(of: checked, within: 8) == false
+    XCTAssertTrue(waitForPresence(checked, timeout: 10), "the chosen input is checked")
 
     app.tabBars.buttons["History"].tap()
     element(app, "record.start").tap()
