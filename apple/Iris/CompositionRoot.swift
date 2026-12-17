@@ -157,7 +157,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
         client: fake, evictMedia: { MediaDownloader.shared.evict(memoID: $0) }, pasteboard: SystemPasteboard())
       stats = StatsModel(client: fake)
       seedsAgents = !arguments.contains("-IrisFakeNoAgents")
-      agents = AgentsModel(client: fake)
+      agents = AgentsModel(client: fake, answers: askAnswers)
       settings = SettingsModel(client: fake, queue: service)
       replyImages = ReplyImageStore(
         loader: MediaAssetLoader(source: { FakeMediaSource() }, downloader: .shared))
@@ -207,7 +207,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       seedsAgents = false
       let support = URL.applicationSupportDirectory.appending(path: "Iris", directoryHint: .isDirectory)
       agents = AgentsModel(
-        client: client, answers: FilePendingAskAnswerStore(url: support.appending(path: "ask-answers.json")),
+        client: client, answers: askAnswers,
         snapshots: AgentsSnapshotStore(url: support.appending(path: "agents.json")),
         hiddenStore: UserDefaultsHiddenMemoStore(key: UserDefaultsHiddenMemoStore.pinsKey), server: saved?.serverKey)
       settings = SettingsModel(client: client, queue: service, credentials: credentials)

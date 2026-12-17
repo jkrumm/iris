@@ -156,8 +156,8 @@ final class AgentsModel {
     }
   }
 
-  /// The saved connection changed. Another server: nothing of the last one stays. The same one (a new token) keeps the
-  /// answers that wait to be sent.
+  /// The saved connection changed. Another server: nothing shown of the last one stays (the answers that wait for it are kept,
+  /// bound to it, by the store).
   func use(server: String?) async {
     guard server != self.server else { return }
     self.server = server
@@ -168,7 +168,6 @@ final class AgentsModel {
     isOffline = false
     expanded = []
     await snapshots.clear()
-    for pending in await answers.all() { await answers.remove(askID: pending.askID) }
   }
 
   // MARK: Private
@@ -180,8 +179,8 @@ final class AgentsModel {
   }
 
   private func sendKeptAnswers() async {
+    // The cards' own answers; a kept answer without a card goes out with History's flush on every connect.
     for card in cards.values { await card.resend() }
-    _ = await AskAnswerDelivery.flush(api: client, store: answers)
   }
 
   /// The list carries no content; an unchanged pin keeps the content it has. A pin that is gone is left out; one whose detail

@@ -78,17 +78,14 @@ struct AgentsModelTests {
     #expect(model.openCount == 1)
   }
 
-  @Test("The same server keeps the answers that wait, another one drops them")
+  @Test("Another server drops what is shown; the same one keeps it")
   func serverChange() async {
-    let client = await seeded()
-    let answers = InMemoryPendingAskAnswerStore([
-      PendingAskAnswer(askID: "ask-deploy", choice: AskChoice(option: "now"), createdAt: Date())
-    ])
-    let model = AgentsModel(client: client, answers: answers, server: "one")
+    let model = AgentsModel(client: await seeded(), server: "one")
+    await model.load()
     await model.use(server: "one")
-    #expect(await answers.all().count == 1)
+    #expect(model.openCount == 2)
     await model.use(server: "two")
-    #expect(await answers.all().isEmpty)
+    #expect(model.openCount == 0 && model.visiblePins.isEmpty && model.loadedAt == nil)
   }
 
   @Test("Without a connection the last state is shown, marked offline")
