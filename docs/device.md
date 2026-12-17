@@ -23,7 +23,7 @@ the phone (`devicectl list devices`, the connected physical iOS device) resolves
 - **The share extension `com.jkrumm.iris.share` holds no App Group** (attaching an App ID to the group is a portal step only the owner can do). It declares only the Keychain group
   `$(AppIdentifierPrefix)group.com.jkrumm.iris` and reads the connection from there: the token as before, the server URL from a Keychain item of its own that the app writes next
   to the group's defaults (`KeychainDefaultsStorage`; an install that predates the copy gets it on its next launch). `make device` and `make testflight UPLOAD=0` register the App ID
-  by automatic signing with the Team key; `scripts/testflight.sh` fails when the archive lacks one of the four bundles or the export does not hold three extensions. If the portal
+  by automatic signing with the Team key; `scripts/testflight.sh` fails when the archive lacks one of the four bundles, and an `UPLOAD=0` export that does not hold three extensions (an upload has no local export to count). If the portal
   refuses the new App ID, the Account Holder creates `com.jkrumm.iris.share` (Identifiers > App IDs) and the script's hint says so. The sheet itself, the Keychain read, the share-menu
   entry for pictures and a link, and the real upload are hardware checks: share a screenshot from Photos and a link from Safari to Iris on the phone.
 

@@ -39,7 +39,7 @@ final class ShareViewController: UIViewController {
     loading?.cancel()
   }
 
-  /// The saved connection (`nil` when there is none: the sheet says so), the presets the app cached last, and the memo record.
+  /// The saved connection (`nil` when there is none: the sheet says so), the presets (cached in the extension's own defaults, so the chip appears once the first fetch has answered), and the memo record.
   private static func makeModel() -> ShareModel {
     let client = KeychainCredentialStore(readsAppGroupDefaults: false).load().map {
       URLSessionAPIClient(baseURL: $0.serverURL, bearerToken: $0.token)

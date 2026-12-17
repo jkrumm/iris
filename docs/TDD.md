@@ -489,7 +489,7 @@ access group), recent results and settings.
 
 The server URL and device token are typed in Settings → Connection. The token is a generic-password Keychain item (service
 `com.jkrumm.iris.device-token`, no explicit access group, so it lands in the first `keychain-access-groups` entry, the App Group's, which the
-widgets and the notification extension can read later); the URL, which is not a secret, is in `UserDefaults`. Every model holds the same
+widgets and the notification extension can read later); the URL, which is not a secret, is in `UserDefaults` and also a Keychain item of its own that is read first (the share extension holds the Keychain group but not the App Group). Every model holds the same
 `ReconfigurableAPIClient`, which forwards to the `URLSessionAPIClient` for the saved connection and is swapped on Save, so no model is rebuilt.
 The form accepts https only; plain http is accepted for `localhost`, `127.0.0.1` and `::1` (simulator dev), so the bearer token never
 crosses a network in cleartext. With nothing saved the app opens on the Settings tab, shows "Not configured" with the form, and loads nothing (the client would answer
@@ -1601,7 +1601,7 @@ the `IrisCore` dependency when R1 wires them together.
     `-exportArchive` for want of an app icon and because the Info.plists hardcoded
     `CFBundleVersion` 1 (the archive's own version must equal the exported one).
   - `make device` (free or paid team, `devicectl`) stays for debugging.
-- **Bundle ids:** `com.jkrumm.iris`, `.widgets`, `.notifications`,
+- **Bundle ids:** `com.jkrumm.iris`, `.widgets`, `.notifications`, `.share`,
   `com.jkrumm.iris.mac`.
 
 ## 12. Security
