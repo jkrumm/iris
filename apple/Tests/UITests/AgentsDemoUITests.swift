@@ -17,8 +17,11 @@ final class AgentsDemoUITests: IrisUITestCase {
   /// A failed test leaves one picture of where it stopped, named `demo-FAILED-<config>`; the appearance outlives the test on the
   /// simulator, so it is put back for the classes that run after this one.
   override func tearDown() {
+    // XCTest ends a test by calling tearDown once, on the main thread, and nothing else holds the test then: the closure below
+    // is the only reader of it, so the unchecked capture is safe. A capture of self is otherwise a region-isolation error.
+    nonisolated(unsafe) let test = self
     MainActor.assumeIsolated {
-      if testRun?.hasSucceeded == false { shot("FAILED") }
+      if test.testRun?.hasSucceeded == false { test.shot("FAILED") }
     }
     super.tearDown()
     MainActor.assumeIsolated { XCUIDevice.shared.appearance = .light }
