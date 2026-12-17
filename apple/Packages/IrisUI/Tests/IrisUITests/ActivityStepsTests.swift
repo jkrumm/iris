@@ -119,6 +119,18 @@ struct ActivityStepsTests {
     #expect(ActivityText.duration(-3, locale: en) == "0.1 s")
   }
 
+  @MainActor
+  @Test("a step already said is not said again by the next bubble; a new one waits out the pacing")
+  func announcer() {
+    let t = Date(timeIntervalSince1970: 100)
+    let announcer = StepAnnouncer()
+    #expect(announcer.wait(for: "Searching the web", now: t) == 0)
+    announcer.said("Searching the web", at: t)
+    #expect(announcer.wait(for: "Searching the web", now: t.addingTimeInterval(1)) == nil)
+    #expect(announcer.wait(for: "reports show", now: t.addingTimeInterval(1)) == 4)
+    #expect(announcer.wait(for: "reports show", now: t.addingTimeInterval(6)) == 0)
+  }
+
   @Test("VoiceOver hears a step at once the first time, then at most every five seconds")
   func pacing() {
     let t = Date(timeIntervalSince1970: 100)

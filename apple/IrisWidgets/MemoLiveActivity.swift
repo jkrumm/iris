@@ -118,7 +118,8 @@ extension ActivityViewContext<MemoAttributes> {
       phase: phase, phaseTitle: state.phase.title, modeLabel: attributes.mode.title,
       subtitle: state.phase.subtitle, inputName: state.inputName, routeChip: state.routeChip,
       headline: state.headline, note: phase == .recording || phase == .paused ? state.headline : nil,
-      stepTitle: phase == .processing ? state.headline : nil,
+      // After summarize the server's processing pushes carry the reply's headline: that is no step.
+      stepTitle: phase == .processing && !state.hasReply ? state.headline : nil,
       start: state.timerStart ?? attributes.startedAt, timerFrozenAt: state.timerFrozenAt)
   }
 }

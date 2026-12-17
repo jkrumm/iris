@@ -6,16 +6,20 @@ import SwiftUI
 public struct ActivityTurnView: View {
   private let live: ActivityLive
   private let compact: Bool
+  private let announcer: StepAnnouncer?
 
-  /// - Parameter compact: The Mac's smaller text.
-  public init(live: ActivityLive, compact: Bool = false) {
+  /// - Parameters:
+  ///   - compact: The Mac's smaller text.
+  ///   - announcer: What VoiceOver was last told, shared with the list's other bubbles.
+  public init(live: ActivityLive, compact: Bool = false, announcer: StepAnnouncer? = nil) {
     self.live = live
     self.compact = compact
+    self.announcer = announcer
   }
 
   public var body: some View {
     ChatBubble(side: .assistant, time: "") {
-      LiveStepsView(live: live, compact: compact)
+      LiveStepsView(live: live, compact: compact, announcer: announcer)
     }
     // `.contain`, not `.combine`: each row stays an element of its own (for the UI test and VoiceOver's rotor).
     .accessibilityElement(children: .contain)
@@ -31,12 +35,15 @@ public struct ActivityTurnView: View {
 public struct LiveStepsView: View {
   private let live: ActivityLive
   private let compact: Bool
+  private let announcer: StepAnnouncer?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var lastAnnounced: Date?
+  @State private var ownAnnouncer = StepAnnouncer()
 
-  public init(live: ActivityLive, compact: Bool = false) {
+  /// - Parameter announcer: What was last said to VoiceOver, shared by the bubbles of one list; a view without one keeps its own.
+  public init(live: ActivityLive, compact: Bool = false, announcer: StepAnnouncer? = nil) {
     self.live = live
     self.compact = compact
+    self.announcer = announcer
   }
 
   public var body: some View {
@@ -80,10 +87,11 @@ public struct LiveStepsView: View {
   /// next one waits out what is left, so the latest step is the one that is heard.
   private func announceCurrentStep() async {
     guard let title = live.current?.title else { return }
-    let wait = AnnouncementPacing.delay(since: lastAnnounced, now: Date())
+    let announcer = announcer ?? ownAnnouncer
+    guard let wait = announcer.wait(for: title, now: Date()) else { return }
     if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
     guard !Task.isCancelled else { return }
-    lastAnnounced = Date()
+    announcer.said(title, at: Date())
     AccessibilityNotification.Announcement(title).post()
   }
 }

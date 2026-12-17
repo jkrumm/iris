@@ -111,6 +111,8 @@ public struct ConversationTurnList: View {
   private let onRetry: ((String) -> Void)?
   private let reply: ReplyControls?
   private let asks: AskControls?
+  /// What VoiceOver was last told about the steps: shared by the working and the streaming bubble of a turn.
+  @State private var announcer = StepAnnouncer()
 
   /// - Parameters:
   ///   - dayTitle: The title of the line that opens an exchange (the app owns the day formatter).
@@ -191,7 +193,7 @@ public struct ConversationTurnList: View {
       assistant(
         turn, markdown: markdown, mermaid: [:], artifacts: [:], isStreaming: true, live: live, recap: nil)
     case .working(let live):
-      ActivityTurnView(live: live, compact: style.compactSteps)
+      ActivityTurnView(live: live, compact: style.compactSteps, announcer: announcer)
     case .pending(let progress, let caption):
       PendingTurnView(progress: progress, caption: caption)
     case .failed(let message):
@@ -215,6 +217,7 @@ public struct ConversationTurnList: View {
       textRole: style.textRole ?? .callout,
       onOpenImage: onOpenImage, onCopy: copy(plainText(markdown)), onDetails: details(of: turn),
       isStreaming: isStreaming, live: live, recap: recap, compactSteps: style.compactSteps,
+      announcer: announcer,
       ask: turn.memoID.flatMap { asks?.slot($0) },
       onOwnAnswer: asks?.onOwnAnswer, hasFooter: speaking != nil
     ) {

@@ -20,6 +20,7 @@ public struct AssistantTurnView<Footer: View>: View {
   private let live: ActivityLive?
   private let recap: ActivityRecap?
   private let compactSteps: Bool
+  private let announcer: StepAnnouncer?
   private let ask: ReplyAskSlot?
   private let onOwnAnswer: (() -> Void)?
   private let footer: Footer
@@ -37,8 +38,9 @@ public struct AssistantTurnView<Footer: View>: View {
     artifacts: [ArtifactAsset.Key: ArtifactAsset] = [:], identifier: String = "thread.turn.assistant",
     textRole: Theme.TextRole = .callout, onOpenImage: @escaping (CGImage) -> Void = { _ in },
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
-    live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false, ask: ReplyAskSlot? = nil,
-    onOwnAnswer: (() -> Void)? = nil, hasFooter: Bool = true, @ViewBuilder footer: () -> Footer
+    live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false,
+    announcer: StepAnnouncer? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil, hasFooter: Bool = true,
+    @ViewBuilder footer: () -> Footer
   ) {
     self.markdown = markdown
     self.time = time
@@ -53,6 +55,7 @@ public struct AssistantTurnView<Footer: View>: View {
     self.live = live
     self.recap = recap
     self.compactSteps = compactSteps
+    self.announcer = announcer
     self.ask = ask
     self.onOwnAnswer = onOwnAnswer
     self.hasFooter = hasFooter
@@ -62,7 +65,7 @@ public struct AssistantTurnView<Footer: View>: View {
   public var body: some View {
     ChatBubble(side: .assistant, time: time, onCopy: onCopy, onDetails: onDetails, hasFooter: hasFooter) {
       VStack(alignment: .leading, spacing: Theme.Spacing.cozy) {
-        if let live { LiveStepsView(live: live, compact: compactSteps) }
+        if let live { LiveStepsView(live: live, compact: compactSteps, announcer: announcer) }
         if let recap, !recap.isEmpty { ActivityRecapView(recap: recap, compact: compactSteps) }
         MessageContentView(
           markdown: markdown, isStreaming: isStreaming, mermaid: mermaid, artifacts: artifacts, textRole: textRole,
@@ -83,14 +86,15 @@ extension AssistantTurnView where Footer == EmptyView {
     artifacts: [ArtifactAsset.Key: ArtifactAsset] = [:], identifier: String = "thread.turn.assistant",
     textRole: Theme.TextRole = .callout, onOpenImage: @escaping (CGImage) -> Void = { _ in },
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
-    live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false, ask: ReplyAskSlot? = nil,
-    onOwnAnswer: (() -> Void)? = nil
+    live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false,
+    announcer: StepAnnouncer? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil
   ) {
     self.init(
       markdown: markdown, time: time, mermaid: mermaid, artifacts: artifacts, identifier: identifier,
       textRole: textRole,
       onOpenImage: onOpenImage, onCopy: onCopy, onDetails: onDetails, isStreaming: isStreaming, live: live,
-      recap: recap, compactSteps: compactSteps, ask: ask, onOwnAnswer: onOwnAnswer, hasFooter: false,
+      recap: recap, compactSteps: compactSteps, announcer: announcer, ask: ask, onOwnAnswer: onOwnAnswer,
+      hasFooter: false,
       footer: { EmptyView() })
   }
 }

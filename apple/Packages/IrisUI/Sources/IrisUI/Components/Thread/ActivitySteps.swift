@@ -172,3 +172,24 @@ public enum AnnouncementPacing {
     return min(interval, max(0, interval - now.timeIntervalSince(last)))
   }
 }
+
+/// What VoiceOver was last told about the steps, kept by the list that holds the turns (not by a bubble: the working bubble gives
+/// way to the streaming one, and a new bubble must not say the same step again at once).
+@MainActor
+public final class StepAnnouncer {
+  private var lastAt: Date?
+  private var lastTitle: String?
+
+  public init() {}
+
+  /// How long to wait before saying `title`, or `nil` when it was the last thing said.
+  func wait(for title: String, now: Date) -> TimeInterval? {
+    guard title != lastTitle else { return nil }
+    return AnnouncementPacing.delay(since: lastAt, now: now)
+  }
+
+  func said(_ title: String, at now: Date) {
+    lastAt = now
+    lastTitle = title
+  }
+}
