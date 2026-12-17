@@ -12,7 +12,7 @@
 # Re-entrant: IRIS_APPLE_SLOT marks a running wrapper, so a make target called by another one (or by the release hook) runs bare.
 # Exit 75 = no slot or lock within the wait (APPLE_LOCK_WAIT seconds, default 1800 for the lock; FACTORY_SLOT_WAIT_MS for the slot).
 # Exit 76 = a factory session asked for a run that already failed on this exact tree (see the memo block below).
-# Every run appends to APPLE_WAIT_LOG (default ~/Library/Logs/apple-slot.log, shared with ntfy-mac): a `queued` line, then a `waited=<n>s` line once it holds the lock; a queued line with no waited line is a run that gave up (exit 75) or died in the queue.
+# Every run appends to APPLE_WAIT_LOG (default ~/Library/Logs/apple-slot.log): a `queued` line, then a `waited=<n>s` line once it holds the lock; a queued line with no waited line is a run that gave up (exit 75) or died in the queue.
 set -u
 
 sim=0
@@ -50,17 +50,6 @@ if (( sim )); then
 else
   inner=("$@")
 fi
-APPLE_WAIT_FROM=$(date +%s); APPLE_WAIT_PID=$$; APPLE_WAIT_NAME=iris-apple; APPLE_WAIT_LOG="${APPLE_WAIT_LOG:-$HOME/Library/Logs/apple-slot.log}"
-export APPLE_WAIT_FROM APPLE_WAIT_PID APPLE_WAIT_NAME APPLE_WAIT_LOG
-mkdir -p "$(dirname "$APPLE_WAIT_LOG")" 2>/dev/null
-echo "$(date -u +%FT%TZ) $APPLE_WAIT_NAME pid=$$ queued" >> "$APPLE_WAIT_LOG" 2>/dev/null
-# shellcheck disable=SC2016
-held='waited=$(( $(date +%s) - APPLE_WAIT_FROM )); echo "apple-slot: waited ${waited}s for the Apple lock" >&2; echo "$(date -u +%FT%TZ) $APPLE_WAIT_NAME pid=$APPLE_WAIT_PID waited=${waited}s" >> "$APPLE_WAIT_LOG" 2>/dev/null; exec "$@"'
-if command -v lockf >/dev/null 2>&1; then
-  slot=(lockf -t "${APPLE_LOCK_WAIT:-1800}" "${APPLE_LOCK:-/tmp/iris-apple.lock}" sh -c "$held" apple-slot factory slot run --name iris-apple -- "${inner[@]}")
-else
-  slot=(factory slot run --name iris-apple -- "${inner[@]}")
-fi
 
 # A factory session (FACTORY_ROLE) never repeats a run that already failed on the same tree: a failing run of this command on this exact tree
 # (HEAD plus every uncommitted and untracked file, any worktree) is remembered for 24 h with its log, and the same run again is refused (exit 76)
@@ -77,6 +66,17 @@ if [[ -n "${FACTORY_ROLE:-}" && -z "${CI:-}" ]]; then
     [[ -n "$tree" ]] && key="$(printf '%s %s' "$tree" "$*" | shasum | cut -d' ' -f1)"
   fi
   rm -f "$tmp"
+fi
+APPLE_WAIT_FROM=$(date +%s); APPLE_WAIT_PID=$$; APPLE_WAIT_NAME=iris-apple; APPLE_WAIT_LOG="${APPLE_WAIT_LOG:-$HOME/Library/Logs/apple-slot.log}"
+export APPLE_WAIT_FROM APPLE_WAIT_PID APPLE_WAIT_NAME APPLE_WAIT_LOG
+mkdir -p "$(dirname "$APPLE_WAIT_LOG")" 2>/dev/null
+echo "$(date -u +%FT%TZ) $APPLE_WAIT_NAME pid=$$ queued" 2>/dev/null >> "$APPLE_WAIT_LOG"
+# shellcheck disable=SC2016
+held='waited=$(( $(date +%s) - APPLE_WAIT_FROM )); echo "apple-slot: waited ${waited}s for the Apple lock" >&2; echo "$(date -u +%FT%TZ) $APPLE_WAIT_NAME pid=$APPLE_WAIT_PID waited=${waited}s" 2>/dev/null >> "$APPLE_WAIT_LOG"; exec "$@"'
+if command -v lockf >/dev/null 2>&1; then
+  slot=(lockf -t "${APPLE_LOCK_WAIT:-1800}" "${APPLE_LOCK:-/tmp/iris-apple.lock}" sh -c "$held" apple-slot factory slot run --name iris-apple -- "${inner[@]}")
+else
+  slot=(factory slot run --name iris-apple -- "${inner[@]}")
 fi
 if [[ -z "$key" ]]; then
   exec "${slot[@]}"

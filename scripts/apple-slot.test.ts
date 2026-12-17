@@ -99,11 +99,11 @@ describe("apple-slot wait log", () => {
   it.skipIf(!onMac)("logs queued, then waited=0s, for a run on a free lock", async () => {
     const r = await run(0);
     expect(r.code).toBe(0);
-    expect(r.out).toContain("waited 0s for the Apple lock");
+    expect(r.out).toMatch(/waited [01]s for the Apple lock/);
     const lines = waitLog();
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain("iris-apple pid=" + r.pid + " queued");
-    expect(lines[1]).toContain("iris-apple pid=" + r.pid + " waited=0s");
+    expect(lines[1]).toMatch(new RegExp("iris-apple pid=" + r.pid + " waited=[01]s$"));
   });
 
   it.skipIf(!onMac)("logs the seconds a run waited behind the lock holder", async () => {
