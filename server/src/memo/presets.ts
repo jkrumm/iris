@@ -1,11 +1,11 @@
 import { z } from "zod";
 
 /** Hermes's reasoning-effort ladder below `ultra`: what a preset may ask for. */
-export const PRESET_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+const PRESET_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type PresetEffort = (typeof PRESET_EFFORTS)[number];
 
 /** The most presets one server offers: the picker is a short list, not a model catalogue. */
-export const MAX_PRESETS = 5;
+const MAX_PRESETS = 5;
 
 const ModelPresetConfig = z.strictObject({
   id: z

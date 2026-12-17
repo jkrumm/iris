@@ -6,7 +6,7 @@ import type { Notifier } from "../ports/notifier.js";
 import { log } from "../telemetry/log.js";
 
 /** The least time between two step-title pushes of one memo; the latest title waits for the window and wins. */
-export const STEP_PUSH_INTERVAL_MS = 4000;
+const STEP_PUSH_INTERVAL_MS = 4000;
 
 interface Slot {
   dirty: boolean;

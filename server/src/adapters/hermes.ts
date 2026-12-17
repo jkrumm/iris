@@ -53,7 +53,7 @@ const PICKED: Partial<Record<MemoMode, string>> = {
  * turn), so `withModel`, the first turn of a conversation, names provider and model and every turn names the effort. A request that
  * names nothing adds no field: no request at all is today's body.
  */
-export function modelFields(model: PresetRequest | undefined, withModel: boolean) {
+function modelFields(model: PresetRequest | undefined, withModel: boolean) {
   if (!model) return {};
   return {
     ...(withModel && model.provider !== undefined && { provider: model.provider }),
@@ -69,7 +69,7 @@ const effortOptions = (effort: PresetRequest["effort"]) =>
  * The `message` of a turn: the transcript itself, or with pictures a list of parts, the text first and then one `data:` URL per picture
  * (the OpenAI shape Hermes's chat endpoint takes).
  */
-export function chatMessage(params: { transcript: string; images: readonly StoredImage[] }) {
+function chatMessage(params: { transcript: string; images: readonly StoredImage[] }) {
   const { transcript, images } = params;
   if (images.length === 0) return transcript;
   return [

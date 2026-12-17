@@ -290,7 +290,7 @@ const nonBlank = (value: unknown): string | undefined =>
 const PAGE_TOOLS = new Set(["web_extract", "web_crawl", "browser_navigate"]);
 
 /** The tool's name in words: `execute_code` becomes "Execute code". */
-export function wordsOf(tool: string): string {
+function wordsOf(tool: string): string {
   const spaced = tool.replace(/[_\-.]+/g, " ").trim();
   return spaced === "" ? "Tool" : spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }

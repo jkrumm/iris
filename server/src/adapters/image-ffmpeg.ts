@@ -10,7 +10,7 @@ export const MAX_SIDE = 1600;
 /** What a stored image should come to; a photo that stays above it after every attempt is kept as it is. */
 export const TARGET_BYTES = 600 * 1024;
 /** Pixels a decode may take: a bound on the memory one upload can cost (a 12 MP phone photo is a third of it). */
-export const MAX_PIXELS = 40_000_000;
+const MAX_PIXELS = 40_000_000;
 /** A hang guard for one ffmpeg or ffprobe call on a normal image; far above a real run on a loaded host. */
 const HANG_GUARD_MS = 60_000;
 

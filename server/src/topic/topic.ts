@@ -4,13 +4,10 @@ import { MemoError } from "../memo/errors.js";
 export const MAX_TOPICS = 40;
 
 /** A name is 1 to this many code points once trimmed. */
-export const NAME_MAX = 40;
+const NAME_MAX = 40;
 
 /** What a topic created without an emoji shows. */
 export const DEFAULT_EMOJI = "📁";
-
-/** Order values stay within this range, so a client's sort key never overflows a column. */
-export const ORDER_MAX = 1_000_000;
 
 export interface Topic {
   id: string;

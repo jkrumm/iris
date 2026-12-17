@@ -292,7 +292,7 @@ async function runMac(options: Options, collected: Collected) {
   }
 }
 
-export async function demoApps(options: Options): Promise<Collected> {
+async function demoApps(options: Options): Promise<Collected> {
   await rm(options.out, { recursive: true, force: true });
   await mkdir(options.out, { recursive: true });
   const collected: Collected = { shots: [], problems: [] };

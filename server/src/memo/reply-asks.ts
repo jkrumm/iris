@@ -21,13 +21,13 @@ import type { MemoStore } from "./store.js";
 export const REPLY_ASK_LANG = "iris-ask";
 
 /** The shown name of the sender of a reply ask. */
-export const ASSISTANT_NAME = "Hermes";
+const ASSISTANT_NAME = "Hermes";
 
 /** The token name a reply ask is created under; its key is `memo:<id>`. */
 const CALLER = "reply";
 
 /** Raw fence body, in UTF-8 bytes: the schema caps leave room for 5 options, a context and a question far below this. */
-export const MAX_ASK_FENCE_BYTES = 16 * 1024;
+const MAX_ASK_FENCE_BYTES = 16 * 1024;
 
 /** The caps of `CreateAskBody` (`http/schemas.ts`), strict: a key the contract does not carry is a fault, not ignored. */
 const AskFence = z.strictObject({

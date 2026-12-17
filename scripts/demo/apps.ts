@@ -120,7 +120,7 @@ async function must(
   return answered;
 }
 
-export const DEPLOY_ASK_KEY = "deploy-gate";
+const DEPLOY_ASK_KEY = "deploy-gate";
 
 /**
  * The Agents tab's content: two open questions (the first is the more urgent, so the phone shows it in full and the second as a line),

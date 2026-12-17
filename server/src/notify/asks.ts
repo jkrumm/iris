@@ -5,9 +5,9 @@ import type { Notifier } from "../ports/notifier.js";
 import { log } from "../telemetry/log.js";
 
 /** The one reminder goes out this long before an ask's fallback or expiry. */
-export const ASK_REMINDER_LEAD_MS = 30 * 60 * 1000;
+const ASK_REMINDER_LEAD_MS = 30 * 60 * 1000;
 /** An ask gets its reminder only when it has been open longer than this at that time: a quick one is answered unbothered. */
-export const ASK_REMINDER_MIN_OPEN_MS = 2 * 60 * 60 * 1000;
+const ASK_REMINDER_MIN_OPEN_MS = 2 * 60 * 60 * 1000;
 
 /**
  * Turns ask events into pushes. A new open ask alerts every device; an ask that closes (answered, lapsed or withdrawn) clears its

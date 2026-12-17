@@ -7,7 +7,7 @@ import type { Memo, MemoState, Step } from "./memo.js";
 import { createPresets, parsePresets } from "./presets.js";
 import type { MemoStore } from "./store.js";
 
-export { fakeFactoryArtifacts, type FakeFactoryArtifacts } from "../ports/fakes.js";
+export { fakeFactoryArtifacts } from "../ports/fakes.js";
 
 /** Three presets in the shape a deployment configures: a default and two stronger ones. Provider and model names are placeholders. */
 export const TEST_PRESETS_JSON = JSON.stringify([
