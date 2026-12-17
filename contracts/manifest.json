@@ -478,6 +478,29 @@
     },
     {
       "method": "PUT",
+      "path": "/v1/devices/presence",
+      "auth": "bearer",
+      "request": {
+        "mediaType": "application/json",
+        "schema": "devices.presence.request"
+      },
+      "responses": {
+        "204": {
+          "mediaType": "none",
+          "description": "Empty body."
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "PUT",
       "path": "/v1/memos/:id/activity-token",
       "auth": "bearer",
       "request": {

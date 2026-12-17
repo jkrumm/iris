@@ -5,6 +5,7 @@ import { ffmpegImageNormalizer } from "./adapters/image-ffmpeg.js";
 import { createFsImageStore } from "./adapters/images-fs.js";
 import { createOtlpForwarder } from "./adapters/otlp-forwarder.js";
 import { createPeleRenderer } from "./adapters/diagram-pele.js";
+import { createMemoryPresence } from "./adapters/presence-memory.js";
 import { createFsSpeechCache } from "./adapters/speech-fs.js";
 import { createAgwClient } from "./adapters/agw-client.js";
 import { createFactoryArtifacts } from "./adapters/factory-artifacts.js";
@@ -128,6 +129,8 @@ export function compose(deps: {
   if (!env.OTEL_EXPORTER_OTLP_ENDPOINT) degraded.push("otel");
 
   const fakes = env.IRIS_FAKES ? fakePorts() : undefined;
+  // Which Macs are in use: always real and in memory (it holds a time per Mac, nothing downstream).
+  const presence = createMemoryPresence({ clock });
   if (fakes) {
     degraded.push("fakes");
     log("server.fakes_mode", { warning: "ALL DOWNSTREAMS ARE FAKES: NOT FOR PRODUCTION" });
@@ -202,7 +205,7 @@ export function compose(deps: {
     close?: (() => Promise<void>) | undefined;
   } = fakes
     ? { notifier: fakes.notifier, kind: "fakes" }
-    : selectNotifier({ apns: env, devices, clock });
+    : selectNotifier({ apns: env, devices, clock, presence });
   log("notifier.selected", { kind: selected.kind });
 
   // Always present, never degraded: with no OTLP endpoint (already `otel` in `degraded`) the exporter is a no-op.
@@ -218,6 +221,7 @@ export function compose(deps: {
     degraded,
     deviceTokens,
     notifier: selected.notifier,
+    presence,
     notifierKind: selected.kind,
     closeTransport: selected.close,
   };

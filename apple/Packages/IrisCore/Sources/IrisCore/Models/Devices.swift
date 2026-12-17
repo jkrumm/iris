@@ -52,6 +52,28 @@ public struct RegisterDeviceRequest: Codable, Hashable, Sendable {
   }
 }
 
+/// `PUT /v1/devices/presence`: the Mac is in use until `activeUntil`; `nil` (sent as `null`) says it no longer is. Only a time, never what
+/// the person does.
+public struct PresenceRequest: Codable, Hashable, Sendable {
+  public var activeUntil: Date?
+
+  public init(activeUntil: Date?) {
+    self.activeUntil = activeUntil
+  }
+
+  private enum CodingKeys: String, CodingKey { case activeUntil }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    activeUntil = try container.decode(Date?.self, forKey: .activeUntil)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(activeUntil, forKey: .activeUntil)
+  }
+}
+
 extension KeyedDecodingContainer {
   fileprivate func decodeUpdate<Value: Codable & Hashable & Sendable>(
     _ type: Value.Type, forKey key: Key

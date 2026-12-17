@@ -81,6 +81,7 @@ nonisolated final class ReconfigurableAPIClient: APIClient {
   func registerDevice(_ request: RegisterDeviceRequest) async throws -> RegisterDeviceResponse {
     try await current().registerDevice(request)
   }
+  func setPresence(_ request: PresenceRequest) async throws { try await current().setPresence(request) }
   func setActivityToken(memoID: String, request: ActivityTokenRequest) async throws {
     try await current().setActivityToken(memoID: memoID, request: request)
   }

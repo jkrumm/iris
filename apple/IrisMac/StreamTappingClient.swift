@@ -45,6 +45,7 @@ nonisolated struct StreamTappingClient: APIClient {
   func registerDevice(_ request: RegisterDeviceRequest) async throws -> RegisterDeviceResponse {
     try await base.registerDevice(request)
   }
+  func setPresence(_ request: PresenceRequest) async throws { try await base.setPresence(request) }
   func setActivityToken(memoID: String, request: ActivityTokenRequest) async throws {
     try await base.setActivityToken(memoID: memoID, request: request)
   }

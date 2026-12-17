@@ -4,6 +4,7 @@ import { createApnsNotifier } from "../adapters/notifier-apns.js";
 import type { Clock } from "../ports/clock.js";
 import type { DeviceStore } from "../ports/devices.js";
 import type { Notifier } from "../ports/notifier.js";
+import type { MacPresence } from "../ports/presence.js";
 
 export interface ApnsConfig {
   APNS_KEY_P8?: string | undefined;
@@ -33,7 +34,12 @@ export function normalizePem(value: string): string {
  * The APNs notifier only when all four credentials are set; otherwise the log stand-in, which is
  * the intended state until the app enrols (so it is not a `degraded` entry).
  */
-export function selectNotifier(deps: { apns: ApnsConfig; devices: DeviceStore; clock: Clock }): {
+export function selectNotifier(deps: {
+  apns: ApnsConfig;
+  devices: DeviceStore;
+  clock: Clock;
+  presence: MacPresence;
+}): {
   notifier: Notifier;
   kind: "apns" | "log";
   /** Closes the APNs connections; absent for the log notifier. */
@@ -54,6 +60,7 @@ export function selectNotifier(deps: { apns: ApnsConfig; devices: DeviceStore; c
       devices: deps.devices,
       topic: APNS_TOPIC,
       clock: deps.clock,
+      presence: deps.presence,
     }),
     kind: "apns",
     close: () => transport.close(),

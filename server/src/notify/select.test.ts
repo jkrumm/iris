@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { createMemoryPresence } from "../adapters/presence-memory.js";
 import { createSqliteDeviceStore } from "../adapters/sqlite-devices.js";
 import { systemClock } from "../ports/clock.js";
 import { testStore } from "../memo/test-support.js";
@@ -23,6 +24,7 @@ function select(apns: Parameters<typeof selectNotifier>[0]["apns"]) {
     apns,
     devices: createSqliteDeviceStore({ db, clock }),
     clock: systemClock,
+    presence: createMemoryPresence({ clock: systemClock }),
   });
 }
 

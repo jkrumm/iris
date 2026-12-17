@@ -30,6 +30,7 @@ import { statsRoutes } from "./http/stats.js";
 import { telemetryRoutes } from "./http/telemetry.js";
 import type { DeviceStore } from "./ports/devices.js";
 import type { Notifier } from "./ports/notifier.js";
+import type { MacPresence } from "./ports/presence.js";
 import type { StatsStore } from "./ports/stats.js";
 import type { TelemetryRelay } from "./telemetry/relay.js";
 
@@ -39,6 +40,8 @@ export interface AppDeps {
   /** Unset routes answer 503 `unavailable`; their subsystem is then listed in `degraded`. */
   devices?: DeviceStore | undefined;
   media?: MemoMedia | undefined;
+  /** Unset: `PUT /v1/devices/presence` answers 503. */
+  presence?: MacPresence | undefined;
   /** Unset: `POST /v1/notify` answers 503. */
   notifier?: Notifier | undefined;
   telemetry?: TelemetryRelay | undefined;
@@ -94,7 +97,7 @@ export function createApp(deps: AppDeps) {
         .use(presetRoutes({ presets, auth }))
         .use(threadRoutes({ memos, auth }))
         .use(artifactRoutes({ memos, auth }))
-        .use(deviceRoutes({ devices, memos, auth }))
+        .use(deviceRoutes({ devices, memos, presence: deps.presence, auth }))
         .use(notifyRoutes({ notifier, auth }))
         .use(telemetryRoutes({ telemetry, auth }))
         .use(mediaRoutes({ media, auth }))

@@ -5,6 +5,7 @@ import { createSqlitePinStore } from "../adapters/sqlite-pins.js";
 import { createPinService } from "../pin/service.js";
 import { createSqliteTopicStore } from "../adapters/sqlite-topics.js";
 import { createTopicService, type TopicService } from "../topic/service.js";
+import { createMemoryPresence } from "../adapters/presence-memory.js";
 import { createSqliteDeviceStore } from "../adapters/sqlite-devices.js";
 import { createSqliteStatsStore } from "../adapters/sqlite-stats.js";
 import { createMemoEvents, type MemoEvents } from "../memo/events.js";
@@ -102,6 +103,7 @@ export function testApp(
   };
   const audio = fakeAudio();
   const devices = createSqliteDeviceStore({ db, clock });
+  const presence = createMemoryPresence({ clock });
   const asks = createAskService({ store: createSqliteAskStore({ db }), devices, clock });
   const replyAsks = createReplyAsks({ asks, store });
   const topics = createTopicService({ store: createSqliteTopicStore({ db }), clock });
@@ -159,6 +161,7 @@ export function testApp(
     memos,
     stats: createSqliteStatsStore({ db, clock }),
     devices,
+    presence,
     asks,
     pins,
     topics,
@@ -182,6 +185,7 @@ export function testApp(
     runner,
     memos,
     devices,
+    presence,
     asks,
     replyAsks,
     pins,

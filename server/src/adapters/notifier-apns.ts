@@ -17,8 +17,9 @@ import {
 } from "../notify/payloads.js";
 import type { ApnsMessage, ApnsResult, ApnsTransport } from "../ports/apns.js";
 import type { Clock } from "../ports/clock.js";
-import type { ApnsEnv, DeviceStore } from "../ports/devices.js";
+import type { ApnsEnv, Device, DeviceStore } from "../ports/devices.js";
 import type { Notifier } from "../ports/notifier.js";
+import type { MacPresence } from "../ports/presence.js";
 import { TransientError } from "../ports/transient.js";
 import { log } from "../telemetry/log.js";
 
@@ -57,9 +58,11 @@ export function createApnsNotifier(deps: {
   /** The app bundle id; Live Activity pushes use `<topic>.push-type.liveactivity`. */
   topic: string;
   clock: Clock;
+  /** Which Macs are in use now. Unset: no Mac is ever active, every banner goes where it always went. */
+  presence?: MacPresence;
   logger?: typeof log;
 }): Notifier {
-  const { transport, devices, topic, clock } = deps;
+  const { transport, devices, topic, clock, presence } = deps;
   const logger = deps.logger ?? log;
 
   /** What a log line names: a memo's push carries its id, a notice or an ask push has none. */
@@ -124,10 +127,21 @@ export function createApnsNotifier(deps: {
     if (devices.getActivityToken(memo.id) === token) devices.clearActivityToken(memo.id);
   };
 
-  /** One push to every device with an APNs token. A failure is logged, never thrown; the count is the accepted sends. */
-  async function toEveryDevice(kind: Kind, message: ApnsMessage): Promise<number> {
+  /** The Macs in use now: while one is, a banner that is only news (a reply, a notice) is held back from the phone. */
+  function activeMacs(): Device[] {
+    const active = new Set(presence?.activeDevices() ?? []);
+    if (active.size === 0) return [];
+    return devices.listDevices().filter((d) => d.platform === "macos" && active.has(d.device));
+  }
+
+  /** One push to each of `targets` that has an APNs token. A failure is logged, never thrown; the count is the accepted sends. */
+  async function toEveryDevice(
+    kind: Kind,
+    message: ApnsMessage,
+    targets: Device[] = devices.listDevices(),
+  ): Promise<number> {
     let delivered = 0;
-    for (const device of devices.listDevices()) {
+    for (const device of targets) {
       const token = device.apnsToken;
       if (!token) continue;
       try {
@@ -234,7 +248,15 @@ export function createApnsNotifier(deps: {
 
     async announce({ title, body, key }) {
       const message = buildNotice({ topic, title, body, ...(key !== undefined && { key }) });
-      return { delivered: await toEveryDevice("notice", message) };
+      // While a Mac is in use the banner is for the Mac alone. A Mac that holds no APNs token cannot receive it, and then the
+      // banner goes to every device as before: held back for nobody is lost.
+      const reachable = activeMacs().filter((d) => d.apnsToken);
+      if (reachable.length === 0) {
+        if (activeMacs().length > 0) logger("notify.hold_unreachable", { kind: "notice" });
+        return { delivered: await toEveryDevice("notice", message) };
+      }
+      logger("notify.held_for_mac", { kind: "notice" });
+      return { delivered: await toEveryDevice("notice", message, reachable) };
     },
 
     async askAlert({ ask, badge, reminder }) {

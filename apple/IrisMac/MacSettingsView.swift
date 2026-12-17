@@ -18,7 +18,7 @@ struct MacSettingsView: View {
         MacRecordingForm(hotkey: root.hotkey)
       }
       Tab(String(localized: "General", comment: "Settings tab"), systemImage: "gearshape", value: .general) {
-        MacGeneralForm(updater: root.updater)
+        MacGeneralForm(updater: root.updater, presence: root.presence)
       }
     }
     .frame(width: Theme.Spacing.macSettingsWidth, height: Theme.Spacing.macSettingsHeight)
@@ -215,6 +215,9 @@ struct MacRecordingForm: View {
 struct MacGeneralForm: View {
   /// Nil under `-IrisFakeData`: no "Check for Updates…".
   let updater: Updater?
+  /// Nil under `-IrisFakeData`: the switch still shows, nothing reports.
+  let presence: MacPresenceReporter?
+  @AppStorage(MacPresenceReporter.defaultsKey) private var keepPhoneQuiet = true
   @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
   @State private var failed = false
   @State private var showsHistory = false
@@ -230,6 +233,19 @@ struct MacGeneralForm: View {
           Text("Could not change the login item.", comment: "Settings: the login item could not be set")
             .foregroundStyle(Theme.Status.bad)
         }
+      }
+      .macSettingsRow()
+      Section {
+        Toggle(
+          String(localized: "Keep the iPhone quiet while I'm at the Mac", comment: "Settings toggle"),
+          isOn: $keepPhoneQuiet
+        )
+        .onChange(of: keepPhoneQuiet) { _, _ in presence?.settingChanged() }
+        .accessibilityIdentifier("mac.settings.quiet")
+      } footer: {
+        Text(
+          "Replies and notices go to the Mac alone while you use it. Questions always reach the iPhone.",
+          comment: "Settings: footer of the keep-the-iPhone-quiet switch")
       }
       .macSettingsRow()
       Section {

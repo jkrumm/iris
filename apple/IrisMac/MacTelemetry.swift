@@ -74,6 +74,12 @@ struct MacEvents {
       ["action": .string(action), "kind": .string(kind), "ok": .bool(ok)])
   }
 
+  /// `mac.presence`: this Mac told the server it is in use (`report`) or took that back (`clear`), and whether the server took it. No time,
+  /// no activity.
+  func presence(_ action: String, ok: Bool) {
+    log.event("mac.presence", severity: ok ? .info : .warn, ["action": .string(action), "ok": .bool(ok)])
+  }
+
   /// `mac.window`: a window or scene of the desktop app opened or closed (`main`, `settings`, `onboarding`) and what asked for it
   /// (`menu`, `notification`, `launch`, `shortcut`). Names only: never the memo that is shown.
   func window(_ name: String, action: String, source: String? = nil) {

@@ -358,6 +358,22 @@ struct URLSessionAPIClientTests {
     #expect(try jsonValue(request.body) == jsonValue(fixture))
   }
 
+  @Test("setPresence: PUT, 204; a time and an explicit null")
+  func presence() async throws {
+    for name in ["devices.presence.request", "devices.presence.request.clear"] {
+      let server = StubServer { _ in .empty(204) }
+      let fixture = try Contracts.fixtureData(name)
+      let body = try IrisJSON.makeDecoder().decode(PresenceRequest.self, from: fixture)
+
+      try await server.makeClient().setPresence(body)
+
+      let request = try #require(server.request)
+      #expect(request.method == "PUT")
+      #expect(request.url.path == "/v1/devices/presence")
+      #expect(try jsonValue(request.body) == jsonValue(fixture))
+    }
+  }
+
   @Test("setActivityToken: PUT, 204 with an empty body")
   func activityToken() async throws {
     let server = StubServer { _ in .empty(204) }

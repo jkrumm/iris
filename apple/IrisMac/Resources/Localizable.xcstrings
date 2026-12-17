@@ -1330,6 +1330,28 @@
         }
       }
     },
+    "Keep the iPhone quiet while I'm at the Mac" : {
+      "comment" : "Settings toggle",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone still halten, solange ich am Mac bin"
+          }
+        }
+      }
+    },
+    "Replies and notices go to the Mac alone while you use it. Questions always reach the iPhone." : {
+      "comment" : "Settings: footer of the keep-the-iPhone-quiet switch",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antworten und Hinweise gehen nur an den Mac, solange du ihn benutzt. Fragen erreichen das iPhone immer."
+          }
+        }
+      }
+    },
     "Library" : {
       "localizations" : {
         "de" : {

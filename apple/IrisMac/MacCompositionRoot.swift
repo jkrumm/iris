@@ -95,6 +95,8 @@ final class MacCompositionRoot {
   /// Whether the popover or a window is on screen: nothing is polled for a list nobody sees (tests replace it).
   @ObservationIgnored var isShowingUI: @MainActor () -> Bool = MacVisibility.isShowingUI
   private var reconnecting: Task<Void, Never>?
+  /// Tells the server while this Mac is in use, so the iPhone stays quiet for replies. Production only (the fake composition has no server).
+  @ObservationIgnored private(set) var presence: MacPresenceReporter?
 
   let notifier: MemoNotifier
   /// The open questions and the pins (`GET /v1/asks`, `/v1/pins`), kept current by the event stream whether or not a window is open:
@@ -510,6 +512,17 @@ final class MacCompositionRoot {
       if let open = detailCache, open.memoID == selectedMemoID { await open.load() }
     }
     await quickAnswer?.load()
+  }
+
+  /// Production: starts reporting presence (see `MacPresenceReporter`). It reads the Settings switch on every look.
+  func installPresence() {
+    guard mode == .production, presence == nil else { return }
+    let events = events
+    let reporter = MacPresenceReporter(
+      client: { [weak self] in self?.isConfigured == true ? self?.baseAPI : nil },
+      report: { action, ok in events.presence(action, ok: ok) })
+    presence = reporter
+    reporter.start()
   }
 
   /// Production: wake from sleep, a network change and the app coming to the front reconnect the stream at once.
@@ -1028,6 +1041,7 @@ final class MacCompositionRoot {
     queuedTimer?.cancel()
     queuedNote = nil
     capture?.reconnect(credentials.load())
+    presence?.connectionChanged()
     log.serverChanged(credentials.load()?.serverURL)
     selectedMemoID = nil
     reconnects = 0

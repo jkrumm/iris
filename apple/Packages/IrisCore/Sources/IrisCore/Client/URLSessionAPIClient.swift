@@ -109,6 +109,11 @@ public struct URLSessionAPIClient: APIClient {
       RegisterDeviceResponse.self, from: makeJSONRequest("POST", ["v1", "devices", "register"], body: body))
   }
 
+  public func setPresence(_ body: PresenceRequest) async throws {
+    let request = try makeJSONRequest("PUT", ["v1", "devices", "presence"], body: body)
+    _ = try await perform { try await session.data(for: request) }
+  }
+
   public func setActivityToken(memoID: String, request body: ActivityTokenRequest) async throws {
     let request = try makeJSONRequest("PUT", ["v1", "memos", memoID, "activity-token"], body: body)
     _ = try await perform { try await session.data(for: request) }

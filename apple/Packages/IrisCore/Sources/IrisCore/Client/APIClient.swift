@@ -48,6 +48,8 @@ public protocol APIClient: Sendable {
   func result(id: String, query: MemoResultQuery) async throws -> MemoResult
   /// `POST /v1/devices/register`.
   func registerDevice(_ request: RegisterDeviceRequest) async throws -> RegisterDeviceResponse
+  /// `PUT /v1/devices/presence`: a registered Mac says it is in use until a time, or no longer is. 400 for any other device.
+  func setPresence(_ request: PresenceRequest) async throws
   /// `PUT /v1/memos/:id/activity-token`.
   func setActivityToken(memoID: String, request: ActivityTokenRequest) async throws
   /// `GET /v1/stats`: aggregates over the last `query.days` local days of the server (default 30).

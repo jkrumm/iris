@@ -476,6 +476,19 @@ describe("flows: every response conforms", () => {
       await conformingBody({ route: "POST /v1/devices/register", res });
     }
 
+    // Presence: a registered Mac reports, then clears; the fixtures are the request bodies.
+    const mac = testApp();
+    mac.devices.registerDevice({ device: "macbook", name: "Mac", platform: "macos" });
+    for (const f of contracts.fixtures.filter((x) => x.schema === "devices.presence.request")) {
+      const res = await call(mac.app, {
+        method: "PUT",
+        path: "/v1/devices/presence",
+        json: f.value,
+        headers: MAC,
+      });
+      expect([f.stem, res.status]).toEqual([f.stem, 204]);
+    }
+
     const empty = await call(testApp().app, { path: "/v1/stats" });
     await conformingBody({
       route: "GET /v1/stats",

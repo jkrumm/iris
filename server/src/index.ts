@@ -88,6 +88,7 @@ const server = await lifecycle.boot("composition", () => {
     degraded,
     deviceTokens,
     notifier,
+    presence,
     closeTransport,
     telemetry: relay,
   } = compose({ env, db, devices, clock, dataDir: env.IRIS_DATA });
@@ -181,6 +182,7 @@ const server = await lifecycle.boot("composition", () => {
     images,
     presets,
     notifier,
+    presence,
     telemetry: relay,
     progress,
     closing: closing.signal,

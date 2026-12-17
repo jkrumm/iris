@@ -31,6 +31,7 @@ let fixtureTypes: [String: RoundTrip] = [
   "asks.list.response": roundTrip(AskList.self),
   "asks.outcome.response": roundTrip(Ask.self),
   "asks.withdraw.response": roundTrip(Ask.self),
+  "devices.presence.request": roundTrip(PresenceRequest.self),
   "devices.register.request": roundTrip(RegisterDeviceRequest.self),
   "devices.register.response": roundTrip(RegisterDeviceResponse.self),
   "error": roundTrip(ErrorBody.self),

@@ -28,6 +28,7 @@ public actor FakeAPIClient: APIClient {
     case result(id: String, query: MemoResultQuery)
     case registerDevice(RegisterDeviceRequest)
     case setActivityToken(memoID: String, request: ActivityTokenRequest)
+    case setPresence(PresenceRequest)
     case stats(StatsQuery)
     case asks(ListAsksQuery)
     case ask(id: String)
@@ -43,7 +44,7 @@ public actor FakeAPIClient: APIClient {
     case health, whoami, createMemo, createTextMemo, uploadSegment, uploadImage, completeMemo, retryMemo
     case setFlags, deleteMemo, restoreMemo
     case listMemos, memo, listThreads, thread, result
-    case registerDevice, setActivityToken, stats
+    case registerDevice, setActivityToken, setPresence, stats
     case listAsks, ask, answerAsk, listPins, pin, artifacts, presets
   }
 
@@ -566,6 +567,11 @@ public actor FakeAPIClient: APIClient {
       device: deviceID, name: request.name, platform: request.platform, apnsEnv: apnsEnv,
       hasApnsToken: Self.isSet(request.apnsToken), hasPushToStartToken: Self.isSet(request.pushToStartToken),
       registeredAt: now())
+  }
+
+  public func setPresence(_ request: PresenceRequest) async throws {
+    calls.append(.setPresence(request))
+    try await respond(.setPresence) {}
   }
 
   public func setActivityToken(memoID: String, request: ActivityTokenRequest) async throws {

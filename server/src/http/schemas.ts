@@ -559,6 +559,9 @@ export const NotifyResponse = t.Object({ delivered: Int });
 const AskTime = t.String({
   pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?(Z|[+-]\\d{2}:\\d{2})$",
 });
+/** `PUT /devices/presence`: the Mac is in use until this instant (the server counts at most five minutes of it); `null` says it no longer is. */
+export const PresenceBody = t.Object({ activeUntil: Nullable(AskTime) });
+
 const AskOptionId = t.String({ minLength: 1, maxLength: 40, pattern: "^[A-Za-z0-9._-]+$" });
 
 /**

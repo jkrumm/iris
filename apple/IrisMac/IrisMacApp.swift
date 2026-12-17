@@ -47,6 +47,7 @@ struct IrisMacApp: App {
     root.installHotkey()
     root.installLaunchDetection()
     root.startTelemetry()
+    root.installPresence()
     // The list and the event stream run from launch, popover open or not: a notification per finished memo needs them.
     root.begin()
     activation.install()
