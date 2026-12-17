@@ -26,8 +26,8 @@ final class TakeUITests: IrisUITestCase {
     element(app, "take.minimize").tap()
     XCTAssertTrue(waitForPresence(element(app, "take.banner"), timeout: 10))
     XCTAssertTrue(waitForAbsence(element(app, "take.screen"), timeout: 1))
-    app.tabBars.buttons["Stats"].tap()
-    XCTAssertTrue(waitForPresence(element(app, "stats.view"), timeout: 10))
+    app.tabBars.buttons["Agents"].tap()
+    XCTAssertTrue(waitForPresence(element(app, "agents.view"), timeout: 10))
     XCTAssertTrue(waitForPresence(element(app, "take.banner"), timeout: 10), "the banner stays on every screen")
     app.tabBars.buttons["History"].tap()
 

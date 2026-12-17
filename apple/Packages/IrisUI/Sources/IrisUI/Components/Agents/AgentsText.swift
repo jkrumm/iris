@@ -3,9 +3,9 @@ import IrisCore
 import SwiftUI
 
 /// Words and colors the ask and pin cards share.
-enum AgentsText {
+public enum AgentsText {
   /// "vor 4 Min.": the age of `date` at `now`, never finer than a minute.
-  static func age(_ date: Date, now: Date, locale: Locale) -> String {
+  public static func age(_ date: Date, now: Date, locale: Locale) -> String {
     let formatter = RelativeDateTimeFormatter()
     formatter.locale = locale
     formatter.unitsStyle = .short

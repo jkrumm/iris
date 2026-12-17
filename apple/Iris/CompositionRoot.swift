@@ -529,7 +529,16 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
     guard let memo = try? await api.memo(id: item.memoId).memo,
       let asset = memo.artifactAssets.values.first(where: { $0.ref.assetID == item.assetId })
     else { return nil }
-    return ArtifactViewerRequest(asset: asset, source: item.title ?? "")
+    // The fence as written, shown as code when the file cannot be.
+    let source = MessageBlock.split(memo.replyText ?? "").lazy
+      .compactMap { block -> String? in
+        guard case .artifact(let kind, let index, let source) = block, kind == asset.kind, index == asset.index else {
+          return nil
+        }
+        return source
+      }
+      .first
+    return ArtifactViewerRequest(asset: asset, source: source ?? "")
   }
 
   func makeGallery() -> ArtifactGalleryModel { ArtifactGalleryModel(client: api) }

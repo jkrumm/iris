@@ -200,6 +200,12 @@ final class AgentsModel {
         full.append(try await client.pin(key: item.key))
       } catch APIError.server(status: 404, _) {
         continue
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        // One unreadable pin (a kind a newer server sends) is shown by its line; the questions still arrive.
+        logger.error("pin load failed: \(String(describing: error), privacy: .public)")
+        full.append(item)
       }
     }
     return full

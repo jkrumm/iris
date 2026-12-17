@@ -12,6 +12,7 @@ struct AgentsView: View {
   let makeViewer: (ArtifactItem) async -> ArtifactViewerRequest?
   let artifacts: ArtifactStore
 
+  @Environment(\.locale) private var locale
   @State private var islands = ArtifactIslandBudget()
   @State private var showsDone = false
   @State private var path: [Screen] = []
@@ -175,7 +176,8 @@ struct AgentsView: View {
         .accessibilityHidden(true)
       if let loadedAt = model.loadedAt {
         Text(
-          "Offline. As of \(Self.age(loadedAt, now: now))", comment: "Agents tab without a connection: how old it is")
+          "Offline. As of \(AgentsText.age(loadedAt, now: now, locale: locale))",
+          comment: "Agents tab without a connection: how old it is")
       } else {
         Text("Offline. Nothing was loaded yet.", comment: "Agents tab without a connection and no saved state")
       }
@@ -185,10 +187,5 @@ struct AgentsView: View {
     .padding(.horizontal, Theme.Spacing.xs)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("agents.offline")
-  }
-
-  private static func age(_ date: Date, now: Date) -> String {
-    let seconds = max(60, now.timeIntervalSince(date))
-    return Date(timeIntervalSinceNow: -seconds).formatted(.relative(presentation: .numeric))
   }
 }
