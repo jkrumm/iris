@@ -6,6 +6,13 @@ import IrisCore
 /// memo, a failed one, one in flight, and old memos from before Hermes decides (a route, no kind, a summary and the
 /// route and summarize steps). Shared with the Mac target until the real client lands.
 enum SampleData {
+  /// The presets of a fake server started with `-IrisPresets`.
+  static let presets = [
+    ModelPreset(id: "standard", label: "Standard", detail: "Fast and cheap, for everyday memos", isDefault: true),
+    ModelPreset(id: "smart", label: "Smart", detail: "A stronger model for a harder request"),
+    ModelPreset(id: "thorough", label: "Thorough", detail: "The stronger model, thinking longer"),
+  ]
+
   static func details(now: Date = Date()) -> [MemoDetail] {
     baseDetails(now: now).map(inOwnSession)
       + threadDetails(now: now).flatMap(\.memos).map { MemoDetail(memo: $0, steps: []) }

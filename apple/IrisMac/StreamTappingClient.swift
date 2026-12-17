@@ -53,6 +53,7 @@ nonisolated struct StreamTappingClient: APIClient {
   }
   func pins() async throws -> PinList { try await base.pins() }
   func pin(key: String) async throws -> Pin { try await base.pin(key: key) }
+  func presets() async throws -> PresetList { try await base.presets() }
   func artifacts(_ query: ListArtifactsQuery) async throws -> ArtifactList { try await base.artifacts(query) }
 
   func events() -> AsyncThrowingStream<ServerEvent, any Error> {

@@ -99,6 +99,12 @@ public actor Outbox: SegmentOutbox {
 
   // MARK: Items
 
+  /// Changes the preset of a take that is not sent yet and saves it with the item.
+  public func setPreset(_ preset: String?, for memoID: MemoID) async {
+    guard machine.setPreset(preset, for: memoID) else { return }
+    await persist()
+  }
+
   /// Queues a whole memo or message and starts sending it. `false` when the memo id is already queued or done.
   /// Throws `OutboxError.notSaved` when the queue could not be written (a full disk, an I/O error): the item is taken
   /// back out, so nothing is "queued" that a kill would lose, and the caller keeps what the user typed.
@@ -310,6 +316,8 @@ public actor Outbox: SegmentOutbox {
     case .delete(let memoID): id = .deletion(memoID)
     }
     let server = machine.boundServer(of: work)
+    let preset: String?
+    if case .complete(let memoID, _) = work { preset = machine.items[memoID]?.preset } else { preset = nil }
     // Owned by `inFlight` and cancelled by `shutdown()`.
     inFlight[id] = Task { [uploader] in
       let outcome: Result<Void, any Error>
@@ -319,7 +327,8 @@ public actor Outbox: SegmentOutbox {
           switch work {
           case .create(let item): try await uploader.create(item)
           case .upload(let segment): try await uploader.upload(segment)
-          case .complete(let memoID, let count): try await uploader.complete(memoID: memoID, segmentCount: count)
+          case .complete(let memoID, let count):
+            try await uploader.complete(memoID: memoID, segmentCount: count, preset: preset)
           case .delete(let memoID): try await uploader.delete(memoID: memoID)
           }
         }

@@ -32,6 +32,7 @@ public actor FakeAPIClient: APIClient {
     case answerAsk(id: String, request: AnswerAskRequest)
     case pins
     case pin(key: String)
+    case presets
     case artifacts(ListArtifactsQuery)
   }
 
@@ -41,7 +42,7 @@ public actor FakeAPIClient: APIClient {
     case setFlags, deleteMemo, restoreMemo
     case listMemos, memo, listThreads, thread, result
     case registerDevice, setActivityToken, stats
-    case listAsks, ask, answerAsk, listPins, pin, artifacts
+    case listAsks, ask, answerAsk, listPins, pin, artifacts, presets
   }
 
   /// A response a test holds back. The call runs against the fake's state at once; only its answer waits.
@@ -84,6 +85,8 @@ public actor FakeAPIClient: APIClient {
   public var deviceID: String
   public var healthResponse = Health(status: .ok, degraded: [], inflight: 0)
   public var statsResponse = Stats(days: 30, from: "1970-01-01", to: "1970-01-30")
+  /// What `presets()` answers; empty is a server without presets.
+  public private(set) var presetItems: [ModelPreset] = []
 
   private let now: @Sendable () -> Date
   private var failures: [Endpoint: [APIError]] = [:]
@@ -118,6 +121,11 @@ public actor FakeAPIClient: APIClient {
   /// Queues the answers `result(id:)` gives before it falls back to the stored memo's state.
   public func enqueueResults(_ results: [MemoResult], for memoID: String) {
     scriptedResults[memoID, default: []].append(contentsOf: results)
+  }
+
+  /// Sets the presets `presets()` answers; an empty list is a server without presets.
+  public func setPresets(_ items: [ModelPreset]) {
+    presetItems = items
   }
 
   /// Stores a memo as if the server already had it.
@@ -235,7 +243,7 @@ public actor FakeAPIClient: APIClient {
     let timestamp = now()
     let memo = Memo(
       id: request.id, mode: request.mode, device: deviceID, startedAt: request.startedAt, state: .receiving,
-      threadId: request.threadId, createdAt: timestamp, updatedAt: timestamp)
+      threadId: request.threadId, preset: request.preset, createdAt: timestamp, updatedAt: timestamp)
     memos[request.id] = MemoDetail(memo: memo, steps: [])
     attach(memo)
     return memo
@@ -266,7 +274,8 @@ public actor FakeAPIClient: APIClient {
     let timestamp = now()
     let memo = Memo(
       id: request.id, mode: request.mode, device: deviceID, startedAt: request.startedAt, state: .transcribed,
-      transcript: text, threadId: request.threadId, isTyped: true, createdAt: timestamp, updatedAt: timestamp)
+      transcript: text, threadId: request.threadId, preset: request.preset, isTyped: true, createdAt: timestamp,
+      updatedAt: timestamp)
     memos[request.id] = MemoDetail(memo: memo, steps: [])
     attach(memo)
     return memo
@@ -293,6 +302,7 @@ public actor FakeAPIClient: APIClient {
     }
     detail.memo.state = .received
     detail.memo.segmentCount = request.segmentCount
+    if let preset = request.preset { detail.memo.preset = preset }
     detail.memo.updatedAt = now()
     memos[id] = detail
     return detail.memo
@@ -613,6 +623,11 @@ public actor FakeAPIClient: APIClient {
           return item
         })
     }
+  }
+
+  public func presets() async throws -> PresetList {
+    calls.append(.presets)
+    return try await respond(.presets) { PresetList(items: presetItems) }
   }
 
   public func pin(key: String) async throws -> Pin {

@@ -21,6 +21,8 @@ struct TextSubmission: Sendable, Equatable {
   var text: String
   var threadId: String?
   var startedAt: Date
+  /// The model preset the memo asks for; `nil` leaves it to the server.
+  var preset: String? = nil
 }
 
 /// The memos the outbox created on the server, newest last, so a screen that waited for a send can show the memo and
@@ -109,7 +111,7 @@ nonisolated final class OutboxService: QueuedItemSource {
     let text = submission.text
     let item = OutboxItem(
       memoID: submission.id, kind: .text(text), mode: submission.mode.rawValue, threadID: submission.threadId,
-      startedAt: submission.startedAt, queuedAt: now(), title: String(text.prefix(80)))
+      startedAt: submission.startedAt, queuedAt: now(), title: String(text.prefix(80)), preset: submission.preset)
     do {
       try await outbox.enqueueItem(item)
     } catch {

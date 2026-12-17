@@ -7,12 +7,16 @@ public struct CreateMemoRequest: Codable, Hashable, Sendable {
   /// Continues this thread (`MemoThread.id`): the memo is delivered into its Hermes session. Omitted when `nil`;
   /// an unknown thread is a 404 and another thread on a replay a 409.
   public var threadId: String?
+  /// The model preset of the memo's turn (`GET /v1/presets`); omitted when `nil`: a new memo runs on the default, a continuation
+  /// keeps its conversation's. The last value sent wins until `complete`.
+  public var preset: String?
 
-  public init(id: String, mode: MemoMode, startedAt: Date, threadId: String? = nil) {
+  public init(id: String, mode: MemoMode, startedAt: Date, threadId: String? = nil, preset: String? = nil) {
     self.id = id
     self.mode = mode
     self.startedAt = startedAt
     self.threadId = threadId
+    self.preset = preset
   }
 }
 
@@ -28,21 +32,29 @@ public struct CreateTextMemoRequest: Codable, Hashable, Sendable {
   public var text: String
   /// As on `CreateMemoRequest`: continues this thread; omitted when `nil`.
   public var threadId: String?
+  /// As on `CreateMemoRequest`.
+  public var preset: String?
 
-  public init(id: String, mode: MemoMode, startedAt: Date, text: String, threadId: String? = nil) {
+  public init(
+    id: String, mode: MemoMode, startedAt: Date, text: String, threadId: String? = nil, preset: String? = nil
+  ) {
     self.id = id
     self.mode = mode
     self.startedAt = startedAt
     self.text = text
     self.threadId = threadId
+    self.preset = preset
   }
 }
 
 public struct CompleteMemoRequest: Codable, Hashable, Sendable {
   public var segmentCount: Int
+  /// The preset the take ended with: it replaces the one `create` carried, so a pick made while recording counts. Omitted when `nil`.
+  public var preset: String?
 
-  public init(segmentCount: Int) {
+  public init(segmentCount: Int, preset: String? = nil) {
     self.segmentCount = segmentCount
+    self.preset = preset
   }
 }
 

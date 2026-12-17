@@ -241,6 +241,12 @@ final class TakeController {
     try await switchInput(to: inputs[(current + 1) % inputs.count].uid, source: source)
   }
 
+  /// Changes the model preset of the take that runs; it is saved with the take.
+  func setPreset(_ preset: String?) async {
+    guard let session = try? await stack.session() else { return }
+    await session.setPreset(preset)
+  }
+
   func route() async -> RouteSnapshot { await stack.routes.currentRoute() }
 
   func updates() async -> AsyncStream<TakeState>? {

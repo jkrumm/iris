@@ -70,9 +70,18 @@ public protocol SegmentUploader: Sendable {
   func create(_ item: OutboxItem) async throws
   func upload(_ segment: ClosedSegment) async throws
   func complete(memoID: MemoID, segmentCount: Int) async throws
+  /// `complete` with the model preset the take ended with (`OutboxItem/preset`), which replaces the one `create` sent. An uploader that
+  /// knows no presets keeps the default, which drops it.
+  func complete(memoID: MemoID, segmentCount: Int, preset: String?) async throws
   /// Removes the memo of a discarded take (`DELETE /memos/:id`). Done when the server has deleted it, no longer has it, or
   /// refuses for good (the memo moved past `receiving`): the latter two return normally. Anything else throws and is retried.
   func delete(memoID: MemoID) async throws
+}
+
+extension SegmentUploader {
+  public func complete(memoID: MemoID, segmentCount: Int, preset: String?) async throws {
+    try await complete(memoID: memoID, segmentCount: segmentCount)
+  }
 }
 
 /// Persistence for the outbox queue (App Group container in production).

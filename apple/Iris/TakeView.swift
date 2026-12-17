@@ -12,7 +12,7 @@ struct TakeView: View {
     TakeScreen(
       isPaused: model.isPaused, start: model.timerStart ?? Date(), frozenAt: model.timerFrozenAt,
       modeLabel: model.modeTitle, inputName: model.inputName, levels: model.levels, notice: model.screenNotice,
-      preview: preview, labels: Self.labels, onMinimize: { model.showsFull = false },
+      preview: preview, presetChip: presetChip, labels: Self.labels, onMinimize: { model.showsFull = false },
       onPickInput: { Task { await model.openInputPicker() } },
       onTogglePause: { Task { await model.togglePause() } },
       onStop: { Task { await model.stop() } },
@@ -35,6 +35,14 @@ struct TakeView: View {
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
     }
+  }
+
+  /// The model of the take, beside the microphone: not for a Transcribe take and not for a server without presets.
+  private var presetChip: PresetChip? {
+    guard model.offersPreset, let current = model.shownPreset else { return nil }
+    return PresetChip(
+      current: current, options: model.presetOptions, isAboveDefault: model.isPresetAboveDefault, style: .glass,
+      identifier: "take.preset", onSelect: { id in Task { await model.choosePreset(id) } })
   }
 
   /// The live transcript, once the on-device recognizer runs for this take; nothing otherwise (an unsupported language, a model

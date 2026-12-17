@@ -122,6 +122,8 @@ final class MacCompositionRoot {
   /// The outbox a typed memo goes through: the takes' own in production, one on the fake API (and fake pipeline) under
   /// `-IrisFakeData`.
   let textOutbox: OutboxService
+  /// The model presets of the connected server, behind the chip of the recording panel and the composers.
+  let presets: PresetStore
   /// The memos that outbox created on the server, the source of what History is told at once.
   private let createdLog: CreatedMemoLog
   /// The decoded Mermaid images of every reply on screen, shared by the conversation views.
@@ -236,6 +238,7 @@ final class MacCompositionRoot {
             return AuthenticatedMediaSource(baseURL: saved.serverURL, bearerToken: saved.token)
           }, downloader: .shared))
     }
+    presets = PresetStore(client: client, cache: isFakeLaunch ? InMemoryPresetCache() : UserDefaultsPresetCache())
     let tap = TappedConnection(base: client)
     streamReady = tap.ready
     memoStates = tap.states
@@ -253,7 +256,7 @@ final class MacCompositionRoot {
     fakeTake = engine as? FakeTakeEngine
     recording = RecordingPanelModel(
       engine: engine, permission: permission ?? (isFake ? FakeMicrophonePermission() : SystemMicrophonePermission()),
-      isConfigured: { isFake || store.load() != nil })
+      isConfigured: { isFake || store.load() != nil }, presets: presets)
     let takeHotkey: any TakeHotkey = hotkey ?? (isFake ? FakeTakeHotkey() : KeyboardShortcutsHotkey())
     recordingPanel = RecordingPanelController(model: recording, shortcut: { takeHotkey.shortcutDescription })
     let queue: any QueuedItemSource
@@ -426,8 +429,14 @@ final class MacCompositionRoot {
   /// Fakes: seeds the sample memos. Then, when there is a connection: loads the list and follows `/v1/events` until cancelled.
   /// The notification prompt is shown on the side: an unanswered prompt never holds History or the stream back.
   private func follow() async {
-    if let fakeAPI { await SampleData.seed(fakeAPI, now: sampleNow) }
+    if let fakeAPI {
+      // `-IrisPresets`: the fake server offers the sample presets, so the chip shows (off otherwise).
+      if ProcessInfo.processInfo.arguments.contains("-IrisPresets") { await fakeAPI.setPresets(SampleData.presets) }
+      await SampleData.seed(fakeAPI, now: sampleNow)
+    }
     guard isConfigured else { return }
+    // Off to the side: the chip works on the cached presets meanwhile, and a failed fetch keeps them.
+    Task { await presets.refresh() }
     let lists = [history, windowHistory]
     // Opens the outbox and sends what an earlier run left in it (a take made offline, or cut short by a quit). Then the hidden
     // ids of discarded takes whose server `DELETE` is no longer queued are let go (an outbox that cannot be opened says nothing).
@@ -568,7 +577,7 @@ final class MacCompositionRoot {
 
   private func composer(key: String, threadId: String?) -> ComposerModel {
     if let cached = composers[key] { return cached }
-    let model = ComposerModel(request: ComposerRequest(threadId: threadId), outbox: textOutbox)
+    let model = ComposerModel(request: ComposerRequest(threadId: threadId), outbox: textOutbox, presets: presets)
     composers[key] = model
     return model
   }
@@ -891,6 +900,7 @@ final class MacCompositionRoot {
     windowEvents = tap.events
     api = tap.client
     baseAPI = base
+    presets.use(client: base)
     serverBox.value = credentials.load()?.serverKey
     history = Self.makeHistory(client: api, mode: mode, serverBox: serverBox)
     windowHistory = Self.makeHistory(client: base, mode: mode, serverBox: serverBox)

@@ -25,6 +25,8 @@ public final class ReplyBarModel {
   public static let minimumTake: TimeInterval = 0.8
 
   public var draft = ""
+  /// The preset the user picked in this conversation; `nil` while none was, so the conversation keeps its own. A reply carries it.
+  public var chosenPreset: String?
   /// When the take in progress began; `nil` when idle.
   public private(set) var voiceStartedAt: Date?
   /// Set after init when the owner needs `self` first (the app's screen model); the init parameter covers the plain case.
@@ -73,10 +75,10 @@ public final class ReplyBarModel {
   public var isVoiceAvailable: Bool { voice.isAvailable && !isEndingVoice }
 
   /// Hold began. The state flips at once; the capture starts behind it, and ``endVoice(cancelled:)`` waits for that.
-  public func beginVoice(threadID: String) {
+  public func beginVoice(threadID: String, preset: String? = nil) {
     guard voiceStartedAt == nil, !isEndingVoice, voice.isAvailable else { return }
     voiceStartedAt = now()
-    let request = VoiceReplyRequest(threadId: threadID, mode: .hermes)
+    let request = VoiceReplyRequest(threadId: threadID, mode: .hermes, preset: preset)
     beginTask = Task {
       do {
         try await voice.begin(request)

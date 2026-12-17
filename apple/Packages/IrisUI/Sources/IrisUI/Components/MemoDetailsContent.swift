@@ -28,6 +28,7 @@ public struct MemoDetailsContent: View {
   private let threadID: String?
   private let device: String
   private let segmentCount: Int?
+  private let presetLabel: String?
   private let onRetry: (String) -> Void
   @State private var isExpanded = true
   @Environment(\.detailsDensity) private var density
@@ -37,10 +38,13 @@ public struct MemoDetailsContent: View {
   ///   - tools: The tools Hermes used, names as data; nothing is drawn when empty.
   ///   - threadID: Only when it differs from the memo's id (a memo in its own Hermes session has the memo's id as its thread id).
   ///   - segmentCount: The recording's uploaded segments, when known.
+  ///   - presetLabel: The model preset the memo's turn ran on, its label (or its id when the server no longer has it); nothing is
+  ///     drawn when `nil`, which is every memo of a server without presets.
   ///   - onRetry: Called with the id of the step whose Retry was tapped.
   public init(
     rows: [StepWaterfallRow], totalValue: String, copyRows: [CopyRow], tools: [String], memoID: String,
-    threadID: String?, device: String, segmentCount: Int?, onRetry: @escaping (String) -> Void
+    threadID: String?, device: String, segmentCount: Int?, presetLabel: String? = nil,
+    onRetry: @escaping (String) -> Void
   ) {
     self.rows = rows
     self.totalValue = totalValue
@@ -50,6 +54,7 @@ public struct MemoDetailsContent: View {
     self.threadID = threadID
     self.device = device
     self.segmentCount = segmentCount
+    self.presetLabel = presetLabel
     self.onRetry = onRetry
   }
 
@@ -62,6 +67,7 @@ public struct MemoDetailsContent: View {
     ) {
       VStack(alignment: .leading, spacing: 0) {
         ForEach(copyRows) { copyRow($0) }
+        presetLine
         toolsLine
         idsFooter
       }
@@ -91,6 +97,22 @@ public struct MemoDetailsContent: View {
       .sensoryFeedback(.success, trigger: row.isCopied) { _, now in now }
       .accessibilityIdentifier("detail.\(row.id).copy")
       Theme.divider.frame(height: 1)
+    }
+  }
+
+  /// The model the turn ran on, one quiet line.
+  @ViewBuilder private var presetLine: some View {
+    if let presetLabel {
+      Text(
+        "Model: \(presetLabel)", bundle: #bundle,
+        comment: "Details: the model preset the memo's turn ran on, the name is data"
+      )
+      .detailFont(.caption, mac: .caption)
+      .foregroundStyle(Theme.Ink.muted)
+      .padding(.horizontal, DetailsMetrics(density).insetHorizontal)
+      .padding(.vertical, DetailsMetrics(density).insetVertical)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityIdentifier("detail.preset")
     }
   }
 

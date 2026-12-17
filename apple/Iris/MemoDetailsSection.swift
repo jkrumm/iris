@@ -8,6 +8,7 @@ import SwiftUI
 /// each answer of a conversation.
 struct MemoDetailsSection: View {
   let model: MemoDetailModel
+  @Environment(PresetStore.self) private var presets: PresetStore?
 
   var body: some View {
     if model.memo.state.isResultReady {
@@ -27,7 +28,7 @@ struct MemoDetailsSection: View {
       // Details collapse before the steps have loaded too: the line never goes away for want of a total.
       totalValue: model.totalValue(now: now) ?? "", copyRows: copyRows, tools: memo.actions, memoID: memo.id,
       threadID: memo.threadId, device: memo.device, segmentCount: memo.segmentCount,
-      onRetry: model.retry(stepID:))
+      presetLabel: (presets?.catalog ?? PresetCatalog()).name(of: memo.preset), onRetry: model.retry(stepID:))
   }
 
   /// One row each for the transcript and the reply the memo has.

@@ -27,10 +27,12 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
         switch item.kind {
         case .voice:
           try await client.createMemo(
-            CreateMemoRequest(id: id, mode: mode, startedAt: item.startedAt, threadId: item.threadID))
+            CreateMemoRequest(
+              id: id, mode: mode, startedAt: item.startedAt, threadId: item.threadID, preset: item.preset))
         case .text(let text):
           try await client.createTextMemo(
-            CreateTextMemoRequest(id: id, mode: mode, startedAt: item.startedAt, text: text, threadId: item.threadID))
+            CreateTextMemoRequest(
+              id: id, mode: mode, startedAt: item.startedAt, text: text, threadId: item.threadID, preset: item.preset))
         }
       await created.record(memo, serverKey: item.serverKey)
     } catch {
@@ -74,8 +76,13 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
   }
 
   func complete(memoID: MemoID, segmentCount: Int) async throws {
+    try await complete(memoID: memoID, segmentCount: segmentCount, preset: nil)
+  }
+
+  func complete(memoID: MemoID, segmentCount: Int, preset: String?) async throws {
     do {
-      _ = try await client.completeMemo(id: memoID.wireID, request: CompleteMemoRequest(segmentCount: segmentCount))
+      _ = try await client.completeMemo(
+        id: memoID.wireID, request: CompleteMemoRequest(segmentCount: segmentCount, preset: preset))
     } catch let APIError.missingSegments(message, missing) {
       // The server holds fewer segments than were sent: the outbox sends the listed ones again (the files are still here).
       throw MissingSegmentsError(indices: missing, message: message)

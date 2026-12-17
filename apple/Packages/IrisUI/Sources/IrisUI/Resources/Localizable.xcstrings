@@ -82,6 +82,28 @@
         }
       }
     },
+    "Model" : {
+      "comment" : "VoiceOver label of the chip that picks the model of a memo",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modell"
+          }
+        }
+      }
+    },
+    "Model: %@" : {
+      "comment" : "Details: the model preset the memo's turn ran on, the name is data",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modell: %@"
+          }
+        }
+      }
+    },
     "More options in the app" : {
       "comment" : "Under the options of a question's notification: some have no button of their own",
       "localizations" : {

@@ -256,7 +256,15 @@ struct ThreadView: View {
       onSend: { Task { await model.sendDraft() } },
       onHoldBegan: { model.beginVoice() },
       onHoldEnded: { cancelled in Task { await model.endVoice(cancelled: cancelled) } },
-      focusRequest: keyboardRequest)
+      focusRequest: keyboardRequest, presetChip: presetChip, showsPresetAlways: model.showsPresetAlways)
+  }
+
+  /// The model of the next reply; nothing for a server without presets.
+  private var presetChip: PresetChip? {
+    guard let current = model.shownPreset else { return nil }
+    return PresetChip(
+      current: current, options: model.presetOptions, isAboveDefault: model.isPresetAboveDefault,
+      identifier: "thread.reply.preset", onSelect: { model.choosePreset($0) })
   }
 
   @ViewBuilder private var failureToast: some View {

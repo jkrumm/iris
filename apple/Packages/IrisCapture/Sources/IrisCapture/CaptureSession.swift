@@ -11,12 +11,18 @@ public struct TakeRequest: Sendable, Equatable {
   public var holdToTalk: Bool
   /// The queue row while the take is waiting to be sent.
   public var title: String
+  /// The model preset the take asks for (a preset id of the server); `nil` leaves it to the server: the default for a new memo, the
+  /// conversation's own for a continuation. It can change until the take is sent (`CaptureSession/setPreset(_:)`).
+  public var preset: String?
 
-  public init(mode: String, threadID: String? = nil, holdToTalk: Bool = false, title: String) {
+  public init(
+    mode: String, threadID: String? = nil, holdToTalk: Bool = false, title: String, preset: String? = nil
+  ) {
     self.mode = mode
     self.threadID = threadID
     self.holdToTalk = holdToTalk
     self.title = title
+    self.preset = preset
   }
 }
 
@@ -191,7 +197,7 @@ public actor CaptureSession {
       startPumps()
       let item = OutboxItem(
         memoID: memoID, kind: .voice, mode: request.mode, threadID: request.threadID, startedAt: startedAt,
-        queuedAt: startedAt, title: request.title)
+        queuedAt: startedAt, title: request.title, preset: state.request?.preset ?? request.preset)
       try await outbox.enqueueItem(item)
       try await recorder.start(memoID: memoID)
     } catch {
@@ -208,6 +214,17 @@ public actor CaptureSession {
     state.inputName = await routes.currentRoute().currentInput?.name
     publish()
     return memoID
+  }
+
+  /// Changes the model preset of the take that runs. It is saved with the take's queue item, so it survives a crash and an offline
+  /// send, and goes out with the memo (`create` when it has not been sent yet, else `complete`, which replaces the earlier one).
+  /// Nothing happens once the take is stopping or over.
+  public func setPreset(_ preset: String?) async {
+    guard let memoID = state.memoID, state.phase == .starting || state.phase == .recording || state.phase == .paused
+    else { return }
+    state.request?.preset = preset
+    publish()
+    await outbox.setPreset(preset, for: memoID)
   }
 
   /// Ends the take: the last segment is flushed and the memo is finished in the outbox. A take that never closed a

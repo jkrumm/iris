@@ -135,6 +135,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
   /// The Hermes session (chat or not) the memo belongs to: set when `act` ran in it, or at creation for a memo that continues
   /// a thread (`CreateMemoRequest.threadId`); omitted (never `null`) otherwise.
   public var threadId: String?
+  /// The model preset (`GET /v1/presets`) the memo's turn ran on or will run on; omitted (never `null`) when the server has no presets.
+  public var preset: String?
   /// Present only on an item of a collapsed list that stands for a conversation; `favorite` is then true when any turn is a favorite.
   public var conversation: MemoConversation?
   /// What the memo is (Hermes decides, e.g. "task", "note"); omitted (never `null`) when not classified.
@@ -181,6 +183,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     summary: MemoSummary? = nil,
     transcriptGist: String? = nil,
     threadId: String? = nil,
+    preset: String? = nil,
     conversation: MemoConversation? = nil,
     kind: String? = nil,
     actions: [String] = [],
@@ -213,6 +216,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     self.summary = summary
     self.transcriptGist = transcriptGist
     self.threadId = threadId
+    self.preset = preset
     self.conversation = conversation
     self.kind = kind
     self.actions = actions
@@ -230,7 +234,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
   private enum CodingKeys: String, CodingKey {
     case id, mode, device, startedAt, state, failedStep, error, segmentCount, audioSeconds, transcript, route
     case destinationRef, replyText, replyBlocks, replyArtifacts, replyAsk, summary, transcriptGist, threadId, createdAt,
-      updatedAt
+      updatedAt, preset
     case done, favorite, archived, deletedAt, purgeAt, kind, actions, activity, conversation
     case isTyped = "typed"
   }
@@ -256,6 +260,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     summary = try container.decode(MemoSummary?.self, forKey: .summary)
     transcriptGist = try container.decodeIfPresent(String.self, forKey: .transcriptGist)
     threadId = try container.decodeIfPresent(String.self, forKey: .threadId)
+    preset = try container.decodeIfPresent(String.self, forKey: .preset)
     conversation = try container.decodeIfPresent(MemoConversation.self, forKey: .conversation)
     kind = try container.decodeIfPresent(String.self, forKey: .kind)
     actions = try container.decodeIfPresent([String].self, forKey: .actions) ?? []
@@ -292,6 +297,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     try container.encode(summary, forKey: .summary)
     try container.encode(transcriptGist, forKey: .transcriptGist)
     try container.encodeIfPresent(threadId, forKey: .threadId)
+    try container.encodeIfPresent(preset, forKey: .preset)
     try container.encodeIfPresent(conversation, forKey: .conversation)
     if isTyped { try container.encode(true, forKey: .isTyped) }
     try container.encode(done, forKey: .done)

@@ -32,6 +32,8 @@ actor TestUploader: SegmentUploader {
   private(set) var createAttempts = 0
   private(set) var uploaded: [SegmentKey] = []
   private(set) var completed: [CompleteCall] = []
+  /// The preset each successful `complete` carried, in order.
+  private(set) var completedPresets: [String?] = []
   private(set) var deleted: [MemoID] = []
   private(set) var deleteAttempts = 0
   private(set) var maxInFlight = 0
@@ -159,6 +161,11 @@ actor TestUploader: SegmentUploader {
     }
     completed.append(CompleteCall(memoID: memoID, segmentCount: segmentCount))
     log.append("complete")
+  }
+
+  func complete(memoID: MemoID, segmentCount: Int, preset: String?) async throws {
+    try await complete(memoID: memoID, segmentCount: segmentCount)
+    completedPresets.append(preset)
   }
 
   func delete(memoID: MemoID) async throws {

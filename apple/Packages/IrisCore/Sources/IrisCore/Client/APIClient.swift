@@ -58,6 +58,8 @@ public protocol APIClient: Sendable {
   func answerAsk(id: String, request: AnswerAskRequest) async throws -> Ask
   /// `GET /v1/pins`: every pin, without its content.
   func pins() async throws -> PinList
+  /// `GET /v1/presets`: the model presets a memo can ask for (`preset` on create and complete); empty when the server has none.
+  func presets() async throws -> PresetList
   /// `GET /v1/pins/:key`: the pin with its content.
   func pin(key: String) async throws -> Pin
   /// `GET /v1/artifacts`: one page of the reply artifacts of the live memos, newest memo first.

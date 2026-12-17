@@ -1,4 +1,5 @@
 #if os(iOS)
+  import IrisCore
   import SnapshotTesting
   import SwiftUI
   import Testing
@@ -55,6 +56,38 @@
       let preview = LiveTranscriptText(
         finalized: Array(repeating: sentence, count: 6).joined(separator: " "), volatile: "Next we should")
       SnapshotSupport.assertLightAndDark(screen(paused: false, preview: preview), width: 390, height: 780)
+    }
+
+    private static let presets = PresetCatalog(items: [
+      ModelPreset(id: "standard", label: "Standard", detail: "Fast and cheap, for everyday memos", isDefault: true),
+      ModelPreset(id: "smart", label: "Smart", detail: "A stronger model for a harder request"),
+      ModelPreset(id: "thorough", label: "Thorough", detail: "The stronger model, thinking longer"),
+    ])
+
+    /// The take screen with the model chip beside a microphone whose German name is as long as one gets (a Bluetooth headset
+    /// named after its owner): the name gives way, the chip keeps its place and its width.
+    private func screen(preset id: String?) -> some View {
+      let catalog = Self.presets
+      let current = catalog.shown(chosen: id) ?? catalog.items[0]
+      return TakeScreen(
+        isPaused: false, start: CaptureSamples.start, frozenAt: CaptureSamples.now, modeLabel: "Auto",
+        inputName: "AirPods Pro von Johannes Müller-Lüdenscheidt (Bluetooth-Freisprecheinrichtung)",
+        levels: CaptureSamples.levels,
+        presetChip: PresetChip(
+          current: current, options: catalog.options(chosen: id), isAboveDefault: catalog.isAboveDefault(current),
+          style: .glass, onSelect: { _ in }),
+        labels: CaptureSamples.labels,
+        onMinimize: {}, onPickInput: {}, onTogglePause: {}, onStop: {}, onDiscard: {})
+    }
+
+    @Test("the take screen with the model chip on the default, beside a long German microphone name", .tags(.snapshot))
+    func screenWithDefaultPreset() {
+      SnapshotSupport.assertLightAndDark(screen(preset: nil), width: 390, height: 780)
+    }
+
+    @Test("the take screen with the model chip tinted: a preset above the default", .tags(.snapshot))
+    func screenWithStrongerPreset() {
+      SnapshotSupport.assertLightAndDark(screen(preset: "smart"), width: 390, height: 780)
     }
 
     @Test("the take screen while paused, with a notice", .tags(.snapshot))

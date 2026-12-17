@@ -4,10 +4,13 @@ import Foundation
 public struct VoiceReplyRequest: Equatable, Sendable {
   public let threadId: String
   public let mode: MemoMode
+  /// The preset the user picked for this reply (`GET /v1/presets`); `nil` leaves the conversation's own.
+  public let preset: String?
 
-  public init(threadId: String, mode: MemoMode) {
+  public init(threadId: String, mode: MemoMode, preset: String? = nil) {
     self.threadId = threadId
     self.mode = mode
+    self.preset = preset
   }
 }
 

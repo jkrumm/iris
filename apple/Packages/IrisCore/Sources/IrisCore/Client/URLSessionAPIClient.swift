@@ -127,6 +127,10 @@ public struct URLSessionAPIClient: APIClient {
     try await decode(PinList.self, from: makeRequest("GET", ["v1", "pins"]))
   }
 
+  public func presets() async throws -> PresetList {
+    try await decode(PresetList.self, from: makeRequest("GET", ["v1", "presets"]))
+  }
+
   public func pin(key: String) async throws -> Pin {
     try await decode(Pin.self, from: makeRequest("GET", ["v1", "pins", key]))
   }

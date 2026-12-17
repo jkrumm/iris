@@ -59,6 +59,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
   let outbox: OutboxService
   /// The take in progress, for the take screen, the banner and the record control.
   let take: TakeModel
+  /// The model presets of the connected server, behind the chip of the take, the composer and the reply bar.
+  let presets: PresetStore
   /// Deep links, notification taps and Live Activity buttons that open a conversation.
   let router = ConversationRouter()
   /// The conversation on screen, for the foreground notification decision.
@@ -118,6 +120,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
         .flatMap { arguments.indices.contains($0 + 1) ? URL(string: arguments[$0 + 1]) : nil }
         .flatMap { ConversationLink(url: $0) }
       api = fake
+      let presetStore = PresetStore(client: fake)
+      presets = presetStore
       askAnswers = InMemoryPendingAskAnswerStore()
       fakeAPI = fake
       self.credentials = nil
@@ -167,7 +171,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
         stack: stack, service: service, claim: { [takeController] in takeController.claimCapture() },
         release: { [takeController] in await takeController.releaseCapture($0) }, onBegan: { mic.start() },
         willEnd: { await mic.stop() })
-      take = TakeModel(controller: takeController)
+      take = TakeModel(controller: takeController, presets: presetStore)
     } else {
       let saved = credentials.load()
       let client = ReconfigurableAPIClient(credentials: saved)
@@ -175,6 +179,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       opensOnSettings = saved == nil
       launchSection = nil
       api = client
+      let presetStore = PresetStore(client: client, cache: UserDefaultsPresetCache())
+      presets = presetStore
       // The file a notification button writes too (`AskNotificationAnswerer`), through the same store instance.
       askAnswers = AskAnswerStorage.store(serverKey: { credentials.load()?.serverKey })
       fakeAPI = nil
@@ -221,7 +227,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       artifacts = ArtifactStore(
         loader: MediaAssetLoader(
           source: { Self.mediaSource(for: credentials.load()) }, downloader: .shared))
-      take = TakeModel(controller: takeController)
+      take = TakeModel(controller: takeController, presets: presetStore)
     }
     let outbox = outbox
     let queue = HeldReplyQueue(client: api, sendText: Self.typedReplySender(outbox: outbox))
@@ -304,23 +310,24 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
 
   /// The model behind one open composer sheet.
   func composerModel(for request: ComposerRequest) -> ComposerModel {
-    ComposerModel(request: request, outbox: outbox)
+    ComposerModel(request: request, outbox: outbox, presets: presets)
   }
 
   /// The model behind one open conversation, anchored at the memo History opened. A typed reply goes through the composer's
   /// path (the outbox), so there is no second way to create a memo.
   func threadModel(for memo: Memo) -> ThreadModel {
     ThreadModel(
-      memo: memo, client: api, voice: voiceReply, sendText: Self.typedReplySender(outbox: outbox),
+      memo: memo, client: api, voice: voiceReply, sendText: Self.typedReplySender(outbox: outbox), presets: presets,
       heldReplies: heldReplies, askAnswers: askAnswers)
   }
 
   /// The typed path of a reply into a thread: the composer's, so the outbox stays the one way to create a memo.
   private static func typedReplySender(
     outbox: OutboxService
-  ) -> (_ text: String, _ threadID: String) async -> TypedReplyResult {
-    { text, threadID in
+  ) -> (_ text: String, _ threadID: String, _ preset: String?) async -> TypedReplyResult {
+    { text, threadID, preset in
       let composer = ComposerModel(request: .reply(toThread: threadID), outbox: outbox)
+      composer.chosenPreset = preset
       composer.text = text
       switch await composer.send() {
       case .sent(let memo): return .sent(memo)
@@ -339,6 +346,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       }
     }
     if let fakeAPI {
+      // `-IrisPresets`: the fake server offers the sample presets, so the chip shows (off otherwise: no screen changes for a test that does not ask).
+      if ProcessInfo.processInfo.arguments.contains("-IrisPresets") { await fakeAPI.setPresets(SampleData.presets) }
       await SampleData.seed(fakeAPI, now: sampleNow)
       if seedsAgents { await SampleData.seedAgents(fakeAPI, now: sampleNow) }
       if let link = launchLink {
@@ -356,6 +365,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
     }
     // Loads the saved queue and sends what is due: items left over from the last session, or from before a connection change.
     await outbox.resume()
+    await presets.refresh()
     // An outbox that cannot be opened says nothing about its deletes: the persisted hidden ids are left as they are.
     if let pending = await outbox.pendingDeletionIDs() { history.reconcileHidden(pendingDeletions: pending) }
     await logLaunchOnce()

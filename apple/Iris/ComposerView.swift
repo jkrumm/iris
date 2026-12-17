@@ -24,6 +24,7 @@ struct ComposerView: View {
           placeholder: String(localized: "What should Iris do?", comment: "Composer placeholder"),
           counter: counter, isOverLimit: model.isOverLimit)
         hint
+        presetRow
         if let failure = model.failure {
           Text(verbatim: failure)
             .themeFont(.footnote)
@@ -50,6 +51,7 @@ struct ComposerView: View {
       }
       .safeAreaInset(edge: .bottom) { sendBar }
       .interactiveDismissDisabled(model.isSending)
+      .task { await model.refreshPresets() }
     }
   }
 
@@ -86,6 +88,18 @@ struct ComposerView: View {
     .padding(.horizontal, Theme.Spacing.lg)
     .padding(.vertical, Theme.Spacing.barGap)
     .background(Theme.Surface.background)
+  }
+
+  /// The model of the memo, as in the take screen. It applies to Hermes only: Transcribe runs no model.
+  @ViewBuilder private var presetRow: some View {
+    if model.offersPreset, let current = model.shownPreset {
+      HStack {
+        PresetChip(
+          current: current, options: model.presetOptions, isAboveDefault: model.isPresetAboveDefault,
+          identifier: "composer.preset", onSelect: { model.chosenPreset = $0 })
+        Spacer(minLength: 0)
+      }
+    }
   }
 
   private var counter: String {

@@ -35,13 +35,16 @@ final class TakeModel {
   private var currentMemo: MemoID?
 
   private let controller: TakeController
+  /// The presets of the connected server; `nil` leaves the take screen without a chip.
+  @ObservationIgnored private let presets: PresetStore?
   private let now: () -> Date
   /// The text of the on-device live preview, shown on the take screen only.
   let preview: LivePreviewModel
   private let logger = Logger(subsystem: "com.jkrumm.iris", category: "take")
 
-  init(controller: TakeController, now: @escaping () -> Date = { Date() }) {
+  init(controller: TakeController, presets: PresetStore? = nil, now: @escaping () -> Date = { Date() }) {
     self.controller = controller
+    self.presets = presets
     self.now = now
     preview = LivePreviewModel(source: controller.preview)
   }
@@ -79,6 +82,30 @@ final class TakeModel {
   }
 
   var inputName: String? { state.inputName }
+
+  // MARK: Model preset
+
+  var presetCatalog: PresetCatalog { presets?.catalog ?? PresetCatalog() }
+
+  /// The chip is for a take Hermes answers: Transcribe runs no model, and a server without presets offers none. The pick lives in
+  /// the take's request, so the next take starts at the default again and an offline take keeps its own.
+  var offersPreset: Bool {
+    guard !presetCatalog.isEmpty, let request = state.request else { return false }
+    return MemoMode(rawValue: request.mode) != .transcribe
+  }
+
+  /// The preset the take runs on if sent now: the pick, else the default.
+  var shownPreset: ModelPreset? { presetCatalog.shown(chosen: state.request?.preset) }
+
+  var presetOptions: [PresetOption] { presetCatalog.options(chosen: state.request?.preset) }
+
+  var isPresetAboveDefault: Bool { shownPreset.map(presetCatalog.isAboveDefault) ?? false }
+
+  /// Changes the preset until the take is sent.
+  func choosePreset(_ id: String) async {
+    guard isActive, !isEnding else { return }
+    await controller.setPreset(id)
+  }
 
   /// The banner's second line: what else is on its way.
   var sendingText: String? {

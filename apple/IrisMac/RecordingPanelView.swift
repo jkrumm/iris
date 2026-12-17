@@ -61,7 +61,17 @@ struct RecordingPanelView: View {
         .frame(height: Theme.Spacing.panelLevelHeight)
         .accessibilityIdentifier("mac.recording.level")
       microphonePicker.layoutPriority(1)
+      presetChip.layoutPriority(1)
       cancelButton.layoutPriority(1)
+    }
+  }
+
+  /// The model of the take, beside the microphone; nothing for a Transcribe take or a server without presets.
+  @ViewBuilder private var presetChip: some View {
+    if model.offersPreset, let current = model.shownPreset {
+      PresetChip(
+        current: current, options: model.presetOptions, isAboveDefault: model.isPresetAboveDefault, style: .mac,
+        identifier: "mac.recording.preset", onSelect: { model.select(preset: $0) })
     }
   }
 
@@ -127,7 +137,8 @@ struct RecordingPanelView: View {
             .themeFont(.footnote, weight: .medium)
             .lineLimit(1)
             .truncationMode(.middle)
-            .frame(maxWidth: Theme.Spacing.panelMicNameMax)
+            .frame(
+              maxWidth: model.offersPreset ? Theme.Spacing.panelMicNameMaxWithPreset : Theme.Spacing.panelMicNameMax)
         }
         Image(systemName: "chevron.down").themeFont(.micro, weight: .semibold).accessibilityHidden(true)
       }

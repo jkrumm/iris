@@ -88,6 +88,8 @@ extension Theme.Spacing {
   /// Microphone") and cuts a longer one in the middle at `panelMicNameMax`; the level bars take the slack.
   public static let panelWidth: CGFloat = 430
   public static let panelMicNameMax: CGFloat = 170
+  /// The cut of the microphone name while the model chip sits beside it: the chip takes about 90 pt of the row.
+  public static let panelMicNameMaxWithPreset: CGFloat = 90
   /// `.panel` radius 28: half the one-row height (a capsule); a failure message keeps the same corner.
   public static let panelRadius: CGFloat = 28
   /// `.panel` padding 10 / 10, gap 8 between its children.

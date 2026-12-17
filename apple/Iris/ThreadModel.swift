@@ -57,7 +57,9 @@ final class ThreadModel {
   @ObservationIgnored private var live = LiveTurns()
 
   private let client: any APIClient
-  private let sendText: (_ text: String, _ threadID: String) async -> TypedReplyResult
+  private let sendText: (_ text: String, _ threadID: String, _ preset: String?) async -> TypedReplyResult
+  /// The presets of the connected server; `nil` leaves the reply bar without a chip.
+  @ObservationIgnored private let presets: PresetStore?
   private let toastDuration: Duration
   private let heldReplies: HeldReplyQueue
   private let logger = Logger(subsystem: "com.jkrumm.iris", category: "thread")
@@ -69,7 +71,8 @@ final class ThreadModel {
 
   init(
     memo: Memo, client: any APIClient, voice: any VoiceReplyCapture,
-    sendText: @escaping (_ text: String, _ threadID: String) async -> TypedReplyResult,
+    sendText: @escaping (_ text: String, _ threadID: String, _ preset: String?) async -> TypedReplyResult,
+    presets: PresetStore? = nil,
     now: @escaping () -> Date = { Date() }, toastDuration: Duration = .seconds(4),
     sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
     heldReplies: HeldReplyQueue? = nil, askAnswers: any PendingAskAnswerStore = InMemoryPendingAskAnswerStore()
@@ -78,8 +81,10 @@ final class ThreadModel {
     asks = ConversationAsks(api: client, store: askAnswers, now: { Date() })
     self.client = client
     self.sendText = sendText
+    self.presets = presets
     self.toastDuration = toastDuration
-    self.heldReplies = heldReplies ?? HeldReplyQueue(client: client, sendText: sendText, sleep: sleep)
+    self.heldReplies =
+      heldReplies ?? HeldReplyQueue(client: client, sendText: sendText, sleep: sleep)
     toastTimer = ExpiryTimer(sleep: sleep)
     replyBar = ReplyBarModel(voice: voice, now: now)
     replyBar.onNotice = { [weak self] notice in self?.show(notice) }
@@ -110,7 +115,7 @@ final class ThreadModel {
     guard let text = held else { return }
     held = nil
     rebuild()
-    heldReplies.hand(text, anchor: anchor)
+    heldReplies.hand(text, anchor: anchor, preset: wirePreset)
   }
 
   var title: String { detail?.thread.title ?? anchor.rowHeadline }
@@ -277,6 +282,40 @@ final class ThreadModel {
     await send(text, threadID: id)
   }
 
+  // MARK: Preset
+
+  /// The presets of the server, empty for one without presets (no chip).
+  var presetCatalog: PresetCatalog { presets?.catalog ?? PresetCatalog() }
+
+  /// The preset the server runs the next reply on when it is given none: the newest live memo's (a turn still queued or running
+  /// counts), else the thread's (`presetFor` in `server/src/memo/service.ts`).
+  private var conversationPreset: String? {
+    memos.last(where: { !$0.isDeleted })?.preset ?? detail?.thread.preset
+  }
+
+  /// The preset the next reply runs on: the pick, else the conversation's own, else the default.
+  var shownPreset: ModelPreset? {
+    presetCatalog.shown(chosen: replyBar.chosenPreset, conversation: conversationPreset)
+  }
+
+  /// The menu of the reply bar.
+  var presetOptions: [PresetOption] {
+    presetCatalog.options(chosen: replyBar.chosenPreset, conversation: conversationPreset)
+  }
+
+  /// Whether the reply bar shows its chip without being asked: the conversation runs on something other than the default.
+  var showsPresetAlways: Bool { shownPreset.map { $0 != presetCatalog.defaultPreset } ?? false }
+
+  /// Whether the shown preset is above the default, which tints the chip.
+  var isPresetAboveDefault: Bool { shownPreset.map(presetCatalog.isAboveDefault) ?? false }
+
+  func choosePreset(_ id: String) {
+    replyBar.chosenPreset = id
+  }
+
+  /// What a reply carries: the pick if the server still has it, else nothing (the conversation keeps its own).
+  private var wirePreset: String? { presetCatalog.wireID(for: replyBar.chosenPreset) }
+
   // MARK: Typed reply
 
   /// Sends the draft: into the thread, or held while the first memo has none yet.
@@ -321,7 +360,7 @@ final class ThreadModel {
   }
 
   private func send(_ text: String, threadID: String) async {
-    switch await sendText(text, threadID) {
+    switch await sendText(text, threadID, wirePreset) {
     case .sent(let memo):
       didSend(memo)
       onSent(memo)
@@ -355,7 +394,7 @@ final class ThreadModel {
   /// Hold began. Voice needs a thread to bind the memo to, so it waits for ``threadID``.
   func beginVoice() {
     guard let threadID else { return }
-    replyBar.beginVoice(threadID: threadID)
+    replyBar.beginVoice(threadID: threadID, preset: wirePreset)
   }
 
   /// Hold ended; the memo the take became joins the thread and History.

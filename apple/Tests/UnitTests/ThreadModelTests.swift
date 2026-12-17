@@ -57,7 +57,8 @@ struct ThreadModelTests {
     sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
   ) -> ThreadModel {
     ThreadModel(
-      memo: anchor, client: client, voice: voice, sendText: { await sends.send($0, $1) }, now: now, sleep: sleep)
+      memo: anchor, client: client, voice: voice, sendText: { text, id, _ in await sends.send(text, id) }, now: now,
+      sleep: sleep)
   }
 
   /// A thread whose first memo `a` the screen is opened on.
@@ -81,6 +82,34 @@ struct ThreadModelTests {
     #expect(sends.sent.isEmpty)
     let request = AnswerAskRequest(option: nil, text: "Tomorrow")
     #expect(await client.calls.contains(.answerAsk(id: AskSamples.reply.id, request: request)))
+  }
+
+  // MARK: Model preset
+
+  @Test(
+    "the reply bar shows what the server runs the next reply on: the newest memo's preset, then the thread's, and a pick wins"
+  )
+  func conversationPreset() async {
+    let standard = ModelPreset(id: "standard", label: "Standard", detail: "Everyday", isDefault: true)
+    let thorough = ModelPreset(id: "thorough", label: "Thorough", detail: "Thinking longer")
+    var first = memo("a", age: 100, reply: "x")
+    first.preset = "standard"
+    var newest = memo("b", age: 10, state: .acted, reply: "y")
+    newest.preset = "thorough"
+    var thread = detail([first, newest])
+    thread.thread.preset = "standard"
+    await client.seed(thread)
+    let store = PresetStore(
+      client: client, cache: InMemoryPresetCache(PresetCatalog(items: [standard, thorough])))
+    let sends = Sends()
+    let model = ThreadModel(
+      memo: first, client: client, voice: UnavailableVoiceReplyCapture(),
+      sendText: { text, id, _ in await sends.send(text, id) }, presets: store, now: { MemoFactory.now })
+    await model.load()
+
+    #expect(model.shownPreset == thorough && model.showsPresetAlways, "a turn still running counts")
+    model.choosePreset("standard")
+    #expect(model.shownPreset == standard && !model.showsPresetAlways)
   }
 
   // MARK: Turns

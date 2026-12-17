@@ -56,6 +56,10 @@ final class RecordingPanelModel {
   private(set) var level: Float = 0
   private(set) var recentLevels: [Float] = []
   private(set) var microphones = Microphones()
+  /// The mode of the take that runs or starts; a Transcribe take has no model to pick.
+  private(set) var mode: MemoMode?
+  /// The preset the user picked for the take that runs; nil while none was (the server's default). Every take starts without one.
+  private(set) var preset: String?
   /// Told whenever the panel should appear or go (`true` = show).
   @ObservationIgnored var onVisibilityChange: ((Bool) -> Void)?
   /// Told every new phase (the device log's `mac.panel`).
@@ -68,6 +72,8 @@ final class RecordingPanelModel {
   @ObservationIgnored private let engine: any TakeEngine
   @ObservationIgnored private let permission: any MicrophonePermission
   @ObservationIgnored private let isConfigured: () -> Bool
+  /// The presets of the connected server; `nil` leaves the panel without a chip.
+  @ObservationIgnored private let presets: PresetStore?
   @ObservationIgnored private var work: Task<Void, Never>?
   @ObservationIgnored private var isBusy = false
   @ObservationIgnored private let startDeadline: Duration
@@ -90,11 +96,12 @@ final class RecordingPanelModel {
   ///   - permissionDeadline: the same for the permission prompt, longer: a first-run user reads the dialog.
   init(
     engine: any TakeEngine, permission: any MicrophonePermission, isConfigured: @escaping () -> Bool,
-    startDeadline: Duration = .seconds(15), permissionDeadline: Duration = .seconds(60)
+    startDeadline: Duration = .seconds(15), permissionDeadline: Duration = .seconds(60), presets: PresetStore? = nil
   ) {
     self.engine = engine
     self.permission = permission
     self.isConfigured = isConfigured
+    self.presets = presets
     self.startDeadline = startDeadline
     self.permissionDeadline = permissionDeadline
   }
@@ -102,6 +109,30 @@ final class RecordingPanelModel {
   var isVisible: Bool { phase != .idle }
   var isRecording: Bool {
     if case .recording = phase { true } else { false }
+  }
+
+  // MARK: Model preset
+
+  var presetCatalog: PresetCatalog { presets?.catalog ?? PresetCatalog() }
+
+  /// The chip is for a take Hermes answers while it records; a Transcribe take runs no model and a server without presets offers none.
+  var offersPreset: Bool { isRecording && mode != .transcribe && !presetCatalog.isEmpty }
+
+  var shownPreset: ModelPreset? { presetCatalog.shown(chosen: preset) }
+
+  var presetOptions: [PresetOption] { presetCatalog.options(chosen: preset) }
+
+  var isPresetAboveDefault: Bool { shownPreset.map(presetCatalog.isAboveDefault) ?? false }
+
+  /// Another model for the rest of the take. Queued, never dropped: the last pick is the one the user wants.
+  func select(preset id: String) {
+    guard isRecording else { return }
+    onCommand?("panel")
+    preset = id
+    enqueue { model in
+      guard model.isRecording else { return }
+      await model.engine.setPreset(id)
+    }
   }
 
   /// The running time at `date`; zero outside a take.
@@ -216,6 +247,8 @@ final class RecordingPanelModel {
       return
     }
     cancelRequested = false
+    self.mode = mode
+    preset = nil
     phase = .starting
     let access = permission.access
     if access == .denied {

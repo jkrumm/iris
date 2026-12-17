@@ -15,6 +15,8 @@ public struct ThreadReplyBar: View {
   private let onHoldBegan: () -> Void
   private let onHoldEnded: (_ cancelled: Bool) -> Void
   private let focusRequest: Int
+  private let presetChip: PresetChip?
+  private let showsPresetAlways: Bool
 
   @State private var began = false
   @State private var isCancelling = false
@@ -33,10 +35,13 @@ public struct ThreadReplyBar: View {
   ///   - isTextEnabled: `false` while a typed reply cannot go out (the thread has not loaded); the field and send are disabled.
   ///   - focusRequest: Counts requests to focus the reply field (keyboard up); the bar focuses it as soon as it is enabled. 0 asks for nothing.
   ///   - onSend: The send button, or return in the field. The app takes the draft from its model.
+  ///   - presetChip: The model of the next reply; `nil` for a server without presets. It shows while the bar is in use (a draft, the
+  ///     field in focus, a take) and always when `showsPresetAlways` is set: the conversation runs on something other than the default.
   public init(
     text: Binding<String>, holdStartedAt: Date?, isVoiceAvailable: Bool, isTextEnabled: Bool = true,
     onSend: @escaping () -> Void, onHoldBegan: @escaping () -> Void,
-    onHoldEnded: @escaping (_ cancelled: Bool) -> Void, focusRequest: Int = 0
+    onHoldEnded: @escaping (_ cancelled: Bool) -> Void, focusRequest: Int = 0, presetChip: PresetChip? = nil,
+    showsPresetAlways: Bool = false
   ) {
     _text = text
     self.holdStartedAt = holdStartedAt
@@ -46,6 +51,8 @@ public struct ThreadReplyBar: View {
     self.onHoldBegan = onHoldBegan
     self.onHoldEnded = onHoldEnded
     self.focusRequest = focusRequest
+    self.presetChip = presetChip
+    self.showsPresetAlways = showsPresetAlways
   }
 
   private var isRecording: Bool { holdStartedAt != nil }
@@ -54,23 +61,36 @@ public struct ThreadReplyBar: View {
   /// Text takes the mic and the lock's place; a take in progress wins, so the hold control never changes its place mid-gesture.
   private var showsSend: Bool { hasText && !isRecording }
 
+  /// Whether the preset chip is on the bar: the conversation's preset is not the default, or the bar is in use.
+  private var showsPresetChip: Bool {
+    presetChip != nil && (showsPresetAlways || hasText || isRecording || fieldFocused)
+  }
+
   public var body: some View {
-    GlassEffectContainer(spacing: Theme.Spacing.barGap) {
-      HStack(spacing: Theme.Spacing.barGap) {
-        if isLockedRecording {
-          lockedBar
-        } else {
-          if !isRecording { field }
-          if showsSend {
-            sendButton
+    VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+      if showsPresetChip, let presetChip {
+        presetChip
+          .padding(.horizontal, Theme.Spacing.sm)
+          .transition(.opacity)
+      }
+      GlassEffectContainer(spacing: Theme.Spacing.barGap) {
+        HStack(spacing: Theme.Spacing.barGap) {
+          if isLockedRecording {
+            lockedBar
           } else {
-            // One view in idle and while recording (only its width changes), so the running DragGesture is never torn down.
-            holdPill
-            if !isRecording { lockButton }
+            if !isRecording { field }
+            if showsSend {
+              sendButton
+            } else {
+              // One view in idle and while recording (only its width changes), so the running DragGesture is never torn down.
+              holdPill
+              if !isRecording { lockButton }
+            }
           }
         }
       }
     }
+    .animation(.snappy, value: showsPresetChip)
     .padding(.horizontal, Theme.Spacing.barInset)
     .padding(.vertical, Theme.Spacing.sm)
     .hidesRecordAccessory()

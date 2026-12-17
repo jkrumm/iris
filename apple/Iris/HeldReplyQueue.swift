@@ -18,6 +18,8 @@ final class HeldReplyQueue {
 
   private struct Entry {
     var text: String
+    /// The preset the user picked for the reply; the last pick of the held texts wins. `nil`: the conversation keeps its own.
+    var preset: String?
     var isDraft = false
     var follower: Task<Void, Never>?
   }
@@ -27,7 +29,7 @@ final class HeldReplyQueue {
 
   private var entries: [String: Entry] = [:]
   private let client: any APIClient
-  private let sendText: (_ text: String, _ threadID: String) async -> TypedReplyResult
+  private let sendText: (_ text: String, _ threadID: String, _ preset: String?) async -> TypedReplyResult
   private let sleep: @Sendable (Duration) async throws -> Void
   private let firstDelay: Duration
   private let maxDelay: Duration
@@ -36,7 +38,7 @@ final class HeldReplyQueue {
 
   init(
     client: any APIClient,
-    sendText: @escaping (_ text: String, _ threadID: String) async -> TypedReplyResult,
+    sendText: @escaping (_ text: String, _ threadID: String, _ preset: String?) async -> TypedReplyResult,
     sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
     firstDelay: Duration = .seconds(2), maxDelay: Duration = .seconds(30), giveUpAfter: Duration = .seconds(30 * 60)
   ) {
@@ -49,11 +51,12 @@ final class HeldReplyQueue {
   }
 
   /// The screen went away holding `text` for `anchor`: keep it and follow the memo until it has a thread.
-  func hand(_ text: String, anchor: Memo) {
+  func hand(_ text: String, anchor: Memo, preset: String? = nil) {
     let id = anchor.id
     var entry = entries[id] ?? Entry(text: "")
     entry.follower?.cancel()
     entry.text = entry.text.isEmpty ? text : entry.text + "\n" + text
+    entry.preset = preset ?? entry.preset
     entry.isDraft = false
     entry.follower = Task { [weak self] in await self?.follow(anchorID: id) }
     entries[id] = entry
@@ -103,13 +106,13 @@ final class HeldReplyQueue {
   /// Sends the reply into the thread. The entry leaves the table first, so a screen that opens meanwhile cannot send it twice.
   private func deliver(anchorID: String, threadID: String) async {
     guard let entry = entries.removeValue(forKey: anchorID) else { return }
-    switch await sendText(entry.text, threadID) {
+    switch await sendText(entry.text, threadID, entry.preset) {
     case .sent(let memo):
       onSent(memo)
     case .queued:
       logger.info("held reply for memo \(anchorID, privacy: .public) went to the outbox")
     case .failed:
-      entries[anchorID] = Entry(text: entry.text, isDraft: true)
+      entries[anchorID] = Entry(text: entry.text, preset: entry.preset, isDraft: true)
       logger.error("held reply for memo \(anchorID, privacy: .public) could not be sent")
     }
   }

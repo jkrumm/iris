@@ -38,9 +38,13 @@ nonisolated final class ObservedSegmentUploader: SegmentUploader {
   }
 
   func complete(memoID: MemoID, segmentCount: Int) async throws {
+    try await complete(memoID: memoID, segmentCount: segmentCount, preset: nil)
+  }
+
+  func complete(memoID: MemoID, segmentCount: Int, preset: String?) async throws {
     let started = ContinuousClock.now
     do {
-      try await base.complete(memoID: memoID, segmentCount: segmentCount)
+      try await base.complete(memoID: memoID, segmentCount: segmentCount, preset: preset)
       report("outbox.complete.sent", memoID, started, ["segment_count": .int(segmentCount)])
     } catch {
       report("outbox.complete.sent", memoID, started, ["segment_count": .int(segmentCount)], error)

@@ -50,7 +50,7 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture {
       try await session.start(
         TakeRequest(
           mode: request.mode.rawValue, threadID: request.threadId, holdToTalk: true,
-          title: String(localized: "Voice reply", comment: "Outbox row of a recorded reply")))
+          title: String(localized: "Voice reply", comment: "Outbox row of a recorded reply"), preset: request.preset))
     } catch {
       await release(mine)
       throw error

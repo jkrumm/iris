@@ -16,10 +16,12 @@ struct HeldReplyQueueTests {
   /// What the typed path was asked to send, and how it answers.
   final class Sends {
     var sent: [String] = []
+    var presets: [String?] = []
     var result: TypedReplyResult = .queued
 
-    func send(_ text: String, _ threadID: String) async -> TypedReplyResult {
+    func send(_ text: String, _ threadID: String, _ preset: String? = nil) async -> TypedReplyResult {
       sent.append("\(threadID):\(text)")
+      presets.append(preset)
       return result
     }
   }
@@ -30,7 +32,7 @@ struct HeldReplyQueueTests {
 
   private func queue() -> HeldReplyQueue {
     let queue = HeldReplyQueue(
-      client: client, sendText: { [sends] in await sends.send($0, $1) },
+      client: client, sendText: { [sends] in await sends.send($0, $1, $2) },
       sleep: { [timers] in try await timers.sleep($0) })
     queue.onSent = { [sent] in sent.ids.append($0.id) }
     return queue
@@ -79,6 +81,22 @@ struct HeldReplyQueueTests {
     #expect(queue.reclaim(anchorID: "p") == nil)
   }
 
+  @Test("a pick made before the reply was handed over goes with it")
+  func handedOverReplyKeepsItsPreset() async {
+    let queue = queue()
+    let anchor = await preAct()
+    sends.result = .queued
+
+    queue.hand("hello", anchor: anchor, preset: "smart")
+    await client.seed(MemoDetail(memo: MemoFactory.memo("p", state: .notified, typed: true, threadId: "t"), steps: []))
+    await timers.waitForSleeps(1)
+    timers.fire(0)
+    #expect(await timers.until { !sends.sent.isEmpty })
+    await timers.settle()
+
+    #expect(sends.sent == ["t:hello"] && sends.presets == ["smart"])
+  }
+
   @Test("the poll backs off from two seconds, doubling to thirty")
   func backoff() async {
     let queue = queue()
@@ -123,7 +141,7 @@ struct HeldReplyQueueTests {
     #expect(sends.sent.isEmpty)
     let thread = ThreadModel(
       memo: anchor, client: client, voice: UnavailableVoiceReplyCapture(),
-      sendText: { [sends] in await sends.send($0, $1) }, now: { MemoFactory.now }, heldReplies: queue)
+      sendText: { [sends] text, id, _ in await sends.send(text, id) }, now: { MemoFactory.now }, heldReplies: queue)
     #expect(thread.replyBar.draft == "hello")
     #expect(thread.failure != nil)
     #expect(!thread.turns.contains { $0.id.hasPrefix("held.") })
@@ -151,7 +169,7 @@ struct HeldReplyQueueTests {
     let anchor = await preAct()
     let first = ThreadModel(
       memo: anchor, client: client, voice: UnavailableVoiceReplyCapture(),
-      sendText: { [sends] in await sends.send($0, $1) }, now: { MemoFactory.now }, heldReplies: queue)
+      sendText: { [sends] text, id, _ in await sends.send(text, id) }, now: { MemoFactory.now }, heldReplies: queue)
     first.replyBar.draft = "hello"
     await first.sendDraft()
     #expect(first.turns.contains { $0.id == "held.user" })
@@ -162,7 +180,7 @@ struct HeldReplyQueueTests {
 
     let second = ThreadModel(
       memo: anchor, client: client, voice: UnavailableVoiceReplyCapture(),
-      sendText: { [sends] in await sends.send($0, $1) }, now: { MemoFactory.now }, heldReplies: queue)
+      sendText: { [sends] text, id, _ in await sends.send(text, id) }, now: { MemoFactory.now }, heldReplies: queue)
     #expect(second.turns.suffix(2).map(\.id) == ["held.user", "held.pending"])
     #expect(second.failure == nil)
   }

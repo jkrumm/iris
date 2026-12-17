@@ -154,10 +154,13 @@ public struct OutboxItem: Sendable, Equatable, Codable {
   /// server it waits in the queue, and goes out when the first one is configured again. `nil` for an item queued before the
   /// binding existed, or by an uploader that does not know its server: it goes to whichever server is configured.
   public var serverKey: String?
+  /// The model preset the memo asks for, a preset id of the server; `nil` leaves it to the server. A take can change it until it is
+  /// finished; `create` sends it, and `complete` sends the last one.
+  public var preset: String?
 
   public init(
     memoID: MemoID, kind: OutboxItemKind, mode: String, threadID: String? = nil, startedAt: Date, queuedAt: Date,
-    title: String, serverKey: String? = nil
+    title: String, serverKey: String? = nil, preset: String? = nil
   ) {
     self.memoID = memoID
     self.kind = kind
@@ -167,6 +170,7 @@ public struct OutboxItem: Sendable, Equatable, Codable {
     self.queuedAt = queuedAt
     self.title = title
     self.serverKey = serverKey
+    self.preset = preset
     create = .pending
     attempts = 0
     lastError = nil
@@ -188,6 +192,7 @@ public struct OutboxItem: Sendable, Equatable, Codable {
     attempts = try container.decode(Int.self, forKey: .attempts)
     lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
     serverKey = try container.decodeIfPresent(String.self, forKey: .serverKey)
+    preset = try container.decodeIfPresent(String.self, forKey: .preset)
     // Only a create that was never handed out is known not to have landed: a stalled one may have been refused or may have
     // run out of attempts after the server made the memo, and a pending one with failures behind it was sent before.
     let sentBefore =

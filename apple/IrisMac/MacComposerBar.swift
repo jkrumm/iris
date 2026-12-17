@@ -19,6 +19,7 @@ struct MacComposerBar: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.hair) {
       notes
+      presetRow
       HStack(alignment: .bottom, spacing: Theme.Spacing.macComposerGap) {
         microphone
         field
@@ -32,6 +33,7 @@ struct MacComposerBar: View {
     .background(Theme.Surface.background)
     .overlay(alignment: .top) { Divider().overlay(Theme.Surface.hairline) }
     .task { focused = true }
+    .onChange(of: conversationPreset, initial: true) { model.conversationPreset = conversationPreset }
     .onChange(of: focusRequest) { focused = true }
     .background {
       // Command-L: the keyboard goes to the field from anywhere in the window.
@@ -41,6 +43,25 @@ struct MacComposerBar: View {
         .accessibilityHidden(true)
     }
     .accessibilityIdentifier("mac.composer")
+  }
+
+  // MARK: Model
+
+  /// What the server runs the next reply on when none is sent: the newest live memo's preset (a turn still queued or running counts),
+  /// else the thread's.
+  private var conversationPreset: String? {
+    let newest = conversation?.thread?.memos.last(where: { !$0.isDeleted }) ?? conversation?.memo
+    return newest?.preset ?? conversation?.thread?.thread.preset
+  }
+
+  /// The model of the memo, above the field. It applies to Hermes only: Transcribe runs no model, and a server without presets
+  /// offers none.
+  @ViewBuilder private var presetRow: some View {
+    if model.offersPreset, let current = model.shownPreset {
+      PresetChip(
+        current: current, options: model.presetOptions, isAboveDefault: model.isPresetAboveDefault, style: .mac,
+        identifier: "mac.composer.preset", onSelect: { model.chosenPreset = $0 })
+    }
   }
 
   // MARK: Field

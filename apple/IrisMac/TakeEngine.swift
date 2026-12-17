@@ -38,9 +38,14 @@ protocol TakeEngine: Sendable {
   /// Drops the take: nothing is sent, its memo is deleted when the server already has it.
   func cancel() async
   func select(microphone uid: String) async throws
+  /// Changes the model preset of the take that runs; it is saved with the take (`nil` leaves it to the server).
+  func setPreset(_ preset: String?) async
 }
 
 extension TakeEngine {
+  /// An engine with no presets to offer keeps what it does.
+  func setPreset(_ preset: String?) async {}
+
   /// A take that starts a conversation of its own.
   func start(mode: MemoMode) async throws -> Date { try await start(mode: mode, threadID: nil) }
 }
@@ -155,6 +160,10 @@ final class CaptureTakeEngine: TakeEngine {
     try await stack.session().switchInput(to: uid)
   }
 
+  func setPreset(_ preset: String?) async {
+    await (try? await stack.session())?.setPreset(preset)
+  }
+
   private func restoreInput() async {
     do {
       try await routes.setPreferredInput(uid: nil)
@@ -188,6 +197,7 @@ final class FakeTakeEngine: TakeEngine, @unchecked Sendable {
     var calls: [String] = []
     var startedModes: [MemoMode] = []
     var startedThreadIDs: [String?] = []
+    var presets: [String?] = []
   }
 
   init() {}
@@ -197,6 +207,9 @@ final class FakeTakeEngine: TakeEngine, @unchecked Sendable {
 
   /// The mode of each `start`, in order.
   var startedModes: [MemoMode] { lock.withLock { state.startedModes } }
+
+  /// The preset of each `setPreset`, in order.
+  var presets: [String?] { lock.withLock { state.presets } }
 
   /// The thread each `start` was bound to, in order (nil: a take of its own).
   var startedThreadIDs: [String?] { lock.withLock { state.startedThreadIDs } }
@@ -262,6 +275,13 @@ final class FakeTakeEngine: TakeEngine, @unchecked Sendable {
     lock.withLock {
       state.calls.append("cancel")
       state.running = false
+    }
+  }
+
+  func setPreset(_ preset: String?) async {
+    lock.withLock {
+      state.calls.append("preset:\(preset ?? "-")")
+      state.presets.append(preset)
     }
   }
 

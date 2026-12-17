@@ -90,6 +90,7 @@ nonisolated final class ReconfigurableAPIClient: APIClient {
   func pins() async throws -> PinList { try await current().pins() }
   func artifacts(_ query: ListArtifactsQuery) async throws -> ArtifactList { try await current().artifacts(query) }
   func pin(key: String) async throws -> Pin { try await current().pin(key: key) }
+  func presets() async throws -> PresetList { try await current().presets() }
 
   func events() -> AsyncThrowingStream<ServerEvent, any Error> {
     do {

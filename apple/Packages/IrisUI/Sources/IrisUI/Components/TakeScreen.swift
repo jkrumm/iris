@@ -40,6 +40,7 @@ public struct TakeScreen: View {
   private let levels: [Float]
   private let notice: String?
   private let preview: LiveTranscriptText?
+  private let presetChip: PresetChip?
   private let labels: TakeScreenLabels
   private let onMinimize: () -> Void
   private let onPickInput: () -> Void
@@ -49,7 +50,7 @@ public struct TakeScreen: View {
 
   public init(
     isPaused: Bool, start: Date, frozenAt: Date? = nil, modeLabel: String, inputName: String?, levels: [Float],
-    notice: String? = nil, preview: LiveTranscriptText? = nil, labels: TakeScreenLabels,
+    notice: String? = nil, preview: LiveTranscriptText? = nil, presetChip: PresetChip? = nil, labels: TakeScreenLabels,
     onMinimize: @escaping () -> Void,
     onPickInput: @escaping () -> Void, onTogglePause: @escaping () -> Void, onStop: @escaping () -> Void,
     onDiscard: @escaping () -> Void
@@ -62,6 +63,7 @@ public struct TakeScreen: View {
     self.levels = levels
     self.notice = notice
     self.preview = preview
+    self.presetChip = presetChip
     self.labels = labels
     self.onMinimize = onMinimize
     self.onPickInput = onPickInput
@@ -99,7 +101,7 @@ public struct TakeScreen: View {
       }
       Spacer(minLength: Theme.Spacing.xl)
       VStack(spacing: Theme.Spacing.gutter) {
-        microphoneButton
+        inputRow
         VStack(spacing: Theme.Spacing.lg) {
           controls
           Text(verbatim: labels.hint)
@@ -151,6 +153,15 @@ public struct TakeScreen: View {
         .accessibilityIdentifier("take.minimize")
         Spacer()
       }
+    }
+  }
+
+  /// The microphone and, beside it, the model of the take. The chip keeps its width and the microphone's name gives way, so a long
+  /// name never pushes the chip off the screen.
+  private var inputRow: some View {
+    HStack(spacing: Theme.Spacing.sm) {
+      microphoneButton
+      if let presetChip { presetChip.layoutPriority(1) }
     }
   }
 

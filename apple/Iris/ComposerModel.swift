@@ -22,23 +22,57 @@ struct ComposerRequest: Identifiable, Equatable {
 final class ComposerModel {
   var text = ""
   let threadId: String?
+  /// The preset the user picked, a preset id; `nil` leaves it to the server (the default for a new memo, the conversation's for a
+  /// reply). A composer is one send, so the next one starts at the default again.
+  var chosenPreset: String?
+  /// The preset the conversation runs on (a reply's composer); the owner of the screen sets it from the thread it shows.
+  var conversationPreset: String?
   private(set) var isSending = false
   /// Why the last send was refused (the outbox could not be opened, or the server said no for good); the text stays. Cleared
   /// by the next send.
   private(set) var failure: String?
 
   private let outbox: OutboxService
+  /// The presets of the connected server; `nil` leaves the composer without a chip.
+  private let presets: PresetStore?
   private let now: () -> Date
   private let makeID: () -> MemoID
 
   init(
-    request: ComposerRequest, outbox: OutboxService, now: @escaping () -> Date = { Date() },
+    request: ComposerRequest, outbox: OutboxService, presets: PresetStore? = nil,
+    now: @escaping () -> Date = { Date() },
     makeID: @escaping () -> MemoID = { MemoID() }
   ) {
     threadId = request.threadId
     self.outbox = outbox
+    self.presets = presets
     self.now = now
     self.makeID = makeID
+  }
+
+  /// The presets of the server, empty for one without presets (no chip).
+  var presetCatalog: PresetCatalog { presets?.catalog ?? PresetCatalog() }
+
+  /// The preset the memo runs on if sent now.
+  var shownPreset: ModelPreset? { presetCatalog.shown(chosen: chosenPreset, conversation: conversationPreset) }
+
+  var presetOptions: [PresetOption] { presetCatalog.options(chosen: chosenPreset, conversation: conversationPreset) }
+
+  var isPresetAboveDefault: Bool { shownPreset.map(presetCatalog.isAboveDefault) ?? false }
+
+  /// The chip is for a memo Hermes answers: a Transcribe memo runs no model, and a server without presets offers none.
+  var offersPreset: Bool { !presetCatalog.isEmpty }
+
+  /// Asks the server for its presets again (the sheet opened): a cached list may be old.
+  func refreshPresets() async {
+    await presets?.refresh()
+  }
+
+  /// What the request carries. A composer built without presets (a reply's sender, which was handed the id already) sends the id as
+  /// it is; one with presets drops an id the server no longer has.
+  private var wirePreset: String? {
+    guard let presets else { return chosenPreset }
+    return presets.catalog.wireID(for: chosenPreset)
   }
 
   /// A reply into a thread continues through Hermes only (the server refuses `threadId` with Transcribe).
@@ -64,7 +98,8 @@ final class ComposerModel {
     failure = nil
     defer { isSending = false }
     let submission = TextSubmission(
-      id: makeID(), mode: mode, text: trimmedText, threadId: threadId, startedAt: now())
+      id: makeID(), mode: mode, text: trimmedText, threadId: threadId, startedAt: now(),
+      preset: mode == .transcribe ? nil : wirePreset)
     let outcome = await outbox.submitText(submission)
     switch outcome {
     case .refused:
@@ -79,6 +114,8 @@ final class ComposerModel {
         comment: "Composer error when the server refused the memo for good")
       return nil
     case .sent, .queued:
+      // The next new memo starts at the default again; a reply keeps its pick, which is the conversation's preset from now on.
+      if threadId == nil { chosenPreset = nil }
       return outcome
     }
   }

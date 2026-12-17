@@ -114,6 +114,14 @@ public struct OutboxStateMachine: Sendable {
     return true
   }
 
+  /// Replaces the preset of a queued item. `false` when there is none, or its memo has been completed.
+  @discardableResult
+  public mutating func setPreset(_ preset: String?, for memoID: MemoID) -> Bool {
+    guard items[memoID] != nil, !completedMemos.contains(memoID) else { return false }
+    items[memoID]?.preset = preset
+    return true
+  }
+
   /// Lets a withheld item go out.
   public mutating func release(_ memoID: MemoID) {
     withheld.remove(memoID)

@@ -49,11 +49,11 @@ struct MacMemoDetailsPopover: View {
 
   @ViewBuilder private var page: some View {
     if selectedID == model.memoID {
-      MacMemoDetailsPage(model: model, refreshToken: nil)
+      MacMemoDetailsPage(model: model, presets: root.presets, refreshToken: nil)
     } else if let memo = memos.first(where: { $0.id == selectedID }) {
       BuiltOnce(make: { root.detailsModel(for: memo) }) { other in
         // Reloads on the window's revision of the memo, as the iPhone's sheet does.
-        MacMemoDetailsPage(model: other, refreshToken: root.windowHistory.revision(of: memo.id))
+        MacMemoDetailsPage(model: other, presets: root.presets, refreshToken: root.windowHistory.revision(of: memo.id))
       }
       .id(memo.id)
     }
@@ -96,6 +96,7 @@ struct MacMemoDetailsPopover: View {
 /// One memo's page: the kind chip and meta line, the error of a failed memo, then the shared Details.
 private struct MacMemoDetailsPage: View {
   let model: MacMemoDetailModel
+  let presets: PresetStore
   /// The pane loads the memo it shows (`nil`); the popover loads every other one, again whenever this changes.
   let refreshToken: Int?
 
@@ -149,7 +150,7 @@ private struct MacMemoDetailsPage: View {
     MemoDetailsContent(
       rows: model.rows(now: now), totalValue: model.totalValue(now: now) ?? "", copyRows: copyRows(memo),
       tools: memo.actions, memoID: memo.id, threadID: memo.threadId, device: memo.device,
-      segmentCount: memo.segmentCount,
+      segmentCount: memo.segmentCount, presetLabel: presets.catalog.name(of: memo.preset),
       onRetry: { id in
         guard let step = MemoStep(rawValue: id) else { return }
         Task { await model.retry(from: step) }

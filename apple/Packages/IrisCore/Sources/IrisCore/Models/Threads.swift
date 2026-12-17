@@ -12,18 +12,24 @@ public struct MemoThread: Codable, Hashable, Sendable, Identifiable {
   public var createdAt: Date
   public var updatedAt: Date
   public var lastMemoId: String?
+  /// The preset of the thread's latest turn, the one its conversation runs on now; omitted (never `null`) until a turn ran on one.
+  public var preset: String?
 
-  public init(id: String, kind: String, title: String, createdAt: Date, updatedAt: Date, lastMemoId: String? = nil) {
+  public init(
+    id: String, kind: String, title: String, createdAt: Date, updatedAt: Date, lastMemoId: String? = nil,
+    preset: String? = nil
+  ) {
     self.id = id
     self.kind = kind
     self.title = title
     self.createdAt = createdAt
     self.updatedAt = updatedAt
     self.lastMemoId = lastMemoId
+    self.preset = preset
   }
 
   private enum CodingKeys: String, CodingKey {
-    case id, kind, title, createdAt, updatedAt, lastMemoId
+    case id, kind, title, createdAt, updatedAt, lastMemoId, preset
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -34,6 +40,7 @@ public struct MemoThread: Codable, Hashable, Sendable, Identifiable {
     try container.encode(createdAt, forKey: .createdAt)
     try container.encode(updatedAt, forKey: .updatedAt)
     try container.encode(lastMemoId, forKey: .lastMemoId)
+    try container.encodeIfPresent(preset, forKey: .preset)
   }
 }
 

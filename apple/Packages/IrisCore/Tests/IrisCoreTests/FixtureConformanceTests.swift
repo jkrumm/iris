@@ -69,6 +69,7 @@ let fixtureTypes: [String: RoundTrip] = [
   "pins.detail.response": roundTrip(Pin.self),
   "pins.list.response": roundTrip(PinList.self),
   "pins.put.response": roundTrip(Pin.self),
+  "presets.list.response": roundTrip(PresetList.self),
   "push.alert": roundTrip(PushAlert.self),
   "push.ask": roundTrip(PushAsk.self),
   "push.ask-closed": roundTrip(PushAskClosed.self),
@@ -88,12 +89,11 @@ let fixtureTypes: [String: RoundTrip] = [
 /// - `notify.*` (`POST /v1/notify`): server-only, sent by agents, never by an app.
 /// - `asks.create.request`, `asks.outcome.request` and `pins.put.request` (`POST /v1/asks`, `POST /v1/asks/:id/outcome`, `PUT /v1/pins/:key`):
 ///   sent by agents, never by an app. `asks.detail.query` is the agents' long poll; the app learns of an answer from `ask.updated`.
-/// - `presets.list.response` (`GET /v1/presets`): no Swift type yet; the preset picker (row ia-app-presets) maps it here when it decodes it, together with the `preset` field of the memo, thread and request types.
 /// - `uploads.*` (`POST /v1/uploads`): sent by agents that put images into documents; no app uploads yet.
 let decodedElsewhere: Set<String> = [
   "telemetry.request", "telemetry.response", "notify.request", "notify.response",
   "asks.create.request", "asks.detail.query", "asks.outcome.request", "pins.put.request",
-  "uploads.create.response", "presets.list.response",
+  "uploads.create.response",
 ]
 
 @Suite("Contract fixtures")
