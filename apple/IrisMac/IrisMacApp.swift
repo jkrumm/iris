@@ -144,10 +144,33 @@ private struct MenuBarLabel: View {
   @ViewBuilder private var icon: some View {
     if root.recording.isRecording {
       Image(nsImage: Self.recordingIcon)
+    } else if root.hasOpenAsk {
+      Image(nsImage: Self.askIcon)
     } else {
       Image(systemName: "waveform")
     }
   }
+
+  /// The waveform with a small dot at its corner while a question is open. A template like the plain icon, so the menu bar tints
+  /// it for light, dark and a busy wallpaper; a ring cut out around the dot keeps it apart from the waveform.
+  private static let askIcon: NSImage = {
+    let symbol = NSImage(systemSymbolName: "waveform", accessibilityDescription: nil)
+    let size = NSSize(width: (symbol?.size.width ?? 18) + 2, height: 18)
+    let image = NSImage(size: size, flipped: false) { rect in
+      symbol?.draw(
+        at: NSPoint(x: 0, y: (rect.height - (symbol?.size.height ?? 0)) / 2), from: .zero, operation: .sourceOver,
+        fraction: 1)
+      let dot = NSRect(x: rect.width - 7, y: rect.height - 7, width: 7, height: 7)
+      NSGraphicsContext.current?.compositingOperation = .clear
+      NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
+      NSGraphicsContext.current?.compositingOperation = .sourceOver
+      NSColor.black.setFill()
+      NSBezierPath(ovalIn: dot).fill()
+      return true
+    }
+    image.isTemplate = true
+    return image
+  }()
 
   private static let recordingIcon: NSImage = {
     let size = NSSize(width: 26, height: 18)
@@ -167,7 +190,11 @@ private struct MenuBarLabel: View {
 
   var body: some View {
     icon
-      .accessibilityLabel(String(localized: "Iris", comment: "Menu bar item title"))
+      .accessibilityLabel(
+        root.hasOpenAsk
+          ? String(localized: "Iris, a question is waiting", comment: "Menu bar item title while a question is open")
+          : String(localized: "Iris", comment: "Menu bar item title")
+      )
       .task {
         guard root.needsOnboarding else { return }
         root.showOnboarding(source: "launch")

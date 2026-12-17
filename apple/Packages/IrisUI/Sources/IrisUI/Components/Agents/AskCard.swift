@@ -8,14 +8,17 @@ public struct AskCard: View {
   private let showsSender: Bool
   private let onOwnAnswer: (() -> Void)?
   private let onDictate: (() -> Void)?
+  private let showsKeys: Bool
 
   /// `onDictate` is the microphone of the "own answer" line; `nil` leaves it out (a screen without voice capture). The rest
   /// is as in `AskCardContent`.
   public init(
-    model: AskCardModel, showsSender: Bool = true, onOwnAnswer: (() -> Void)? = nil, onDictate: (() -> Void)? = nil
+    model: AskCardModel, showsSender: Bool = true, showsKeys: Bool = false, onOwnAnswer: (() -> Void)? = nil,
+    onDictate: (() -> Void)? = nil
   ) {
     self.model = model
     self.showsSender = showsSender
+    self.showsKeys = showsKeys
     self.onOwnAnswer = onOwnAnswer
     self.onDictate = onDictate
   }
@@ -27,7 +30,7 @@ public struct AskCard: View {
         onChoose: { id in Task { await model.choose(id) } },
         onCancelConfirmation: { model.cancelConfirmation() },
         onSend: { text in Task { await model.send(text: text) } },
-        onDictate: onDictate, showsSender: showsSender, onOwnAnswer: onOwnAnswer)
+        onDictate: onDictate, showsSender: showsSender, showsKeys: showsKeys, onOwnAnswer: onOwnAnswer)
     }
     .task { await model.load() }
   }
@@ -49,6 +52,7 @@ public struct AskCardContent: View {
   private let onSend: (String) -> Void
   private let onDictate: (() -> Void)?
   private let showsSender: Bool
+  private let showsKeys: Bool
   private let onOwnAnswer: (() -> Void)?
 
   @Environment(\.locale) private var locale
@@ -58,14 +62,16 @@ public struct AskCardContent: View {
   @FocusState private var isFocused: Bool
 
   /// `showsSender: false` is the card inside a conversation: no sender line, and no age on the folded line (the turn has its
-  /// time). `onOwnAnswer` replaces the card's own field: "Own answer" then goes to the screen's text field.
+  /// time). `onOwnAnswer` replaces the card's own field: "Own answer" then goes to the screen's text field. `showsKeys` marks
+  /// the first `Ask.keyedOptionLimit` options with their number key (the Mac window).
   public init(
     ask: Ask, phase: AskCardPhase, lostRace: Bool = false, wasRefused: Bool = false, now: Date = Date(),
     onChoose: @escaping (String) -> Void = { _ in }, onCancelConfirmation: @escaping () -> Void = {},
     onSend: @escaping (String) -> Void = { _ in }, onDictate: (() -> Void)? = nil, showsSender: Bool = true,
-    onOwnAnswer: (() -> Void)? = nil
+    showsKeys: Bool = false, onOwnAnswer: (() -> Void)? = nil
   ) {
     self.showsSender = showsSender
+    self.showsKeys = showsKeys
     self.onOwnAnswer = onOwnAnswer
     self.ask = ask
     self.phase = phase
@@ -133,9 +139,12 @@ public struct AskCardContent: View {
 
   private var options: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.optionGap) {
-      ForEach(ask.options) { option in
+      ForEach(Array(ask.options.enumerated()), id: \.element.id) { position, option in
         VStack(alignment: .leading, spacing: Theme.Spacing.optionGap) {
-          AskOptionButton(option: option, presentation: presentation(of: option)) { onChoose(option.id) }
+          AskOptionButton(
+            option: option, presentation: presentation(of: option),
+            keyHint: showsKeys && position < Ask.keyedOptionLimit ? position + 1 : nil
+          ) { onChoose(option.id) }
           if case .confirming(let confirming) = phase, confirming == option.id {
             Button(action: onCancelConfirmation) {
               Text("Cancel", bundle: #bundle, comment: "Backs out of a destructive answer that asked for confirmation")

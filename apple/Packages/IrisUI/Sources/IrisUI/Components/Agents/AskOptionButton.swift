@@ -19,11 +19,16 @@ public struct AskOptionButton: View {
 
   private let option: AskOption
   private let presentation: Presentation
+  private let keyHint: Int?
   private let action: () -> Void
 
-  public init(option: AskOption, presentation: Presentation = .idle, action: @escaping () -> Void) {
+  /// `keyHint` is the number key that picks this option (the Mac window); it shows at the row's end.
+  public init(
+    option: AskOption, presentation: Presentation = .idle, keyHint: Int? = nil, action: @escaping () -> Void
+  ) {
     self.option = option
     self.presentation = presentation
+    self.keyHint = keyHint
     self.action = action
   }
 
@@ -49,6 +54,7 @@ public struct AskOptionButton: View {
         labels
         Spacer(minLength: 0)
         trailing
+        if let keyHint { keyCap(keyHint) }
       }
       .padding(.horizontal, Theme.Spacing.inset)
       .padding(.vertical, Theme.Spacing.cozy)
@@ -124,6 +130,21 @@ public struct AskOptionButton: View {
     case .idle, .confirming, .dimmed:
       EmptyView()
     }
+  }
+
+  /// The key that picks the option, as a small outlined cap.
+  private func keyCap(_ number: Int) -> some View {
+    Text(verbatim: "\(number)")
+      .themeFont(.footnote, weight: .semibold)
+      .monospacedDigit()
+      .foregroundStyle(foreground.opacity(0.85))
+      .frame(minWidth: Theme.Spacing.lg)
+      .padding(.vertical, Theme.Spacing.xs)
+      .overlay {
+        RoundedRectangle(cornerRadius: Theme.Radius.control / 2).strokeBorder(foreground.opacity(0.5), lineWidth: 1)
+      }
+      .accessibilityHidden(true)
+      .accessibilityIdentifier("ask.option.\(option.id).key")
   }
 
   private var recommendedWord: Text {

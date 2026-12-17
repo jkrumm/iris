@@ -9,6 +9,15 @@ struct MacSidebar: View {
 
   var body: some View {
     List(selection: $root.scope) {
+      Section {
+        row(
+          .agents, String(localized: "Agents", comment: "Sidebar item: questions and pinned cards from agents"),
+          "questionmark.bubble",
+          help: String(
+            localized: "Show the questions agents ask you and their pinned cards",
+            comment: "Tooltip of the sidebar's Agents"),
+          badge: root.agents.openCount > 0 ? root.agents.openCount.formatted() : nil)
+      }
       Section(String(localized: "Library", comment: "Sidebar section")) {
         row(
           .all, String(localized: "All memos", comment: "Sidebar item"), "tray.full",
@@ -47,7 +56,7 @@ struct MacSidebar: View {
             .macFont(.caption)
             .macRowInk(Theme.Ink.muted)
             .monospacedDigit()
-            .accessibilityIdentifier("mac.sidebar.favorites.count")
+            .accessibilityIdentifier("mac.sidebar.\(String(describing: scope)).count")
         }
       }
     } icon: {

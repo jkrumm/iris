@@ -97,6 +97,14 @@ final class MacCompositionRoot {
   private var reconnecting: Task<Void, Never>?
 
   let notifier: MemoNotifier
+  /// The open questions and the pins (`GET /v1/asks`, `/v1/pins`), kept current by the event stream whether or not a window is open:
+  /// the sidebar's count, the popover's card and the menu-bar dot read them. A connection change replaces it.
+  private(set) var agents: AgentsModel
+  /// Banners for the questions that open while the app runs, with the options as buttons.
+  let askNotifier: MacAskNotifier
+  /// Bumped to look at one ask in the Agents view (a clicked banner); `agentsFocusID` names it.
+  private(set) var agentsFocusRequest = 0
+  private(set) var agentsFocusID: String?
   /// The floating recording panel's state machine, and the controller that shows the panel for it.
   let recording: RecordingPanelModel
   let recordingPanel: RecordingPanelController
@@ -173,6 +181,7 @@ final class MacCompositionRoot {
     arguments: [String] = ProcessInfo.processInfo.arguments,
     credentials: (any CredentialStore)? = nil,
     poster: (any NotificationPoster)? = nil,
+    askPoster: (any AskNotificationPoster)? = nil,
     takeEngine: (any TakeEngine)? = nil,
     permission: (any MicrophonePermission)? = nil,
     hotkey: (any TakeHotkey)? = nil,
@@ -248,10 +257,14 @@ final class MacCompositionRoot {
     baseAPI = client
     history = Self.makeHistory(client: tapped, mode: mode, serverBox: serverBox)
     windowHistory = Self.makeHistory(client: client, mode: mode, serverBox: serverBox)
+    agents = Self.makeAgents(client: client, answers: askAnswers, mode: mode, serverBox: serverBox)
     let isFake = mode == .fake
     notifier = MemoNotifier(
       poster: poster ?? (isFake ? RecordingNotificationPoster() : UserNotificationPoster()),
       connectionID: Self.connectionID(for: isFake ? nil : self.credentials.load()), lookup: { _ in nil })
+    askNotifier = MacAskNotifier(
+      poster: askPoster ?? (isFake ? RecordingAskNotificationPoster() : UserAskNotificationPoster()),
+      connectionID: Self.connectionID(for: isFake ? nil : self.credentials.load()))
     let engine: any TakeEngine = takeEngine ?? capture?.engine ?? FakeTakeEngine()
     fakeTake = engine as? FakeTakeEngine
     recording = RecordingPanelModel(
@@ -318,6 +331,16 @@ final class MacCompositionRoot {
     return mode == .fake
       ? HistoryModel(client: client, serverKey: serverKey)
       : HistoryModel(client: client, hiddenStore: UserDefaultsHiddenMemoStore(), serverKey: serverKey)
+  }
+
+  private static func makeAgents(
+    client: any APIClient, answers: any PendingAskAnswerStore, mode: Mode, serverBox: ServerKeyBox
+  ) -> AgentsModel {
+    guard mode == .production else { return AgentsModel(client: client, answers: answers, server: serverBox.value) }
+    let support = URL.applicationSupportDirectory.appending(path: "Iris", directoryHint: .isDirectory)
+    return AgentsModel(
+      client: client, answers: answers, snapshots: AgentsSnapshotStore(url: support.appending(path: "agents.json")),
+      hiddenStore: UserDefaultsHiddenMemoStore(key: UserDefaultsHiddenMemoStore.pinsKey), server: serverBox.value)
   }
 
   /// What the outbox tells History, in the order it happened.
@@ -457,7 +480,8 @@ final class MacCompositionRoot {
     async let states: Void = followStates(of: memoStates)
     async let window: Void = followWindow(of: windowEvents)
     async let polling: Void = pollWhileDown(history.feed)
-    _ = await (list, events, returns, states, window, polling)
+    async let questions: Void = loadAgents()
+    _ = await (list, events, returns, states, window, polling, questions)
   }
 
   // MARK: Staying current
@@ -533,9 +557,11 @@ final class MacCompositionRoot {
   /// Installs the click handler that opens a memo from its notification banner. Production only: the fake never posts.
   func installNotificationClicks() {
     guard mode == .production, clickHandler == nil else { return }
-    let handler = NotificationClickHandler { [weak self] id, connection in
-      self?.openFromNotification(id, connection: connection)
-    }
+    let handler = NotificationClickHandler(
+      open: { [weak self] id, connection in self?.openFromNotification(id, connection: connection) },
+      ask: { [weak self] id, connection, response in
+        self?.answerFromNotification(askID: id, connection: connection, response: response)
+      })
     handler.install()
     clickHandler = handler
   }
@@ -547,16 +573,92 @@ final class MacCompositionRoot {
   }
 
   /// Shows `id` in the main window (`source`: `menu` or `notification`, for the device log). Selects the memo and asks the menu-bar label
-  /// to open (or raise) the window.
+  /// to open (or raise) the window. A memo is in the list, so the Agents view gives way to it.
   func show(_ id: String, source: String = "menu") {
+    if scope == .agents { scope = .all }
     selectedMemoID = id
     showMainWindow(source: source)
   }
 
   /// A fresh memo to type: the New memo page in the main window, which is opened or raised.
   func newMemo() {
+    if scope == .agents { scope = .all }
     selectedMemoID = nil
     showMainWindow(source: "new-memo")
+  }
+
+  // MARK: Agents
+
+  /// A question is open: the menu-bar icon carries a dot.
+  var hasOpenAsk: Bool { agents.openCount > 0 }
+
+  /// Opens (or raises) the main window on the Agents view; `askID` is the question to look at (a clicked banner).
+  func showAgents(focus askID: String? = nil, source: String = "menu") {
+    scope = .agents
+    if let askID {
+      agentsFocusID = askID
+      agentsFocusRequest += 1
+    }
+    showMainWindow(source: source)
+  }
+
+  /// The model of the artifact list (the Agents view's gallery) and what its viewer needs for an item.
+  func makeGallery() -> ArtifactGalleryModel { ArtifactGalleryModel(client: api) }
+
+  func viewerRequest(for item: ArtifactItem) async -> ArtifactViewerRequest? {
+    await ArtifactViewerLookup.request(for: item, api: api)
+  }
+
+  /// Both lists again, then the banners for what is newly open. A failed load keeps what is shown and announces nothing.
+  func loadAgents() async {
+    let current = agents
+    await current.load()
+    await reconcileAskBanners(of: current)
+  }
+
+  /// `ready`, `ask.updated` and `pin.updated` reload the lists; the load is a task of its own, so it never holds the window's
+  /// list back.
+  private func followAgents(_ event: ServerEvent) {
+    switch event {
+    case .ready, .askUpdated, .pinUpdated:
+      let current = agents
+      Task {
+        await current.handle(event)
+        await reconcileAskBanners(of: current)
+      }
+    default:
+      break
+    }
+  }
+
+  private func reconcileAskBanners(of model: AgentsModel) async {
+    guard model === agents, !model.isOffline, model.loadedAt != nil else { return }
+    await askNotifier.reconcile(open: model.cards.values.map(\.ask).filter { $0.state == .open })
+  }
+
+  /// A click on an ask banner: the body opens the ask in the Agents view, a button or the typed text answers it. A banner of
+  /// another connection (posted before a server switch) is ignored.
+  func answerFromNotification(askID: String, connection: String, response: MacAskResponse) {
+    guard connection == notifier.connectionID else { return }
+    switch response {
+    case .open:
+      showAgents(focus: askID, source: "notification")
+    case .answer(let choice):
+      Task {
+        let answerer = MacAskAnswerer(
+          client: { [self] in baseAPI }, store: askAnswers,
+          notify: { [askNotifier] notice, id in await askNotifier.notify(notice, askID: id) })
+        let result = await answerer.answer(askID: askID, choice: choice)
+        events.notification("ask-answer", memoID: nil, kind: String(describing: result))
+        await loadAgents()
+      }
+    }
+  }
+
+  /// Fakes: the sample questions and pins (the snapshot run shows them).
+  func seedSampleAgents() async {
+    guard let fakeAPI else { return }
+    await SampleData.seedAgents(fakeAPI, now: sampleNow)
   }
 
   // MARK: Typed memos
@@ -807,6 +909,8 @@ final class MacCompositionRoot {
   private func followWindow(of events: AsyncStream<ServerEvent>) async {
     for await event in events {
       guard !Task.isCancelled else { return }
+      // The questions follow the stream whether or not the window is open: the dot and the banners depend on them.
+      followAgents(event)
       guard isWindowOpen else { continue }
       await windowHistory.handle(event)
     }
@@ -904,6 +1008,8 @@ final class MacCompositionRoot {
     serverBox.value = credentials.load()?.serverKey
     history = Self.makeHistory(client: api, mode: mode, serverBox: serverBox)
     windowHistory = Self.makeHistory(client: base, mode: mode, serverBox: serverBox)
+    agents = Self.makeAgents(client: base, answers: askAnswers, mode: mode, serverBox: serverBox)
+    askNotifier.reset(connectionID: Self.connectionID(for: credentials.load()))
     scope?.apply(to: &windowHistory.filters)
     notifier.reset(connectionID: Self.connectionID(for: credentials.load()))
     queues = [:]

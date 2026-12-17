@@ -3,6 +3,8 @@ import IrisCore
 /// What the main window's sidebar can select. Each scope maps onto ``HistoryFilters``, the same filters the iPhone's History
 /// uses, so the list, paging and event handling are the shared model's.
 enum MacLibraryScope: Hashable, CaseIterable {
+  /// The Agents view: the window shows the questions and pins instead of the memo list, so no filter is touched.
+  case agents
   case all
   case favorites
   case archive
@@ -11,6 +13,7 @@ enum MacLibraryScope: Hashable, CaseIterable {
   /// Narrows `filters` to the scope and drops the previous scope's narrowing; the search text, the kind and the state stay (they
   /// are the sidebar's filter, not part of the scope).
   func apply(to filters: inout HistoryFilters) {
+    guard self != .agents else { return }
     let search = filters.searchText
     let kind = filters.kind
     let state = filters.state
@@ -19,7 +22,7 @@ enum MacLibraryScope: Hashable, CaseIterable {
     if let kind { filters.toggleKind(kind) }
     if let state { filters.toggleState(state) }
     switch self {
-    case .all: break
+    case .agents, .all: break
     case .favorites: filters.toggle(.favorites)
     case .archive: filters.toggle(.archived)
     case .threads: filters.setThread(true)

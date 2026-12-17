@@ -11,67 +11,84 @@ struct MacMainWindow: View {
   @Environment(\.controlActiveState) private var activeState
 
   var body: some View {
-    NavigationSplitView {
-      MacSidebar(root: root)
-        .navigationSplitViewColumnWidth(
-          min: Theme.Spacing.windowSidebarMin, ideal: Theme.Spacing.windowSidebarIdeal,
-          max: Theme.Spacing.windowSidebarIdeal + 40)
-    } content: {
-      MacMemoList(root: root, model: root.windowHistory, player: player)
-        .navigationSplitViewColumnWidth(
-          min: Theme.Spacing.windowListMin, ideal: Theme.Spacing.windowListIdeal,
-          max: Theme.Spacing.windowListIdeal + 120)
-    } detail: {
-      detail
-    }
-    .navigationTitle(String(localized: "Iris", comment: "Main window title"))
-    .navigationSubtitle(subtitle)
-    .frame(
-      minWidth: Theme.Spacing.windowSidebarMin + Theme.Spacing.windowListMin + Theme.Spacing.windowDetailMin,
-      minHeight: 480
-    )
-    .toolbar {
-      ToolbarItem(placement: .navigation) {
-        Button(
-          String(localized: "New memo", comment: "Main window toolbar: opens the New memo page"),
-          systemImage: "square.and.pencil"
-        ) {
-          root.newMemo()
+    split
+      .navigationTitle(String(localized: "Iris", comment: "Main window title"))
+      .navigationSubtitle(subtitle)
+      .frame(
+        minWidth: Theme.Spacing.windowSidebarMin + Theme.Spacing.windowListMin + Theme.Spacing.windowDetailMin,
+        minHeight: 480
+      )
+      .toolbar {
+        ToolbarItem(placement: .navigation) {
+          Button(
+            String(localized: "New memo", comment: "Main window toolbar: opens the New memo page"),
+            systemImage: "square.and.pencil"
+          ) {
+            root.newMemo()
+          }
+          .keyboardShortcut("n")
+          .macToolbarInk()
+          .help(String(localized: "New memo", comment: "Main window toolbar: opens the New memo page"))
+          .accessibilityIdentifier("mac.toolbar.new-memo")
         }
-        .keyboardShortcut("n")
-        .macToolbarInk()
-        .help(String(localized: "New memo", comment: "Main window toolbar: opens the New memo page"))
-        .accessibilityIdentifier("mac.toolbar.new-memo")
+        ToolbarItem(placement: .navigation) { MacTranscribeButton(root: root).macToolbarInk() }
+        ToolbarItem(placement: .primaryAction) { MacRefreshControl(root: root).macToolbarInk() }
+        if let updater = root.updater {
+          ToolbarItem(placement: .primaryAction) { UpdateBadge(updater: updater) }
+        }
       }
-      ToolbarItem(placement: .navigation) { MacTranscribeButton(root: root).macToolbarInk() }
-      ToolbarItem(placement: .primaryAction) { MacRefreshControl(root: root).macToolbarInk() }
-      if let updater = root.updater {
-        ToolbarItem(placement: .primaryAction) { UpdateBadge(updater: updater) }
+      // The accent is for selection and focus rings; every toolbar control sets its own neutral ink (`macToolbarInk`).
+      .tint(Theme.Accent.fill)
+      // The title bar and toolbar strip draw no surface of their own: each column's surface runs up under them, so the sidebar's panel
+      // colour reaches the top edge instead of being cut by a strip in another colour.
+      .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+      .macDeleteConfirmation(root: root, inWindow: true)
+      .macClearsTextSelection()
+      .environment(\.replyImageStore, root.replyImages)
+      .environment(\.artifactStore, root.artifacts)
+      .macToast(root: root, model: root.windowHistory)
+      // The global key continues the conversation open here while this is the key window.
+      .onChange(of: activeState, initial: true) { root.isMainWindowFront = activeState == .key }
+      .onAppear {
+        root.windowDidAppear()
+        root.noteWindow("main", "open")
+      }
+      .onDisappear {
+        player.stop()
+        root.isMainWindowFront = false
+        root.windowDidDisappear()
+        root.noteWindow("main", "close")
+      }
+      .accessibilityIdentifier("mac.window")
+  }
+
+  /// The Agents view takes the place of the list and the memo: two columns, the sidebar and one wide pane.
+  @ViewBuilder private var split: some View {
+    if root.scope == .agents {
+      NavigationSplitView {
+        sidebar
+      } detail: {
+        MacAgentsView(root: root)
+      }
+    } else {
+      NavigationSplitView {
+        sidebar
+      } content: {
+        MacMemoList(root: root, model: root.windowHistory, player: player)
+          .navigationSplitViewColumnWidth(
+            min: Theme.Spacing.windowListMin, ideal: Theme.Spacing.windowListIdeal,
+            max: Theme.Spacing.windowListIdeal + 120)
+      } detail: {
+        detail
       }
     }
-    // The accent is for selection and focus rings; every toolbar control sets its own neutral ink (`macToolbarInk`).
-    .tint(Theme.Accent.fill)
-    // The title bar and toolbar strip draw no surface of their own: each column's surface runs up under them, so the sidebar's panel
-    // colour reaches the top edge instead of being cut by a strip in another colour.
-    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-    .macDeleteConfirmation(root: root, inWindow: true)
-    .macClearsTextSelection()
-    .environment(\.replyImageStore, root.replyImages)
-    .environment(\.artifactStore, root.artifacts)
-    .macToast(root: root, model: root.windowHistory)
-    // The global key continues the conversation open here while this is the key window.
-    .onChange(of: activeState, initial: true) { root.isMainWindowFront = activeState == .key }
-    .onAppear {
-      root.windowDidAppear()
-      root.noteWindow("main", "open")
-    }
-    .onDisappear {
-      player.stop()
-      root.isMainWindowFront = false
-      root.windowDidDisappear()
-      root.noteWindow("main", "close")
-    }
-    .accessibilityIdentifier("mac.window")
+  }
+
+  private var sidebar: some View {
+    MacSidebar(root: root)
+      .navigationSplitViewColumnWidth(
+        min: Theme.Spacing.windowSidebarMin, ideal: Theme.Spacing.windowSidebarIdeal,
+        max: Theme.Spacing.windowSidebarIdeal + 40)
   }
 
   @ViewBuilder private var detail: some View {
@@ -86,6 +103,7 @@ struct MacMainWindow: View {
 
   private var subtitle: String {
     switch root.scope ?? .all {
+    case .agents: String(localized: "Agents", comment: "Sidebar item: questions and pinned cards from agents")
     case .all: String(localized: "All memos", comment: "Sidebar item")
     case .favorites: String(localized: "Favorites", comment: "Sidebar item")
     case .archive: String(localized: "Archive", comment: "Sidebar item")

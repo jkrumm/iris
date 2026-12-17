@@ -15,6 +15,7 @@ struct MacHomePage: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.menuGap) {
       header
+      if root.isConfigured { MacMenuAskCard(root: root) }
       if root.isConfigured { MacQuickAsk(root: root) }
       MacOutboxStrip(model: root.outbox)
       if root.quickAnswer == nil { recent }

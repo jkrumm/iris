@@ -74,7 +74,7 @@ struct ArtifactGalleryView: View {
       open(item)
     } label: {
       HStack(spacing: Theme.Spacing.md) {
-        Image(systemName: Self.symbol(item))
+        Image(systemName: item.symbolName)
           .themeFont(.body)
           .foregroundStyle(Theme.Ink.muted)
           .frame(width: SettingsRowMetrics.iconWidth)
@@ -158,14 +158,6 @@ struct ArtifactGalleryView: View {
         return
       }
       shown = Shown(item: item, request: request)
-    }
-  }
-
-  private static func symbol(_ item: ArtifactItem) -> String {
-    switch (item.kind, item.format) {
-    case (.show, _): "chart.bar"
-    case (.doc, .html): "chevron.left.forwardslash.chevron.right"
-    case (.doc, _): "doc.richtext"
     }
   }
 }

@@ -457,9 +457,16 @@ nonisolated struct UserNotificationPoster: NotificationPoster {
 /// clicked banner is about.
 final class NotificationClickHandler: NSObject, UNUserNotificationCenterDelegate {
   private let open: @MainActor @Sendable (_ memoID: String, _ connectionID: String) -> Void
+  private let ask: @MainActor @Sendable (_ askID: String, _ connectionID: String, _ response: MacAskResponse) -> Void
 
-  init(open: @escaping @MainActor @Sendable (_ memoID: String, _ connectionID: String) -> Void) {
+  /// `open` is a click on a memo's banner; `ask` a click on an ask's banner, or one of its buttons.
+  init(
+    open: @escaping @MainActor @Sendable (_ memoID: String, _ connectionID: String) -> Void,
+    ask: @escaping @MainActor @Sendable (_ askID: String, _ connectionID: String, _ response: MacAskResponse) -> Void =
+      { _, _, _ in }
+  ) {
     self.open = open
+    self.ask = ask
   }
 
   func install() {
@@ -476,6 +483,16 @@ final class NotificationClickHandler: NSObject, UNUserNotificationCenterDelegate
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
   ) async {
     let info = response.notification.request.content.userInfo
+    if let askID = info[UserAskNotificationPoster.askIDKey] as? String,
+      let connection = info[UserNotificationPoster.connectionKey] as? String
+    {
+      let typed = (response as? UNTextInputNotificationResponse)?.userText
+      guard let decoded = MacAskResponse.decode(actionIdentifier: response.actionIdentifier, userText: typed) else {
+        return
+      }
+      await ask(askID, connection, decoded)
+      return
+    }
     guard let id = info[UserNotificationPoster.memoIDKey] as? String,
       let connection = info[UserNotificationPoster.connectionKey] as? String
     else { return }

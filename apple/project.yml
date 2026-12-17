@@ -206,6 +206,13 @@ targets:
       - Iris/TelemetryBootstrap.swift
       - Iris/ObservedSegmentUploader.swift
       - Iris/Intents/IntentEvents.swift
+      # The Agents view: the iPhone's questions-and-pins model with its snapshot store and samples, and the artifact list's model
+      # and viewer lookup are compiled in as they are.
+      - Iris/AgentsModel.swift
+      - Iris/AgentsSnapshotStore.swift
+      - Iris/SampleAgents.swift
+      - Iris/ArtifactGalleryModel.swift
+      - Iris/ArtifactViewerLookup.swift
     # Developer ID, not the App Store: no App Sandbox (Sparkle swaps the bundle in place, the microphone is the Hardened Runtime
     # audio-input entitlement). Nothing reads the App Group on the Mac, and a Developer ID app would need a profile for it.
     entitlements:

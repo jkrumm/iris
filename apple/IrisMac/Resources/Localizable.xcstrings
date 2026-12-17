@@ -2962,6 +2962,336 @@
           }
         }
       }
+    },
+    "Answer not sent yet" : {
+      "comment" : "Notice after an answer from a notification: no connection",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwort noch nicht gesendet"
+          }
+        }
+      }
+    },
+    "Already answered" : {
+      "comment" : "Notice after an answer from a notification: the question was closed first",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schon beantwortet"
+          }
+        }
+      }
+    },
+    "Answer not accepted" : {
+      "comment" : "Notice after an answer from a notification: the server refused it",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwort nicht angenommen"
+          }
+        }
+      }
+    },
+    "Iris sends it as soon as the server can be reached." : {
+      "comment" : "Body of the notice: the answer is kept",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris sendet sie, sobald der Server erreichbar ist."
+          }
+        }
+      }
+    },
+    "Another device or a deadline was first. Click to see it." : {
+      "comment" : "Body of the notice: the question was closed first",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein anderes Gerät oder eine Frist war schneller. Klicke, um es zu sehen."
+          }
+        }
+      }
+    },
+    "Click to answer in Iris." : {
+      "comment" : "Body of the notice: the server refused the answer",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klicke, um in Iris zu antworten."
+          }
+        }
+      }
+    },
+    "Own answer" : {
+      "comment" : "Banner button: type an answer of your own",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Antwort"
+          }
+        }
+      }
+    },
+    "Send" : {
+      "comment" : "Banner text field: sends the answer",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senden"
+          }
+        }
+      }
+    },
+    "Your answer" : {
+      "comment" : "Banner text field: placeholder",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Antwort"
+          }
+        }
+      }
+    },
+    "Try again" : {
+      "comment" : "Retries the stats load",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "All artifacts" : {
+      "comment" : "Agents tab row",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Artefakte"
+          }
+        }
+      }
+    },
+    "Search artifacts" : {
+      "comment" : "Search field of the artifact list",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artefakte durchsuchen"
+          }
+        }
+      }
+    },
+    "Could not open this artifact" : {
+      "comment" : "Alert title",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Artefakt konnte nicht geöffnet werden"
+          }
+        }
+      }
+    },
+    "OK" : {
+      "comment" : "Dismisses the take failure alert",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
+    "Untitled" : {
+      "comment" : "An artifact without a title and without a headline",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Titel"
+          }
+        }
+      }
+    },
+    "Could not load artifacts" : {
+      "comment" : "Artifact list error",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artefakte konnten nicht geladen werden"
+          }
+        }
+      }
+    },
+    "No artifacts yet" : {
+      "comment" : "Artifact list empty",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Artefakte"
+          }
+        }
+      }
+    },
+    "Needs you" : {
+      "comment" : "Agents tab section: open questions",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Braucht dich"
+          }
+        }
+      }
+    },
+    "Pinned" : {
+      "comment" : "Agents tab section: live cards agents keep current",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angeheftet"
+          }
+        }
+      }
+    },
+    "Agents can ask you questions and pin live cards here." : {
+      "comment" : "Agents tab with no questions and no pins",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents können dir hier Fragen stellen und Karten anheften."
+          }
+        }
+      }
+    },
+    "Charts, tables and documents from replies" : {
+      "comment" : "Agents tab row detail",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagramme, Tabellen und Dokumente aus Antworten"
+          }
+        }
+      }
+    },
+    "Offline. As of %@" : {
+      "comment" : "Agents tab without a connection: how old it is",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline. Stand: %@"
+          }
+        }
+      }
+    },
+    "Offline. Nothing was loaded yet." : {
+      "comment" : "Agents tab without a connection and no saved state",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline. Noch nichts geladen."
+          }
+        }
+      }
+    },
+    "Iris, a question is waiting" : {
+      "comment" : "Menu bar item title while a question is open",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris, eine Frage wartet"
+          }
+        }
+      }
+    },
+    "Agents" : {
+      "comment" : "Sidebar item: questions and pinned cards from agents",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents"
+          }
+        }
+      }
+    },
+    "Really delete?" : {
+      "comment" : "A destructive answer of a question, tapped once: asks again before it sends",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wirklich löschen?"
+          }
+        }
+      }
+    },
+    "%lld more · Open Agents" : {
+      "comment" : "Popover: opens the Agents view; the number is the other open questions",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld weitere · Agents öffnen"
+          }
+        }
+      }
+    },
+    "Open Agents" : {
+      "comment" : "Popover: opens the Agents view",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents öffnen"
+          }
+        }
+      }
+    },
+    "Show every question in the main window" : {
+      "comment" : "Tooltip of the popover's Open Agents",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Fragen im Hauptfenster zeigen"
+          }
+        }
+      }
+    },
+    "Show the questions agents ask you and their pinned cards" : {
+      "comment" : "Tooltip of the sidebar's Agents",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeige die Fragen, die Agents dir stellen, und ihre angehefteten Karten"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

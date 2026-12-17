@@ -78,6 +78,7 @@
       await writeArtifactIslands()
       await writeArtifactScreens()
       await writeQuickAsk()
+      await writeAgents()
       NSApp.terminate(nil)
     }
 
@@ -514,6 +515,43 @@
       // The view catches up with the model on the next turn of the run loop.
       try? await Task.sleep(for: .milliseconds(60))
       write(windowTitled: Self.panelTitle, as: "menu-ask", chrome: false)
+    }
+
+    /// The Agents view with the sample questions and pins, light and dark: the sidebar (Agents selected, with its count) and the wide
+    /// pane in a window of ours (the main window's own picture comes out blank on a host with no display). Then the popover with the
+    /// most urgent question open.
+    private func writeAgents() async {
+      await root.seedSampleAgents()
+      await root.loadAgents()
+      root.scope = .agents
+      let size = NSSize(width: 1320, height: Theme.Spacing.windowHeight)
+      for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
+        let host = NSHostingView(
+          rootView: HStack(spacing: 0) {
+            MacSidebar(root: root).frame(width: Theme.Spacing.windowSidebarIdeal)
+            Theme.Surface.hairline.frame(width: 1)
+            MacAgentsView(root: root)
+          }
+          .tint(Theme.Accent.fill)
+          .environment(\.replyImageStore, root.replyImages)
+          .environment(\.artifactStore, root.artifacts)
+          .frame(width: size.width, height: size.height))
+        host.appearance = NSAppearance(named: appearance)
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = Self.standaloneWindow(
+          contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView = host
+        window.orderFrontRegardless()
+        try? await Task.sleep(for: .seconds(2))
+        write(window, as: "agents\(suffix)", chrome: false)
+        window.close()
+      }
+      try? await Task.sleep(for: .seconds(1))
+      // The quick answer of the earlier picture is done with: the popover goes back to its home, now with the open question.
+      root.dismissQuickAnswer()
+      try? await Task.sleep(for: .seconds(1))
+      write(windowTitled: Self.panelTitle, as: "menu-ask-open", chrome: false)
     }
 
     private func isStreaming(_ answer: MacMemoDetailModel?) -> Bool {
