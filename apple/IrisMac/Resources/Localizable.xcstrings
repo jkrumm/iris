@@ -1341,13 +1341,13 @@
         }
       }
     },
-    "Replies and notices go to the Mac alone while you use it. Questions always reach the iPhone." : {
+    "While you use the Mac, notices are held back from the iPhone once the Mac can receive them. Questions always reach the iPhone." : {
       "comment" : "Settings: footer of the keep-the-iPhone-quiet switch",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Antworten und Hinweise gehen nur an den Mac, solange du ihn benutzt. Fragen erreichen das iPhone immer."
+            "value" : "Solange du den Mac benutzt, bleiben Hinweise vom iPhone fern, sobald der Mac sie empfangen kann. Fragen erreichen das iPhone immer."
           }
         }
       }

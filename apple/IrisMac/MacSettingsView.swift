@@ -244,7 +244,7 @@ struct MacGeneralForm: View {
         .accessibilityIdentifier("mac.settings.quiet")
       } footer: {
         Text(
-          "Replies and notices go to the Mac alone while you use it. Questions always reach the iPhone.",
+          "While you use the Mac, notices are held back from the iPhone once the Mac can receive them. Questions always reach the iPhone.",
           comment: "Settings: footer of the keep-the-iPhone-quiet switch")
       }
       .macSettingsRow()
