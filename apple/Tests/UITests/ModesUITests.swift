@@ -195,7 +195,9 @@ final class ModesUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(headset, timeout: 10))
     scrollSettings(to: headset, in: app)
     headset.tap()
-    XCTAssertTrue(headset.isSelected, "the chosen input is checked")
+    // The pick is stored asynchronously; the trait follows it, so wait for it instead of reading it straight after the tap.
+    let checked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: headset)
+    XCTAssertEqual(XCTWaiter().wait(for: [checked], timeout: 5), .completed, "the chosen input is checked")
 
     app.tabBars.buttons["History"].tap()
     element(app, "record.start").tap()
