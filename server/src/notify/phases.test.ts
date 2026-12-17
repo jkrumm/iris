@@ -10,6 +10,8 @@ import {
   testStore,
   transition,
 } from "../memo/test-support.js";
+import { createReplyProgress } from "../memo/progress.js";
+import type { ToolStep } from "../memo/step-label.js";
 import { fakeNotifier } from "../ports/fakes.js";
 import { bindPhaseUpdates } from "./phases.js";
 
@@ -139,6 +141,116 @@ describe("bindPhaseUpdates", () => {
     binding.stop();
     emit("transcribed");
     await binding.idle();
+    expect(notifier.phaseCalls).toEqual([]);
+  });
+});
+
+describe("bindPhaseUpdates step titles", () => {
+  const INTERVAL = 30;
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  function stepSetup() {
+    const base = setup();
+    const progress = createReplyProgress();
+    base.binding.stop();
+    const binding = bindPhaseUpdates({
+      events: base.events,
+      store: base.store,
+      devices: base.devices,
+      notifier: base.notifier,
+      progress,
+      stepIntervalMs: INTERVAL,
+    });
+    const turn = progress.begin(base.memo.id);
+    let n = 0;
+    const step = (title: string, extra: Partial<ToolStep> = {}) =>
+      turn.onProgress({
+        type: "step",
+        step: { step: ++n, tool: "terminal", state: "started", title, ...extra },
+      });
+    return { ...base, binding, step };
+  }
+
+  it("sends the title of a started tool step once, never the same title again", async () => {
+    const { notifier, binding, emit, step } = stepSetup();
+    emit("transcribed", "transcribe");
+    await binding.idle();
+    notifier.phaseCalls.length = 0;
+
+    await wait(INTERVAL + 5);
+    step("Web search");
+    await binding.idle();
+    step("Web search");
+    await binding.idle();
+    await wait(INTERVAL + 5);
+
+    expect(notifier.phaseCalls.map((c) => c.stepTitle)).toEqual(["Web search"]);
+    binding.stop();
+  });
+
+  it("holds titles inside the window and sends only the latest", async () => {
+    const { notifier, binding, emit, step } = stepSetup();
+    emit("transcribed", "transcribe");
+    await binding.idle();
+    notifier.phaseCalls.length = 0;
+
+    step("Read page");
+    step("Web search");
+    step("Skill");
+    await binding.idle();
+    expect(notifier.phaseCalls).toEqual([]);
+    await wait(INTERVAL * 2);
+    await binding.idle();
+
+    expect(notifier.phaseCalls.map((c) => c.stepTitle)).toEqual(["Skill"]);
+    binding.stop();
+  });
+
+  it("ignores commentary, finished steps and memos without an activity token", async () => {
+    const { notifier, binding, emit, step, devices, memo } = stepSetup();
+    emit("transcribed", "transcribe");
+    await binding.idle();
+    notifier.phaseCalls.length = 0;
+    await wait(INTERVAL + 5);
+
+    step("I will look this up first", { tool: "commentary", state: "done" });
+    step("Web search", { state: "done" });
+    devices.clearActivityToken(memo.id);
+    step("Web search");
+    await binding.idle();
+    await wait(INTERVAL + 5);
+
+    expect(notifier.phaseCalls).toEqual([]);
+    binding.stop();
+  });
+
+  it("drops the pending title when the memo moves on", async () => {
+    const { notifier, binding, emit, step } = stepSetup();
+    emit("transcribed", "transcribe");
+    await binding.idle();
+    notifier.phaseCalls.length = 0;
+
+    step("Web search");
+    emit("acted", "act");
+    await binding.idle();
+    await wait(INTERVAL * 2);
+
+    expect(notifier.phaseCalls.map((c) => [c.memo.state, c.stepTitle])).toEqual([
+      ["acted", undefined],
+    ]);
+    binding.stop();
+  });
+
+  it("sends no title after stop()", async () => {
+    const { notifier, binding, emit, step } = stepSetup();
+    emit("transcribed", "transcribe");
+    await binding.idle();
+    notifier.phaseCalls.length = 0;
+
+    step("Web search");
+    binding.stop();
+    await wait(INTERVAL * 2);
+
     expect(notifier.phaseCalls).toEqual([]);
   });
 });

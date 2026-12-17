@@ -985,6 +985,22 @@ describe("push payloads", () => {
         ),
       ],
       [
+        "liveactivity.content-state.processing-step",
+        live(() =>
+          buildLiveActivityUpdate({
+            topic: "t",
+            memo: memo({
+              state: "transcribed",
+              kind: null,
+              summary: null,
+              replyText: null,
+            }) as never,
+            now: NOW,
+            stepTitle: "Web search",
+          }),
+        ),
+      ],
+      [
         "liveactivity.content-state.routed",
         live(() =>
           buildLiveActivityUpdate({

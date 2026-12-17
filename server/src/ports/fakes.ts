@@ -1,4 +1,4 @@
-import { threadTitle, type Memo, type Summary } from "../memo/memo.js";
+import { threadTitle, type Summary } from "../memo/memo.js";
 import type { ApnsResult, ApnsTransport } from "./apns.js";
 import type { AssetStore } from "./assets.js";
 import type { AudioCombiner } from "./audio.js";
@@ -174,13 +174,13 @@ export function fakeSummarizer(
 /** `calls` records `notify`, `phaseCalls` `phase`, `announceCalls` `announce`; `failWith` fails `notify` only. */
 export function fakeNotifier(options: { failWith?: Error } = {}): Notifier &
   Calls<Parameters<Notifier["notify"]>[0]> & {
-    phaseCalls: { memo: Memo }[];
+    phaseCalls: Parameters<Notifier["phase"]>[0][];
     announceCalls: Parameters<Notifier["announce"]>[0][];
     askAlerts: Parameters<Notifier["askAlert"]>[0][];
     askClosings: Parameters<Notifier["askClosed"]>[0][];
   } {
   const calls: Parameters<Notifier["notify"]>[0][] = [];
-  const phaseCalls: { memo: Memo }[] = [];
+  const phaseCalls: Parameters<Notifier["phase"]>[0][] = [];
   const announceCalls: Parameters<Notifier["announce"]>[0][] = [];
   const askAlerts: Parameters<Notifier["askAlert"]>[0][] = [];
   const askClosings: Parameters<Notifier["askClosed"]>[0][] = [];

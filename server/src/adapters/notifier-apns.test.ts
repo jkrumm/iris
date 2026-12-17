@@ -493,6 +493,17 @@ describe("phase", () => {
     });
   });
 
+  it("carries the step title as the headline of a processing update, and only there", async () => {
+    const { notifier, memo, transport, devices } = setup();
+    devices.setActivityToken({ memoId: memo.id, token: "bb22" });
+    await notifier.phase({ memo, stepTitle: "Web search" });
+    expect(transport.calls[0]).toMatchObject({
+      payload: {
+        aps: { "content-state": { phase: "processing", headline: "Web search" } },
+      },
+    });
+  });
+
   it("never throws: a transient failure is logged, a dead token cleared, a thrown send swallowed", async () => {
     const { notifier, memo, transport, devices, lines } = setup({
       results: [

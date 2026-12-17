@@ -126,7 +126,7 @@ const server = await lifecycle.boot("composition", () => {
     onNotified: (id) => retention.release(id),
   });
   const notifyLifecycle = createNotifyLifecycle({
-    phases: bindPhaseUpdates({ events, store, devices, notifier }),
+    phases: bindPhaseUpdates({ events, store, devices, notifier, progress }),
     asks: createAskPushes({ asks, notifier, clock }),
     closeTransport,
   });

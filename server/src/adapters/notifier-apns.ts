@@ -246,7 +246,7 @@ export function createApnsNotifier(deps: {
       return { delivered: await toEveryDevice("ask_closed", buildAskClosed({ topic, id, badge })) };
     },
 
-    async phase({ memo }) {
+    async phase({ memo, stepTitle }) {
       try {
         const token = devices.getActivityToken(memo.id);
         if (!token) return;
@@ -254,7 +254,12 @@ export function createApnsNotifier(deps: {
           kind: "live_activity_update",
           subject: memoSubject(memo),
           token,
-          message: buildLiveActivityUpdate({ topic, memo, now: clock.now() }),
+          message: buildLiveActivityUpdate({
+            topic,
+            memo,
+            now: clock.now(),
+            ...(stepTitle !== undefined && { stepTitle }),
+          }),
           clearToken: clearActivityToken(memo, token),
         });
       } catch (err) {

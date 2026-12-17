@@ -71,13 +71,18 @@ function contentState(params: {
 
 const epochSeconds = (at: Date) => Math.floor(at.getTime() / 1000);
 
-/** Priority 5 does not count toward the hourly Live Activity budget. */
+/**
+ * Priority 5 does not count toward the hourly Live Activity budget. `stepTitle` is the title of the tool step `act` is running (never
+ * its detail, `memo/step-label.ts`): while the phase is `processing` it is the headline the island shows, else it is ignored.
+ */
 export function buildLiveActivityUpdate(params: {
   topic: string;
   memo: Memo;
   now: Date;
+  stepTitle?: string;
 }): ApnsMessage {
-  const { topic, memo, now } = params;
+  const { topic, memo, now, stepTitle } = params;
+  const phase = phaseOf(memo.state);
   return {
     headers: { topic: `${topic}.push-type.liveactivity`, pushType: "liveactivity", priority: 5 },
     payload: {
@@ -86,8 +91,9 @@ export function buildLiveActivityUpdate(params: {
         event: "update",
         "content-state": contentState({
           memo,
-          phase: phaseOf(memo.state),
-          headline: memo.summary?.headline ?? null,
+          phase,
+          headline:
+            (phase === "processing" ? stepTitle : undefined) ?? memo.summary?.headline ?? null,
         }),
       },
     },
