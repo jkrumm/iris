@@ -124,9 +124,8 @@ final class AgentsModel {
       let pins = try await pinsWithContent()
       guard current == generation else { return }
       let at = now()
-      await apply(asks: asks, pins: pins, at: at)
+      await apply(asks: asks, pins: pins, at: at, fetched: true)
       isOffline = false
-      fetchedAt = at
       await snapshots.save(AgentsSnapshot(asks: asks, pins: pins, at: at, server: server))
     } catch is CancellationError {
       return
@@ -217,7 +216,8 @@ final class AgentsModel {
     return full
   }
 
-  private func apply(asks: [Ask], pins: [Pin], at: Date) async {
+  /// `fetched`: the lists came from the server, not the snapshot. Set only when this call's state is the one that stands.
+  private func apply(asks: [Ask], pins: [Pin], at: Date, fetched: Bool = false) async {
     let started = generation
     let since = now().addingTimeInterval(-Self.doneWindow)
     var next: [String: AskCardModel] = [:]
@@ -236,6 +236,7 @@ final class AgentsModel {
     cards = next
     self.pins = pins
     loadedAt = at
+    if fetched { fetchedAt = at }
   }
 
   private static func urgency(_ ask: Ask) -> (Date, Date, String) {
