@@ -40,7 +40,7 @@ struct AgentsView: View {
         }
         .accessibilityIdentifier("agents.view")
         .contentMargins(.bottom, Theme.Spacing.gutter, for: .scrollContent)
-        .recordBar(onCompose: onCompose)
+        .recordBar(fadesContent: true, onCompose: onCompose)
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await model.refresh() }
         .task { if isConfigured { await model.load() } }
@@ -119,6 +119,7 @@ struct AgentsView: View {
             now: now
           )
           .contextMenu {
+            PinSender(pin: pin)
             Button(
               String(localized: "Hide on this device", comment: "Long press on a pinned card"),
               systemImage: "eye.slash"

@@ -1754,13 +1754,24 @@
         }
       }
     },
-    "%@ · %@ · stale" : {
-      "comment" : "Sender and age of a pin whose sender has not confirmed it for longer than it said it would, e.g. 'reports · 2 hr. ago · stale'",
+    "%@ · stale" : {
+      "comment" : "Age of a pin whose sender has not confirmed it for longer than it said it would, e.g. '2 hr. ago · stale'",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ · %@ · veraltet"
+            "value" : "%@ · veraltet"
+          }
+        }
+      }
+    },
+    "%@, from %@, %@" : {
+      "comment" : "VoiceOver label of a pin's header: title, sender, age",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, von %@, %@"
           }
         }
       }
@@ -1772,6 +1783,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zeigt den Pin"
+          }
+        }
+      }
+    },
+    "From %@" : {
+      "comment" : "Top of a pinned card's long-press menu: who pinned it",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von %@"
           }
         }
       }

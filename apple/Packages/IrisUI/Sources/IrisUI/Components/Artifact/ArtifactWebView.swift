@@ -13,6 +13,7 @@ public struct ArtifactWebView: View {
   private let payloadJSON: String
   private let id: String?
   private let allowsFullscreen: Bool
+  private let isBare: Bool
   private let openExternal: ((URL) -> Void)?
   private let onHeight: ((CGFloat) -> Void)?
   private let onRefused: (() -> Void)?
@@ -25,19 +26,21 @@ public struct ArtifactWebView: View {
   /// - Parameters:
   ///   - payloadJSON: The JSON the page's `window.iris.render` receives.
   ///   - id: Keys the height cache, so a lazy stack that recycles the view does not make it jump.
+  ///   - bare: No frame of its own (no corner clip or border) and none on the page: the host's card is the frame.
   ///   - openExternal: Where a tapped link goes; the system opens it when `nil`.
   ///   - onHeight: Called with the measured height whenever it changes.
   ///   - onRefused: Called when the page could not load or its renderer refused the payload (it shows its notice).
   ///   - onSnapshot: Called with an image of the content once a payload has rendered, for a stand-in when the view is gone.
   public init(
     entry: ArtifactEntry, payloadJSON: String = "null", id: String? = nil, allowsFullscreen: Bool = true,
-    openExternal: ((URL) -> Void)? = nil, onHeight: ((CGFloat) -> Void)? = nil, onRefused: (() -> Void)? = nil,
-    onSnapshot: ((CGImage) -> Void)? = nil
+    bare: Bool = false, openExternal: ((URL) -> Void)? = nil, onHeight: ((CGFloat) -> Void)? = nil,
+    onRefused: (() -> Void)? = nil, onSnapshot: ((CGImage) -> Void)? = nil
   ) {
     self.entry = entry
     self.payloadJSON = payloadJSON
     self.id = id
     self.allowsFullscreen = allowsFullscreen
+    isBare = bare
     self.openExternal = openExternal
     self.onHeight = onHeight
     self.onRefused = onRefused
@@ -59,7 +62,7 @@ public struct ArtifactWebView: View {
   public var body: some View {
     Group {
       if let island {
-        ArtifactIslandView(island: island, fixedHeight: true)
+        ArtifactIslandView(island: island, fixedHeight: true, isFramed: !isBare)
           .overlay(alignment: .topTrailing) { if allowsFullscreen { fullscreenButton } }
           .onChange(of: island.height) { _, height in onHeight?(height) }
           .onChange(of: colorScheme) { _, scheme in island.setScheme(scheme) }
@@ -129,7 +132,8 @@ public struct ArtifactWebView: View {
   private func createIslandIfNeeded() {
     guard island == nil else { return }
     let created = ArtifactIsland(
-      entry: entry, payloadJSON: payloadJSON, colorScheme: colorScheme, id: id, openExternal: externalOpener)
+      entry: entry, payloadJSON: payloadJSON, colorScheme: colorScheme, id: id, bare: isBare,
+      openExternal: externalOpener)
     island = created
     onHeight?(created.height)
   }
@@ -140,6 +144,8 @@ struct ArtifactIslandView: View {
   let island: ArtifactIsland
   /// Inline islands take the measured height; the full-screen one fills what it is given and scrolls.
   let fixedHeight: Bool
+  /// Rounded with a hairline; a pin's island sits in the pin's own card and draws neither.
+  var isFramed = true
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
@@ -153,8 +159,10 @@ struct ArtifactIslandView: View {
       }
       .scrollDisabled(fixedHeight)
       .frame(height: fixedHeight ? island.height : nil)
-      .clipShape(shape)
-      .overlay { shape.strokeBorder(Theme.Surface.border, lineWidth: 0.5).allowsHitTesting(false) }
+      .clipShape(isFramed ? shape : RoundedRectangle(cornerRadius: 0))
+      .overlay {
+        if isFramed { shape.strokeBorder(Theme.Surface.border, lineWidth: 0.5).allowsHitTesting(false) }
+      }
   }
 }
 

@@ -108,14 +108,17 @@ private struct RecordLabelStyle: LabelStyle {
 extension View {
   /// The record buttons in a bottom bar of the screen, above the tab bar; a take that runs takes them off, and so does `isHidden` (History's search keyboard). Applied to the root view
   /// of a tab's navigation stack, so a pushed screen (which has its own bottom bar and no tab bar) never carries them.
-  func recordBar(isHidden: Bool = false, onCompose: @escaping () -> Void) -> some View {
-    modifier(RecordBarModifier(isHidden: isHidden, onCompose: onCompose))
+  /// `fadesContent`: the screen's background fades in behind the buttons and down behind the tab bar, so the content that scrolls
+  /// under them does not show between the buttons and the tab bar (the Agents tab, whose cards hold text there).
+  func recordBar(isHidden: Bool = false, fadesContent: Bool = false, onCompose: @escaping () -> Void) -> some View {
+    modifier(RecordBarModifier(isHidden: isHidden, fadesContent: fadesContent, onCompose: onCompose))
   }
 }
 
 private struct RecordBarModifier: ViewModifier {
   @Environment(TakeModel.self) private var take: TakeModel?
   let isHidden: Bool
+  let fadesContent: Bool
   let onCompose: () -> Void
 
   func body(content: Content) -> some View {
@@ -125,8 +128,22 @@ private struct RecordBarModifier: ViewModifier {
           .padding(.horizontal, Theme.Spacing.barInset)
           .padding(.top, Theme.Spacing.snug)
           .padding(.bottom, Theme.Spacing.barGap)
+          .background(alignment: .bottom) { if fadesContent { fade } }
       }
     }
+  }
+
+  /// Clear at the top, the screen's own background from about the buttons' top edge down, through the safe area to the screen's edge.
+  private var fade: some View {
+    LinearGradient(
+      stops: [
+        .init(color: Theme.Surface.background.opacity(0), location: 0),
+        .init(color: Theme.Surface.background, location: 0.4),
+      ], startPoint: .top, endPoint: .bottom
+    )
+    .padding(.top, -Theme.Spacing.lg)
+    .ignoresSafeArea(edges: .bottom)
+    .allowsHitTesting(false)
   }
 }
 

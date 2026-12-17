@@ -104,6 +104,10 @@
       // The conversation pane reads the thread, its question and its artifacts over the wire.
       try? await Task.sleep(for: .seconds(4))
       await writeShell()
+      // The pins the demo server holds, beside the questions.
+      await root.loadAgents()
+      root.scope = .agents
+      await writeAgentsPane(as: "window-agents")
       NSApp.terminate(nil)
     }
 
@@ -587,6 +591,16 @@
       await root.seedSampleAgents()
       await root.loadAgents()
       root.scope = .agents
+      await writeAgentsPane(as: "agents")
+      try? await Task.sleep(for: .seconds(1))
+      // The quick answer of the earlier picture is done with: the popover goes back to its home, now with the open question.
+      root.dismissQuickAnswer()
+      try? await Task.sleep(for: .seconds(1))
+      await write(windowTitled: Self.panelTitle, as: "menu-ask-open", chrome: false)
+    }
+
+    /// The sidebar and the Agents view, light and dark, as `<name>.png` and `<name>-dark.png`.
+    func writeAgentsPane(as name: String) async {
       let size = NSSize(width: 1320, height: Theme.Spacing.windowHeight)
       for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
         let islands = ArtifactIslandBudget(maxLive: 10)
@@ -607,23 +621,16 @@
         window.appearance = NSAppearance(named: appearance)
         window.contentView = host
         window.orderFrontRegardless()
-        // The pins sit in a scroll view, which reports nothing is on screen in a window the host does not show: a pin with no place
-        // in the budget stays an empty frame. They are marked on screen (again, a layout change reports once more), their pages load
+        // The pins sit in a scroll view, which reports nothing is on screen in a window the host does not show, and reports it again
+        // on every layout change: a pin with no place in the budget stays an empty frame. They are held on screen, their pages load
         // and render in their own process, and `write` snapshots them.
-        for _ in 0..<3 {
-          for pin in root.agents.visiblePins {
-            islands.setVisible("pin/\(pin.key)-\(Int(pin.updatedAt.timeIntervalSince1970))", true)
-          }
-          try? await Task.sleep(for: .seconds(2))
+        for pin in root.agents.visiblePins {
+          islands.hold("pin/\(pin.key)-\(Int(pin.updatedAt.timeIntervalSince1970))")
         }
-        await write(window, as: "agents\(suffix)", chrome: false)
+        try? await Task.sleep(for: .seconds(6))
+        await write(window, as: "\(name)\(suffix)", chrome: false)
         window.close()
       }
-      try? await Task.sleep(for: .seconds(1))
-      // The quick answer of the earlier picture is done with: the popover goes back to its home, now with the open question.
-      root.dismissQuickAnswer()
-      try? await Task.sleep(for: .seconds(1))
-      await write(windowTitled: Self.panelTitle, as: "menu-ask-open", chrome: false)
     }
 
     private func isStreaming(_ answer: MacMemoDetailModel?) -> Bool {

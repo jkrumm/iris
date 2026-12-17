@@ -77,6 +77,8 @@ public final class ArtifactIslandBudget {
   public let maxLive: Int
   /// On-screen islands, oldest arrival first.
   private var visible: [String] = []
+  /// Ids a host with no display holds on screen: its scroll views report nothing visible there.
+  private var held: Set<String> = []
   private var snapshots: [String: CGImage] = [:]
 
   public init(maxLive: Int = ArtifactIslandBudget.defaultMaxLive) {
@@ -85,8 +87,15 @@ public final class ArtifactIslandBudget {
 
   /// The island `id` came on screen or left it.
   public func setVisible(_ id: String, _ isVisible: Bool) {
+    if !isVisible, held.contains(id) { return }
     visible.removeAll { $0 == id }
     if isVisible { visible.append(id) }
+  }
+
+  /// Keeps `id` on screen whatever the scroll views report afterwards (the Mac snapshot run, whose windows are never shown).
+  public func hold(_ id: String) {
+    held.insert(id)
+    setVisible(id, true)
   }
 
   /// `id` may hold a live web view now.

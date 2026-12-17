@@ -6,17 +6,25 @@ import SwiftUI
 /// `ArtifactStore` under a ref of its own, so the existing document card, island, viewer and island budget work unchanged.
 struct InlineArtifactHost: View {
   /// `.card`: a document is a titled card that opens the viewer, a show spec an island (an ask's attachment).
-  /// `.island`: both are rendered in place at their height (a pin).
+  /// `.island`: both are rendered in place at their height with no frame, background or corner button of their own: the pin's
+  /// card is the frame, and its header opens the viewer through `opens`.
   enum Style { case card, island }
 
   private let file: InlineArtifactFile?
   private let style: Style
+  @Binding private var opens: Bool
   @State private var store: ArtifactStore
+  @State private var presented: ArtifactViewerRequest?
+  @Environment(\.openArtifact) private var openArtifact
 
-  init(artifact: InlineArtifact, memoID: String, assetID: String, style: Style) {
+  /// - Parameter opens: Set to `true` to open the artifact in the viewer (the host resets it).
+  init(
+    artifact: InlineArtifact, memoID: String, assetID: String, style: Style, opens: Binding<Bool> = .constant(false)
+  ) {
     let file = InlineArtifactFile(artifact, memoID: memoID, assetID: assetID)
     self.file = file
     self.style = style
+    _opens = opens
     let store = ArtifactStore(loader: InlineAssetLoader())
     if let file { store.seed(file.data, for: file.asset.ref) }
     _store = State(initialValue: store)
@@ -29,10 +37,18 @@ struct InlineArtifactHost: View {
         case .card:
           ArtifactBlockView(kind: file.asset.kind, source: file.source, asset: file.asset, textRole: .callout)
         case .island:
-          IslandArtifactCard(asset: file.asset, source: file.source, textRole: .callout)
+          IslandArtifactCard(asset: file.asset, source: file.source, textRole: .callout, isFramed: false)
         }
       }
     }
+    .onChange(of: opens) { _, wanted in
+      guard wanted, let file else { return }
+      opens = false
+      let request = ArtifactViewerRequest(asset: file.asset, source: file.source)
+      if let openArtifact { openArtifact(request) } else { presented = request }
+    }
+    // Inside the private store: the viewer loads the pin's own ref.
+    .modifier(ArtifactViewerPresentation(presented: $presented))
     .environment(\.artifactStore, store)
     .onChange(of: file?.asset.ref) { _, ref in
       guard let file, let ref else { return }

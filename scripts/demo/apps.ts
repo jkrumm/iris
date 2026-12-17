@@ -69,6 +69,11 @@ export const STEP_INFO: Record<
     exhibit: "E",
     order: 7,
   },
+  "window-agents": {
+    title: "The Mac window on the Agents view: the pins beside the questions",
+    exhibit: "E",
+    order: 7.5,
+  },
   pictures: {
     title: "A conversation with pictures: the question sent with three pictures above it",
     exhibit: "F",
@@ -210,58 +215,7 @@ export async function seedAgents({
     "POST /asks (report)",
   );
 
-  const board = {
-    type: "board",
-    title: "Nächtliche Übersicht",
-    blocks: [
-      {
-        type: "stat",
-        items: [
-          { label: "Läufe", value: 412, delta: 12 },
-          { label: "Fehler", value: 3, tone: "danger" },
-          { label: "Monatsbudget", value: 62, unit: "%", meter: 0.62, tone: "warning" },
-        ],
-      },
-      {
-        type: "table",
-        columns: ["Job", "Zustand"],
-        columnKinds: ["text", "status"],
-        rows: [
-          ["builder", "success:bestanden"],
-          ["reports", "info:läuft"],
-        ],
-      },
-    ],
-  };
-  await must(
-    reports.put("/pins/nightly-digest", {
-      title: "Nächtliche Übersicht",
-      from: "reports",
-      summary: "412 Läufe, 3 Fehler",
-      tone: "warning",
-      content: board,
-      staleAfter: 6 * 60 * 60,
-    }),
-    [200, 201],
-    "PUT /pins/nightly-digest",
-  );
-  await must(
-    reports.put("/pins/open-points", {
-      title: "Offene Punkte",
-      from: "reports",
-      summary: "Alles ruhig",
-      tone: "success",
-      content: {
-        type: "callout",
-        tone: "success",
-        title: "Alles ruhig",
-        body: "Keine offenen Punkte, nichts wartet auf dich.",
-      },
-      staleAfter: 6 * 60 * 60,
-    }),
-    [200, 201],
-    "PUT /pins/open-points",
-  );
+  await seedPins({ builder, reports });
 
   const list = (await builder.get("/asks?state=open")).json<{
     items: { id: string; from: string }[];
@@ -270,6 +224,145 @@ export async function seedAgents({
   const reportAsk = list.find((item) => item.from === "reports");
   if (!deployAsk || !reportAsk) throw new Error("the seeded questions are not both open");
   return { deployAskId: deployAsk.id, reportAskId: reportAsk.id };
+}
+
+/** A timed series: `points` instants, `stepHours` apart, the last one now. */
+function instants(points: number, stepHours: number): string[] {
+  const now = Date.now();
+  return Array.from({ length: points }, (_, index) =>
+    new Date(now - (points - 1 - index) * stepHours * 3_600_000).toISOString(),
+  );
+}
+
+/** The two pins of the Agents tab, in the shape of the ones people keep: a usage board (meter rows with a time column, a chart under them) and a progress board (three figures, programs with a progress row each). */
+export async function seedPins({ builder, reports }: Pick<DemoClients, "builder" | "reports">) {
+  const usage = {
+    type: "board",
+    blocks: [
+      {
+        type: "meters",
+        columns: ["5 Stunden", "Woche", "frei in"],
+        rows: [
+          {
+            label: "builder",
+            tone: "info",
+            cells: [{ text: "kein 5-Std.-Limit" }, { value: 0.01, text: "1 %" }],
+            time: inSeconds(6 * 24 * 3600),
+          },
+          {
+            label: "reports",
+            tone: "success",
+            cells: [
+              { value: 0.48, text: "48 %" },
+              { value: 0.07, text: "7 %" },
+            ],
+            time: inSeconds(20 * 60),
+          },
+          {
+            label: "digest",
+            tone: "warning",
+            cells: [
+              { value: 0.29, text: "29 %" },
+              { value: 0.22, text: "22 %" },
+            ],
+            time: inSeconds(2 * 3600),
+          },
+        ],
+      },
+      {
+        type: "chart",
+        kind: "line",
+        x: instants(14, 12),
+        xKind: "time",
+        unit: "%",
+        legend: false,
+        series: [
+          {
+            name: "builder",
+            tone: "info",
+            values: [14, 14, 14, 15, 15, 16, 16, 17, 19, 25, 38, 60, 88, 2],
+          },
+          {
+            name: "reports",
+            tone: "success",
+            values: [12, 15, 25, 40, 42, 42, 42, 43, 43, 43, 44, 60, 72, 80],
+          },
+          {
+            name: "digest",
+            tone: "warning",
+            values: [45, 70, 95, 100, 100, 100, 100, 3, 2, 2, 2, 3, 10, 22],
+          },
+        ],
+      },
+    ],
+  };
+  await must(
+    reports.put("/pins/usage", {
+      title: "Kontingent",
+      from: "reports",
+      summary: "reports 48 % in 5 Stunden",
+      tone: "warning",
+      content: usage,
+      staleAfter: 6 * 60 * 60,
+    }),
+    [200, 201],
+    "PUT /pins/usage",
+  );
+
+  const progress = {
+    type: "board",
+    blocks: [
+      {
+        type: "stat",
+        items: [
+          { label: "fertig in 24 h", value: 309 },
+          { label: "laufen gerade", value: 16 },
+          { label: "Arbeit reicht noch", value: 1, unit: "Std." },
+        ],
+      },
+      {
+        type: "meters",
+        rows: [
+          {
+            label: "Wochenbericht",
+            tone: "warning",
+            note: "wartet auf dich",
+            cells: [{ value: 0.95, text: "166/174" }],
+          },
+          {
+            label: "Mobile Release",
+            tone: "info",
+            note: "1 läuft, 7 folgen",
+            cells: [{ value: 0.79, text: "31/39" }],
+          },
+          {
+            label: "Datenmigration",
+            tone: "info",
+            note: "nächster Schritt 28. Dez.",
+            cells: [{ value: 0.93, text: "43/46" }],
+          },
+          {
+            label: "Dokumentation",
+            tone: "neutral",
+            note: "wartet auf Vorarbeit",
+            cells: [{ value: 0, text: "0/20" }],
+          },
+        ],
+      },
+    ],
+  };
+  await must(
+    builder.put("/pins/factory", {
+      title: "Fabrik",
+      from: "builder",
+      summary: "16 laufen gerade",
+      tone: "info",
+      content: progress,
+      staleAfter: 6 * 60 * 60,
+    }),
+    [200, 201],
+    "PUT /pins/factory",
+  );
 }
 
 /**

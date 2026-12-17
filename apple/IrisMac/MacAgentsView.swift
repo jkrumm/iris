@@ -189,7 +189,9 @@ struct MacAgentsView: View {
           PinCard(
             pin: pin,
             isCollapsed: Binding(get: { model.isCollapsed(pin.key) }, set: { model.setCollapsed(pin.key, $0) }),
-            now: now)
+            now: now
+          )
+          .contextMenu { PinSender(pin: pin) }
         }
       }
     }

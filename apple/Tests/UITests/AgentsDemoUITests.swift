@@ -33,12 +33,12 @@ final class AgentsDemoUITests: IrisUITestCase {
     openAgents(app)
     let card = element("ask.card", in: app)
     XCTAssertTrue(waitForPresence(card, timeout: 30), "the open question is on the Agents tab")
-    XCTAssertTrue(waitForPresence(element("pin.header.nightly-digest", in: app), timeout: 30), "the pin is there")
+    XCTAssertTrue(waitForPresence(element("pin.header.usage", in: app), timeout: 30), "the pin is there")
     shot("agents-open")
 
-    // Down to the pins and back.
+    // Down to the pins and back: the first pin at the top, then the end of the screen with both.
     let list = element("agents.view", in: app)
-    element("pin.header.nightly-digest", in: app).scrollIntoClearBand(of: list, app: app)
+    element("pin.header.usage", in: app).scrollIntoClearBand(of: list, app: app)
     shot("pins")
     list.swipeDown()
     list.swipeDown()
@@ -61,7 +61,7 @@ final class AgentsDemoUITests: IrisUITestCase {
     shot("outcome")
 
     // The next question carries a report: its document card opens the viewer.
-    let open = element("artifact.open", in: app)
+    let open = element("artifact.card.doc", in: app)
     var scrolls = 0
     while scrolls < 8, presence(of: open, within: 2) == false {
       list.swipeDown()

@@ -45,6 +45,14 @@ body {
   border-radius: 0;
 }
 
+/* A host that draws the card itself (a pin) sets data-bare on <html>: the content stays, the page's own frame goes. A lone callout keeps its tint and bar. */
+html[data-bare] .card:not(.show-callout) {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
 .card-title {
   margin: 0 0 var(--iris-space-sm, 8px);
   font-size: var(--iris-text-md, 15px);

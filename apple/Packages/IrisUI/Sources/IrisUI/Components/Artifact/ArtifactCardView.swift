@@ -28,6 +28,9 @@ struct IslandArtifactCard: View {
   let asset: ArtifactAsset
   let source: String
   let textRole: Theme.TextRole
+  /// A reply's island has its own frame and the corner button that opens the viewer; a pin's sits in the pin's card, which
+  /// has both (`false`).
+  var isFramed = true
   @Environment(\.artifactStore) private var store
   @Environment(\.artifactIslandBudget) private var budget
   @Environment(\.colorScheme) private var colorScheme
@@ -63,14 +66,14 @@ struct IslandArtifactCard: View {
       if budget?.isLive(islandID) ?? true {
         ArtifactWebView(
           entry: artifact.entry, payloadJSON: artifact.payloadJSON ?? "null", id: islandID, allowsFullscreen: false,
-          onRefused: { isRefused = true },
+          bare: !isFramed, onRefused: { isRefused = true },
           onSnapshot: { [snapshotID] image in budget?.store(image, for: snapshotID) })
       } else {
         standIn
       }
     }
     .overlay(alignment: .topTrailing) {
-      ArtifactOpenButton(request: ArtifactViewerRequest(asset: asset, source: source))
+      if isFramed { ArtifactOpenButton(request: ArtifactViewerRequest(asset: asset, source: source)) }
     }
     // Appearing counts as shown (a host without a scroll view never reports scroll visibility); the scroll view corrects it.
     .onAppear { budget?.setVisible(islandID, true) }
@@ -90,12 +93,14 @@ struct IslandArtifactCard: View {
         .scaledToFit()
         .frame(maxWidth: .infinity, alignment: .top)
         .frame(height: height, alignment: .top)
-        .clipShape(shape)
-        .overlay { shape.strokeBorder(Theme.Surface.border, lineWidth: 0.5) }
+        .clipShape(isFramed ? shape : RoundedRectangle(cornerRadius: 0))
+        .overlay { if isFramed { shape.strokeBorder(Theme.Surface.border, lineWidth: 0.5) } }
         .accessibilityIdentifier("artifact.snapshot")
-    } else {
+    } else if isFramed {
       shape.strokeBorder(Theme.Surface.border, lineWidth: 0.5)
         .frame(height: height)
+    } else {
+      Color.clear.frame(height: height)
     }
   }
 

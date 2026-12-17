@@ -18,7 +18,10 @@ import { demoPage } from "./demo/page";
 
 describe("what the apps are walked through", () => {
   test("every step a run expects is described, with its exhibit", () => {
-    const steps = [...IOS_RUNS.flatMap((run) => run.steps), "window-shell"];
+    const steps = [
+      ...IOS_RUNS.flatMap((run) => run.steps),
+      ...MAC_PICTURES.map((picture) => picture.step),
+    ];
     for (const step of steps) {
       expect(STEP_INFO[step]).toBeDefined();
       expect(describeStep(step).exhibit).not.toBe("-");
@@ -36,7 +39,12 @@ describe("what the apps are walked through", () => {
       "de-light",
       "de-dark",
     ]);
-    expect(MAC_PICTURES.map((picture) => picture.config)).toEqual(["light", "dark"]);
+    expect(MAC_PICTURES.map((picture) => `${picture.step}-${picture.config}`)).toEqual([
+      "window-shell-light",
+      "window-shell-dark",
+      "window-agents-light",
+      "window-agents-dark",
+    ]);
   });
 });
 
@@ -114,7 +122,7 @@ describe("what the demo server holds for the apps", () => {
       [deployAskId, reportAskId].toSorted(),
     );
     const pins = (await demo.clients.phone.get("/pins")).json<{ items: { key: string }[] }>();
-    expect(pins.items.map((pin) => pin.key).toSorted()).toEqual(["nightly-digest", "open-points"]);
+    expect(pins.items.map((pin) => pin.key).toSorted()).toEqual(["factory", "usage"]);
 
     const responder = reportWhenAnswered(demo.clients.builder, deployAskId, {
       text: "Ausgerollt.",

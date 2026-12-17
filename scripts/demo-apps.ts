@@ -24,6 +24,7 @@ import {
   reportWhenAnswered,
   seedAgents,
   seedMemo,
+  seedPins,
   seedPictures,
   type AppShot,
   type AppsManifest,
@@ -55,8 +56,10 @@ export const IOS_RUNS: IosRun[] = [
 ];
 
 export const MAC_PICTURES = [
-  { name: "window-shell", config: "light" },
-  { name: "window-shell-dark", config: "dark" },
+  { name: "window-shell", step: "window-shell", config: "light" },
+  { name: "window-shell-dark", step: "window-shell", config: "dark" },
+  { name: "window-agents", step: "window-agents", config: "light" },
+  { name: "window-agents-dark", step: "window-agents", config: "dark" },
 ] as const;
 
 interface Options {
@@ -230,6 +233,7 @@ async function runMac(options: Options, collected: Collected) {
   await mkdir(raw, { recursive: true });
   try {
     const memoId = await seedMemo(demo.clients);
+    await seedPins(demo.clients);
     process.stdout.write(`demo-apps: ${label} against ${demo.base}\n`);
     const proc = Bun.spawn(
       [
@@ -265,23 +269,24 @@ async function runMac(options: Options, collected: Collected) {
         `${label}: ${(await readFile(join(raw, "FAILED.txt"), "utf8")).trim()}`,
       );
     }
-    const info = describeStep("window-shell");
     for (const picture of MAC_PICTURES) {
+      const info = describeStep(picture.step);
       const file = `${picture.name}.png`;
       if (!written.has(file)) {
         collected.problems.push(`${label}: no ${file} (the app exited ${code})`);
         continue;
       }
-      const target = join(options.out, "mac", `${picture.config}.png`);
+      const shotFile = join("mac", `${picture.step}-${picture.config}.png`);
+      const target = join(options.out, shotFile);
       await mkdir(dirname(target), { recursive: true });
       await copyFile(join(raw, file), target);
       collected.shots.push({
         device: "Mac",
         config: picture.config,
-        step: "window-shell",
+        step: picture.step,
         title: info.title,
         exhibit: info.exhibit,
-        file: join("mac", `${picture.config}.png`),
+        file: shotFile,
       });
     }
   } catch (err) {

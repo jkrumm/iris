@@ -106,9 +106,10 @@ final class ArtifactIsland {
   ///   - scrollable: The document may scroll (the full-screen island); inline islands size to their content instead.
   ///   - id: Keys the process-wide height cache.
   ///   - textScale: The size of a document's text relative to its default (`--iris-doc-scale`); 1 is the default.
+  ///   - bare: The page draws no card of its own (no padding, background or border): the host's card is the frame.
   init(
     entry: ArtifactEntry, payloadJSON: String, colorScheme: ColorScheme, id: String? = nil, scrollable: Bool = false,
-    textScale: Double = 1, openExternal: @escaping @MainActor (URL) -> Void
+    textScale: Double = 1, bare: Bool = false, openExternal: @escaping @MainActor (URL) -> Void
   ) {
     self.entry = entry
     self.payloadJSON = payloadJSON
@@ -144,7 +145,8 @@ final class ArtifactIsland {
     controller.addUserScript(
       WKUserScript(
         source: Self.bridgeScript(
-          variables: ArtifactTheme.json(for: colorScheme), scale: Self.scaleVariable(textScale), scrollable: scrollable),
+          variables: ArtifactTheme.json(for: colorScheme), scale: Self.scaleVariable(textScale), scrollable: scrollable,
+          bare: bare),
         injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.bridgeWorld))
 
     if failure == nil, let url = ArtifactSchemeHandler.url(for: entry) {
@@ -300,13 +302,14 @@ final class ArtifactIsland {
 
   /// Runs in the isolated `iris-bridge` world at document start. `window.__irisApply` and `window.__irisMeasure` live in that world
   /// only. Everything it sets is inline style through the CSSOM, which a CSP does not block.
-  private static func bridgeScript(variables: String, scale: String, scrollable: Bool) -> String {
+  private static func bridgeScript(variables: String, scale: String, scrollable: Bool, bare: Bool) -> String {
     """
     (() => {
       const root = document.documentElement;
       const apply = (vars) => { for (const key in vars) root.style.setProperty(key, vars[key]); };
       apply(\(variables));
       apply({ "--iris-doc-scale": \(scale) });
+      \(bare ? "root.setAttribute(\"data-bare\", \"\");" : "")
       window.__irisApply = apply;
       const measure = () => Math.ceil(root.getBoundingClientRect().height);
       window.__irisMeasure = measure;
