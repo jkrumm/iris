@@ -12,6 +12,13 @@ public enum HistoryRowStatus: Equatable {
   case recording(label: String, color: Color)
 }
 
+/// How a settled row is laid out: a chat is its title and its time; a transcript is its title and, under it, its time and length.
+public enum HistoryRowLayout: Equatable {
+  case standard
+  /// `duration` is the audio length after the time; `showsGlyph` puts the small text glyph before the title (a list that holds both kinds).
+  case transcript(duration: String?, showsGlyph: Bool)
+}
+
 /// One History row: the status line with the time right-aligned, the headline, and one grey secondary line.
 /// A done memo is dimmed and carries a check, a favorite carries a star. Plain list row: the List supplies the
 /// separators and ``HistoryRowBackground``.
@@ -26,10 +33,13 @@ public struct HistoryRow: View {
   private let hasPictures: Bool
   private let kindBadge: String?
   private let isUnread: Bool
+  private let layout: HistoryRowLayout
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   /// - Parameters:
   ///   - kindBadge: Names the kind of a search hit ("Chat", "Transcript"), because a search covers both.
   ///   - isUnread: A finished answer nobody has opened: the one dot a settled row can carry.
+  ///   - layout: `.transcript` applies to a settled row only; a running or failed one keeps its status line.
   public init(
     status: HistoryRowStatus,
     headline: String,
@@ -40,8 +50,10 @@ public struct HistoryRow: View {
     isThread: Bool = false,
     hasPictures: Bool = false,
     kindBadge: String? = nil,
-    isUnread: Bool = false
+    isUnread: Bool = false,
+    layout: HistoryRowLayout = .standard
   ) {
+    self.layout = layout
     self.hasPictures = hasPictures
     self.status = status
     self.headline = headline
@@ -56,8 +68,12 @@ public struct HistoryRow: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
-      if isSettled { settledLines } else { activeLines }
-      if let secondary { secondaryText(secondary) }
+      if case .transcript(let duration, let showsGlyph) = layout, isSettled {
+        transcriptLines(duration: duration, showsGlyph: showsGlyph)
+      } else {
+        if isSettled { settledLines } else { activeLines }
+        if let secondary { secondaryText(secondary) }
+      }
     }
     .opacity(isDone ? 0.55 : 1)
     .accessibilityElement(children: .combine)
@@ -104,6 +120,30 @@ public struct HistoryRow: View {
       .lineLimit(2)
   }
 
+  /// A transcript is two tight lines: the title in one line (wrapping only at accessibility sizes), and under it the time and
+  /// length in caption size with the row's marks. Copy is not part of the row: `HistoryRowCell` puts it beside the link.
+  @ViewBuilder private func transcriptLines(duration: String?, showsGlyph: Bool) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.snug) {
+      if showsGlyph {
+        Image(systemName: "text.alignleft")
+          .themeFont(.caption, weight: .semibold)
+          .foregroundStyle(Theme.Ink.muted)
+          .accessibilityHidden(true)
+      }
+      Text(verbatim: headline)
+        .themeFont(.callout, weight: .semibold)
+        .foregroundStyle(Theme.Ink.primary)
+        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+        .truncationMode(.tail)
+    }
+    HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.snug) {
+      Text(verbatim: ([kindBadge, timeText, duration].compactMap { $0 }).joined(separator: " · "))
+        .themeFont(.caption)
+        .foregroundStyle(Theme.Ink.muted)
+      glyphs
+    }
+  }
+
   private func secondaryText(_ text: String) -> some View {
     Text(verbatim: text)
       .themeFont(.footnote)
@@ -112,10 +152,12 @@ public struct HistoryRow: View {
       .truncationMode(.tail)
   }
 
-  /// The trailing marks and the time; they sit beside the status when it fits, under it when it does not.
+  /// The trailing marks and the time; they sit beside the status when it fits, under it when it does not. Every one is caption
+  /// size in every state: a mark has no font of its own, so it would take the body size in a row without a status line.
   @ViewBuilder private var marks: some View {
     if hasPictures {
       Image(systemName: "photo")
+        .themeFont(.caption)
         .foregroundStyle(Theme.Ink.faint)
         .accessibilityHidden(true)
     }
@@ -127,22 +169,42 @@ public struct HistoryRow: View {
     }
     if isThread {
       Image(systemName: "text.bubble")
+        .themeFont(.caption)
         .foregroundStyle(Theme.Ink.faint)
         .accessibilityHidden(true)
     }
-    if isFavorite {
-      Image(systemName: "star.fill")
-        .foregroundStyle(Theme.Status.warn)
-        .accessibilityHidden(true)
-    }
-    if isDone {
-      Image(systemName: "checkmark.circle.fill")
-        .foregroundStyle(Theme.Status.good)
-        .accessibilityHidden(true)
-    }
+    if isFavorite { favoriteMark }
+    if isDone { doneMark }
     Text(verbatim: timeText)
+      .themeFont(.caption)
       .foregroundStyle(Theme.Ink.faint)
       .fixedSize()
+  }
+
+  /// The marks a transcript keeps under its title, after the time.
+  @ViewBuilder private var glyphs: some View {
+    if hasPictures {
+      Image(systemName: "photo")
+        .themeFont(.caption)
+        .foregroundStyle(Theme.Ink.faint)
+        .accessibilityHidden(true)
+    }
+    if isFavorite { favoriteMark }
+    if isDone { doneMark }
+  }
+
+  private var favoriteMark: some View {
+    Image(systemName: "star.fill")
+      .themeFont(.caption)
+      .foregroundStyle(Theme.Status.warn)
+      .accessibilityHidden(true)
+  }
+
+  private var doneMark: some View {
+    Image(systemName: "checkmark.circle.fill")
+      .themeFont(.caption)
+      .foregroundStyle(Theme.Status.good)
+      .accessibilityHidden(true)
   }
 
   /// Stacked, an in-flight label gets a line of its own, so a long word wraps inside the full row width.
@@ -200,6 +262,12 @@ public struct HistoryRow: View {
 
   private var accessibilityValue: String {
     var parts: [String] = []
+    if case .transcript(_, true) = layout, isSettled {
+      parts.append(
+        String(
+          localized: "Transcript", bundle: #bundle,
+          comment: "VoiceOver value of a History row that is a transcript, where the list also holds chats."))
+    }
     if hasPictures {
       parts.append(
         String(
@@ -238,54 +306,68 @@ public struct HistoryRow: View {
   }
 }
 
-/// A transcript row's second line: how long it is, and Copy. It sits under the row's link, not inside it, so Copy is a button of its own
-/// and a tap on it never opens the transcript. At a large text size Copy goes under the length instead of wrapping.
-public struct HistoryTranscriptFooter: View {
-  private let lengthText: String?
+/// A History row and, for a transcript, its Copy glyph at the right edge, centred on the row. Copy is a button beside the row's link,
+/// not inside it, so a tap on it never opens the transcript and VoiceOver reads the row and Copy as two elements. `content` is the
+/// row inside its link; the list owns the insets, so the glyph sits on the margin through its 44 pt target.
+public struct HistoryRowCell<Content: View>: View {
   private let onCopy: (() -> Void)?
+  private let content: Content
 
-  public init(lengthText: String?, onCopy: (() -> Void)?) {
-    self.lengthText = lengthText
+  public init(onCopy: (() -> Void)?, @ViewBuilder content: () -> Content) {
     self.onCopy = onCopy
+    self.content = content()
   }
 
   public var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.rowColumnGap) {
-        lengthLabel
-        Spacer(minLength: Theme.Spacing.rowColumnGap)
-        copyButton
-      }
-      VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
-        lengthLabel
-        copyButton
-      }
+    HStack(spacing: 0) {
+      content
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+      if let onCopy { HistoryCopyButton(action: onCopy) }
     }
   }
+}
 
-  @ViewBuilder private var lengthLabel: some View {
-    if let lengthText {
-      Text(verbatim: lengthText)
-        .themeFont(.footnote)
-        .foregroundStyle(Theme.Ink.muted)
-    }
+/// The copy glyph of a transcript row: 44 pt target, the glyph on the list margin, a checkmark for a moment after the tap.
+struct HistoryCopyButton: View {
+  let action: () -> Void
+  @State private var copied = false
+  private static let iconSize: CGFloat = 18
+  private static let confirmation = Duration.milliseconds(1500)
+
+  private var label: String {
+    copied
+      ? String(
+        localized: "Copied", bundle: #bundle,
+        comment: "VoiceOver label of the copy button on a transcript row right after it copied")
+      : String(
+        localized: "Copy", bundle: #bundle, comment: "VoiceOver label of the copy button on a transcript row in History"
+      )
   }
 
-  @ViewBuilder private var copyButton: some View {
-    if let onCopy {
-      Button(action: onCopy) {
-        Label {
-          Text("Copy", bundle: #bundle, comment: "Button on a transcript row in History: copies the transcript")
-        } icon: {
-          Image(systemName: "doc.on.doc")
-        }
-        .themeFont(.footnote, weight: .semibold)
+  var body: some View {
+    Button {
+      action()
+      copied = true
+    } label: {
+      Image(systemName: copied ? "checkmark" : "doc.on.doc")
+        .font(.system(size: Self.iconSize, weight: .regular))
         .foregroundStyle(Theme.Accent.tint)
-        .fixedSize()
-      }
-      .buttonStyle(.borderless)
-      .accessibilityIdentifier("history.row.copy")
+        .contentTransition(.symbolEffect(.replace))
+        .frame(width: Theme.Spacing.tapTarget, height: Theme.Spacing.tapTarget)
+        .contentShape(Rectangle())
     }
+    .buttonStyle(.borderless)
+    // The glyph, not its 44 pt box, sits on the margin.
+    .padding(.trailing, -(Theme.Spacing.tapTarget - Self.iconSize) / 2)
+    .accessibilityLabel(label)
+    .accessibilityIdentifier("history.row.copy")
+    .task(id: copied) {
+      guard copied else { return }
+      do { try await Task.sleep(for: Self.confirmation) } catch { return }
+      copied = false
+    }
+    .animation(.default, value: copied)
   }
 }
 

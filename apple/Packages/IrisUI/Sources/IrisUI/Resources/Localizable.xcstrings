@@ -1357,6 +1357,17 @@
         }
       }
     },
+    "Transcript" : {
+      "comment" : "VoiceOver value of a History row that is a transcript, where the list also holds chats.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkript"
+          }
+        }
+      }
+    },
     "Try again" : {
       "comment" : "Button of the share sheet after a send failed",
       "localizations" : {

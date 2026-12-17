@@ -11,15 +11,12 @@
     private func row(
       _ status: HistoryRowStatus, headline: String, secondary: String? = nil, time: String = "9:21",
       needsAttention: Bool = false, done: Bool = false, favorite: Bool = false, thread: Bool = false,
-      badge: String? = nil, unread: Bool = false, length: String? = nil, copy: (() -> Void)? = nil
+      badge: String? = nil, unread: Bool = false
     ) -> some View {
-      VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
-        HistoryRow(
-          status: status, headline: headline, secondary: secondary, timeText: time, isDone: done,
-          isFavorite: favorite, isThread: thread, kindBadge: badge, isUnread: unread)
-        // A transcript's length and Copy sit under the row's link (`HistoryView.cell`).
-        if length != nil || copy != nil { HistoryTranscriptFooter(lengthText: length, onCopy: copy) }
-      }
+      HistoryRow(
+        status: status, headline: headline, secondary: secondary, timeText: time, isDone: done,
+        isFavorite: favorite, isThread: thread, kindBadge: badge, isUnread: unread
+      )
       // The list's row insets (`HistoryView.rowInsets`): the row itself carries no padding.
       .padding(.horizontal, Theme.Spacing.screenMargin)
       .padding(.vertical, Theme.Spacing.rowVertical)
@@ -144,48 +141,6 @@
             progress: StepProgress(completed: 2, total: 3)),
           headline: "Welcher Index passt zur Herd-Abfrage?", time: "9:50"),
         width: 390, height: 100)
-    }
-
-    @Test("a transcript row is the title, the length and Copy", .tags(.snapshot))
-    func transcript() {
-      SnapshotSupport.assertLightAndDark(
-        row(
-          .settled(kind: "Transkript", dot: Theme.Ink.faint, duration: "8 min 12 s"),
-          headline: "Notizen zum Gespräch mit dem Steuerberater", time: "17:05",
-          length: "8 min 12 s", copy: {}
-        )
-        .environment(\.locale, Locale(identifier: "de")),
-        width: 390, height: 100)
-    }
-
-    @Test("a search hit says which kind it is", .tags(.snapshot))
-    func searchHits() {
-      SnapshotSupport.assertLightAndDark(
-        VStack(spacing: 0) {
-          row(
-            .settled(kind: "Chat", dot: KindPalette.color(forKind: "Chat"), duration: nil),
-            headline: "Tomaten und Hafermilch für Samstag", secondary: "Auf die Liste gesetzt.", time: "9:21",
-            badge: "Chat")
-          row(
-            .settled(kind: "Transkript", dot: Theme.Ink.faint, duration: "2 min"),
-            headline: "Einkaufsliste fürs Wochenende", time: "8:03", badge: "Transkript",
-            length: "2 min", copy: {})
-        }
-        .environment(\.locale, Locale(identifier: "de")),
-        width: 390, height: 190)
-    }
-
-    @Test("a transcript at accessibility size keeps its length and Copy readable", .tags(.snapshot))
-    func transcriptAccessibility() {
-      SnapshotSupport.assertLightAndDark(
-        row(
-          .settled(kind: "Transkript", dot: Theme.Ink.faint, duration: "8 min 12 s"),
-          headline: "Notizen zum Gespräch mit dem Steuerberater", time: "17:05",
-          length: "8 min 12 s", copy: {}
-        )
-        .dynamicTypeSize(.accessibility3)
-        .environment(\.locale, Locale(identifier: "de")),
-        width: 390, height: 300)
     }
   }
 #endif

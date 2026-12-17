@@ -22,6 +22,11 @@ struct HistoryView: View {
   private static let rowInsets = EdgeInsets(
     top: Theme.Spacing.rowVertical, leading: Theme.Spacing.screenMargin, bottom: Theme.Spacing.rowVertical,
     trailing: Theme.Spacing.screenMargin)
+  /// A transcript row is two tight lines, so it is padded less.
+  private static let transcriptRowInsets = EdgeInsets(
+    top: Theme.Spacing.rowVerticalCompact, leading: Theme.Spacing.screenMargin,
+    bottom: Theme.Spacing.rowVerticalCompact,
+    trailing: Theme.Spacing.screenMargin)
   /// The day header draws its own margin: its solid backing has to reach both screen edges.
   private static let headerInsets = EdgeInsets()
   @State private var showingFilters = false
@@ -37,7 +42,7 @@ struct HistoryView: View {
           Section {
             ForEach(section.memos) { memo in
               cell(memo)
-                .listRowInsets(Self.rowInsets)
+                .listRowInsets(showsTranscriptRow(memo) ? Self.transcriptRowInsets : Self.rowInsets)
                 .listRowBackground(HistoryRowBackground(needsAttention: false))
                 .modifier(MemoSwipeActions(memo: memo, model: model))
                 .task { await model.loadMoreIfNeeded(current: memo) }
@@ -126,37 +131,40 @@ struct HistoryView: View {
     }
   }
 
-  /// The row's link, and under it a finished transcript's length and Copy: a button beside the link, so a tap on it never opens the transcript.
+  /// The row's link; a finished transcript has its Copy glyph beside the link, so a tap on it never opens the transcript.
   @ViewBuilder private func cell(_ memo: Memo) -> some View {
     let link = NavigationLink(value: memo) { row(memo) }
       .accessibilityIdentifier("history.row")
-    if showsTranscriptFooter(memo) {
-      VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
-        link
-        HistoryTranscriptFooter(
-          lengthText: memo.audioSeconds.map(DurationText.string(seconds:)),
-          onCopy: memo.plainTranscript == nil ? nil : { model.copyTranscript(of: memo) })
+    if showsTranscriptRow(memo) {
+      HistoryRowCell(onCopy: memo.plainTranscript == nil ? nil : { model.copyTranscript(of: memo) }) {
+        link.navigationLinkIndicatorVisibility(.hidden)
       }
     } else {
       link
     }
   }
 
-  private func showsTranscriptFooter(_ memo: Memo) -> Bool {
+  private func showsTranscriptRow(_ memo: Memo) -> Bool {
     memo.mode == .transcribe && memo.state == .notified && !memo.isDeleted
   }
 
-  /// One row: a chat is its title and its last answer's first line; a transcript is its title, its length and Copy.
+  /// One row: a chat is its title and its last answer's first line; a transcript is its title and, under it, its time and length.
   private func row(_ memo: Memo) -> some View {
     let isTranscript = memo.mode == .transcribe
     return HistoryRow(
       status: memo.rowStatus, headline: memo.listHeadline,
-      secondary: isTranscript ? (showsTranscriptFooter(memo) ? nil : memo.rowSecondary) : memo.chatSecondary,
+      secondary: isTranscript ? (showsTranscriptRow(memo) ? nil : memo.rowSecondary) : memo.chatSecondary,
       timeText: memo.timeText, isDone: memo.done,
       isFavorite: memo.favorite, isThread: !isTranscript && memo.isConversationRow,
       // A search covers both kinds, so a hit says which one it is.
       hasPictures: !memo.images.isEmpty,
-      kindBadge: model.filters.isSearching ? memo.historyKindName : nil, isUnread: model.isUnread(memo))
+      kindBadge: model.filters.isSearching ? memo.historyKindName : nil, isUnread: model.isUnread(memo),
+      layout: showsTranscriptRow(memo)
+        ? .transcript(
+          duration: memo.audioSeconds.map(DurationText.string(seconds:)),
+          // Where chats are listed too (All, a search), a glyph tells a transcript at a glance.
+          showsGlyph: model.filters.effectiveScope == .all)
+        : .standard)
   }
 
   private func threadView(_ memo: Memo) -> some View {

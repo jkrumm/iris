@@ -24,6 +24,8 @@ extension Theme.Spacing {
   public static let rowVertical = md
   public static let rowColumnGap = md
   public static let rowLineGap = tick
+  /// A transcript row's vertical padding: two tight lines stay under 64 pt at the default text size (Report "Screens, heute und Ziel", picture 1).
+  public static let rowVerticalCompact = cozy
   /// Chips: gap between them in a row, padding inside one.
   public static let chipGap = snug
   public static let chipInsetHorizontal = md
