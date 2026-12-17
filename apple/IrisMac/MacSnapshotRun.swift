@@ -471,10 +471,27 @@
       write(windowTitled: Self.mainTitle, as: "window-answered")
     }
 
-    /// The running turn of the open conversation as the event stream fills it: the tool Hermes started, then the text so far.
+    /// The running turn of the open conversation as the event stream fills it: the steps Hermes takes (one done, one running, a line
+    /// it said between them), then the text so far with the steps above it.
     private func writeStreaming(memoID: String) async {
       guard let fake = root.fakeAPI else { return }
-      fake.emit(.memoActivity(MemoActivity(id: memoID, attempt: 1, tool: "web")))
+      func step(_ number: Int, _ tool: String, _ state: String, _ title: String, detail: String? = nil, ms: Int? = nil)
+        -> ServerEvent
+      {
+        .memoActivity(
+          MemoActivity(
+            id: memoID, attempt: 1, tool: tool, step: number, state: state, title: title, detail: detail, ms: ms))
+      }
+      // l10n:ignore sample steps of a running turn
+      fake.emit(step(1, "web", "started", "Searching the web", detail: "Friday release status"))
+      // l10n:ignore sample steps of a running turn
+      fake.emit(step(1, "web", "done", "Searching the web", detail: "Friday release status", ms: 1_800))
+      // l10n:ignore sample line between tools
+      fake.emit(step(2, "commentary", "done", "The status page is current, checking the open reviews."))
+      // l10n:ignore sample step of a running turn
+      fake.emit(step(3, "terminal", "started", "reports list", detail: "open reviews"))
+      try? await Task.sleep(for: .seconds(1))
+      write(windowTitled: Self.mainTitle, as: "window-steps")
       // l10n:ignore sample text of a streamed answer
       let pieces = [
         "The Friday release is on track. ", "Two reviews are still open and the migration ", "has run on staging.",

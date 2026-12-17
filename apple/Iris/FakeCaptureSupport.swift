@@ -92,20 +92,38 @@ actor FakePipeline {
     try? await client.advance(memoID, to: .notified)
   }
 
-  /// What a running `act` emits: three tool starts at about 15 %, 40 % and 65 % of the step, then (about 85 %) the answer in
-  /// three deltas; it sleeps for the whole step, then the caller advances to `acted`.
+  /// What a running `act` emits, the way the server words it: at about 15 %, 40 %, 65 % and 85 % of the step, a tool starts (the one
+  /// before it ends and reports its time, the second one fails, a line between tools comes before the third), then the last one
+  /// ends and the answer arrives in three deltas; it sleeps for the whole step, then the caller advances to `acted`.
   private static func streamAct(_ memoID: String, answer: String, step: Duration, client: FakeAPIClient) async {
-    let tools = ["terminal", "web", "terminal"]
+    func activity(
+      _ number: Int, _ tool: String, _ state: String, _ title: String, detail: String? = nil, ms: Int? = nil
+    ) -> ServerEvent {
+      .memoActivity(
+        MemoActivity(
+          id: memoID, attempt: 1, tool: tool, step: number, state: state, title: title, detail: detail, ms: ms))
+    }
     let marks = [0.15, 0.40, 0.65, 0.85]
+    let events: [[ServerEvent]] = [
+      [activity(1, "terminal", "started", "builder read flow", detail: "no changes pending")],
+      [
+        activity(1, "terminal", "done", "builder read flow", detail: "no changes pending", ms: 1_300),
+        activity(2, "web", "started", "Searching the web", detail: "release notes format"),
+      ],
+      [
+        activity(2, "web", "failed", "Searching the web", detail: "release notes format", ms: 400),
+        activity(3, "commentary", "done", "The search came back empty, reading the report instead."),
+        activity(4, "terminal", "started", "reports show", detail: "weekly"),
+      ],
+      [activity(4, "terminal", "done", "reports show", detail: "weekly", ms: 900)],
+    ]
     var elapsed = 0.0
     for (index, mark) in marks.enumerated() {
       try? await Task.sleep(for: step * (mark - elapsed))
       guard !Task.isCancelled else { return }
       elapsed = mark
-      if index < tools.count {
-        client.emit(.memoActivity(MemoActivity(id: memoID, attempt: 1, tool: tools[index])))
-        continue
-      }
+      for event in events[index] { client.emit(event) }
+      guard index == marks.count - 1 else { continue }
       for (offset, piece) in pieces(of: answer, count: 3).enumerated() {
         client.emit(.memoDelta(MemoDelta(id: memoID, attempt: 1, seq: offset + 1, text: piece)))
       }

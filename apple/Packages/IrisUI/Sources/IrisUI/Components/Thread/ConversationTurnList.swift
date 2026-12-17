@@ -72,10 +72,12 @@ public struct ConversationTurnList: View {
     public var userIdentifier: String?
     public var assistantIdentifier: String?
     public var failedIdentifier: String
+    /// The steps of a turn in the Mac's smaller text.
+    public var compactSteps: Bool
 
     public init(
       textRole: Theme.TextRole?, rowSpacing: CGFloat, failedText: FailedText, userIdentifier: String?,
-      assistantIdentifier: String?, failedIdentifier: String
+      assistantIdentifier: String?, failedIdentifier: String, compactSteps: Bool = false
     ) {
       self.textRole = textRole
       self.rowSpacing = rowSpacing
@@ -83,6 +85,7 @@ public struct ConversationTurnList: View {
       self.userIdentifier = userIdentifier
       self.assistantIdentifier = assistantIdentifier
       self.failedIdentifier = failedIdentifier
+      self.compactSteps = compactSteps
     }
 
     public static let phone = Style(
@@ -92,7 +95,7 @@ public struct ConversationTurnList: View {
     public static let mac = Style(
       textRole: .footnote, rowSpacing: Theme.Spacing.turnGap, failedText: .macBody,
       userIdentifier: "mac.detail.turn.user", assistantIdentifier: "mac.detail.turn.assistant",
-      failedIdentifier: "mac.detail.turn.failed")
+      failedIdentifier: "mac.detail.turn.failed", compactSteps: true)
   }
 
   /// A turn of the user's longer than this many lines is folded to its gist (else its first lines).
@@ -181,12 +184,14 @@ public struct ConversationTurnList: View {
         textRole: style.textRole ?? .subheadline, onCopy: userCopy(turn.content), onDetails: details(of: turn),
         gist: gist,
         collapsedLineLimit: Self.userLineLimit)
-    case .assistant(let markdown, let mermaid, let artifacts):
-      assistant(turn, markdown: markdown, mermaid: mermaid, artifacts: artifacts, isStreaming: false, activity: nil)
-    case .streaming(let markdown, let activity):
-      assistant(turn, markdown: markdown, mermaid: [:], artifacts: [:], isStreaming: true, activity: activity)
-    case .working(let lines):
-      ActivityTurnView(lines: lines)
+    case .assistant(let markdown, let mermaid, let artifacts, let recap):
+      assistant(
+        turn, markdown: markdown, mermaid: mermaid, artifacts: artifacts, isStreaming: false, live: nil, recap: recap)
+    case .streaming(let markdown, let live):
+      assistant(
+        turn, markdown: markdown, mermaid: [:], artifacts: [:], isStreaming: true, live: live, recap: nil)
+    case .working(let live):
+      ActivityTurnView(live: live, compact: style.compactSteps)
     case .pending(let progress, let caption):
       PendingTurnView(progress: progress, caption: caption)
     case .failed(let message):
@@ -201,7 +206,7 @@ public struct ConversationTurnList: View {
   /// (and its state) when `.streaming` becomes `.assistant`.
   private func assistant(
     _ turn: ConversationTurn, markdown: String, mermaid: [Int: MermaidAsset],
-    artifacts: [ArtifactAsset.Key: ArtifactAsset], isStreaming: Bool, activity: String?
+    artifacts: [ArtifactAsset.Key: ArtifactAsset], isStreaming: Bool, live: ActivityLive?, recap: ActivityRecap?
   ) -> some View {
     let speaking = isStreaming ? nil : speakingMemoID(of: turn)
     return AssistantTurnView(
@@ -209,7 +214,8 @@ public struct ConversationTurnList: View {
       identifier: isStreaming ? "thread.turn.streaming" : style.assistantIdentifier ?? "thread.turn.assistant",
       textRole: style.textRole ?? .callout,
       onOpenImage: onOpenImage, onCopy: copy(plainText(markdown)), onDetails: details(of: turn),
-      isStreaming: isStreaming, activity: activity, ask: turn.memoID.flatMap { asks?.slot($0) },
+      isStreaming: isStreaming, live: live, recap: recap, compactSteps: style.compactSteps,
+      ask: turn.memoID.flatMap { asks?.slot($0) },
       onOwnAnswer: asks?.onOwnAnswer, hasFooter: speaking != nil
     ) {
       if let reply, let speaking { ReplyFooter(controls: reply, memoID: speaking) }

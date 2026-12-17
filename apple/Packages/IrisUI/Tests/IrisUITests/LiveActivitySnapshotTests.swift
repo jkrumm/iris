@@ -48,6 +48,18 @@
       SnapshotSupport.assertLightAndDark(both, width: 390, height: 300)
     }
 
+    @Test("lock screen: processing names the step the agent is on", .tags(.snapshot))
+    func lockProcessingStep() {
+      let named = CaptureSamples.presentation(.processing, stepTitle: "Searching the web")
+      let long = CaptureSamples.presentation(
+        .processing, stepTitle: "Reading the release notes of the last three builds and comparing them")
+      let both = VStack(spacing: 0) {
+        card(named)
+        card(long)
+      }
+      SnapshotSupport.assertLightAndDark(both, width: 390, height: 340)
+    }
+
     @Test("lock screen: the done card keeps the checkmark on the first line", .tags(.snapshot))
     func lockDone() {
       let short = CaptureSamples.presentation(.done, headline: "Weekly plan agreed", routeChip: "Answer")
@@ -143,6 +155,12 @@
     @Test("island expanded: processing with the stage dashes", .tags(.snapshot))
     func expandedProcessing() {
       SnapshotSupport.assertLightAndDark(expanded(CaptureSamples.presentation(.processing)), width: 390, height: 170)
+    }
+
+    @Test("island expanded: processing names the step the agent is on", .tags(.snapshot))
+    func expandedProcessingStep() {
+      let presentation = CaptureSamples.presentation(.processing, stepTitle: "Searching the web")
+      SnapshotSupport.assertLightAndDark(expanded(presentation), width: 390, height: 170)
     }
 
     @Test("island expanded: done with Play", .tags(.snapshot))

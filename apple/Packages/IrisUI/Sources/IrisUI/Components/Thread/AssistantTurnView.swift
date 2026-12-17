@@ -17,7 +17,9 @@ public struct AssistantTurnView<Footer: View>: View {
   private let onDetails: (() -> Void)?
   private let hasFooter: Bool
   private let isStreaming: Bool
-  private let activity: String?
+  private let live: ActivityLive?
+  private let recap: ActivityRecap?
+  private let compactSteps: Bool
   private let ask: ReplyAskSlot?
   private let onOwnAnswer: (() -> Void)?
   private let footer: Footer
@@ -25,7 +27,9 @@ public struct AssistantTurnView<Footer: View>: View {
   /// - Parameters:
   ///   - textRole: The body size of the reply (`MessageContentView`): the iPhone's 16 pt `.callout`, the Mac passes `.footnote`.
   ///   - isStreaming: The markdown grows; the content view buffers and stabilizes it.
-  ///   - activity: The current tool's line, a quiet footnote under the text inside the bubble.
+  ///   - live: The steps of the turn that still works, above the text it streams.
+  ///   - recap: The quiet line above a finished reply: what the turn did, which opens the list of steps.
+  ///   - compactSteps: The Mac's smaller text for both.
   ///   - hasFooter: `false` when the footer builds nothing (an `if` that did not hold): no hairline, no empty row.
   ///   - ask: What stands for the reply's question, and `onOwnAnswer` its "Own answer" (`MessageContentView`).
   public init(
@@ -33,8 +37,8 @@ public struct AssistantTurnView<Footer: View>: View {
     artifacts: [ArtifactAsset.Key: ArtifactAsset] = [:], identifier: String = "thread.turn.assistant",
     textRole: Theme.TextRole = .callout, onOpenImage: @escaping (CGImage) -> Void = { _ in },
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
-    activity: String? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil, hasFooter: Bool = true,
-    @ViewBuilder footer: () -> Footer
+    live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false, ask: ReplyAskSlot? = nil,
+    onOwnAnswer: (() -> Void)? = nil, hasFooter: Bool = true, @ViewBuilder footer: () -> Footer
   ) {
     self.markdown = markdown
     self.time = time
@@ -46,7 +50,9 @@ public struct AssistantTurnView<Footer: View>: View {
     self.onCopy = onCopy
     self.onDetails = onDetails
     self.isStreaming = isStreaming
-    self.activity = activity
+    self.live = live
+    self.recap = recap
+    self.compactSteps = compactSteps
     self.ask = ask
     self.onOwnAnswer = onOwnAnswer
     self.hasFooter = hasFooter
@@ -56,10 +62,11 @@ public struct AssistantTurnView<Footer: View>: View {
   public var body: some View {
     ChatBubble(side: .assistant, time: time, onCopy: onCopy, onDetails: onDetails, hasFooter: hasFooter) {
       VStack(alignment: .leading, spacing: Theme.Spacing.cozy) {
+        if let live { LiveStepsView(live: live, compact: compactSteps) }
+        if let recap, !recap.isEmpty { ActivityRecapView(recap: recap, compact: compactSteps) }
         MessageContentView(
           markdown: markdown, isStreaming: isStreaming, mermaid: mermaid, artifacts: artifacts, textRole: textRole,
           ask: ask, onOwnAnswer: onOwnAnswer, onOpenImage: onOpenImage)
-        if let activity { ActivityFootnote(label: activity) }
       }
     } footer: {
       footer
@@ -76,12 +83,14 @@ extension AssistantTurnView where Footer == EmptyView {
     artifacts: [ArtifactAsset.Key: ArtifactAsset] = [:], identifier: String = "thread.turn.assistant",
     textRole: Theme.TextRole = .callout, onOpenImage: @escaping (CGImage) -> Void = { _ in },
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
-    activity: String? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil
+    live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false, ask: ReplyAskSlot? = nil,
+    onOwnAnswer: (() -> Void)? = nil
   ) {
     self.init(
       markdown: markdown, time: time, mermaid: mermaid, artifacts: artifacts, identifier: identifier,
       textRole: textRole,
-      onOpenImage: onOpenImage, onCopy: onCopy, onDetails: onDetails, isStreaming: isStreaming, activity: activity,
-      ask: ask, onOwnAnswer: onOwnAnswer, hasFooter: false, footer: { EmptyView() })
+      onOpenImage: onOpenImage, onCopy: onCopy, onDetails: onDetails, isStreaming: isStreaming, live: live,
+      recap: recap, compactSteps: compactSteps, ask: ask, onOwnAnswer: onOwnAnswer, hasFooter: false,
+      footer: { EmptyView() })
   }
 }

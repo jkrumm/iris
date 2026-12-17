@@ -92,17 +92,20 @@ struct MacConversationTests {
     #expect(model.turns.last.map { if case .pending = $0.content { true } else { false } } == true)
 
     await model.apply(.memoActivity(MemoActivity(id: id, attempt: 1, tool: "web")))
-    guard case .working(let lines)? = model.turns.last?.content else {
+    guard case .working(let live)? = model.turns.last?.content else {
       Issue.record("a tool started but the turn is not the working list")
       return
     }
-    #expect(lines.map(\.label) == [ToolActivityText.label(for: "web")])
+    #expect(live.steps.map(\.title) == [ToolActivityText.label(for: "web")])
 
     await model.apply(.memoDelta(MemoDelta(id: id, attempt: 1, seq: 1, text: "So far")))
     await model.apply(.memoDelta(MemoDelta(id: id, attempt: 1, seq: 2, text: " more")))
-    #expect(
-      model.turns.last?.content
-        == .streaming(markdown: "So far more", activity: ToolActivityText.label(for: "web")))
+    #expect(isStreaming(model) == "So far more")
+    guard case .streaming(_, let above)? = model.turns.last?.content else {
+      Issue.record("expected the streaming turn")
+      return
+    }
+    #expect(above?.steps.map(\.title) == [ToolActivityText.label(for: "web")])
     #expect(model.turns.last?.id == "\(id).reply")
 
     await model.apply(.memoDelta(MemoDelta(id: "someone-else", attempt: 1, seq: 1, text: "not mine")))

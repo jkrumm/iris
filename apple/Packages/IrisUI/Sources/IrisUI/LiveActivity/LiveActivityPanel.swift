@@ -66,10 +66,13 @@ public struct LiveActivityPanel<Controls: View, DoneAction: View>: View {
       }
     case .uploading, .processing:
       VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-        if let subtitle = presentation.subtitle {
-          Text(verbatim: subtitle)
+        if let line = presentation.phase == .processing
+          ? presentation.stepTitle ?? presentation.subtitle : presentation.subtitle
+        {
+          Text(verbatim: line)
             .themeFont(.body, weight: .semibold)
             .foregroundStyle(primary)
+            .lineLimit(2)
         }
         ActivityStageDashes(phase: presentation.phase, onDark: style == .island)
       }

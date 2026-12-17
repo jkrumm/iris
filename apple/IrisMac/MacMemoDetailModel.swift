@@ -203,9 +203,10 @@ final class MacMemoDetailModel {
     let memos = thread?.memos ?? (memo.map { [$0] } ?? [])
     for running in memos where !running.state.isResultReady && running.state != .failed {
       do {
-        let partial = try await client.memo(id: running.id).partialReply
+        let detail = try await client.memo(id: running.id)
         guard !Task.isCancelled, current == generation else { return }
-        live.seed(memoID: running.id, partial: partial)
+        live.seed(
+          memoID: running.id, partial: detail.partialReply, steps: detail.memo.activity, startedAt: detail.actStartedAt)
       } catch is CancellationError {
         return
       } catch {

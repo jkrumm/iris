@@ -21,7 +21,8 @@
       microphone: "Microphone", minimize: "Minimize", hint: "Stop sends the take · × discards it")
 
     static func presentation(
-      _ phase: ActivityPhase, headline: String? = nil, routeChip: String? = nil, note: String? = nil
+      _ phase: ActivityPhase, headline: String? = nil, routeChip: String? = nil, note: String? = nil,
+      stepTitle: String? = nil
     ) -> ActivityPresentation {
       let title: String
       let subtitle: String?
@@ -36,7 +37,7 @@
       return ActivityPresentation(
         phase: phase, phaseTitle: title, modeLabel: "Hermes", subtitle: subtitle,
         inputName: phase == .recording || phase == .paused ? "iPhone Microphone" : nil, routeChip: routeChip,
-        headline: headline, note: note, start: start, timerFrozenAt: now)
+        headline: headline, note: note, stepTitle: stepTitle, start: start, timerFrozenAt: now)
     }
 
     /// The recording controls as the widget lays them out, without the intents.

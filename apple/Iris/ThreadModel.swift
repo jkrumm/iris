@@ -244,9 +244,10 @@ final class ThreadModel {
     let running = currentMemos.filter { !$0.state.isResultReady && $0.state != .failed }.map(\.id)
     for id in running {
       do {
-        let partial = try await client.memo(id: id).partialReply
+        let detail = try await client.memo(id: id)
         guard !Task.isCancelled, mine == generation else { return }
-        live.seed(memoID: id, partial: partial)
+        live.seed(
+          memoID: id, partial: detail.partialReply, steps: detail.memo.activity, startedAt: detail.actStartedAt)
       } catch is CancellationError {
         return
       } catch {

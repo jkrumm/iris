@@ -1,0 +1,3 @@
+kind: Added
+body: 'While Iris works on an answer you see what it is doing: the time so far, the last three steps with what each one did and how long it took, and a short note when a step failed. When the answer is there, it folds into one quiet line above it (for example 42 s · 6 steps) that opens the full list.'
+time: 2026-12-17T04:12:50.964854+01:00

@@ -1,31 +1,23 @@
 import Foundation
 import IrisCore
 
-/// One line of the working list; the index is its identity, so a repeated tool is a new row.
-public struct ActivityLine: Equatable, Sendable, Identifiable {
-  public let id: Int
-  public let label: String
-
-  public init(id: Int, label: String) {
-    self.id = id
-    self.label = label
-  }
-}
-
 /// One block of a conversation as the screens draw it: what was said, the answer, an answer still on its way, a turn that failed.
 /// The app derives these from the conversation's entries; ``ConversationTurnList`` renders them.
 public struct ConversationTurn: Identifiable, Equatable, Sendable {
   public enum Content: Equatable, Sendable {
     /// What the user said; `gist` is the memo's short gist of a long transcript, `nil` until the server wrote one.
     case user(String, gist: String? = nil)
-    /// The finished answer with its memo's Mermaid renders (by fence index) and artifacts (by kind and index).
-    case assistant(String, mermaid: [Int: MermaidAsset], artifacts: [ArtifactAsset.Key: ArtifactAsset] = [:])
+    /// The finished answer with its memo's Mermaid renders (by fence index) and artifacts (by kind and index), and the quiet line
+    /// about the steps it took.
+    case assistant(
+      String, mermaid: [Int: MermaidAsset], artifacts: [ArtifactAsset.Key: ArtifactAsset] = [:],
+      recap: ActivityRecap? = nil)
     case pending(StepProgress, caption: String)
     case failed(String)
-    /// The answer is being worked on: one line per tool started, the last one is current.
-    case working([ActivityLine])
-    /// The answer as it streams; `activity` is the current tool's line, if any.
-    case streaming(markdown: String, activity: String?)
+    /// The answer is being worked on: its steps and the time it has been at it.
+    case working(ActivityLive)
+    /// The answer as it streams, with the steps of the turn that still works above it, if any.
+    case streaming(markdown: String, live: ActivityLive?)
   }
 
   public let id: String

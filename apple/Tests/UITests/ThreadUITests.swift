@@ -109,8 +109,8 @@ final class ThreadUITests: IrisUITestCase {
     XCTAssertTrue(waitForAbsence(element(app, "memo.detail"), timeout: 1))
   }
 
-  /// While the fake `act` runs (3 s), each tool shows as a row of the working list as it starts, before the answer; the answer
-  /// then replaces the list.
+  /// While the fake `act` runs (3 s), each step shows as a row of the working list as it starts (the same title in a row is one
+  /// row), before the answer; the answer then replaces the list.
   @MainActor
   func testTheRunningTurnShowsEachToolAsItStartsBeforeTheAnswer() {
     let app = launch()

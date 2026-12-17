@@ -45,13 +45,16 @@ public struct ActivityPresentation: Equatable, Sendable {
   public var headline: String?
   /// A line about another memo that is still on its way ("1 earlier memo is still sending").
   public var note: String?
+  /// What the agent is doing while the memo is processing (the title of its current step); replaces the subtitle there.
+  public var stepTitle: String?
   public var start: Date
   /// Stops the timer at this instant (the snapshot tests).
   public var timerFrozenAt: Date?
 
   public init(
     phase: ActivityPhase, phaseTitle: String, modeLabel: String, subtitle: String? = nil, inputName: String? = nil,
-    routeChip: String? = nil, headline: String? = nil, note: String? = nil, start: Date, timerFrozenAt: Date? = nil
+    routeChip: String? = nil, headline: String? = nil, note: String? = nil, stepTitle: String? = nil, start: Date,
+    timerFrozenAt: Date? = nil
   ) {
     self.phase = phase
     self.phaseTitle = phaseTitle
@@ -61,6 +64,7 @@ public struct ActivityPresentation: Equatable, Sendable {
     self.routeChip = routeChip
     self.headline = headline
     self.note = note
+    self.stepTitle = stepTitle
     self.start = start
     self.timerFrozenAt = timerFrozenAt
   }

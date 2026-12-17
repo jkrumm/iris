@@ -182,8 +182,14 @@ struct ThreadModelTests {
   }
 
   private func working(_ thread: ThreadModel) -> [String]? {
-    guard case .working(let lines)? = thread.turns.last?.content else { return nil }
-    return lines.map(\.label)
+    guard case .working(let live)? = thread.turns.last?.content else { return nil }
+    return live.steps.map(\.title)
+  }
+
+  /// The streamed text of the last turn and the titles of the steps above it.
+  private func streaming(_ thread: ThreadModel) -> (text: String, steps: [String])? {
+    guard case .streaming(let text, let live)? = thread.turns.last?.content else { return nil }
+    return (text, live?.steps.map(\.title) ?? [])
   }
 
   @Test("the tools and the streamed reply of a running memo show live, and the final reply replaces them in place")
@@ -205,17 +211,12 @@ struct ThreadModelTests {
 
     await thread.apply(delta(1, "Hello"))
     #expect(thread.turns.last?.id == "a.reply")
-    #expect(
-      thread.turns.last?.content == .streaming(markdown: "Hello", activity: ToolActivityText.label(for: "web")))
+    let titles = ["terminal", "web"].map(ToolActivityText.label(for:))
+    #expect(streaming(thread)?.text == "Hello" && streaming(thread)?.steps == titles)
     await thread.apply(delta(2, " world"))
-    #expect(
-      thread.turns.last?.content == .streaming(markdown: "Hello world", activity: ToolActivityText.label(for: "web")))
+    #expect(streaming(thread)?.text == "Hello world" && streaming(thread)?.steps == titles)
     await thread.apply(delta(2, " world"))
-    guard case .streaming(let text, _)? = thread.turns.last?.content else {
-      Issue.record("expected a streaming turn")
-      return
-    }
-    #expect(text == "Hello world")
+    #expect(streaming(thread)?.text == "Hello world")
 
     // A new attempt starts over: the tool list again.
     await thread.apply(activity("terminal", attempt: 2))
@@ -251,11 +252,11 @@ struct ThreadModelTests {
     await client.seed(
       MemoDetail(memo: running, steps: [], partialReply: PartialReply(attempt: 3, seq: 4, text: "So far")))
     await thread.load()
-    #expect(thread.turns.last?.content == .streaming(markdown: "So far", activity: nil))
+    #expect(streaming(thread)?.text == "So far" && streaming(thread)?.steps == [])
 
     await thread.apply(delta(4, "old", attempt: 3))
     await thread.apply(delta(5, " more", attempt: 3))
-    #expect(thread.turns.last?.content == .streaming(markdown: "So far more", activity: nil))
+    #expect(streaming(thread)?.text == "So far more" && streaming(thread)?.steps == [])
   }
 
   @Test("a delta that skips ahead stays hidden until the partial reply is fetched again")
@@ -272,7 +273,7 @@ struct ThreadModelTests {
     await client.seed(
       MemoDetail(memo: running, steps: [], partialReply: PartialReply(attempt: 1, seq: 6, text: "whole base")))
     await thread.apply(.ready)
-    #expect(thread.turns.last?.content == .streaming(markdown: "whole base", activity: nil))
+    #expect(streaming(thread)?.text == "whole base")
   }
 
   @Test("ready forgets the live turns and fetches the partial reply again")
@@ -292,9 +293,63 @@ struct ThreadModelTests {
     await client.seed(
       MemoDetail(memo: running, steps: [], partialReply: PartialReply(attempt: 1, seq: 2, text: "Again")))
     await thread.apply(.ready)
-    #expect(thread.turns.last?.content == .streaming(markdown: "Again", activity: nil))
+    #expect(streaming(thread)?.text == "Again")
     let fetches = await client.calls.count { $0 == .memo(id: "a") }
     #expect(fetches >= 3)
+  }
+
+  @Test("a reconnect in mid-turn shows the steps taken so far, from when act began, and the next event carries on")
+  func reconnectKeepsSteps() async {
+    var running = memo("a", age: 10, state: .transcribed)
+    running.activity = [
+      AgentStep(step: 1, tool: "terminal", state: "done", title: "build check", detail: "read flow", ms: 900),
+      AgentStep(step: 2, tool: "web", state: "started", title: "Searching the web"),
+    ]
+    let began = MemoFactory.now.addingTimeInterval(-42)
+    let act = StepEntry(step: .act, status: .running, startedAt: began)
+    let thread = await openedOn([running])
+    await client.seed(MemoDetail(memo: running, steps: [act]))
+    await thread.load()
+    await thread.apply(.ready)
+    guard case .working(let live)? = thread.turns.last?.content else {
+      Issue.record("expected the steps list")
+      return
+    }
+    #expect(live.steps.map(\.title) == ["build check", "Searching the web"])
+    #expect(live.steps.map(\.state) == [.done, .running])
+    #expect(live.startedAt == began)
+    #expect(live.steps.first?.seconds == 0.9 && live.steps.first?.detail == "read flow")
+
+    await thread.apply(
+      .memoActivity(
+        MemoActivity(id: "a", attempt: 4, tool: "web", step: 2, state: "done", title: "Searching the web", ms: 2_100)))
+    guard case .working(let next)? = thread.turns.last?.content else {
+      Issue.record("expected the steps list")
+      return
+    }
+    #expect(next.steps.map(\.state) == [.done, .done] && next.startedAt == began)
+  }
+
+  @Test("a finished reply carries its steps as the quiet line; an old one only its tool names")
+  func recapOfAFinishedReply() async {
+    var done = memo("a", age: 10, reply: "Done.")
+    done.activity = [
+      AgentStep(step: 1, tool: "terminal", state: "done", title: "build check", ms: 1_500),
+      AgentStep(step: 2, tool: "commentary", state: "done", title: "Looks fine."),
+      AgentStep(step: 3, tool: "web", state: "started", title: "Searching the web", ms: 500),
+    ]
+    var old = memo("b", age: 5, reply: "Also done.")
+    old.actions = ["terminal", "web"]
+    let plain = memo("c", age: 2, reply: "No tools.")
+    let thread = await openedOn([done, old, plain])
+    await thread.load()
+    let recaps = thread.turns.compactMap { turn -> ActivityRecap? in
+      if case .assistant(_, _, _, let recap) = turn.content { recap } else { nil }
+    }
+    #expect(recaps.count == 2, "a reply that took no step has no line")
+    #expect(recaps[0].stepCount == 2 && recaps[0].seconds == 2.0 && recaps[0].canOpen)
+    #expect(recaps[0].steps.map(\.state) == [.done, .done, .done], "nothing runs in a finished reply")
+    #expect(recaps[1].toolNames == ["terminal", "web"] && !recaps[1].canOpen)
   }
 
   // MARK: Loading

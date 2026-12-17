@@ -61,6 +61,20 @@ extension Memo {
   }
 }
 
+extension Memo {
+  /// The quiet line above the memo's reply: its steps, or for a reply from before steps the tools it used; `nil` when it took none.
+  /// A step the server never saw end (the server stopped mid-step) reads as done: nothing is running in a finished reply.
+  var activityRecap: ActivityRecap? {
+    let steps = activity.map { ActivityStep($0, label: ToolActivityText.label(for:)) }.map { step in
+      var step = step
+      if step.state == .running { step.state = .done }
+      return step
+    }
+    let recap = ActivityRecap(steps: steps, toolNames: steps.isEmpty ? actions : [])
+    return recap.isEmpty ? nil : recap
+  }
+}
+
 extension ConversationTurn {
   /// The turn of a conversation entry: the answer carries its memo's Mermaid renders and artifacts, a pending one the pipeline's progress.
   init(_ entry: ConversationEntry) {
@@ -68,7 +82,9 @@ extension ConversationTurn {
       switch entry.kind {
       case .user(let text): .user(text, gist: entry.memo.transcriptGist)
       case .reply(let markdown):
-        .assistant(markdown, mermaid: entry.memo.mermaidAssets, artifacts: entry.memo.artifactAssets)
+        .assistant(
+          markdown, mermaid: entry.memo.mermaidAssets, artifacts: entry.memo.artifactAssets,
+          recap: entry.memo.activityRecap)
       case .pending: .pending(entry.memo.stepProgress, caption: entry.memo.pendingCaption)
       case .failed(let error):
         .failed(error ?? String(localized: "This turn failed.", comment: "Failed turn in a thread"))
