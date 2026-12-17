@@ -31,9 +31,12 @@ public enum ReplyBarAnswer: Hashable, Sendable {
   case answered
   /// The question did not take it (closed meanwhile, or refused): the text is still the owner's.
   case rejected
-  /// The question cannot take text yet (it was not reached, or an answer to it is still on its way), and any new turn now
-  /// would withdraw it: the text has to wait.
+  /// An answer to the question is still on its way: a new turn now would withdraw the question and lose that answer, so
+  /// the text has to wait.
   case waiting
+  /// The question could not be read. The text is held once, so it does not withdraw the question unnoticed; sent again, it
+  /// is an ordinary reply.
+  case unreached
 }
 
 /// The questions of one conversation's replies: a card per ask, the answer shown as the next turn before the server's
@@ -49,6 +52,8 @@ public final class ConversationAsks {
   private var unreadable: Set<String> = []
   /// Asks a fetch did not reach: they stay loading and are read again on the next load or `ready`.
   @ObservationIgnored private var unreached: Set<String> = []
+  /// Asks the owner was already told about as unreached: their next text is an ordinary reply.
+  @ObservationIgnored private var warned: Set<String> = []
 
   @ObservationIgnored private let api: any APIClient
   @ObservationIgnored private let store: any PendingAskAnswerStore
@@ -144,14 +149,16 @@ public final class ConversationAsks {
     return PendingReplyAnswer(askID: card.ask.id, text: text, isQueued: isQueued)
   }
 
-  /// Text from the reply bar answers the open question of the newest turn, when that question takes text. While an answer
-  /// to it is on its way, the text has to wait.
+  /// Text from the reply bar answers the open question of the newest turn, when that question takes text.
   public func answer(_ text: String, in memos: [Memo]) async -> ReplyBarAnswer {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty, let ref = memos.last(where: { !$0.isDeleted })?.replyAsk else { return .notAnAnswer }
     if cards[ref.askId] == nil, !unreadable.contains(ref.askId) { await read(ref.askId) }
-    // Not reached: it may well be open, and an ordinary reply would withdraw it.
-    guard let card = cards[ref.askId] else { return unreadable.contains(ref.askId) ? .notAnAnswer : .waiting }
+    guard let card = cards[ref.askId] else {
+      // Not reached: it may well be open. A read that keeps failing must not block the conversation, so it warns once.
+      guard !unreadable.contains(ref.askId), warned.insert(ref.askId).inserted else { return .notAnAnswer }
+      return .unreached
+    }
     switch card.phase {
     case .open, .confirming: break
     case .sending, .queued: return .waiting

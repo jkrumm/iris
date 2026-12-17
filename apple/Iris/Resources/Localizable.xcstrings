@@ -767,13 +767,24 @@
         }
       }
     },
-    "The question is not up to date yet. Send this again in a moment." : {
-      "comment" : "Typed text has to wait for a question",
+    "The question could not be loaded. Send again to reply without answering it." : {
+      "comment" : "Toast when text is typed while the newest reply's question could not be loaded",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Frage ist noch nicht auf dem neuesten Stand. Sende das gleich noch einmal."
+            "value" : "Die Frage ließ sich nicht laden. Sende erneut, um zu schreiben, ohne sie zu beantworten."
+          }
+        }
+      }
+    },
+    "Your answer is still on its way. Send this after it." : {
+      "comment" : "Toast when text is typed while the answer to a question has not reached the server yet",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Antwort ist noch unterwegs. Sende das danach."
           }
         }
       }

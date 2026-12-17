@@ -57,14 +57,24 @@ struct ConversationAsksTests {
     #expect(await asks.answer("And one more thing", in: [asking]) == .waiting)
   }
 
-  @Test("text for a question that was not reached waits instead of withdrawing it")
+  @Test("text for a question that was not reached is held once, then answers it if it can be read")
   func unreachedAnswer() async {
     let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })
     await fake.seed(AskSamples.reply)
     await fake.enqueueFailure(.transport(.timedOut), for: .ask)
     let asks = ConversationAsks(api: fake, now: { AskSamples.now })
-    #expect(await asks.answer("Tomorrow", in: [asking]) == .waiting)
+    #expect(await asks.answer("Tomorrow", in: [asking]) == .unreached)
     #expect(await asks.answer("Tomorrow", in: [asking]) == .answered)
+  }
+
+  @Test("a question that keeps failing to load never blocks the conversation")
+  func keepsFailing() async {
+    let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })
+    await fake.enqueueFailure(.unexpectedStatus(500), for: .ask)
+    await fake.enqueueFailure(.unexpectedStatus(500), for: .ask)
+    let asks = ConversationAsks(api: fake, now: { AskSamples.now })
+    #expect(await asks.answer("Hello", in: [asking]) == .unreached)
+    #expect(await asks.answer("Hello", in: [asking]) == .notAnAnswer)
   }
 
   @Test("an ask that cannot be read has no slot until a later load reads it")
