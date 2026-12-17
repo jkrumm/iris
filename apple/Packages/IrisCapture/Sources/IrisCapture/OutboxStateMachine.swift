@@ -30,6 +30,8 @@ public struct OutboxStateMachine: Sendable {
   /// Pictures whose first save has not landed: queued, but never uploaded, because a crash now would leave a copy on the
   /// server that nothing names. Not persisted.
   private var withheldImages: Set<SegmentKey> = []
+  /// The highest picture index of each memo that was taken out again; only for this run, since a relaunch ends every transfer.
+  private var usedImageIndex: [MemoID: Int] = [:]
   /// Deletions held back while the discarded take's `create` may still be on the wire: the `DELETE` must come after it.
   /// Not persisted (after a relaunch nothing is on the wire).
   private var withheldDeletions: Set<MemoID> = []
@@ -148,7 +150,8 @@ public struct OutboxStateMachine: Sendable {
 
   /// The index the next picture of the memo takes: one past the highest.
   public func nextImageIndex(for memoID: MemoID) -> Int {
-    (images.keys.filter { $0.memoID == memoID }.map(\.index).max()).map { $0 + 1 } ?? 0
+    let held = images.keys.filter { $0.memoID == memoID }.map(\.index).max()
+    return max((held ?? -1) + 1, (usedImageIndex[memoID] ?? -1) + 1)
   }
 
   /// Takes a picture out of a memo that has not been completed (the user removed it); its file, `nil` when it is unknown or the
@@ -156,6 +159,8 @@ public struct OutboxStateMachine: Sendable {
   @discardableResult
   public mutating func removeImage(_ key: SegmentKey) -> URL? {
     guard memos[key.memoID]?.completeMayHaveLanded != true, let image = images[key] else { return nil }
+    // The index is not handed out again: a transfer of the removed picture may still report back for its key.
+    usedImageIndex[key.memoID] = max(usedImageIndex[key.memoID] ?? -1, key.index)
     images[key] = nil
     withheldImages.remove(key)
     return image.fileURL

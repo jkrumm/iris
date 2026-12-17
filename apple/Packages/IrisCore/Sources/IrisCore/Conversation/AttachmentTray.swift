@@ -30,6 +30,8 @@ public final class AttachmentTray {
   public private(set) var preparing = 0
   public private(set) var notice: Notice?
   @ObservationIgnored public weak var sink: (any AttachmentSink)?
+  /// The pictures a sink took: they are queued already, whatever the tray shows.
+  @ObservationIgnored private var queued: Set<UUID> = []
 
   public init() {}
 
@@ -51,7 +53,10 @@ public final class AttachmentTray {
       notice = .unreadable
       return
     }
-    if let sink, !(await sink.attach(prepared)) { return }
+    if let sink {
+      guard await sink.attach(prepared) else { return }
+      queued.insert(prepared.id)
+    }
     pictures.append(prepared)
   }
 
@@ -63,16 +68,25 @@ public final class AttachmentTray {
   public func remove(_ id: UUID) async {
     guard let index = pictures.firstIndex(where: { $0.id == id }) else { return }
     let picture = pictures.remove(at: index)
-    await sink?.detach(picture)
+    if queued.remove(picture.id) != nil { await sink?.detach(picture) }
   }
 
   /// The pictures for the send, which empties the tray.
   public func take() -> [PreparedPicture] {
     defer {
       pictures = []
+      queued = []
       notice = nil
     }
     return pictures
+  }
+
+  /// The take is over: the pictures its sink queued went with it and leave the tray. A picture added before the take could take it
+  /// (the microphone was still starting) stays, for the next send.
+  public func finishQueued() {
+    pictures.removeAll { queued.contains($0.id) }
+    queued = []
+    notice = nil
   }
 
   /// Puts pictures back that did not go out: in front of anything added since, up to the limit.

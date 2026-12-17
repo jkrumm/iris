@@ -68,6 +68,20 @@ extension CaptureHandlerSuites {
         }, "the memo carries the picture")
     }
 
+    @Test("a Transcribe take offers no pictures: the server refuses them there")
+    func noPicturesOnATranscribeTake() async throws {
+      let (root, follower) = make()
+      defer { follower.cancel() }
+      let take = root.take
+
+      await take.start(mode: .transcribe)
+      #expect(await waitFor { take.isActive })
+      #expect(!take.offersPictures)
+      await take.tray.add(TestPicture.png())
+      #expect(take.tray.isEmpty, "the controller refuses the picture")
+      await take.stop()
+    }
+
     @Test("a picture added when no take records is not taken")
     func noPictureWithoutATake() async throws {
       let (root, follower) = make()

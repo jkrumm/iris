@@ -64,6 +64,18 @@ struct AttachmentTrayTests {
     if let first = tray.pictures.first { await tray.remove(first.id) }
     #expect(sink.detached.map(\.width) == [100])
   }
+
+  @Test("when the take is over, what its sink queued leaves; a picture it never saw stays for the next send")
+  func finishQueued() async {
+    let sink = RecordingSink()
+    let tray = AttachmentTray()
+    await tray.add(png(100))  // before the take could take it: no sink yet
+    tray.sink = sink
+    await tray.add(png(101))
+    tray.sink = nil
+    tray.finishQueued()
+    #expect(tray.pictures.map(\.width) == [100])
+  }
 }
 
 @MainActor

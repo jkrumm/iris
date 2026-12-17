@@ -14,7 +14,8 @@ struct TakeView: View {
     TakeScreen(
       isPaused: model.isPaused, start: model.timerStart ?? Date(), frozenAt: model.timerFrozenAt,
       modeLabel: model.modeTitle, inputName: model.inputName, levels: model.levels, notice: model.screenNotice,
-      preview: preview, presetChip: presetChip, tray: model.tray, onAttach: { attachmentRequest = $0 },
+      preview: preview, presetChip: presetChip, tray: model.offersPictures ? model.tray : nil,
+      onAttach: { attachmentRequest = $0 },
       labels: Self.labels, onMinimize: { model.showsFull = false },
       onPickInput: { Task { await model.openInputPicker() } },
       onTogglePause: { Task { await model.togglePause() } },

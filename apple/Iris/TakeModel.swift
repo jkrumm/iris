@@ -100,6 +100,12 @@ final class TakeModel {
     return MemoMode(rawValue: request.mode) != .transcribe
   }
 
+  /// Pictures are for a take Hermes answers: the server refuses them on a Transcribe memo, so the take screen offers none there.
+  var offersPictures: Bool {
+    guard let request = state.request else { return false }
+    return MemoMode(rawValue: request.mode) != .transcribe
+  }
+
   /// The preset the take runs on if sent now: the pick, else the default.
   var shownPreset: ModelPreset? { presetCatalog.shown(chosen: state.request?.preset) }
 

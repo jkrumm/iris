@@ -139,9 +139,10 @@ public final class ReplyBarModel {
     stagedForTake = []
     // A take that never began already gave the pictures back.
     guard started else { return nil }
-    // The take is over, sent or not: the pictures it took were queued with it and leave the bar.
+    // The take is over, sent or not: the pictures it took were queued with it and leave the bar; one added before the take
+    // could take it stays in the bar for the next reply.
     tray.sink = nil
-    _ = tray.take()
+    tray.finishQueued()
     do {
       let outcome = try await voice.end(cancelled: cancelled || tooShort)
       if tooShort && !cancelled { onNotice(.tooShort) }

@@ -183,7 +183,9 @@ final class TakeController {
     case .starting, .recording, .paused: break
     case .idle, .stopping, .failed: return nil
     }
-    guard state.request?.holdToTalk != true, let memoID = state.memoID else { return nil }
+    guard let request = state.request, request.holdToTalk != true, MemoMode(rawValue: request.mode) != .transcribe,
+      let memoID = state.memoID
+    else { return nil }
     return await outbox.attach(picture, toTake: memoID)
   }
 

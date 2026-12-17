@@ -197,7 +197,7 @@ struct OutboxImageStateMachineTests {
     #expect(machine.nextImageIndex(for: memo(1)) == 1)
     let removed = machine.removeImage(key)
     #expect(removed == image(memo(1), 0).fileURL)
-    #expect(machine.nextImageIndex(for: memo(1)) == 0)
+    #expect(machine.nextImageIndex(for: memo(1)) == 1, "a removed picture's index is not handed out again")
 
     machine.enqueueImage(image(memo(1), 0))
     machine.createSucceeded(memo(1))
