@@ -11,6 +11,7 @@
 #         (KEEP_SIM=1 keeps it for the next step of a hands-on session; `make sim-down` ends it).
 # Re-entrant: IRIS_APPLE_SLOT marks a running wrapper, so a make target called by another one (or by the release hook) runs bare.
 # Exit 75 = no slot or lock within the wait (APPLE_LOCK_WAIT seconds, default 1800 for the lock; FACTORY_SLOT_WAIT_MS for the slot).
+# Exit 76 = a factory session asked for a run that already failed on this exact tree (see the memo block below).
 set -u
 
 sim=0
@@ -49,6 +50,49 @@ else
   inner=("$@")
 fi
 if command -v lockf >/dev/null 2>&1; then
-  exec lockf -t "${APPLE_LOCK_WAIT:-1800}" "${APPLE_LOCK:-/tmp/iris-apple.lock}" factory slot run --name iris-apple -- "${inner[@]}"
+  slot=(lockf -t "${APPLE_LOCK_WAIT:-1800}" "${APPLE_LOCK:-/tmp/iris-apple.lock}" factory slot run --name iris-apple -- "${inner[@]}")
+else
+  slot=(factory slot run --name iris-apple -- "${inner[@]}")
 fi
-exec factory slot run --name iris-apple -- "${inner[@]}"
+
+# A factory session (FACTORY_ROLE) never repeats a run that already failed on the same tree: a failing run of this command on this exact tree
+# (HEAD plus every uncommitted and untracked file, any worktree) is remembered for 24 h with its log, and the same run again is refused (exit 76)
+# instead of burning 10 to 30 slot minutes on the same red result. CI is the judge of a flake: IRIS_APPLE_RERUN=1 runs it anyway.
+memo_dir="${IRIS_APPLE_MEMO:-$HOME/.local/state/iris-apple}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+key=""
+if [[ -n "${FACTORY_ROLE:-}" && -z "${CI:-}" ]]; then
+  idx="$(git -C "$root" rev-parse --path-format=absolute --git-path index 2>/dev/null)"
+  tmp="$(mktemp 2>/dev/null)"
+  if [[ -n "$idx" && -n "$tmp" ]]; then
+    cp "$idx" "$tmp" 2>/dev/null
+    tree="$(GIT_INDEX_FILE="$tmp" git -C "$root" add -A >/dev/null 2>&1 && GIT_INDEX_FILE="$tmp" git -C "$root" write-tree 2>/dev/null)"
+    [[ -n "$tree" ]] && key="$(printf '%s %s' "$tree" "$*" | shasum | cut -d' ' -f1)"
+  fi
+  rm -f "$tmp"
+fi
+if [[ -z "$key" ]]; then
+  exec "${slot[@]}"
+fi
+
+mkdir -p "$memo_dir" 2>/dev/null
+find "$memo_dir" -type f -mmin +2880 -delete 2>/dev/null
+if [[ "${IRIS_APPLE_RERUN:-}" != 1 && -n "$(find "$memo_dir" -name "$key.rc" -mmin -1440 2>/dev/null)" ]]; then
+  {
+    echo "apple-slot: this exact tree already failed this run (exit $(head -n1 "$memo_dir/$key.rc"), $(date -r "$memo_dir/$key.rc" '+%F %H:%M')); not repeating it."
+    echo "  Fix the code, or read the log (last lines below, whole file: $memo_dir/$key.log). CI proves the rest; IRIS_APPLE_RERUN=1 runs it again (a flake)."
+    tail -n 40 "$memo_dir/$key.log" 2>/dev/null
+  } >&2
+  exit 76
+fi
+"${slot[@]}" 2>&1 | tee "$memo_dir/$key.log"
+rc=${PIPESTATUS[0]}
+# 75: no lock or slot in time; above 128: a signal. Neither says anything about the tree.
+if (( rc == 0 )); then
+  rm -f "$memo_dir/$key.rc" "$memo_dir/$key.log"
+elif (( rc != 75 && rc < 128 )); then
+  echo "$rc" > "$memo_dir/$key.rc"
+else
+  rm -f "$memo_dir/$key.log"
+fi
+exit "$rc"
