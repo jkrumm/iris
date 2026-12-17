@@ -148,8 +148,11 @@ async function runIos(iosRun: IosRun, options: Options, collected: Collected) {
     const name = `${iosRun.test}-${iosRun.config}`;
     const bundle = join(options.out, "xcresult", `${name}.xcresult`);
     await rm(bundle, { recursive: true, force: true });
+    // A retry runs the same command: xcodebuild refuses a result bundle that exists, so the command removes it first.
     const command = [
-      ...(options.retry ? [options.retry] : []),
+      ...(options.retry
+        ? [options.retry, "sh", "-c", 'rm -rf "$1"; shift; exec "$@"', "sh", bundle]
+        : []),
       "xcodebuild",
       "-project",
       "apple/Iris.xcodeproj",

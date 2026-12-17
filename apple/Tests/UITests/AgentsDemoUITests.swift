@@ -86,7 +86,9 @@ final class AgentsDemoUITests: IrisUITestCase {
 
   @MainActor
   private func launch() throws -> XCUIApplication {
-    let server = try XCTUnwrap(environment["IRIS_DEMO_SERVER"].flatMap { $0.isEmpty ? nil : $0 }, "no demo server")
+    // Every other run of the suite has no demo server: the walk is not its test.
+    let server = environment["IRIS_DEMO_SERVER"] ?? ""
+    try XCTSkipIf(server.isEmpty, "IRIS_DEMO_SERVER is not set: this class runs under make demo-apple")
     let token = try XCTUnwrap(environment["IRIS_DEMO_TOKEN"], "no demo token")
     XCUIDevice.shared.appearance = config.hasSuffix("dark") ? .dark : .light
     let app = XCUIApplication()
