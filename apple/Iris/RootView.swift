@@ -37,8 +37,6 @@ struct RootView: View {
   }
 
   @State private var selection: Section
-  /// Screens with their own bottom actions (a memo's detail, a thread) take the record control off the screen while shown.
-  @State private var accessoryPresence = RecordAccessoryPresence()
   /// The composer the record row's Text button opens.
   @State private var composer: ComposerRequest?
   /// The screens pushed on History's stack.
@@ -85,12 +83,12 @@ struct RootView: View {
       Tab(String(localized: "History", comment: "Tab title"), systemImage: "clock", value: Section.history) {
         HistoryView(
           model: history, path: $historyPath, isConfigured: isConfigured, onConnect: { selection = .settings },
-          makeDetail: makeDetail, makeThread: makeThread)
+          onCompose: openComposer, makeDetail: makeDetail, makeThread: makeThread)
       }
       Tab(String(localized: "Agents", comment: "Tab title"), systemImage: "bubble.left.fill", value: Section.agents) {
         AgentsView(
-          model: agents, isConfigured: isConfigured, makeGallery: makeGallery, makeViewer: makeViewer,
-          artifacts: artifacts)
+          model: agents, isConfigured: isConfigured, onCompose: openComposer, makeGallery: makeGallery,
+          makeViewer: makeViewer, artifacts: artifacts)
       }
       .badge(agents.openCount)
       Tab(String(localized: "Settings", comment: "Tab title"), systemImage: "gearshape", value: Section.settings) {
@@ -100,17 +98,12 @@ struct RootView: View {
       }
     }
     .tint(Theme.Accent.tint)
-    // The record control sits above the tab bar on every screen; a running take replaces it (the banner below).
-    .modifier(
-      RecordRowModifier(model: take, isCovered: accessoryPresence.isHidden, onCompose: { composer = ComposerRequest() })
-    )
     .sheet(item: $composer) { request in
       BuiltOnce(make: { makeComposer(request) }) { composer in
         ComposerView(model: composer, onSent: { history.insert($0) }, onQueued: { history.didQueue() })
       }
       .id(request.id)
     }
-    .environment(accessoryPresence)
     .environment(router)
     .environment(presence)
     // A take continues as a compact banner under each screen's navigation bar (`takeBanner()`); tapping it brings the
@@ -143,6 +136,9 @@ struct RootView: View {
       DeviceLog.shared.event("ui.screen", ["screen": .string(screen), "shown": true])
     }
   }
+
+  /// The record buttons of History and Agents open the composer.
+  private func openComposer() { composer = ComposerRequest() }
 
   /// Resolves the router's pending request and pushes the conversation (or the detail of a memo that is not one) on History.
   private func openPendingConversation() async {
@@ -178,25 +174,6 @@ struct RootView: View {
     case .history: "history"
     case .agents: "agents"
     case .settings: "settings"
-    }
-  }
-}
-
-/// The record row (Hermes, Transcribe, Text) as the tab bar's bottom accessory. `isEnabled` (iOS 26.1) hides it while a take runs and while a screen
-/// with its own bottom actions is shown (`isCovered`: hiding the tab bar does not hide the accessory, and it would sit over those
-/// actions); on 26.0 it stays and is disabled while a take runs, since `canStart` is false then.
-private struct RecordRowModifier: ViewModifier {
-  let model: TakeModel
-  let isCovered: Bool
-  let onCompose: () -> Void
-
-  func body(content: Content) -> some View {
-    if #available(iOS 26.1, *) {
-      content.tabViewBottomAccessory(isEnabled: !model.isActive && !isCovered) {
-        RecordRow(model: model, onCompose: onCompose)
-      }
-    } else {
-      content.tabViewBottomAccessory { RecordRow(model: model, onCompose: onCompose) }
     }
   }
 }

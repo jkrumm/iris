@@ -2,29 +2,29 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// The record control in the tab bar's bottom accessory, which the system already draws as a glass capsule: one control, not
-/// boxes in a box. Hermes is the one filled capsule (`Accent.fill`, the default: a take whose memo goes to Hermes), inset evenly so
-/// its ends are concentric with the accessory, and it takes the width the others leave. Transcribe (a take that only becomes a
-/// transcript) and Text (opens the composer) are plain glyph-and-title buttons in the accent, with no outline and no fill.
-/// When the titles do not fit (a narrow phone, a large Dynamic Type size) both secondaries drop them together, never one,
-/// and never by overflow or truncation. The `inline` placement (the tab bar is minimized) is icon-only from the start.
-/// Every button is at least 44 pt each way and keeps its accessibility label.
+/// The record control: three separate buttons with a gap between them and nothing drawn around them as a group. Hermes is the
+/// wide one, filled with `Accent.fill` (the default: a take whose memo goes to Hermes); Transcribe (a take that only becomes a
+/// transcript) and Text (opens the composer, the one entry to it) are each their own glass capsule with a border, in the normal
+/// ink. All are `recordButtonHeight` high and dim or shrink while pressed. When the titles do not fit (a narrow phone, a large
+/// Dynamic Type size) both glass buttons drop theirs together and become circles; Hermes keeps its title. The buttons never share
+/// a `GlassEffectContainer`, which would melt their shapes together. Hit targets are at least 44 pt.
 struct RecordRow: View {
   let model: TakeModel
   let onCompose: () -> Void
-  @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      buttons(showsSecondaryTitles: placement != .inline)
+      buttons(showsSecondaryTitles: true)
       buttons(showsSecondaryTitles: false)
     }
     .themeFont(.subheadline, weight: .semibold)
+    // Past the first accessibility size the title would outgrow the row: a bar of buttons stops growing, like the tab bar.
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .disabled(!model.canStart)
   }
 
   private func buttons(showsSecondaryTitles: Bool) -> some View {
-    HStack(spacing: Theme.Spacing.snug) {
+    HStack(spacing: Theme.Spacing.barGap) {
       Button {
         Task { await model.start(mode: .hermes) }
       } label: {
@@ -43,50 +43,55 @@ struct RecordRow: View {
         Label(MemoMode.transcribe.recordShortTitle, systemImage: MemoMode.transcribe.recordIcon)
           .labelStyle(RecordLabelStyle(showsTitle: showsSecondaryTitles))
       }
-      .buttonStyle(SecondaryRecordButtonStyle())
+      .buttonStyle(GlassRecordButtonStyle())
       .accessibilityLabel("Transcribe")
       .accessibilityHint("Starts a voice memo that is only transcribed.")
       .accessibilityIdentifier("record.transcribe")
 
       Button(action: onCompose) {
-        Label("Text", systemImage: "keyboard")
+        Label("Text", systemImage: "pencil")
           .labelStyle(RecordLabelStyle(showsTitle: showsSecondaryTitles))
       }
-      .buttonStyle(SecondaryRecordButtonStyle())
+      .buttonStyle(GlassRecordButtonStyle())
       .accessibilityLabel("Text")
       .accessibilityHint("Opens the composer to type a memo.")
       .accessibilityIdentifier("record.text")
     }
-    // The system's accessory capsule insets nothing for us: this keeps the Hermes fill off its edge evenly on every side.
-    .padding(Theme.Spacing.recordInset)
   }
 }
 
-/// The primary: a filled accent capsule that fills the row's height, so its ends follow the accessory's.
+/// The primary: a filled accent capsule. Pressed it dims and shrinks a little.
 private struct HermesButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .foregroundStyle(Theme.Accent.onFill)
-      .frame(minHeight: Theme.Spacing.tapTarget)
+      .frame(minHeight: Theme.Spacing.recordButtonHeight)
       .background(Theme.Accent.fill, in: .capsule)
-      .opacity(configuration.isPressed ? 0.8 : 1)
+      .opacity(configuration.isPressed ? 0.75 : 1)
+      .scaleEffect(configuration.isPressed ? 0.97 : 1)
+      .animation(.snappy(duration: 0.15), value: configuration.isPressed)
       .contentShape(.capsule)
   }
 }
 
-/// A secondary: glyph and title in the accent, nothing around them; pressed it dims. It is padded to the tap target.
-private struct SecondaryRecordButtonStyle: ButtonStyle {
+/// A secondary: its own glass capsule with a border, glyph and title in the normal ink. With no title the label is as wide as the
+/// button is high, so the capsule is a circle. Pressed it dims and shrinks a little.
+private struct GlassRecordButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .foregroundStyle(Theme.Accent.tint)
-      .frame(minWidth: Theme.Spacing.tapTarget, minHeight: Theme.Spacing.tapTarget)
-      .opacity(configuration.isPressed ? 0.45 : 1)
-      .contentShape(.rect)
+      .foregroundStyle(Theme.Ink.primary)
+      .frame(minWidth: Theme.Spacing.recordButtonHeight, minHeight: Theme.Spacing.recordButtonHeight)
+      .glassEffect(.regular, in: .capsule)
+      .overlay { Capsule().strokeBorder(Theme.Surface.border, lineWidth: 1) }
+      .opacity(configuration.isPressed ? 0.55 : 1)
+      .scaleEffect(configuration.isPressed ? 0.97 : 1)
+      .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+      .contentShape(.capsule)
   }
 }
 
 /// Icon and title side by side, one line at its natural width: the row chooses between titles and no titles, a title never
-/// wraps or truncates.
+/// wraps or truncates. Without a title the glyph is centred in the button.
 private struct RecordLabelStyle: LabelStyle {
   let showsTitle: Bool
 
@@ -96,7 +101,32 @@ private struct RecordLabelStyle: LabelStyle {
       if showsTitle { configuration.title.lineLimit(1) }
     }
     .fixedSize()
-    .padding(.horizontal, Theme.Spacing.cozy)
+    .padding(.horizontal, showsTitle ? Theme.Spacing.lg : 0)
+  }
+}
+
+extension View {
+  /// The record buttons in a bottom bar of the screen, above the tab bar; a take that runs takes them off, and so does `isHidden` (History's search keyboard). Applied to the root view
+  /// of a tab's navigation stack, so a pushed screen (which has its own bottom bar and no tab bar) never carries them.
+  func recordBar(isHidden: Bool = false, onCompose: @escaping () -> Void) -> some View {
+    modifier(RecordBarModifier(isHidden: isHidden, onCompose: onCompose))
+  }
+}
+
+private struct RecordBarModifier: ViewModifier {
+  @Environment(TakeModel.self) private var take: TakeModel?
+  let isHidden: Bool
+  let onCompose: () -> Void
+
+  func body(content: Content) -> some View {
+    content.safeAreaBar(edge: .bottom, spacing: 0) {
+      if let take, !take.isActive, !isHidden {
+        RecordRow(model: take, onCompose: onCompose)
+          .padding(.horizontal, Theme.Spacing.barInset)
+          .padding(.top, Theme.Spacing.snug)
+          .padding(.bottom, Theme.Spacing.barGap)
+      }
+    }
   }
 }
 
@@ -121,10 +151,10 @@ extension MemoMode {
     }
   }
 
-  /// The SF Symbols of the SDK (Xcode 27.1) have no robot glyph, so `sparkles` stands for Hermes; no two modes share a glyph.
+  /// The glyph of the mode on the record row: a microphone for Hermes; no two modes share a glyph.
   var recordIcon: String {
     switch self {
-    case .hermes: "sparkles"
+    case .hermes: "mic.fill"
     case .transcribe: "text.alignleft"
     }
   }

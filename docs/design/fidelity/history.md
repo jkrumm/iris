@@ -18,7 +18,7 @@ iPhone 17 / 27.0 after: [light](history/after-i17-light.png), [dark](history/aft
 | List top | Navigation bar | none: status bar, then the title | a 44 pt glass button row (compose, filter) above the title; title baseline ~140 pt from the top vs ~100 | bar hidden; compose moved into the title row; filter into the bottom bar |
 | List top | Title | 30 pt bold, leading 20, 18 above, 6 below | system large title, leading 16 | `HistoryTitleBlock`: `screenMargin`, `titleTop`, `titleBottom` |
 | List top | Subtitle | 13 pt faint, leading 20, 6 below | system subtitle, leading 16 | same block, `titleBottom` |
-| List top | Search | floating glass capsule above the dock, 44 pt, side inset 14, with a round 44 pt filter button and a count badge | search field in the navigation drawer under the title; filter button in the top bar | `HistorySearchBar` in a bottom `safeAreaInset`: `barInset`, `barGap`, `barControlSize`; badge shows `activeFilterCount` (quick filter, kind, state) |
+| List top | Search | floating glass capsule above the dock, 44 pt, side inset 14, with a round 44 pt filter button and a count badge | search field in the navigation drawer under the title; filter button in the top bar | `HistoryTopBar` (a magnifier and the filter button right of the switch, the magnifier opens the field with Cancel; 2026-12-17 the search left the bottom): `barGap`, `barControlSize`; badge shows `activeFilterCount` (quick filter, kind, state) |
 | Chips | Quick-filter row | chips above the list | none | removed by owner feedback: Favorites, Threads and Archived are the "View" group of the filter sheet, kinds and states follow; nothing but the list sits above the rows |
 | Controls | Tap area | n/a | chips 30 pt, filter-sheet chips 36 pt, search clear button ~17 pt | 44 pt (`tapTarget`) with the drawn shape unchanged: a content shape on the sheet chips, `lineSpacing` in the sheet's flow layout, a 44 pt clear button reaching into the capsule's padding |
 | Search | Field height | 44 | fixed 44 | `minHeight` 44 plus `sm` vertical padding, so Dynamic Type can grow it |
@@ -43,11 +43,11 @@ iPhone 17 / 27.0 after: [light](history/after-i17-light.png), [dark](history/aft
 
 | Element | Mockup | App | Why |
 |-|-|-|-|
-| Bottom dock | four tabs (History, Threads, Stats, Settings) and a round record button | three system tabs and a full-width Record accessory | Threads is a History row (round 2 decision) and the accessory is Wave 15's; both are structure, not spacing. The search bar floats above them |
+| Bottom dock | four tabs (History, Threads, Stats, Settings) and a round record button | three system tabs and a full-width Record accessory | Threads is a History row (round 2 decision) and the accessory is Wave 15's; both are structure, not spacing. The record buttons float above them |
 | Row chevron | none | disclosure chevron from `NavigationLink` | replacing it means replacing the row's tap and accessibility mechanism; the row text keeps the mockup's 20 pt trailing margin |
 | Swipe actions, pull to refresh | not drawn | system | no render to match |
 | Row separators | 0.5 pt `--divider` | system separator colour | iOS draws it |
 
 ## Left on the scale's edge
 
-`HistorySearchBar` badge: 18 pt minimum width (a control size). `HistoryRow` meta gap is 6 where the mockup has 7.
+`HistoryTopBar` badge: 18 pt minimum width (a control size). `HistoryRow` meta gap is 6 where the mockup has 7.

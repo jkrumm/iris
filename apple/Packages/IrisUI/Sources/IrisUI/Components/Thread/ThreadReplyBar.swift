@@ -118,7 +118,6 @@ public struct ThreadReplyBar: View {
     .animation(.snappy, value: showsPresetChip)
     .padding(.horizontal, Theme.Spacing.barInset)
     .padding(.vertical, Theme.Spacing.sm)
-    .hidesRecordAccessory()
     .animation(.snappy, value: isRecording)
     .animation(.snappy, value: showsSend)
     // A take the app ended on its own (a cancel on disappear) never reaches the gesture's `onEnded`.

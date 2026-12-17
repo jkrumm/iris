@@ -2127,6 +2127,17 @@
         }
       }
     },
+    "Search" : {
+      "comment" : "Opens the search field on the memo list",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suchen"
+          }
+        }
+      }
+    },
     "Search artifacts" : {
       "localizations" : {
         "de" : {

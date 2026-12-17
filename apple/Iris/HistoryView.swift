@@ -10,6 +10,8 @@ struct HistoryView: View {
   let isConfigured: Bool
   /// Opens Settings → Connection (the prompt's button).
   let onConnect: () -> Void
+  /// Opens the composer (the record buttons' Text).
+  let onCompose: () -> Void
   /// Builds the detail model of a tapped row (the composition root owns the client and the media source).
   let makeDetail: (Memo) -> MemoDetailModel
   /// Builds the model of a conversation screen.
@@ -21,11 +23,13 @@ struct HistoryView: View {
   /// The day header draws its own margin: its solid backing has to reach both screen edges.
   private static let headerInsets = EdgeInsets()
   @State private var showingFilters = false
+  /// The search field has the keyboard.
+  @State private var isSearchEditing = false
 
   var body: some View {
     NavigationStack(path: $path) {
       List {
-        // There is no title and no filter row: the tab bar says where you are, the bottom bar holds the filters.
+        // There is no title: the tab bar says where you are, the top row holds the switch, the search and the filters.
         ForEach(model.listSections) { section in
           Section {
             ForEach(section.memos) { memo in
@@ -80,17 +84,14 @@ struct HistoryView: View {
         .onDisappear { model.markSeen(model.row(for: memo)?.id ?? memo.id) }
       }
       .safeAreaInset(edge: .top, spacing: 0) {
-        scopePicker.background(Theme.Surface.background)
-      }
-      .safeAreaInset(edge: .bottom, spacing: 0) {
-        HistorySearchBar(
-          text: $model.filters.searchText, filterCount: model.filters.activeFilterCount,
-          onFilter: { showingFilters = true }
+        HistoryTopBar(
+          scope: Binding(get: { model.filters.scope }, set: { model.select(scope: $0) }),
+          searchText: $model.filters.searchText, filterCount: model.filters.activeFilterCount,
+          onFilter: { showingFilters = true }, isEditing: $isSearchEditing
         )
-        // Solid down to the screen edge: the Record accessory and the tab bar (also the minimized one under a take banner)
-        // are glass over this, not over the rows.
-        .floatingBarBackdrop(edge: .bottom)
+        .background(Theme.Surface.background)
       }
+      .recordBar(isHidden: isSearchEditing, onCompose: onCompose)
       .statusBarScrim()
       .scrollEdgeEffectStyle(.hard, for: .top)
       .sheet(isPresented: $showingFilters) {
@@ -148,23 +149,6 @@ struct HistoryView: View {
       // A search covers both kinds, so a hit says which one it is.
       hasPictures: !memo.images.isEmpty,
       kindBadge: model.filters.isSearching ? memo.historyKindName : nil, isUnread: model.isUnread(memo))
-  }
-
-  /// Chats, Transcripts, All. A search covers everything, so the switch rests while there is one.
-  private var scopePicker: some View {
-    Picker(
-      String(localized: "Show", comment: "Accessibility label of History's Chats, Transcripts, All switch"),
-      selection: Binding(get: { model.filters.scope }, set: { model.select(scope: $0) })
-    ) {
-      ForEach(HistoryScope.allCases, id: \.self) { scope in
-        Text(verbatim: scope.title).tag(scope)
-      }
-    }
-    .pickerStyle(.segmented)
-    .disabled(model.filters.isSearching)
-    .padding(.horizontal, Theme.Spacing.screenMargin)
-    .padding(.vertical, Theme.Spacing.sm)
-    .accessibilityIdentifier("history.scope")
   }
 
   private func threadView(_ memo: Memo) -> some View {

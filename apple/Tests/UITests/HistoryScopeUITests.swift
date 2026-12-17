@@ -49,6 +49,37 @@ final class HistoryScopeUITests: IrisUITestCase {
     _ = presentRow(transcript, in: app)
   }
 
+  /// The magnifier right of the switch turns the row into the search field with Cancel; Cancel brings the switch back.
+  @MainActor
+  func testTheMagnifierOpensTheSearchFieldAndCancelClosesIt() {
+    let app = launch()
+    let open = app.buttons["history.search.open"]
+    XCTAssertTrue(waitForPresence(open, timeout: 10))
+    XCTAssertTrue(waitForPresence(app.buttons["history.filter"], timeout: 2), "the filter button sits beside it")
+    open.tap()
+
+    let field = app.textFields["history.search"]
+    XCTAssertTrue(waitForPresence(field, timeout: 10), "the row is the search field now")
+    XCTAssertTrue(waitForAbsence(app.segmentedControls["history.scope"], timeout: 5), "and the switch is out of it")
+    field.typeText("Wochenplan")
+    XCTAssertTrue(waitForPresence(field, timeout: 2), "a search text keeps the field")
+
+    app.buttons["history.search.cancel"].tap()
+    XCTAssertTrue(waitForPresence(app.segmentedControls["history.scope"], timeout: 10), "Cancel brings the switch back")
+    XCTAssertTrue(waitForAbsence(app.textFields["history.search"], timeout: 5))
+  }
+
+  /// The filter button of the top row opens the filter sheet.
+  @MainActor
+  func testTheFilterButtonOpensTheFilterSheet() {
+    let app = launch()
+    let filter = app.buttons["history.filter"]
+    XCTAssertTrue(waitForPresence(filter, timeout: 10))
+    filter.tap()
+    XCTAssertTrue(
+      waitForPresence(app.descendants(matching: .any)["history.filter.sheet"], timeout: 10), "the sheet opens")
+  }
+
   /// The row's Copy copies and stays on the list: it does not open the transcript.
   @MainActor
   func testCopyOnATranscriptRowStaysOnTheList() {

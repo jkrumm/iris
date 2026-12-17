@@ -8,6 +8,8 @@ struct AgentsView: View {
   let model: AgentsModel
   /// A server is saved: without one there is nothing to load and nothing to mark offline.
   let isConfigured: Bool
+  /// Opens the composer (the record buttons' Text).
+  let onCompose: () -> Void
   let makeGallery: () -> ArtifactGalleryModel
   let makeViewer: (ArtifactItem) async -> ArtifactViewerRequest?
   let artifacts: ArtifactStore
@@ -37,8 +39,8 @@ struct AgentsView: View {
           .padding(.top, Theme.Spacing.sectionTop)
         }
         .accessibilityIdentifier("agents.view")
-        // The Record accessory floats over the scroll's end: the last row stops above it.
         .contentMargins(.bottom, Theme.Spacing.gutter, for: .scrollContent)
+        .recordBar(onCompose: onCompose)
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await model.refresh() }
         .task { if isConfigured { await model.load() } }

@@ -238,7 +238,7 @@ struct MemoPresentationTests {
 
   @Test("the record row names Hermes and Transcribe with an icon each")
   func recordRowModes() {
-    #expect(MemoMode.hermes.recordTitle == "Hermes" && MemoMode.hermes.recordIcon == "sparkles")
+    #expect(MemoMode.hermes.recordTitle == "Hermes" && MemoMode.hermes.recordIcon == "mic.fill")
     #expect(MemoMode.transcribe.recordTitle == "Transcribe" && MemoMode.transcribe.recordIcon == "text.alignleft")
   }
 }

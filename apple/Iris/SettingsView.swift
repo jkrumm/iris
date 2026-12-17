@@ -31,7 +31,6 @@ struct SettingsView: View {
         .padding(.top, Theme.Spacing.sectionTop)
       }
       .accessibilityIdentifier("settings.view")
-      // The Record accessory floats over the scroll's end: the last footnote stops above it.
       .contentMargins(.bottom, Theme.Spacing.gutter, for: .scrollContent)
       .takeBanner()
       .background(Theme.Surface.background)

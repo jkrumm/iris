@@ -22,6 +22,24 @@ final class AgentsUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(element("agents.view", in: app), timeout: 10))
   }
 
+  /// The three record buttons are on the Agents tab and not on Settings; Text opens the composer from there.
+  @MainActor
+  func testTheRecordButtonsAreOnAgentsAndNotOnSettings() {
+    let app = launch()
+    openAgents(app)
+    for identifier in ["record.start", "record.transcribe", "record.text"] {
+      XCTAssertTrue(waitForPresence(element(identifier, in: app), timeout: 10), "\(identifier) on Agents")
+    }
+    element("record.text", in: app).tap()
+    XCTAssertTrue(waitForPresence(app.buttons["composer.send"], timeout: 10), "Text opens the composer")
+    app.buttons["composer.cancel"].tap()
+    XCTAssertTrue(waitForAbsence(app.buttons["composer.send"], timeout: 10))
+
+    app.tabBars.buttons["Settings"].tap()
+    XCTAssertTrue(waitForPresence(element("settings.view", in: app), timeout: 10))
+    XCTAssertTrue(waitForAbsence(element("record.start", in: app), timeout: 5), "Settings has no record buttons")
+  }
+
   @MainActor
   func testAnsweringAnAskLowersTheBadge() {
     let app = launch()
