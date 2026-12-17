@@ -184,7 +184,9 @@ final class AgentsModel {
     _ = await AskAnswerDelivery.flush(api: client, store: answers)
   }
 
-  /// The list carries no content; an unchanged pin keeps the content it has.
+  /// The list carries no content; an unchanged pin keeps the content it has. A pin that is gone is left out; one whose detail
+  /// cannot be had (a kind a newer server sends, a server error) is shown by its line, so it never holds up the questions. A
+  /// lost connection fails the load, which keeps the last state.
   private func pinsWithContent() async throws -> [Pin] {
     let list = try await client.pins().items
     var full: [Pin] = []
@@ -200,10 +202,9 @@ final class AgentsModel {
         full.append(try await client.pin(key: item.key))
       } catch APIError.server(status: 404, _) {
         continue
-      } catch APIError.decoding(let reason) {
-        // One unreadable pin (a kind a newer server sends) is shown by its line; the questions still arrive. Any other
-        // failure says the server cannot be reached and keeps the last state.
-        logger.error("pin unreadable: \(reason, privacy: .public)")
+      } catch let error as APIError {
+        if case .transport = error { throw error }
+        logger.error("pin load failed: \(String(describing: error), privacy: .public)")
         full.append(item)
       }
     }
