@@ -101,6 +101,36 @@ describe("ShowSpec", () => {
         ["y", null, "neutral:a:b", null],
       ],
     },
+    "time chart with series tones": {
+      type: "chart",
+      kind: "line",
+      xKind: "time",
+      x: ["2026-12-10T00:00:00Z", "2026-12-10T12:00:00+01:00", "2026-12-11T00:00:00Z"],
+      series: [{ name: "builder", values: [1, null, 3], tone: "success" }],
+    },
+    "meters with a head line, a text-only cell and a time": {
+      type: "meters",
+      columns: ["Five hours", "Week", "Resets"],
+      rows: [
+        {
+          label: "builder",
+          tone: "info",
+          cells: [{ text: "no limit" }, { value: 0.01, text: "1 %" }],
+          time: "2026-12-16T18:00:00Z",
+        },
+      ],
+    },
+    "progress meters with a note": {
+      type: "meters",
+      rows: [
+        {
+          label: "reports",
+          note: "waiting for you",
+          tone: "warning",
+          cells: [{ value: 0.8, text: "31/39" }],
+        },
+      ],
+    },
     "board of every other type": {
       type: "board",
       title: "t",
@@ -132,6 +162,59 @@ describe("ShowSpec", () => {
       },
       { type: "callout", tone: "loud", body: "b" },
       { type: "nope" },
+      { type: "chart", kind: "line", xKind: "date", x: [1], series: [{ name: "s", values: [1] }] },
+      {
+        type: "chart",
+        kind: "bar",
+        xKind: "time",
+        x: ["2026-12-10T00:00:00Z"],
+        series: [{ name: "s", values: [1] }],
+      },
+      { type: "chart", kind: "line", xKind: "time", x: [1], series: [{ name: "s", values: [1] }] },
+      {
+        type: "chart",
+        kind: "line",
+        xKind: "time",
+        x: ["2026-12-10", "2026-12-11"],
+        series: [{ name: "s", values: [1, 2] }],
+      },
+      {
+        type: "chart",
+        kind: "line",
+        xKind: "time",
+        x: ["2026-12-11T00:00:00Z", "2026-12-10T00:00:00Z"],
+        series: [{ name: "s", values: [1, 2] }],
+      },
+      {
+        type: "chart",
+        kind: "pie",
+        xKind: "time",
+        x: ["2026-12-10T00:00:00Z"],
+        series: [{ name: "s", values: [1] }],
+      },
+      { type: "chart", kind: "line", x: [1], series: [{ name: "s", values: [1], tone: "loud" }] },
+      { type: "meters", rows: [] },
+      { type: "meters", rows: [{ label: "a", cells: [] }] },
+      { type: "meters", rows: [{ label: "a", cells: [{ value: 1.2, text: "x" }] }] },
+      { type: "meters", rows: [{ label: "a", cells: [{ value: 0.5 }] }] },
+      { type: "meters", rows: [{ label: "a", cells: [{ text: "x", extra: 1 }] }] },
+      {
+        type: "meters",
+        rows: [{ label: "a", cells: [{ text: "x" }], time: "2026-12-16T18:00:00" }],
+      },
+      {
+        type: "meters",
+        rows: [
+          { label: "a", cells: [{ text: "x" }] },
+          { label: "b", cells: [{ text: "x" }, { text: "y" }] },
+        ],
+      },
+      { type: "meters", columns: ["a", "b"], rows: [{ label: "a", cells: [{ text: "x" }] }] },
+      {
+        type: "meters",
+        columns: ["a"],
+        rows: [{ label: "a", cells: [{ text: "x" }], time: "2026-12-16T18:00:00Z" }],
+      },
     ];
     for (const spec of bad) expect(ShowSpec.safeParse(spec).success).toBe(false);
   });

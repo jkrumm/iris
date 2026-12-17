@@ -3,7 +3,7 @@ import Testing
 
 @testable import IrisCore
 
-/// Every artifact variant of the contract decodes into the type a client renders from: the twelve `iris-show` specs and the
+/// Every artifact variant of the contract decodes into the type a client renders from: the fifteen `iris-show` specs and the
 /// memo's `replyArtifacts` list (a show spec, a markdown document and an HTML document). `everyFixtureRoundTrips` proves the
 /// bytes survive; these prove the values land where the renderer reads them.
 @Suite("Artifact fixtures")
@@ -50,6 +50,34 @@ struct ArtifactFixtureTests {
     #expect(bar.x == [.string("Mon"), .string("Tue"), .string("Wed")])
     #expect(line.title == nil)
     #expect(line.x == [.number(1), .number(2), .number(3), .number(4)])
+  }
+
+  @Test("A time chart keeps its instants as strings, the x kind and each series' tone")
+  func timeChart() throws {
+    guard case .chart(let chart) = try spec("chart-time") else {
+      Issue.record("not a chart")
+      return
+    }
+    #expect(chart.xKind == .time)
+    #expect(chart.x.first == .string("2026-12-09T18:00:00Z"))
+    #expect(chart.series.map(\.tone) == [.info, .success])
+    #expect(chart.series[1].values.contains { $0 == nil })
+  }
+
+  @Test("Meters keep a text-only cell, the head line and a row's time; the progress form has a note and no head line")
+  func meters() throws {
+    guard case .meters(let usage) = try spec("meters"), case .meters(let progress) = try spec("meters-progress") else {
+      Issue.record("not meters")
+      return
+    }
+    #expect(usage.columns == ["5 hours", "Week", "Resets in"])
+    #expect(usage.rows[0].cells == [.init(text: "no limit"), .init(value: 0.01, text: "1 %")])
+    #expect(usage.rows[0].tone == .info)
+    #expect(usage.rows[0].time == "2026-12-22T18:00:00Z")
+    #expect(progress.columns == nil)
+    #expect(progress.rows[0].note == "waiting for you")
+    #expect(progress.rows[0].tone == .warning)
+    #expect(progress.rows[2].note == nil)
   }
 
   @Test("A stat spec keeps numeric and string values, units, deltas and hints")

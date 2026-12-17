@@ -11,12 +11,14 @@ export type TableSpec = {
   columnKinds?: ColumnKind[];
   rows: Cell[][];
 };
-export type ChartSeries = { name: string; values: (number | null)[] };
+export type ChartSeries = { name: string; values: (number | null)[]; tone?: Tone };
 export type ChartSpec = {
   type: "chart";
   title?: string;
   kind: "bar" | "line" | "area" | "pie";
   x: (string | number)[];
+  /** `"time"`: every x is an instant in ascending order and the axis is a time axis. */
+  xKind?: "time";
   series: ChartSeries[];
   unit?: string;
 };
@@ -45,13 +47,27 @@ export type ListSpec = {
     url?: string;
   }[];
 };
+export type MeterCell = { value: number; text: string } | { text: string };
+export type MeterRow = {
+  label: string;
+  tone?: Tone;
+  cells: MeterCell[];
+  note?: string;
+  time?: string;
+};
+export type MetersSpec = {
+  type: "meters";
+  title?: string;
+  columns?: string[];
+  rows: MeterRow[];
+};
 export type CalloutSpec = {
   type: "callout";
   tone: "info" | "success" | "warning" | "danger";
   title?: string;
   body: string;
 };
-export type BlockSpec = TableSpec | ChartSpec | StatSpec | ListSpec | CalloutSpec;
+export type BlockSpec = TableSpec | ChartSpec | StatSpec | ListSpec | CalloutSpec | MetersSpec;
 export type BoardSpec = { type: "board"; title?: string; blocks: BlockSpec[] };
 export type ShowSpec = BlockSpec | BoardSpec;
 
@@ -68,7 +84,7 @@ export function splitStatus(cell: Cell): { tone: Tone; label: string } | null {
   return { tone: tone as Tone, label };
 }
 
-const isInstant = (cell: Cell) =>
+const isInstant = (cell: unknown): cell is string =>
   typeof cell === "string" && INSTANT.test(cell) && !Number.isNaN(Date.parse(cell));
 
 function cellsHold(spec: TableSpec): boolean {
@@ -95,9 +111,33 @@ function refinementsHold(spec: ShowSpec): boolean {
   if (spec.type === "table") {
     return spec.rows.every((row) => row.length === spec.columns.length) && cellsHold(spec);
   }
+  if (spec.type === "meters") return metersHold(spec);
   if (spec.type !== "chart") return true;
   if (spec.kind === "pie" && spec.series.length !== 1) return false;
-  return spec.series.every((series) => series.values.length === spec.x.length);
+  if (!spec.series.every((series) => series.values.length === spec.x.length)) return false;
+  return (
+    spec.xKind !== "time" ||
+    ((spec.kind === "line" || spec.kind === "area") && ascendingInstants(spec.x))
+  );
+}
+
+function ascendingInstants(x: (string | number)[]): boolean {
+  let previous = Number.NEGATIVE_INFINITY;
+  for (const value of x) {
+    if (!isInstant(value)) return false;
+    const time = Date.parse(value);
+    if (time < previous) return false;
+    previous = time;
+  }
+  return true;
+}
+
+/** Every row has as many cells as the first; the head line names each cell and the time column when a row has a time. */
+function metersHold(spec: MetersSpec): boolean {
+  const cells = spec.rows[0]?.cells.length ?? 0;
+  if (!spec.rows.every((row) => row.cells.length === cells)) return false;
+  if (!spec.columns) return true;
+  return spec.columns.length === cells + (spec.rows.some((row) => row.time) ? 1 : 0);
 }
 
 /** The typed spec, or `null` when it breaks the contract schema or its refinements. */

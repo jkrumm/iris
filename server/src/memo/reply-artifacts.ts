@@ -81,11 +81,15 @@ const ChartSpec = z
       .array(z.union([z.string(), z.number()]))
       .min(1)
       .max(100),
+    /** `"time"`: every x is an instant, in ascending order, and the axis is a time axis (a label per day, per hour or per date). */
+    xKind: z.literal("time").optional(),
     series: z
       .array(
         z.strictObject({
           name: z.string().min(1).max(80),
           values: z.array(z.number().nullable()),
+          /** The colour of the line is the tone's, so a series matches the meter row of the same tone. */
+          tone: tone.optional(),
         }),
       )
       .min(1)
@@ -100,6 +104,24 @@ const ChartSpec = z
     }
     if (spec.kind === "pie" && spec.series.length !== 1) {
       ctx.addIssue({ code: "custom", path: ["series"], message: "pie series" });
+    }
+    if (spec.xKind !== "time") return;
+    if (spec.kind !== "line" && spec.kind !== "area") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["xKind"],
+        message: "a time axis is for line and area",
+      });
+    }
+    let previous = Number.NEGATIVE_INFINITY;
+    for (const [i, x] of spec.x.entries()) {
+      const time =
+        typeof x === "string" && instant.safeParse(x).success ? Date.parse(x) : Number.NaN;
+      if (Number.isNaN(time) || time < previous) {
+        ctx.addIssue({ code: "custom", path: ["x", i], message: "x is an ascending instant" });
+        return;
+      }
+      previous = time;
     }
   });
 
@@ -154,7 +176,49 @@ const CalloutSpec = z.strictObject({
   body: z.string().min(1).max(2000),
 });
 
-const blocks = [TableSpec, ChartSpec, StatSpec, ListSpec, CalloutSpec] as const;
+/** One value of a meters row: a fraction with its text and a meter, or only a text ("no limit"). */
+const MeterCell = z.union([
+  z.strictObject({ value: z.number().min(0).max(1), text: z.string().min(1).max(40) }),
+  z.strictObject({ text: z.string().min(1).max(40) }),
+]);
+
+/**
+ * Rows of meters, one line of about 30 px each. With `columns` a head line names the cells and, when a row has a `time`, one more
+ * column (the last) for the time; without it the row is a progress row: the label, a quiet `note` under it, a meter and its text.
+ */
+const MetersSpec = z
+  .strictObject({
+    type: z.literal("meters"),
+    title: title.optional(),
+    columns: z.array(z.string().min(1).max(40)).min(1).max(4).optional(),
+    rows: z
+      .array(
+        z.strictObject({
+          label: z.string().min(1).max(80),
+          tone: tone.optional(),
+          cells: z.array(MeterCell).min(1).max(3),
+          note: z.string().min(1).max(120).optional(),
+          time: instant.optional(),
+        }),
+      )
+      .min(1)
+      .max(30),
+  })
+  .superRefine((spec, ctx) => {
+    const cells = spec.rows[0]?.cells.length ?? 0;
+    for (const [i, row] of spec.rows.entries()) {
+      if (row.cells.length !== cells) {
+        ctx.addIssue({ code: "custom", path: ["rows", i, "cells"], message: "cells length" });
+      }
+    }
+    if (!spec.columns) return;
+    const timed = spec.rows.some((row) => row.time !== undefined);
+    if (spec.columns.length !== cells + (timed ? 1 : 0)) {
+      ctx.addIssue({ code: "custom", path: ["columns"], message: "columns length" });
+    }
+  });
+
+const blocks = [TableSpec, ChartSpec, StatSpec, ListSpec, CalloutSpec, MetersSpec] as const;
 
 /** One block of a board: any spec but a board. */
 const Block = z.discriminatedUnion("type", blocks);

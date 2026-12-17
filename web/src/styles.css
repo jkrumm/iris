@@ -37,6 +37,14 @@ body {
   border-radius: var(--iris-radius-card, 10px);
 }
 
+/* A board is the one card's content: its own card would be a card in a card */
+.show-board {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
 .card-title {
   margin: 0 0 var(--iris-space-sm, 8px);
   font-size: var(--iris-text-md, 15px);
@@ -247,12 +255,22 @@ body {
   height: 220px;
 }
 
+/* A time axis chart is a line under its meter rows, not a page of its own */
+.chart-time {
+  height: 170px;
+}
+
 /* Stat */
 
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--iris-space-lg, 16px) var(--iris-space-md, 12px);
+}
+
+/* Three tiles share one row: a third on its own row wastes the space a board's card is short of. */
+.stat-grid[data-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 @container (min-width: 480px) {
@@ -344,6 +362,101 @@ body {
 .stat-hint {
   color: var(--iris-faint, #656569);
   font-size: var(--iris-text-micro, 11px);
+}
+
+/* Meters: rows on one grid, so the meters of all rows start and end at the same edge */
+
+.meters {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) repeat(var(--cells, 1), minmax(0, 1fr));
+  column-gap: var(--iris-space-md, 12px);
+}
+
+.meters[data-timed] {
+  grid-template-columns: minmax(0, max-content) repeat(var(--cells, 1), minmax(0, 1fr)) max-content;
+}
+
+.meters[data-form="progress"] {
+  grid-template-columns: minmax(0, 1fr) repeat(var(--cells, 1), minmax(0, 0.7fr));
+}
+
+.meters[data-form="progress"][data-timed] {
+  grid-template-columns: minmax(0, 1fr) repeat(var(--cells, 1), minmax(0, 0.7fr)) max-content;
+}
+
+.meters-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 30px;
+}
+
+.meters[data-form="progress"] .meters-row {
+  min-height: 44px;
+  border-top: 1px solid var(--iris-hairline, #e8e8ec);
+}
+
+.meters[data-form="progress"] .meters-row:first-child {
+  border-top: 0;
+}
+
+.meters-head {
+  min-height: 0;
+  padding-bottom: 2px;
+  color: var(--iris-muted, #525255);
+  font-size: var(--iris-text-xs, 12px);
+}
+
+.meters-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.meters-name {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+.meters-note {
+  color: var(--tone, var(--iris-muted, #525255));
+  font-size: var(--iris-text-sm, 13px);
+}
+
+.meters-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--iris-space-sm, 8px);
+  min-width: 0;
+}
+
+.meters-cell .meter-text {
+  min-width: 4ch;
+  color: var(--iris-ink, #262629);
+  font-size: var(--iris-text-sm, 13px);
+  font-weight: 600;
+  text-align: right;
+}
+
+.meters[data-form="progress"] .meter-text {
+  font-weight: 400;
+}
+
+.meters-cell-text {
+  color: var(--iris-muted, #525255);
+  font-size: var(--iris-text-sm, 13px);
+}
+
+.meters-time {
+  justify-content: flex-end;
+  color: var(--iris-muted, #525255);
+  font-size: var(--iris-text-sm, 13px);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
 }
 
 /* List */

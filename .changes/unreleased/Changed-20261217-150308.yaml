@@ -1,0 +1,3 @@
+kind: Changed
+body: Pinned status cards show meters as compact rows, a chart's time axis reads one weekday or hour per label, and a board no longer sits in a second card.
+time: 2026-12-17T15:03:08.498873+01:00

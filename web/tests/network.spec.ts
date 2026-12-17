@@ -35,6 +35,8 @@ test("page load and every fixture touch only same-origin build files; the networ
   page,
   baseURL,
 }) => {
+  // One page load per fixture and scheme: the count grows with every fixture, and a Linux image on an arm host is slow.
+  test.setTimeout(120_000);
   const origin = new URL(baseURL ?? "").origin;
   const requests: string[] = [];
   const violations: string[] = [];

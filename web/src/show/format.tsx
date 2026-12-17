@@ -48,14 +48,33 @@ export function formatInstant(
   return { text, title };
 }
 
+const UNIT_OF = { second: "minute", minute: "minute", hour: "hour", day: "day" } as const;
+
+/** How long until an upcoming instant, as short as a column allows ("6 Tg.", "20 Min.", "2 Std."); null once it has passed. */
+export function formatDistance(instant: string, { locale, now }: Clock): string | null {
+  const time = Date.parse(instant);
+  if (time < now) return null;
+  const parts = relativeParts(time - now);
+  if (!parts) {
+    return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(time);
+  }
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: UNIT_OF[parts.unit],
+    unitDisplay: "short",
+  }).format(parts.unit === "second" ? 0 : parts.value);
+}
+
 export const toneClass = (tone: Tone | undefined): string => (tone ? `tone-${tone}` : "");
 
-/** A time worded relative to now, the full time as title text; `label` ("resets") goes in front. */
+/** A time worded relative to now, the full time as title text; `label` ("resets") goes in front, unless the time has passed: a past time is never an event to come. */
 export function Time({ instant, label }: { instant: string; label?: string }) {
-  const { text, title } = formatInstant(instant, useFormat());
+  const clock = useFormat();
+  const { text, title } = formatInstant(instant, clock);
+  const upcoming = Date.parse(instant) >= clock.now;
   return (
     <>
-      {label ? `${label} ` : null}
+      {label && upcoming ? `${label} ` : null}
       <time dateTime={instant} title={title}>
         {text}
       </time>

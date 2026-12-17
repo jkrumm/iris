@@ -28,7 +28,11 @@ const inlinePictures = (text: string) =>
 export const fixtures: Record<string, Artifact> = {};
 
 /** A fixture whose text is German renders in German (relative times, tone words); the harness's locale param overrides. */
-export const fixtureLocales: Record<string, string> = { "list-german": "de" };
+export const fixtureLocales: Record<string, string> = {
+  "list-german": "de",
+  usage: "de",
+  factory: "de",
+};
 
 for (const [path, spec] of Object.entries(show)) {
   const name = baseName(path)

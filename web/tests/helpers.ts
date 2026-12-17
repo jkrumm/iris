@@ -6,12 +6,23 @@ export const SHOW_FIXTURES = [
   "chart-line",
   "chart-area",
   "chart-pie",
+  "chart-time",
+  "meters",
+  "meters-progress",
   "stat",
   "list",
   "callout",
 ] as const;
 /** The block styling fixtures: screenshotted at 320, 390 and 700 px (the width is the viewport). */
-export const BLOCK_FIXTURES = ["board", "table-wide", "list-german", "tones", "callouts"] as const;
+export const BLOCK_FIXTURES = [
+  "board",
+  "table-wide",
+  "list-german",
+  "tones",
+  "callouts",
+  "usage",
+  "factory",
+] as const;
 export const BLOCK_WIDTHS = [320, 390, 700] as const;
 export const ALL_FIXTURES = [
   ...SHOW_FIXTURES,

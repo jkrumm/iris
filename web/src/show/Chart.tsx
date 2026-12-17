@@ -18,7 +18,9 @@ import { useEffect, useRef } from "react";
 import type { Scheme } from "../payload";
 import type { ChartSpec } from "../spec";
 import { cssVar } from "../theme";
-import { seriesColors, withAlpha } from "./colors";
+import { seriesColors, toneColor, withAlpha } from "./colors";
+import { useFormat } from "./format";
+import { timeAxis } from "./timeAxis";
 
 Chart.register(
   BarController,
@@ -38,7 +40,11 @@ Chart.register(
 /** Axis labels stay legible at 320 px: at most this many per axis. */
 const MAX_TICKS = 5;
 
-function buildConfig(spec: ChartSpec): ChartConfiguration {
+/** A point shows, with its tooltip, on a tap or a hover only; the hit area keeps a finger's width. */
+const TAP_RADIUS = 4;
+const TAP_HIT = 16;
+
+function buildConfig(spec: ChartSpec, locale: string): ChartConfiguration {
   const colors = seriesColors();
   const muted = cssVar("--iris-muted", "#525255");
   const grid = cssVar("--iris-hairline", "#e8e8ec");
@@ -51,8 +57,12 @@ function buildConfig(spec: ChartSpec): ChartConfiguration {
   const pie = spec.kind === "pie";
   const unit = spec.unit ? ` ${spec.unit}` : "";
 
+  const timed = spec.xKind === "time";
+  const times = timed ? spec.x.map((x) => Date.parse(String(x))) : [];
+  const axisLabels = new Map<number, string>();
+
   const datasets = spec.series.map((series, index) => {
-    const color = colors[index % colors.length] ?? muted;
+    const color = series.tone ? toneColor(series.tone) : (colors[index % colors.length] ?? muted);
     if (pie) {
       return {
         label: series.name,
@@ -64,6 +74,22 @@ function buildConfig(spec: ChartSpec): ChartConfiguration {
     }
     if (spec.kind === "bar") {
       return { label: series.name, data: series.values, backgroundColor: color, borderRadius: 3 };
+    }
+    if (timed) {
+      return {
+        label: series.name,
+        data: series.values.map((value, i) => ({ x: times[i] ?? Number.NaN, y: value })),
+        borderColor: color,
+        backgroundColor: withAlpha(color, 0.18),
+        pointBackgroundColor: color,
+        pointRadius: 0,
+        pointHoverRadius: TAP_RADIUS,
+        pointHitRadius: TAP_HIT,
+        borderWidth: 2,
+        tension: 0,
+        spanGaps: false,
+        fill: spec.kind === "area" ? "origin" : false,
+      };
     }
     return {
       label: series.name,
@@ -87,6 +113,7 @@ function buildConfig(spec: ChartSpec): ChartConfiguration {
       responsive: true,
       maintainAspectRatio: false,
       layout: { padding: 2 },
+      interaction: timed ? { mode: "index", intersect: false } : undefined,
       plugins: {
         legend: {
           display: pie || spec.series.length > 1,
@@ -95,6 +122,17 @@ function buildConfig(spec: ChartSpec): ChartConfiguration {
         },
         tooltip: {
           callbacks: {
+            title: timed
+              ? (items) => {
+                  const at = items[0]?.parsed.x;
+                  return typeof at === "number"
+                    ? new Intl.DateTimeFormat(locale, {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }).format(at)
+                    : "";
+                }
+              : undefined,
             label: (item) => {
               const value = item.parsed as number | { y: number };
               const number = typeof value === "number" ? value : value.y;
@@ -106,17 +144,44 @@ function buildConfig(spec: ChartSpec): ChartConfiguration {
       scales: pie
         ? {}
         : {
-            x: {
-              grid: { color: grid, display: spec.kind !== "bar" },
-              ticks: {
-                color: muted,
-                font,
-                maxTicksLimit: MAX_TICKS,
-                maxRotation: 0,
-                autoSkip: true,
-              },
-              border: { color: grid },
-            },
+            x: timed
+              ? {
+                  type: "linear",
+                  min: times[0],
+                  max: times[times.length - 1],
+                  grid: { color: grid },
+                  ticks: {
+                    color: muted,
+                    font,
+                    maxRotation: 0,
+                    autoSkip: false,
+                    callback: (value) => axisLabels.get(Number(value)) ?? "",
+                  },
+                  border: { color: grid },
+                  // The ticks are one per day, per hour or per date, spaced so that no two labels touch.
+                  afterBuildTicks: (axis) => {
+                    const ticks = timeAxis({
+                      from: axis.min,
+                      to: axis.max,
+                      width: axis.chart.width,
+                      locale,
+                    });
+                    axisLabels.clear();
+                    for (const tick of ticks) axisLabels.set(tick.value, tick.label);
+                    axis.ticks = ticks.map(({ value }) => ({ value }));
+                  },
+                }
+              : {
+                  grid: { color: grid, display: spec.kind !== "bar" },
+                  ticks: {
+                    color: muted,
+                    font,
+                    maxTicksLimit: MAX_TICKS,
+                    maxRotation: 0,
+                    autoSkip: true,
+                  },
+                  border: { color: grid },
+                },
             y: {
               grid: { color: grid },
               border: { display: false },
@@ -131,15 +196,16 @@ function buildConfig(spec: ChartSpec): ChartConfiguration {
 /** `scheme` is a dependency only: a change rebuilds the chart so it reads the new token colors. */
 export function ChartView({ spec, scheme }: { spec: ChartSpec; scheme: Scheme }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const { locale } = useFormat();
   useEffect(() => {
     if (!canvas.current) return undefined;
-    const chart = new Chart(canvas.current, buildConfig(spec));
+    const chart = new Chart(canvas.current, buildConfig(spec, locale));
     return () => chart.destroy();
     // `scheme` is not read inside: a change rebuilds the chart so it re-reads the token colors.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [spec, scheme]);
+  }, [spec, scheme, locale]);
   return (
-    <div className="chart">
+    <div className={spec.xKind === "time" ? "chart chart-time" : "chart"}>
       <canvas ref={canvas} role="img" aria-label={spec.title ?? spec.series[0]?.name} />
     </div>
   );

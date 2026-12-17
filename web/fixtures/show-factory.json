@@ -1,0 +1,78 @@
+{
+  "type": "board",
+  "blocks": [
+    {
+      "type": "stat",
+      "items": [
+        {
+          "label": "fertig in 24 h",
+          "value": 309
+        },
+        {
+          "label": "laufen gerade",
+          "value": 16
+        },
+        {
+          "label": "Arbeit reicht noch",
+          "value": 1,
+          "unit": "Std."
+        }
+      ]
+    },
+    {
+      "type": "meters",
+      "rows": [
+        {
+          "label": "Programm Alpha",
+          "note": "wartet auf dich",
+          "tone": "warning",
+          "cells": [
+            {
+              "value": 0.9540229885057471,
+              "text": "166/174"
+            }
+          ]
+        },
+        {
+          "label": "Programm Beta",
+          "note": "1 läuft, 7 folgen",
+          "cells": [
+            {
+              "value": 0.7948717948717948,
+              "text": "31/39"
+            }
+          ]
+        },
+        {
+          "label": "Programm Gamma",
+          "note": "nächster Schritt 28. Dez.",
+          "cells": [
+            {
+              "value": 0.9347826086956522,
+              "text": "43/46"
+            }
+          ]
+        },
+        {
+          "label": "Programm Delta",
+          "note": "wartet auf Vorarbeit",
+          "cells": [
+            {
+              "value": 0,
+              "text": "0/20"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "items": [
+        {
+          "text": "5 weitere Programme",
+          "url": "https://example.com/programs"
+        }
+      ]
+    }
+  ]
+}

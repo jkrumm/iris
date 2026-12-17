@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { formatInstant, relativeParts } from "./format";
+import { formatDistance, formatInstant, relativeParts } from "./format";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -42,5 +42,22 @@ describe("formatInstant", () => {
   test("a far time is a date", () => {
     const far = formatInstant("2027-03-01T10:00:00Z", { locale: "en", now });
     expect(far.text).toContain("2027");
+  });
+});
+
+describe("formatDistance", () => {
+  const now = Date.parse("2026-12-16T18:00:00Z");
+  const at = (ms: number) => new Date(now + ms).toISOString();
+
+  test("is as short as a column allows, in the page language", () => {
+    expect(formatDistance(at(6 * DAY), { locale: "de", now })).toBe("6 Tg.");
+    expect(formatDistance(at(2 * HOUR + 10 * MIN), { locale: "de", now })).toContain("2");
+    expect(formatDistance(at(20 * MIN), { locale: "de", now })).toContain("20");
+    expect(formatDistance(at(6 * DAY), { locale: "en", now })).toMatch(/^6 d/);
+  });
+
+  test("a time that has passed has no distance, a far one is a date", () => {
+    expect(formatDistance(at(-20 * MIN), { locale: "en", now })).toBeNull();
+    expect(formatDistance(at(40 * DAY), { locale: "en", now })).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/);
   });
 });

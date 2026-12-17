@@ -3,6 +3,7 @@ import type { BlockSpec, ShowSpec } from "../spec";
 import { CalloutView } from "./Callout";
 import { ChartView } from "./Chart";
 import { ListView } from "./List";
+import { MetersView } from "./Meters";
 import { StatView } from "./Stat";
 import { TableView } from "./Table";
 
@@ -18,6 +19,8 @@ function Block({ spec, scheme }: { spec: BlockSpec; scheme: Scheme }) {
       return <ListView spec={spec} />;
     case "callout":
       return <CalloutView spec={spec} />;
+    case "meters":
+      return <MetersView spec={spec} />;
     default:
       return null;
   }

@@ -82,6 +82,59 @@ curl -fsS -X PUT "$IRIS_URL/v1/pins/deploy-queue" \
 JSON
 ```
 
+A show spec is one block (`table`, `chart`, `stat`, `list`, `callout`, `meters`) or a `board` of up to six. The contract is `contracts/schema/artifacts.show-spec.json`. Two blocks suit a compact status card:
+
+- `meters`: one line of about 30 px per row, `{label, tone?, cells, note?, time?}`. A `cell` is `{value: 0..1, text}` (a meter and its text) or `{text}`. With `columns` the block has a head line (one name per cell, plus one for the time column when a row has a `time`); without it each row is a progress row: the label, the quiet `note` under it (in the tone's colour) and a meter with its text, such as `31/39`. A `time` in the past is left out.
+- `chart` (`line` or `area`) with `"xKind": "time"`: `x` holds ISO 8601 instants with a zone in ascending order, and the axis labels one day each (Thu, Fri), full hours under two days and dates above two weeks, in the reader's language. Points show only on a tap. A series `tone` gives its line the colour of the meter row with the same tone.
+
+```sh
+curl -fsS -X PUT "$IRIS_URL/v1/pins/usage" \
+  -H "authorization: Bearer $IRIS_TOKEN" \
+  -H "content-type: application/json" \
+  --data-binary @- <<JSON
+{
+  "title": "Usage",
+  "from": "builder",
+  "summary": "builder 48 %",
+  "content": {
+    "type": "board",
+    "blocks": [
+      {
+        "type": "meters",
+        "columns": ["5 hours", "Week", "Resets in"],
+        "rows": [
+          {
+            "label": "builder",
+            "tone": "success",
+            "cells": [{"value": 0.48, "text": "48 %"}, {"value": 0.07, "text": "7 %"}],
+            "time": "2099-01-01T12:00:00Z"
+          },
+          {
+            "label": "reports",
+            "tone": "info",
+            "cells": [{"text": "no limit"}, {"value": 0.01, "text": "1 %"}],
+            "time": "2099-01-06T12:00:00Z"
+          }
+        ]
+      },
+      {
+        "type": "chart",
+        "kind": "line",
+        "xKind": "time",
+        "unit": "%",
+        "x": ["2026-12-15T00:00:00Z", "2026-12-16T00:00:00Z", "2026-12-17T00:00:00Z"],
+        "series": [
+          {"name": "builder", "tone": "success", "values": [20, 35, 48]},
+          {"name": "reports", "tone": "info", "values": [0, 1, 1]}
+        ]
+      }
+    ]
+  },
+  "staleAfter": 3600
+}
+JSON
+```
+
 ## Send a picture
 
 Upload the picture as raw bytes: a PNG, JPEG or WebP of 10 MB at most. The response is `{ref, width, height}`. The same bytes always give the same `ref`.

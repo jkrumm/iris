@@ -1,0 +1,35 @@
+{
+  "type": "meters",
+  "rows": [
+    {
+      "label": "Program one",
+      "note": "waiting for you",
+      "tone": "warning",
+      "cells": [
+        {
+          "value": 0.95,
+          "text": "166/174"
+        }
+      ]
+    },
+    {
+      "label": "Program two",
+      "note": "1 running, 7 queued",
+      "cells": [
+        {
+          "value": 0.8,
+          "text": "31/39"
+        }
+      ]
+    },
+    {
+      "label": "Program three",
+      "cells": [
+        {
+          "value": 0,
+          "text": "0/20"
+        }
+      ]
+    }
+  ]
+}

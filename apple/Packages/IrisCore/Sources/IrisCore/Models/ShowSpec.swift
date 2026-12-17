@@ -8,6 +8,7 @@ public enum ShowSpec: Hashable, Sendable {
   case stat(Stat)
   case list(List)
   case callout(Callout)
+  case meters(Meters)
   case board(Board)
 
   /// A status tone of a stat, a list item or a status cell. A callout keeps its own four.
@@ -48,27 +49,39 @@ public enum ShowSpec: Hashable, Sendable {
       case bar, line, area, pie
     }
 
+    /// What the x values are: `time` means every one is an ISO 8601 instant, in ascending order, drawn on a time axis.
+    public enum XKind: String, Codable, Hashable, Sendable {
+      case time
+    }
+
     public struct Series: Codable, Hashable, Sendable {
       public var name: String
       /// One per x value; `nil` is a gap.
       public var values: [Double?]
+      /// The line's colour is the tone's, so it matches the meter row of the same tone.
+      public var tone: Tone?
 
-      public init(name: String, values: [Double?]) {
+      public init(name: String, values: [Double?], tone: Tone? = nil) {
         self.name = name
         self.values = values
+        self.tone = tone
       }
     }
 
     public var title: String?
     public var kind: Kind
     public var x: [Scalar]
+    public var xKind: XKind?
     public var series: [Series]
     public var unit: String?
 
-    public init(title: String? = nil, kind: Kind, x: [Scalar], series: [Series], unit: String? = nil) {
+    public init(
+      title: String? = nil, kind: Kind, x: [Scalar], xKind: XKind? = nil, series: [Series], unit: String? = nil
+    ) {
       self.title = title
       self.kind = kind
       self.x = x
+      self.xKind = xKind
       self.series = series
       self.unit = unit
     }
@@ -166,6 +179,49 @@ public enum ShowSpec: Hashable, Sendable {
     }
   }
 
+  /// Rows of meters, one line each. With `columns` a head line names the cells (and the time column, the last, when a row has a
+  /// `time`); without, each row is a progress row: its label, a quiet `note` under it, a meter and its text.
+  public struct Meters: Codable, Hashable, Sendable {
+    /// A fraction from 0 to 1 with its text and a meter, or only a text (`value` is `nil`).
+    public struct Cell: Codable, Hashable, Sendable {
+      public var value: Double?
+      public var text: String
+
+      public init(value: Double? = nil, text: String) {
+        self.value = value
+        self.text = text
+      }
+    }
+
+    public struct Row: Codable, Hashable, Sendable {
+      public var label: String
+      public var tone: Tone?
+      /// The same number of cells in every row.
+      public var cells: [Cell]
+      public var note: String?
+      /// An ISO 8601 instant with a zone, kept as the server sent it; the page words it as a short distance ("6 d").
+      public var time: String?
+
+      public init(label: String, tone: Tone? = nil, cells: [Cell], note: String? = nil, time: String? = nil) {
+        self.label = label
+        self.tone = tone
+        self.cells = cells
+        self.note = note
+        self.time = time
+      }
+    }
+
+    public var title: String?
+    public var columns: [String]?
+    public var rows: [Row]
+
+    public init(title: String? = nil, columns: [String]? = nil, rows: [Row]) {
+      self.title = title
+      self.columns = columns
+      self.rows = rows
+    }
+  }
+
   /// One to six blocks on a card. The server refuses a board inside a board, so `blocks` holds none.
   public struct Board: Codable, Hashable, Sendable {
     public var title: String?
@@ -185,6 +241,7 @@ public enum ShowSpec: Hashable, Sendable {
     case .stat(let spec): spec.title
     case .list(let spec): spec.title
     case .callout(let spec): spec.title
+    case .meters(let spec): spec.title
     case .board(let spec): spec.title
     }
   }
@@ -196,7 +253,7 @@ extension ShowSpec: Codable {
   }
 
   private enum Discriminator: String, Codable {
-    case table, chart, stat, list, callout, board
+    case table, chart, stat, list, callout, meters, board
   }
 
   public init(from decoder: any Decoder) throws {
@@ -207,6 +264,7 @@ extension ShowSpec: Codable {
     case .stat: self = .stat(try Stat(from: decoder))
     case .list: self = .list(try List(from: decoder))
     case .callout: self = .callout(try Callout(from: decoder))
+    case .meters: self = .meters(try Meters(from: decoder))
     case .board: self = .board(try Board(from: decoder))
     }
   }
@@ -228,6 +286,9 @@ extension ShowSpec: Codable {
       try spec.encode(to: encoder)
     case .callout(let spec):
       try container.encode(Discriminator.callout, forKey: .type)
+      try spec.encode(to: encoder)
+    case .meters(let spec):
+      try container.encode(Discriminator.meters, forKey: .type)
       try spec.encode(to: encoder)
     case .board(let spec):
       try container.encode(Discriminator.board, forKey: .type)
