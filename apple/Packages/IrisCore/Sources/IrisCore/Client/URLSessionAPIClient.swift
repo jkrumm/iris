@@ -48,6 +48,13 @@ public struct URLSessionAPIClient: APIClient {
     _ = try await perform { try await session.upload(for: request, from: data) }
   }
 
+  public func uploadImage(data: Data, contentType: String) async throws -> UploadedImage {
+    var request = try makeRequest("POST", ["v1", "uploads"])
+    request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+    let (body, _) = try await perform { try await session.upload(for: request, from: data) }
+    return try decode(UploadedImage.self, from: body)
+  }
+
   public func completeMemo(id: String, request body: CompleteMemoRequest) async throws -> Memo {
     try await decode(Memo.self, from: makeJSONRequest("POST", ["v1", "memos", id, "complete"], body: body))
   }

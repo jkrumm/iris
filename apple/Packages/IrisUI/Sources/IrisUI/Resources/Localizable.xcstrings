@@ -1810,6 +1810,160 @@
           }
         }
       }
+    },
+    "Attached pictures" : {
+      "comment" : "VoiceOver label of the row of pictures under a field",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angehängte Bilder"
+          }
+        }
+      }
+    },
+    "Picture %lld of %lld" : {
+      "comment" : "Alt text of one picture: its place among the pictures",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild %1$lld von %2$lld"
+          }
+        }
+      }
+    },
+    "Remove picture" : {
+      "comment" : "VoiceOver label of the button that removes a picture from a draft",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild entfernen"
+          }
+        }
+      }
+    },
+    "Last screenshot" : {
+      "comment" : "Menu entry that attaches the newest screenshot",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzter Screenshot"
+          }
+        }
+      }
+    },
+    "Photos" : {
+      "comment" : "Menu entry that picks pictures from the photo library",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos"
+          }
+        }
+      }
+    },
+    "Camera" : {
+      "comment" : "Menu entry that takes a picture",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera"
+          }
+        }
+      }
+    },
+    "Paste" : {
+      "comment" : "Menu entry that attaches the picture on the pasteboard",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einfügen"
+          }
+        }
+      }
+    },
+    "Choose file…" : {
+      "comment" : "Menu entry that picks a picture file on the Mac",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei wählen …"
+          }
+        }
+      }
+    },
+    "Add picture" : {
+      "comment" : "VoiceOver label of the plus button that attaches pictures",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild hinzufügen"
+          }
+        }
+      }
+    },
+    "Picture not available. Tap to try again." : {
+      "comment" : "VoiceOver label of a picture that could not be loaded",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild nicht verfügbar. Zum Wiederholen tippen."
+          }
+        }
+      }
+    },
+    "A message carries at most 6 pictures." : {
+      "comment" : "Notice under the reply bar when a seventh picture is added",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Nachricht trägt höchstens 6 Bilder."
+          }
+        }
+      }
+    },
+    "A memo carries at most 6 pictures." : {
+      "comment" : "Notice on the take screen when a seventh picture is added",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Memo trägt höchstens 6 Bilder."
+          }
+        }
+      }
+    },
+    "That picture could not be read." : {
+      "comment" : "Notice when a picture cannot be decoded",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bild konnte nicht gelesen werden."
+          }
+        }
+      }
+    },
+    "With pictures" : {
+      "comment" : "VoiceOver value of a History row whose memo was sent with pictures.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Bildern"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

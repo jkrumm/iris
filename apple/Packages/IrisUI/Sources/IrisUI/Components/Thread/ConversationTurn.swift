@@ -25,12 +25,15 @@ public struct ConversationTurn: Identifiable, Equatable, Sendable {
   public let memoID: String?
   public let date: Date?
   public let content: Content
+  /// The pictures a user turn was sent with, shown above its text; `nil` for any other turn and for a memo without pictures.
+  public let pictures: MemoPictures?
 
-  public init(id: String, memoID: String?, date: Date?, content: Content) {
+  public init(id: String, memoID: String?, date: Date?, content: Content, pictures: MemoPictures? = nil) {
     self.id = id
     self.memoID = memoID
     self.date = date
     self.content = content
+    self.pictures = pictures
   }
 
   /// The turns an answer to a question makes before the server holds them: what was answered, and Iris at work on it.

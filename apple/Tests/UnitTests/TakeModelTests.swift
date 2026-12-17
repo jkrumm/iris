@@ -45,6 +45,38 @@ extension CaptureHandlerSuites {
       #expect(await waitFor { await root.fakeLiveActivity?.handedOver == true }, "the memo reaches the server")
     }
 
+    @Test("a picture added while the take records is queued with it and goes up before the take is completed")
+    func picturesDuringATake() async throws {
+      let (root, follower) = make()
+      defer { follower.cancel() }
+      let take = root.take
+      let api = try #require(root.fakeAPI)
+
+      await take.start()
+      #expect(await waitFor { take.isActive })
+      await take.tray.add(TestPicture.png())
+      #expect(take.tray.count == 1, "the take took it")
+      #expect(await waitFor { await api.uploads.count == 1 }, "uploaded while the take records")
+      #expect(take.isActive, "the take goes on")
+
+      await take.stop()
+      #expect(await waitFor { !take.isActive })
+      #expect(take.tray.isEmpty, "a new take starts with none")
+      #expect(
+        await waitFor {
+          await api.memos.values.contains { $0.memo.images.count == 1 }
+        }, "the memo carries the picture")
+    }
+
+    @Test("a picture added when no take records is not taken")
+    func noPictureWithoutATake() async throws {
+      let (root, follower) = make()
+      defer { follower.cancel() }
+      let take = root.take
+      await take.tray.add(TestPicture.png())
+      #expect(take.tray.isEmpty, "nothing records, so the sink refuses it")
+    }
+
     @Test("the Transcribe start hands the transcribe mode to the controller")
     func transcribeStart() async throws {
       let (root, follower) = make()

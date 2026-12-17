@@ -20,9 +20,14 @@ nonisolated protocol MemoMediaSource: Sendable {
   func speech(for memo: Memo, variant: SpeechVariant?) -> MediaRequest?
   /// A file of a reply (`GET /v1/memos/:id/assets/:assetId`): the PNG of a Mermaid diagram or an artifact's file.
   func asset(memoID: String, assetID: String) -> MediaRequest?
+  /// One picture a memo was sent with (`GET /v1/memos/:id/images/:index`); the stored copy never changes, so it is kept.
+  func memoImage(memoID: String, index: Int) -> MediaRequest?
 }
 
 extension MemoMediaSource {
+  /// A source with no pictures to offer (a test double) has none.
+  nonisolated func memoImage(memoID: String, index: Int) -> MediaRequest? { nil }
+
   /// The server's default speech form.
   nonisolated func speech(for memo: Memo) -> MediaRequest? { speech(for: memo, variant: nil) }
 }
@@ -52,6 +57,13 @@ nonisolated struct AuthenticatedMediaSource: MemoMediaSource {
       url: baseURL.appending(path: "v1/memos/\(memoID)/assets/\(assetID)"),
       headers: ["Authorization": "Bearer \(bearerToken)"],
       cacheName: "\(memoID).\(assetID).asset", isReusable: true)
+  }
+
+  func memoImage(memoID: String, index: Int) -> MediaRequest? {
+    MediaRequest(
+      url: baseURL.appending(path: "v1/memos/\(memoID)/images/\(index)"),
+      headers: ["Authorization": "Bearer \(bearerToken)"],
+      cacheName: "\(memoID).image-\(index).picture", isReusable: true)
   }
 
   /// A variant is a query item and part of the cache name, so the summary and the full reply never share a file.
@@ -106,6 +118,20 @@ nonisolated struct FakeMediaSource: MemoMediaSource {
     return MediaRequest(url: url, headers: [:])
   }
 
+  /// A plain gradient picture per index, written once.
+  func memoImage(memoID: String, index: Int) -> MediaRequest? {
+    let url = directory.appending(path: "\(memoID).image-\(index).png")
+    if !FileManager.default.fileExists(atPath: url.path) {
+      do {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FakeDiagramImage.png(dark: index % 2 == 1).write(to: url)
+      } catch {
+        return nil
+      }
+    }
+    return MediaRequest(url: url, headers: [:])
+  }
+
   private func clip(named name: String, seconds: Double) -> MediaRequest? {
     let url = directory.appending(path: "\(name).wav")
     if !FileManager.default.fileExists(atPath: url.path) {
@@ -150,4 +176,5 @@ nonisolated struct UnavailableMediaSource: MemoMediaSource {
   func audio(for memo: Memo) -> MediaRequest? { nil }
   func speech(for memo: Memo, variant: SpeechVariant?) -> MediaRequest? { nil }
   func asset(memoID: String, assetID: String) -> MediaRequest? { nil }
+  func memoImage(memoID: String, index: Int) -> MediaRequest? { nil }
 }

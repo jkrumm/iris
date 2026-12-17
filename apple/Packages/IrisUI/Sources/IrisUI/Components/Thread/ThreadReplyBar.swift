@@ -1,3 +1,4 @@
+import IrisCore
 import SwiftUI
 
 /// The bottom bar of a conversation, one row. Idle: a text field for a typed reply, then hold to talk (reply by voice) and a
@@ -17,6 +18,8 @@ public struct ThreadReplyBar: View {
   private let focusRequest: Int
   private let presetChip: PresetChip?
   private let showsPresetAlways: Bool
+  private let tray: AttachmentTray?
+  private let onAttach: ((AttachmentSource) -> Void)?
 
   @State private var began = false
   @State private var isCancelling = false
@@ -35,14 +38,18 @@ public struct ThreadReplyBar: View {
   ///   - isTextEnabled: `false` while a typed reply cannot go out (the thread has not loaded); the field and send are disabled.
   ///   - focusRequest: Counts requests to focus the reply field (keyboard up); the bar focuses it as soon as it is enabled. 0 asks for nothing.
   ///   - onSend: The send button, or return in the field. The app takes the draft from its model.
+  ///   - tray: The pictures of the next reply, shown as thumbnails above the bar; `nil` takes none. With `onAttach` the bar offers the
+  ///     plus button; the screen presents what a source brings (`attachmentSources(tray:request:)`).
   ///   - presetChip: The model of the next reply; `nil` for a server without presets. It shows while the bar is in use (a draft, the
   ///     field in focus, a take) and always when `showsPresetAlways` is set: the conversation runs on something other than the default.
   public init(
     text: Binding<String>, holdStartedAt: Date?, isVoiceAvailable: Bool, isTextEnabled: Bool = true,
     onSend: @escaping () -> Void, onHoldBegan: @escaping () -> Void,
     onHoldEnded: @escaping (_ cancelled: Bool) -> Void, focusRequest: Int = 0, presetChip: PresetChip? = nil,
-    showsPresetAlways: Bool = false
+    showsPresetAlways: Bool = false, tray: AttachmentTray? = nil, onAttach: ((AttachmentSource) -> Void)? = nil
   ) {
+    self.tray = tray
+    self.onAttach = onAttach
     _text = text
     self.holdStartedAt = holdStartedAt
     self.isVoiceAvailable = isVoiceAvailable
@@ -58,8 +65,11 @@ public struct ThreadReplyBar: View {
   private var isRecording: Bool { holdStartedAt != nil }
   private var isLockedRecording: Bool { isRecording && lock.isLocked }
   private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  private var hasPictures: Bool { (tray?.count ?? 0) > 0 }
+  private var canAttach: Bool { tray != nil && onAttach != nil }
   /// Text takes the mic and the lock's place; a take in progress wins, so the hold control never changes its place mid-gesture.
-  private var showsSend: Bool { hasText && !isRecording }
+  /// Pictures alone add the send button and keep the mic: they can go with a spoken reply too.
+  private var showsSend: Bool { (hasText || hasPictures) && !isRecording }
 
   /// Whether the preset chip is on the bar: the conversation's preset is not the default, or the bar is in use.
   private var showsPresetChip: Bool {
@@ -68,6 +78,19 @@ public struct ThreadReplyBar: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+      if let tray {
+        AttachmentStrip(
+          pictures: tray.pictures, preparing: tray.preparing, onRemove: { id in Task { await tray.remove(id) } }
+        )
+        .padding(.horizontal, Theme.Spacing.sm)
+        if let notice = tray.notice {
+          noticeText(notice)
+            .themeFont(.footnote)
+            .foregroundStyle(Theme.Status.bad)
+            .padding(.horizontal, Theme.Spacing.sm)
+            .accessibilityIdentifier("thread.reply.attachments.notice")
+        }
+      }
       if showsPresetChip, let presetChip {
         presetChip
           .padding(.horizontal, Theme.Spacing.sm)
@@ -78,13 +101,15 @@ public struct ThreadReplyBar: View {
           if isLockedRecording {
             lockedBar
           } else {
-            if !isRecording { field }
-            if showsSend {
-              sendButton
-            } else {
+            if !isRecording {
+              if canAttach { attachButton }
+              field
+            }
+            if showsSend { sendButton }
+            if !(hasText && !isRecording) {
               // One view in idle and while recording (only its width changes), so the running DragGesture is never torn down.
               holdPill
-              if !isRecording { lockButton }
+              if !isRecording && !hasPictures { lockButton }
             }
           }
         }
@@ -132,6 +157,23 @@ public struct ThreadReplyBar: View {
     .frame(maxWidth: .infinity, minHeight: Self.buttonSize, alignment: .leading)
     .glassEffect(.regular, in: .rect(cornerRadius: Self.buttonSize / 2))
     .accessibilityIdentifier("thread.reply.field")
+  }
+
+  private var attachButton: some View {
+    AttachmentMenu(style: .glass, size: Self.buttonSize, isEnabled: isTextEnabled) { source in onAttach?(source) }
+  }
+
+  private func noticeText(_ notice: AttachmentTray.Notice) -> Text {
+    switch notice {
+    case .limitReached:
+      Text(
+        "A message carries at most 6 pictures.", bundle: #bundle,
+        comment: "Notice under the reply bar when a seventh picture is added")
+    case .unreadable:
+      Text(
+        "That picture could not be read.", bundle: #bundle,
+        comment: "Notice under the reply bar when a picture cannot be decoded")
+    }
   }
 
   private var sendButton: some View {
@@ -246,6 +288,8 @@ public struct ThreadReplyBar: View {
         Text("Discard recording", bundle: #bundle, comment: "VoiceOver label of the cross of a locked recording")
       )
       .accessibilityIdentifier("thread.reply.lock.cancel")
+
+      if canAttach { attachButton }
 
       HStack(spacing: Theme.Spacing.cozy) {
         Image(systemName: "mic.fill").symbolEffect(.pulse)

@@ -19,6 +19,9 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
   let created: CreatedMemoLog
   /// Where a segment goes when the server closed its memo without it (see `upload`); the capture directory's set-aside folder.
   var keeping: (any SegmentFileStore)?
+  /// The app's language, which words the line Hermes gets for a memo of pictures alone. Sent only with pictures.
+  var language: String? = Bundle.main.preferredLocalizations.first
+
   func create(_ item: OutboxItem) async throws {
     let id = item.memoID.wireID
     let mode = MemoMode(rawValue: item.mode) ?? .hermes
@@ -32,9 +35,12 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
         case .text(let text):
           try await client.createTextMemo(
             CreateTextMemoRequest(
-              id: id, mode: mode, startedAt: item.startedAt, text: text, threadId: item.threadID, preset: item.preset))
+              id: id, mode: mode, startedAt: item.startedAt, text: text, threadId: item.threadID, preset: item.preset,
+              images: item.imageRefs.isEmpty ? nil : item.imageRefs, language: item.imageRefs.isEmpty ? nil : language))
         }
       await created.record(memo, serverKey: item.serverKey)
+    } catch let APIError.unknownImages(message, unknown) {
+      throw UnknownImagesError(refs: unknown, message: message)
     } catch {
       throw Self.classified(error)
     }
@@ -75,17 +81,41 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
     }
   }
 
+  /// One picture of a memo: its file goes up as it is (the app prepared it) and the server answers the reference the memo names.
+  func uploadImage(_ image: OutboxImage) async throws -> String {
+    let data: Data
+    do {
+      data = try Data(contentsOf: image.fileURL)
+    } catch {
+      guard !FileManager.default.fileExists(atPath: image.fileURL.path) else { throw error }
+      throw PermanentTransferError("the picture file is gone")
+    }
+    do {
+      return try await client.uploadImage(data: data, contentType: image.contentType).ref
+    } catch {
+      throw Self.classified(error)
+    }
+  }
+
   func complete(memoID: MemoID, segmentCount: Int) async throws {
-    try await complete(memoID: memoID, segmentCount: segmentCount, preset: nil)
+    try await complete(memoID: memoID, segmentCount: segmentCount, preset: nil, images: [])
   }
 
   func complete(memoID: MemoID, segmentCount: Int, preset: String?) async throws {
+    try await complete(memoID: memoID, segmentCount: segmentCount, preset: preset, images: [])
+  }
+
+  func complete(memoID: MemoID, segmentCount: Int, preset: String?, images: [String]) async throws {
     do {
       _ = try await client.completeMemo(
-        id: memoID.wireID, request: CompleteMemoRequest(segmentCount: segmentCount, preset: preset))
+        id: memoID.wireID,
+        request: CompleteMemoRequest(segmentCount: segmentCount, preset: preset, images: images.isEmpty ? nil : images))
     } catch let APIError.missingSegments(message, missing) {
       // The server holds fewer segments than were sent: the outbox sends the listed ones again (the files are still here).
       throw MissingSegmentsError(indices: missing, message: message)
+    } catch let APIError.unknownImages(message, unknown) {
+      // An upload nothing named for 24 hours is gone: the outbox sends those pictures again.
+      throw UnknownImagesError(refs: unknown, message: message)
     } catch {
       throw Self.classified(error)
     }
@@ -122,6 +152,8 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
     // `complete` turns `missingSegments` into a retry itself; anywhere else it is a refusal.
     case .missingSegments(let message, _):
       return PermanentTransferError(message, httpStatus: 422, code: APIErrorCode.missingSegments.rawValue)
+    case .unknownImages(let message, _):
+      return PermanentTransferError(message, httpStatus: 422, code: APIErrorCode.unknownImage.rawValue)
     case .tooLarge(let message, _):
       return PermanentTransferError(message, httpStatus: 413, code: APIErrorCode.tooLarge.rawValue)
     // A closed ask is a final answer: no retry changes it.

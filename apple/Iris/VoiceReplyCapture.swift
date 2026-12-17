@@ -8,7 +8,7 @@ import os
 /// `claim` runs first thing in `begin`, before any `await` (the app sets its capture flag and pauses playback there: the
 /// microphone must never hear it) and `release` once the session has ended or never began; `onBegan` / `willEnd` let the
 /// fake composition feed its silent microphone.
-final class OutboxVoiceReplyCapture: VoiceReplyCapture {
+final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
   private let stack: CaptureStack
   private let service: OutboxService
   private let isRecorderAvailable: Bool
@@ -18,6 +18,9 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture {
   private let onBegan: () -> Void
   private let willEnd: () async -> Void
   private var held = 0
+  /// The memo of the take in progress and the queue keys of the pictures given to it, by picture, for taking one back.
+  private var takeMemo: MemoID?
+  private var pictureKeys: [UUID: SegmentKey] = [:]
   private(set) var requests: [VoiceReplyRequest] = []
   private let logger = Logger(subsystem: "com.jkrumm.iris", category: "capture")
 
@@ -39,6 +42,22 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture {
 
   var isAvailable: Bool { isRecorderAvailable }
 
+  var pictureSink: (any AttachmentSink)? { self }
+
+  // MARK: AttachmentSink
+
+  /// A picture added while the take records goes into the outbox at once, for the take's memo.
+  func attach(_ picture: PreparedPicture) async -> Bool {
+    guard let memoID = takeMemo, let key = await service.attach(picture, toTake: memoID) else { return false }
+    pictureKeys[picture.id] = key
+    return true
+  }
+
+  func detach(_ picture: PreparedPicture) async {
+    guard let key = pictureKeys.removeValue(forKey: picture.id) else { return }
+    await service.detach(key)
+  }
+
   func begin(_ request: VoiceReplyRequest) async throws {
     DeviceLog.shared.commandSource = "thread"
     let mine = claim()
@@ -47,10 +66,19 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture {
       requests.append(request)
       guard await requestPermission() else { throw CaptureError.sessionFailure("microphone access was denied") }
       let session = try await stack.session()
-      try await session.start(
+      let memoID = try await session.start(
         TakeRequest(
           mode: request.mode.rawValue, threadID: request.threadId, holdToTalk: true,
           title: String(localized: "Voice reply", comment: "Outbox row of a recorded reply"), preset: request.preset))
+      takeMemo = memoID
+      pictureKeys = [:]
+      for picture in request.pictures {
+        if let key = await service.attach(picture, toTake: memoID) {
+          pictureKeys[picture.id] = key
+        } else {
+          logger.error("a staged picture could not be queued with the take")
+        }
+      }
     } catch {
       await release(mine)
       throw error
@@ -60,6 +88,9 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture {
 
   func end(cancelled: Bool) async throws -> VoiceReplyOutcome {
     let mine = held
+    // From here a picture can no longer join the take.
+    takeMemo = nil
+    pictureKeys = [:]
     await willEnd()
     let session: CaptureSession
     do {

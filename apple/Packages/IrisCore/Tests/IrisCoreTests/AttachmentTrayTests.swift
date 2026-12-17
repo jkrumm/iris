@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+
+@testable import IrisCore
+
+@MainActor
+@Suite("AttachmentTray")
+struct AttachmentTrayTests {
+  private func png(_ width: Int = 120) -> Data { PictureFixtures.data(width: width, height: 80) }
+
+  @Test("a picture is reduced and added; removing it takes it out")
+  func addAndRemove() async throws {
+    let tray = AttachmentTray()
+    #expect(tray.isEmpty)
+    await tray.add(png())
+    #expect(tray.count == 1 && !tray.isEmpty && tray.preparing == 0)
+    let id = try #require(tray.pictures.first?.id)
+    await tray.remove(id)
+    #expect(tray.isEmpty)
+  }
+
+  @Test("a memo takes at most six pictures, and the seventh is told so")
+  func limit() async {
+    let tray = AttachmentTray()
+    for width in 100..<107 { await tray.add(png(width)) }
+    #expect(tray.count == CreateTextMemoRequest.maxImages)
+    #expect(tray.notice == .limitReached)
+    #expect(!tray.canAdd)
+  }
+
+  @Test("bytes that are no picture are told so and add nothing")
+  func unreadable() async {
+    let tray = AttachmentTray()
+    await tray.add(Data("text".utf8))
+    #expect(tray.isEmpty && tray.notice == .unreadable)
+    await tray.add(png())
+    #expect(tray.count == 1 && tray.notice == nil, "the next picture clears the notice")
+  }
+
+  @Test("the send takes the pictures and a failed send puts them back in front of newer ones")
+  func takeAndRestore() async {
+    let tray = AttachmentTray()
+    await tray.add(png(100))
+    await tray.add(png(101))
+    let taken = tray.take()
+    #expect(taken.count == 2 && tray.isEmpty)
+
+    await tray.add(png(102))
+    tray.restore(taken)
+    #expect(tray.pictures.map(\.width) == [100, 101, 102])
+  }
+
+  @Test("with a sink each picture goes to it, and one it refuses is not shown")
+  func sink() async {
+    let sink = RecordingSink()
+    let tray = AttachmentTray()
+    tray.sink = sink
+    await tray.add(png(100))
+    sink.accepts = false
+    await tray.add(png(101))
+    #expect(sink.attached.map(\.width) == [100, 101])
+    #expect(tray.pictures.map(\.width) == [100])
+
+    if let first = tray.pictures.first { await tray.remove(first.id) }
+    #expect(sink.detached.map(\.width) == [100])
+  }
+}
+
+@MainActor
+private final class RecordingSink: AttachmentSink {
+  var accepts = true
+  private(set) var attached: [PreparedPicture] = []
+  private(set) var detached: [PreparedPicture] = []
+
+  func attach(_ picture: PreparedPicture) async -> Bool {
+    attached.append(picture)
+    return accepts
+  }
+
+  func detach(_ picture: PreparedPicture) async { detached.append(picture) }
+}

@@ -40,6 +40,9 @@ final class TakeModel {
   private let now: () -> Date
   /// The text of the on-device live preview, shown on the take screen only.
   let preview: LivePreviewModel
+  /// The pictures of the take: each is queued as soon as it is added, so it uploads while the take records.
+  let tray = AttachmentTray()
+  @ObservationIgnored private var pictureSink: TakePictureSink?
   private let logger = Logger(subsystem: "com.jkrumm.iris", category: "take")
 
   init(controller: TakeController, presets: PresetStore? = nil, now: @escaping () -> Date = { Date() }) {
@@ -47,6 +50,9 @@ final class TakeModel {
     self.presets = presets
     self.now = now
     preview = LivePreviewModel(source: controller.preview)
+    let sink = TakePictureSink(controller: controller)
+    pictureSink = sink
+    tray.sink = sink
   }
 
   // MARK: What the views read
@@ -175,6 +181,9 @@ final class TakeModel {
   func apply(_ take: TakeState) {
     if take.memoID != currentMemo {
       currentMemo = take.memoID
+      // The pictures of the take before belong to it (queued, or deleted with it).
+      _ = tray.take()
+      pictureSink?.reset()
       pausedAt = nil
       pausedTotal = 0
       levels = [Float](repeating: 0.08, count: Self.levelBars)
@@ -193,6 +202,7 @@ final class TakeModel {
     state = take
     followPreview(of: take)
     if take.phase == .idle {
+      _ = tray.take()
       showsFull = false
       showsInputPicker = false
     }

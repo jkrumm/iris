@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { timelinePng } from "./png";
+import { png, timelinePng, type Rgb } from "./png";
 import type { Client, Reply } from "./scenarios";
 
 /**
@@ -15,14 +15,14 @@ export interface DemoClients {
   phone: Client;
 }
 
-/** One picture of one app in one configuration. `exhibit` is the plan page's exhibit it follows (A the Agents tab, B the cards, D a report, E the Mac window). */
+/** One picture of one app in one configuration. `exhibit` is the plan page's exhibit it follows (A the Agents tab, B the cards, D a report, E the Mac window, F a memo with pictures). */
 export interface AppShot {
   device: "iPhone" | "Mac";
   /** `de-light`, `de-dark` or `de-large` (light at an accessibility text size). */
   config: string;
   step: string;
   title: string;
-  exhibit: "A" | "B" | "D" | "E" | "-";
+  exhibit: "A" | "B" | "D" | "E" | "F" | "-";
   /** Relative to the manifest. */
   file: string;
   /** The step where the run stopped: the picture of a broken run. */
@@ -68,6 +68,11 @@ export const STEP_INFO: Record<
     title: "The Mac window on a conversation with a question and a table",
     exhibit: "E",
     order: 7,
+  },
+  pictures: {
+    title: "A conversation with pictures: the question sent with three pictures above it",
+    exhibit: "F",
+    order: 8,
   },
   FAILED: { title: "Where the run stopped", exhibit: "-", order: 99 },
 };
@@ -317,6 +322,50 @@ export async function seedMemo({ phone }: DemoClients): Promise<string> {
   await must(phone.get(`/memos/${id}/result?wait=30`), 200, "GET /memos/:id/result");
   const state = (await phone.get(`/memos/${id}`)).json<{ state: string }>().state;
   if (state !== "notified") throw new Error(`the demo memo is ${state}, not notified`);
+  return id;
+}
+
+/** Three flat pictures with a lighter band each, so a grid and its crop show. */
+const PICTURE_COLORS: Rgb[] = [
+  [64, 115, 217],
+  [217, 115, 64],
+  [77, 179, 102],
+];
+
+/**
+ * The pictures' content: a memo the phone sent with three pictures (uploaded first, as the app does), notified by the fake Hermes.
+ * Resolves to the memo's id.
+ */
+export async function seedPictures({ phone }: DemoClients): Promise<string> {
+  const refs: string[] = [];
+  for (const [red, green, blue] of PICTURE_COLORS) {
+    const bytes = png(480, 320, (_x, y): Rgb =>
+      y > 100 && y < 160 ? [255, 255, 255] : [red, green, blue],
+    );
+    const uploaded = await must(
+      phone.request("POST", "/uploads", undefined, { bytes, type: "image/png" }),
+      200,
+      "POST /uploads",
+    );
+    refs.push(uploaded.json<{ ref: string }>().ref);
+  }
+  const id = crypto.randomUUID();
+  await must(
+    phone.post("/memos/text", {
+      id,
+      mode: "hermes",
+      startedAt: new Date().toISOString(),
+      text: "Welcher dieser drei Entwürfe passt zum Kostenbericht?",
+      images: refs,
+      language: "de",
+    }),
+    202,
+    "POST /memos/text",
+  );
+  await must(phone.get(`/memos/${id}/result?wait=30`), 200, "GET /memos/:id/result");
+  const memo = (await phone.get(`/memos/${id}`)).json<{ state: string; images?: unknown[] }>();
+  if (memo.state !== "notified") throw new Error(`the demo memo is ${memo.state}, not notified`);
+  if (memo.images?.length !== 3) throw new Error("the demo memo does not list its three pictures");
   return id;
 }
 

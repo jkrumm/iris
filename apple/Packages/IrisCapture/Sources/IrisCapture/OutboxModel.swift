@@ -74,6 +74,37 @@ public struct OutboxMemo: Sendable, Equatable, Codable {
   }
 }
 
+/// A picture that goes with a memo: the file is prepared by the app (a JPEG of at most 2048 px on the long side) and uploaded on its
+/// own (`POST /v1/uploads`); the memo's `create` (a typed memo) or `complete` (a take) goes out only once every picture of it has
+/// been uploaded, and names them by the references the uploads answered.
+public struct OutboxImage: Sendable, Equatable, Codable {
+  public let memoID: MemoID
+  /// The picture's place among the memo's pictures, contiguous from 0.
+  public let index: Int
+  /// Saved by file name only (`JSONFileOutboxStore`), as a segment's is.
+  public var fileURL: URL
+  public let byteCount: Int
+  /// The `Content-Type` the upload sends (`image/jpeg`).
+  public let contentType: String
+  public var state: OutboxState
+  public var attempts: Int
+  /// The reference of the upload (`iris-image:<id>`), set once the server has the picture.
+  public var ref: String?
+
+  public var key: SegmentKey { SegmentKey(memoID: memoID, index: index) }
+
+  public init(memoID: MemoID, index: Int, fileURL: URL, byteCount: Int, contentType: String = "image/jpeg") {
+    self.memoID = memoID
+    self.index = index
+    self.fileURL = fileURL
+    self.byteCount = byteCount
+    self.contentType = contentType
+    state = .pending
+    attempts = 0
+    ref = nil
+  }
+}
+
 public enum OutboxItemKind: Sendable, Equatable, Codable {
   /// A take: the memo is created first, then its segments go up and `complete` closes it.
   case voice
@@ -157,6 +188,9 @@ public struct OutboxItem: Sendable, Equatable, Codable {
   /// The model preset the memo asks for, a preset id of the server; `nil` leaves it to the server. A take can change it until it is
   /// finished; `create` sends it, and `complete` sends the last one.
   public var preset: String?
+  /// The references of the memo's uploaded pictures, in order. Not part of the queue: the outbox fills it in on the copy it hands to
+  /// `SegmentUploader/create(_:)`, once every picture is up.
+  public var imageRefs: [String] = []
 
   public init(
     memoID: MemoID, kind: OutboxItemKind, mode: String, threadID: String? = nil, startedAt: Date, queuedAt: Date,
@@ -193,6 +227,7 @@ public struct OutboxItem: Sendable, Equatable, Codable {
     lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
     serverKey = try container.decodeIfPresent(String.self, forKey: .serverKey)
     preset = try container.decodeIfPresent(String.self, forKey: .preset)
+    imageRefs = try container.decodeIfPresent([String].self, forKey: .imageRefs) ?? []
     // Only a create that was never handed out is known not to have landed: a stalled one may have been refused or may have
     // run out of attempts after the server made the memo, and a pending one with failures behind it was sent before.
     let sentBefore =
@@ -245,6 +280,20 @@ public struct MissingSegmentsError: Error, Sendable, Equatable {
   }
 }
 
+/// `create` or `complete` was refused because the server has no upload for some picture references (422 `unknown_image`): an
+/// upload is kept for 24 hours until a memo names it, and the memo waited longer than that. The files are still here until the memo
+/// is created, so the outbox uploads those pictures again, then tries again on a backoff.
+public struct UnknownImagesError: Error, Sendable, Equatable {
+  /// The references the server did not know; empty when it did not say, which means every one.
+  public let refs: [String]
+  public let message: String
+
+  public init(refs: [String], message: String) {
+    self.refs = refs
+    self.message = message
+  }
+}
+
 /// A transfer that failed for a reason that says nothing about the transfer itself (no network, a 5xx, a 408 or 429): it
 /// backs off and is tried again for as long as it takes, and does not count toward `OutboxPolicy.maxAttempts`.
 /// `httpStatus` and `code` are as on `PermanentTransferError`.
@@ -293,6 +342,8 @@ public struct OutboxRecord: Sendable, Equatable, Codable {
   public var items: [OutboxItem]
   /// Discarded takes whose memo the server still has. Added with the cancel-delete: records written without it decode to `[]`.
   public var deletions: [OutboxDeletion]
+  /// The pictures of the queued memos. Added with pictures: records written without it decode to `[]`.
+  public var images: [OutboxImage]
   public var nextSequence: Int
   /// Memos whose `complete` succeeded, oldest first and capped by the state machine. Lets a repeated
   /// `finishMemo` or late `enqueue` be recognised after the memo and its entries were forgotten.
@@ -301,12 +352,14 @@ public struct OutboxRecord: Sendable, Equatable, Codable {
 
   public init(
     entries: [OutboxEntry] = [], memos: [OutboxMemo] = [], items: [OutboxItem] = [],
-    deletions: [OutboxDeletion] = [], nextSequence: Int = 0, completedMemos: [MemoID] = []
+    deletions: [OutboxDeletion] = [], images: [OutboxImage] = [], nextSequence: Int = 0,
+    completedMemos: [MemoID] = []
   ) {
     self.entries = entries
     self.memos = memos
     self.items = items
     self.deletions = deletions
+    self.images = images
     self.nextSequence = nextSequence
     self.completedMemos = completedMemos
   }
@@ -317,6 +370,7 @@ public struct OutboxRecord: Sendable, Equatable, Codable {
     memos = try container.decode([OutboxMemo].self, forKey: .memos)
     items = try container.decodeIfPresent([OutboxItem].self, forKey: .items) ?? []
     deletions = try container.decodeIfPresent([OutboxDeletion].self, forKey: .deletions) ?? []
+    images = try container.decodeIfPresent([OutboxImage].self, forKey: .images) ?? []
     nextSequence = try container.decode(Int.self, forKey: .nextSequence)
     completedMemos = try container.decodeIfPresent([MemoID].self, forKey: .completedMemos) ?? []
   }
@@ -363,6 +417,8 @@ public struct OutboxPolicy: Sendable {
 public enum OutboxWork: Sendable, Equatable {
   case create(OutboxItem)
   case upload(ClosedSegment)
+  /// `POST /v1/uploads` of one picture of a memo.
+  case uploadImage(OutboxImage)
   case complete(MemoID, segmentCount: Int)
   /// `DELETE` of a discarded take's memo.
   case delete(MemoID)

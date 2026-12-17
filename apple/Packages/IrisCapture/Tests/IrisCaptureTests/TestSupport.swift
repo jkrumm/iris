@@ -36,6 +36,14 @@ actor TestUploader: SegmentUploader {
   private(set) var completedPresets: [String?] = []
   private(set) var deleted: [MemoID] = []
   private(set) var deleteAttempts = 0
+  /// The pictures that went up, in order, and the references each `complete` named.
+  private(set) var uploadedImages: [SegmentKey] = []
+  private(set) var imageAttempts: [SegmentKey: Int] = [:]
+  private(set) var completedImages: [[String]] = []
+  private var imageFailuresLeft: [SegmentKey: Int] = [:]
+  private var imageRefusalsLeft: [SegmentKey: Int] = [:]
+  private var unknownImageCreates: [[String]] = []
+  private var unknownImageCompletes: [[String]] = []
   private(set) var maxInFlight = 0
   private(set) var started = 0
   /// "upload" / "complete" in call order, to assert gating.
@@ -60,6 +68,14 @@ actor TestUploader: SegmentUploader {
   private var attemptWaiters: [(key: SegmentKey, count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
   func failNext(_ times: Int, for key: SegmentKey) { failuresLeft[key] = times }
+
+  /// The next `times` uploads of the picture fail and are retried (no network), or are refused for good.
+  func failNextImage(_ times: Int, for key: SegmentKey) { imageFailuresLeft[key] = times }
+  func refuseNextImage(_ times: Int, for key: SegmentKey) { imageRefusalsLeft[key] = times }
+
+  /// The next create (or complete) answers 422 `unknown_image` for these references.
+  func failNextCreate(unknownImages refs: [String]) { unknownImageCreates.append(refs) }
+  func failNextComplete(unknownImages refs: [String]) { unknownImageCompletes.append(refs) }
 
   /// The next `times` uploads of the segment are refused for good (a 4xx a retry cannot change): the segment stalls.
   func refuseNext(_ times: Int, for key: SegmentKey) { permanentFailuresLeft[key] = times }
@@ -115,6 +131,9 @@ actor TestUploader: SegmentUploader {
     createWaiters.removeAll { $0.count <= createAttempts }
     for waiter in ready { waiter.continuation.resume() }
     if holdsCreates { await withCheckedContinuation { held.append($0) } }
+    if !unknownImageCreates.isEmpty {
+      throw UnknownImagesError(refs: unknownImageCreates.removeFirst(), message: "no upload")
+    }
     if createFailuresLeft > 0 {
       createFailuresLeft -= 1
       if createsArePermanent { throw PermanentTransferError("refused") }
@@ -166,6 +185,30 @@ actor TestUploader: SegmentUploader {
   func complete(memoID: MemoID, segmentCount: Int, preset: String?) async throws {
     try await complete(memoID: memoID, segmentCount: segmentCount)
     completedPresets.append(preset)
+  }
+
+  func complete(memoID: MemoID, segmentCount: Int, preset: String?, images: [String]) async throws {
+    if !unknownImageCompletes.isEmpty {
+      completeAttempts += 1
+      throw UnknownImagesError(refs: unknownImageCompletes.removeFirst(), message: "no upload")
+    }
+    try await complete(memoID: memoID, segmentCount: segmentCount, preset: preset)
+    completedImages.append(images)
+  }
+
+  func uploadImage(_ image: OutboxImage) async throws -> String {
+    imageAttempts[image.key, default: 0] += 1
+    if imageRefusalsLeft[image.key, default: 0] > 0 {
+      imageRefusalsLeft[image.key, default: 0] -= 1
+      throw PermanentTransferError("refused", httpStatus: 400, code: "bad_request")
+    }
+    if imageFailuresLeft[image.key, default: 0] > 0 {
+      imageFailuresLeft[image.key, default: 0] -= 1
+      throw TransientTransferError("offline")
+    }
+    uploadedImages.append(image.key)
+    log.append("image")
+    return "iris-image:\(image.index)-\(imageAttempts[image.key, default: 0])"
   }
 
   func delete(memoID: MemoID) async throws {

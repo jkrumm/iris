@@ -318,7 +318,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
   func threadModel(for memo: Memo) -> ThreadModel {
     ThreadModel(
       memo: memo, client: api, voice: voiceReply, sendText: Self.typedReplySender(outbox: outbox), presets: presets,
-      heldReplies: heldReplies, askAnswers: askAnswers)
+      heldReplies: heldReplies, askAnswers: askAnswers, sendPictures: Self.pictureReplySender(outbox: outbox))
   }
 
   /// The typed path of a reply into a thread: the composer's, so the outbox stays the one way to create a memo.
@@ -329,6 +329,24 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       let composer = ComposerModel(request: .reply(toThread: threadID), outbox: outbox)
       composer.chosenPreset = preset
       composer.text = text
+      switch await composer.send() {
+      case .sent(let memo): return .sent(memo)
+      case .queued: return .queued
+      case .refused, .stalled, nil: return .failed
+      }
+    }
+  }
+
+  /// The same path for a reply that carries pictures (at least one, or a text that went with them).
+  private static func pictureReplySender(
+    outbox: OutboxService
+  ) -> (_ text: String, _ threadID: String, _ preset: String?, _ pictures: [PreparedPicture]) async -> TypedReplyResult
+  {
+    { text, threadID, preset, pictures in
+      let composer = ComposerModel(request: .reply(toThread: threadID), outbox: outbox)
+      composer.chosenPreset = preset
+      composer.text = text
+      composer.tray.restore(pictures)
       switch await composer.send() {
       case .sent(let memo): return .sent(memo)
       case .queued: return .queued
@@ -605,7 +623,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
         recorder: recorder ?? UnavailableSegmentRecorder(), clock: SystemCaptureClock(),
         store: JSONFileOutboxStore(fileURL: root.appending(path: "outbox.json"), segmentDirectory: captureDirectory),
         uploader: ObservedSegmentUploader(APIOutboxUploader(client: client, created: created, keeping: segmentFiles)),
-        events: events, segmentFiles: segmentFiles, serverKey: { client.serverKey },
+        events: events, segmentFiles: segmentFiles, imageDirectory: captureDirectory, serverKey: { client.serverKey },
         appActivity: UIKitAppActivity()))
     return (stack, recorder != nil, recorder.map { .speech(tap: $0) })
   }

@@ -58,6 +58,9 @@ final class ThreadModel {
 
   private let client: any APIClient
   private let sendText: (_ text: String, _ threadID: String, _ preset: String?) async -> TypedReplyResult
+  /// The send of a reply with pictures (the text may be empty); `nil` where the screen takes none.
+  private let sendPictures:
+    ((_ text: String, _ threadID: String, _ preset: String?, _ pictures: [PreparedPicture]) async -> TypedReplyResult)?
   /// The presets of the connected server; `nil` leaves the reply bar without a chip.
   @ObservationIgnored private let presets: PresetStore?
   private let toastDuration: Duration
@@ -75,8 +78,14 @@ final class ThreadModel {
     presets: PresetStore? = nil,
     now: @escaping () -> Date = { Date() }, toastDuration: Duration = .seconds(4),
     sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-    heldReplies: HeldReplyQueue? = nil, askAnswers: any PendingAskAnswerStore = InMemoryPendingAskAnswerStore()
+    heldReplies: HeldReplyQueue? = nil, askAnswers: any PendingAskAnswerStore = InMemoryPendingAskAnswerStore(),
+    sendPictures:
+      (
+        (_ text: String, _ threadID: String, _ preset: String?, _ pictures: [PreparedPicture]) async -> TypedReplyResult
+      )? =
+      nil
   ) {
+    self.sendPictures = sendPictures
     anchor = memo
     asks = ConversationAsks(api: client, store: askAnswers, now: { Date() })
     self.client = client
@@ -126,6 +135,8 @@ final class ThreadModel {
   /// A reply can be typed once the conversation has a thread, or will get one when the first answer lands.
   var canType: Bool { !anchor.isDeleted && (threadID != nil || anchorIsRunning) }
   var canRecordVoice: Bool { replyBar.isVoiceAvailable && threadID != nil }
+  /// Pictures need the conversation's thread to go into (a reply held for the first answer carries text only) and a send for them.
+  var canAttach: Bool { sendPictures != nil && canType && threadID != nil }
 
   private func rebuild() {
     let entries =
@@ -320,7 +331,13 @@ final class ThreadModel {
 
   /// Sends the draft: into the thread, or held while the first memo has none yet.
   func sendDraft() async {
-    guard canType, let text = replyBar.takeDraft() else { return }
+    guard canType, let draft = replyBar.takeSend() else { return }
+    // Pictures make it a reply of its own: it is never the answer to an open question.
+    guard draft.pictures.isEmpty else {
+      await sendWithPictures(draft.text, draft.pictures)
+      return
+    }
+    let text = draft.text
     // While the newest reply asks something, what is typed here is its answer.
     switch await asks.answer(text, in: memos) {
     case .answered:
@@ -357,6 +374,26 @@ final class ThreadModel {
       return
     }
     await send(text, threadID: id)
+  }
+
+  private func sendWithPictures(_ text: String, _ pictures: [PreparedPicture]) async {
+    guard let sendPictures, let id = threadID else {
+      replyBar.restoreSend(text: text, pictures: pictures)
+      return
+    }
+    switch await sendPictures(text, id, wirePreset, pictures) {
+    case .sent(let memo):
+      didSend(memo)
+      onSent(memo)
+    case .queued:
+      show(.queued)
+    case .failed:
+      replyBar.restoreSend(text: text, pictures: pictures)
+      showFailure(
+        String(
+          localized: "Could not send the reply. Your text is back in the field.",
+          comment: "Toast when a typed reply could not be sent"))
+    }
   }
 
   private func send(_ text: String, threadID: String) async {

@@ -9,6 +9,8 @@ struct ComposerView: View {
   private let onSent: (Memo) -> Void
   private let onQueued: () -> Void
   @Environment(\.dismiss) private var dismiss
+  /// The source the plus button chose; `attachmentSources` takes it up.
+  @State private var attachmentRequest: AttachmentSource?
 
   init(model: ComposerModel, onSent: @escaping (Memo) -> Void, onQueued: @escaping () -> Void = {}) {
     _model = State(initialValue: model)
@@ -23,6 +25,7 @@ struct ComposerView: View {
           text: $model.text,
           placeholder: String(localized: "What should Iris do?", comment: "Composer placeholder"),
           counter: counter, isOverLimit: model.isOverLimit)
+        attachments
         hint
         presetRow
         if let failure = model.failure {
@@ -50,6 +53,7 @@ struct ComposerView: View {
         }
       }
       .safeAreaInset(edge: .bottom) { sendBar }
+      .attachmentSources(tray: model.tray, request: $attachmentRequest)
       .interactiveDismissDisabled(model.isSending)
       .task { await model.refreshPresets() }
     }
@@ -79,7 +83,7 @@ struct ComposerView: View {
         }
         .buttonStyle(.bordered)
         .tint(Theme.Accent.tint)
-        .disabled(!model.canSend)
+        .disabled(!model.canTranscribe)
         .accessibilityHint("Sends the text as a memo that is only transcribed.")
         .accessibilityIdentifier("composer.send.transcribe")
       }
@@ -88,6 +92,35 @@ struct ComposerView: View {
     .padding(.horizontal, Theme.Spacing.lg)
     .padding(.vertical, Theme.Spacing.barGap)
     .background(Theme.Surface.background)
+  }
+
+  /// The pictures of the memo: the plus button and what was picked, with a note when one did not make it in.
+  private var attachments: some View {
+    VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+      HStack(spacing: Theme.Spacing.sm) {
+        AttachmentMenu(isEnabled: !model.isSending) { attachmentRequest = $0 }
+        AttachmentStrip(
+          pictures: model.tray.pictures, preparing: model.tray.preparing,
+          onRemove: { id in Task { await model.tray.remove(id) } })
+        Spacer(minLength: 0)
+      }
+      if let notice = model.tray.notice {
+        Text(verbatim: noticeText(notice))
+          .themeFont(.footnote)
+          .foregroundStyle(Theme.Status.bad)
+          .accessibilityIdentifier("composer.attachments.notice")
+      }
+    }
+  }
+
+  private func noticeText(_ notice: AttachmentTray.Notice) -> String {
+    switch notice {
+    case .limitReached:
+      String(
+        localized: "A memo carries at most 6 pictures.", comment: "Composer notice when a seventh picture is added")
+    case .unreadable:
+      String(localized: "That picture could not be read.", comment: "Composer notice when a picture cannot be decoded")
+    }
   }
 
   /// The model of the memo, as in the take screen. It applies to Hermes only: Transcribe runs no model.

@@ -173,7 +173,7 @@ struct MemoDetailView: View {
         UserTurnView(
           text: text, time: part.timeText, identifier: isOpen ? "detail.transcript" : "detail.transcript.part",
           onCopy: { model.copyPart(part) }, hasFooter: showsPlayer, gist: part.transcriptGist,
-          collapsedLineLimit: Self.transcriptLineLimit
+          collapsedLineLimit: Self.transcriptLineLimit, pictures: MemoPictures(part)
         ) {
           if showsPlayer { player }
         }

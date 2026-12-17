@@ -53,6 +53,9 @@ nonisolated final class ReconfigurableAPIClient: APIClient {
   func uploadSegment(memoID: String, index: Int, data: Data) async throws {
     try await current().uploadSegment(memoID: memoID, index: index, data: data)
   }
+  func uploadImage(data: Data, contentType: String) async throws -> UploadedImage {
+    try await current().uploadImage(data: data, contentType: contentType)
+  }
   func completeMemo(id: String, request: CompleteMemoRequest) async throws -> Memo {
     try await current().completeMemo(id: id, request: request)
   }

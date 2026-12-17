@@ -10,6 +10,7 @@ import {
   reportWhenAnswered,
   seedAgents,
   seedMemo,
+  seedPictures,
   STEP_INFO,
   type AppsManifest,
 } from "./demo/apps";
@@ -31,6 +32,10 @@ describe("what the apps are walked through", () => {
       "de-large",
     ]);
     expect(IOS_RUNS.filter((run) => run.test === "testEmpty")).toHaveLength(1);
+    expect(IOS_RUNS.filter((run) => run.test === "testPictures").map((run) => run.config)).toEqual([
+      "de-light",
+      "de-dark",
+    ]);
     expect(MAC_PICTURES.map((picture) => picture.config)).toEqual(["light", "dark"]);
   });
 });
@@ -127,6 +132,19 @@ describe("what the demo server holds for the apps", () => {
     expect(view.state).toBe("answered");
     expect(view.outcome?.text).toBe("Ausgerollt.");
   }, 30_000);
+
+  test("the pictures: one notified memo that lists its three pictures, each served", async () => {
+    const id = await seedPictures(demo.clients);
+    const memo = (await demo.clients.phone.get(`/memos/${id}`)).json<{
+      state: string;
+      images?: { index: number }[];
+    }>();
+    expect(memo.state).toBe("notified");
+    expect(memo.images?.map((image) => image.index)).toEqual([0, 1, 2]);
+    for (const index of [0, 1, 2]) {
+      expect((await demo.clients.phone.get(`/memos/${id}/images/${index}`)).status).toBe(200);
+    }
+  }, 40_000);
 
   test("the Mac: one notified conversation whose reply carries a question and a report", async () => {
     const id = await seedMemo(demo.clients);

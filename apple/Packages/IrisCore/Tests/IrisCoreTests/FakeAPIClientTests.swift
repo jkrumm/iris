@@ -39,6 +39,50 @@ struct FakeAPIClientTests {
     await #expect(throws: APIError.self) { try await fake.createTextMemo(other) }
   }
 
+  @Test("pictures: the same bytes answer the same reference, a typed memo names them, an unknown one is a 422")
+  func pictures() async throws {
+    let fake = FakeAPIClient()
+    let first = try await fake.uploadImage(data: Data([1, 2, 3]), contentType: "image/jpeg")
+    #expect(try await fake.uploadImage(data: Data([1, 2, 3]), contentType: "image/jpeg") == first)
+    let second = try await fake.uploadImage(data: Data([4]), contentType: "image/jpeg")
+    #expect(first.ref != second.ref)
+
+    // Pictures alone are a memo; its text is the line the server sends Hermes.
+    let alone = try await fake.createTextMemo(
+      CreateTextMemoRequest(id: "p1", mode: .hermes, startedAt: started, text: "", images: [first.ref, second.ref]))
+    #expect(alone.images.map(\.index) == [0, 1])
+    #expect(alone.transcript == "Take a look at the picture.")
+    #expect(
+      try await fake.createTextMemo(
+        CreateTextMemoRequest(id: "p1", mode: .hermes, startedAt: started, text: "", images: [first.ref, second.ref]))
+        == alone, "a replay is the same memo")
+
+    await #expect(
+      throws: APIError.unknownImages(message: "no upload for iris-image:nope", unknown: ["iris-image:nope"])
+    ) {
+      try await fake.createTextMemo(
+        CreateTextMemoRequest(id: "p2", mode: .hermes, startedAt: started, text: "x", images: ["iris-image:nope"]))
+    }
+    await #expect(throws: APIError.self) {
+      try await fake.createTextMemo(
+        CreateTextMemoRequest(id: "p3", mode: .transcribe, startedAt: started, text: "x", images: [first.ref]))
+    }
+    await #expect(throws: APIError.self) {
+      try await fake.createTextMemo(CreateTextMemoRequest(id: "p4", mode: .hermes, startedAt: started, text: ""))
+    }
+  }
+
+  @Test("a take's complete names its pictures")
+  func completeWithPictures() async throws {
+    let fake = FakeAPIClient()
+    let picture = try await fake.uploadImage(data: Data([9]), contentType: "image/jpeg")
+    _ = try await create(fake)
+    try await fake.uploadSegment(memoID: "m1", index: 0, data: Data([1]))
+    let memo = try await fake.completeMemo(
+      id: "m1", request: CompleteMemoRequest(segmentCount: 1, images: [picture.ref]))
+    #expect(memo.images == [MemoImage(index: 0, width: 1600, height: 1067)])
+  }
+
   @Test("createTextMemo counts Unicode code points, not Characters")
   func textMemoCodePoints() async throws {
     let fake = FakeAPIClient()

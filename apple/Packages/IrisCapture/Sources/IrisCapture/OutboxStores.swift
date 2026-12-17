@@ -96,6 +96,10 @@ public struct JSONFileOutboxStore: OutboxStore {
         memoID: segment.memoID, index: segment.index, fileURL: name, byteCount: segment.byteCount,
         duration: segment.duration)
     }
+    for index in record.images.indices {
+      guard let name = URL(string: record.images[index].fileURL.lastPathComponent) else { continue }
+      record.images[index].fileURL = name
+    }
     return record
   }
 
@@ -118,6 +122,19 @@ public struct JSONFileOutboxStore: OutboxStore {
       if movedContainer, entry.state == .stalled, FileManager.default.fileExists(atPath: current.path) {
         record.entries[index].state = .pending
         record.entries[index].attempts = 0
+      }
+    }
+    for index in record.images.indices {
+      let image = record.images[index]
+      let current = directory.appending(path: image.fileURL.lastPathComponent)
+      let movedContainer =
+        image.fileURL.path.hasPrefix("/")
+        && image.fileURL.deletingLastPathComponent().resolvingSymlinksInPath().path
+          != directory.resolvingSymlinksInPath().path
+      record.images[index].fileURL = current
+      if movedContainer, image.state == .stalled, FileManager.default.fileExists(atPath: current.path) {
+        record.images[index].state = .pending
+        record.images[index].attempts = 0
       }
     }
     return record

@@ -21,6 +21,8 @@ struct ComposerRequest: Identifiable, Equatable {
 @Observable
 final class ComposerModel {
   var text = ""
+  /// The pictures that go with the text (at most six). Hermes memos only: Transcribe runs no model that could see them.
+  let tray = AttachmentTray()
   let threadId: String?
   /// The preset the user picked, a preset id; `nil` leaves it to the server (the default for a new memo, the conversation's for a
   /// reply). A composer is one send, so the next one starts at the default again.
@@ -85,7 +87,13 @@ final class ComposerModel {
 
   var isOverLimit: Bool { characterCount > CreateTextMemoRequest.maxTextCharacters }
 
-  var canSend: Bool { characterCount > 0 && !isOverLimit && !isSending }
+  /// Text or a picture, nothing over the limit and no picture still being reduced.
+  var canSend: Bool {
+    (characterCount > 0 || tray.count > 0) && !isOverLimit && !isSending && tray.preparing == 0
+  }
+
+  /// Pictures go only to Hermes: the server refuses them in a Transcribe memo.
+  var canTranscribe: Bool { canSend && tray.isEmpty }
 
   /// Cancel closes the sheet and would drop the answer of a send that is already on the wire.
   var canCancel: Bool { !isSending }
@@ -93,22 +101,25 @@ final class ComposerModel {
   /// Hands the text over as a memo of `mode`; nil when there is nothing to send, `mode` is Transcribe in a thread reply, the
   /// outbox refused it or the server did for good (``failure`` says so).
   func send(mode: MemoMode = .hermes) async -> SendOutcome? {
-    guard canSend, mode == .hermes || offersTranscribe else { return nil }
+    guard canSend, mode == .hermes || (offersTranscribe && tray.isEmpty) else { return nil }
     isSending = true
     failure = nil
     defer { isSending = false }
+    let pictures = tray.take()
     let submission = TextSubmission(
       id: makeID(), mode: mode, text: trimmedText, threadId: threadId, startedAt: now(),
-      preset: mode == .transcribe ? nil : wirePreset)
+      preset: mode == .transcribe ? nil : wirePreset, pictures: pictures)
     let outcome = await outbox.submitText(submission)
     switch outcome {
     case .refused:
+      tray.restore(pictures)
       failure = String(
         localized: "Could not queue the memo. Your text is still here.",
         comment: "Composer error when the outbox is closed")
       return nil
     case .stalled(let reason):
       // The server will say no again: the sheet stays open with the text, and the reason tells what to change.
+      tray.restore(pictures)
       failure = String(
         localized: "The server refused it: \(reason). Your text is still here.",
         comment: "Composer error when the server refused the memo for good")

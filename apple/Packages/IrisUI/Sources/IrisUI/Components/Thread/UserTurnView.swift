@@ -14,8 +14,10 @@ public struct UserTurnView<Footer: View>: View {
   private let collapsedLineLimit: Int?
   private let startsExpanded: Bool
   private let footer: Footer
+  private let pictures: MemoPictures?
 
   /// - Parameters:
+  ///   - pictures: The pictures the turn was sent with, above its text.
   ///   - textRole: The size of the text: the iPhone's 15 pt `.subheadline`, the Mac passes `.footnote`.
   ///   - hasFooter: `false` when the footer builds nothing (an `if` that did not hold): no hairline, no empty row.
   ///   - gist: The short gist of a long transcript (the memo's `transcriptGist`); shown in place of the text while it is folded.
@@ -25,9 +27,10 @@ public struct UserTurnView<Footer: View>: View {
   public init(
     text: String, time: String, identifier: String = "thread.turn.user", textRole: Theme.TextRole = .subheadline,
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, hasFooter: Bool = true,
-    gist: String? = nil, collapsedLineLimit: Int? = nil, startsExpanded: Bool = false,
+    gist: String? = nil, collapsedLineLimit: Int? = nil, startsExpanded: Bool = false, pictures: MemoPictures? = nil,
     @ViewBuilder footer: () -> Footer
   ) {
+    self.pictures = pictures
     self.text = text
     self.time = time
     self.identifier = identifier
@@ -43,15 +46,18 @@ public struct UserTurnView<Footer: View>: View {
 
   public var body: some View {
     ChatBubble(side: .user, time: time, onCopy: onCopy, onDetails: onDetails, hasFooter: hasFooter) {
-      if let collapsedLineLimit {
-        ClampedText(
-          text: text, gist: gist, role: textRole, lineLimit: collapsedLineLimit, startsExpanded: startsExpanded)
-      } else {
-        Text(verbatim: text)
-          .themeFont(textRole)
-          .foregroundStyle(Theme.Ink.primary)
-          .textSelection(.enabled)
-          .frame(maxWidth: .infinity, alignment: .leading)
+      VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
+        if let pictures { MemoPicturesView(pictures) }
+        if let collapsedLineLimit {
+          ClampedText(
+            text: text, gist: gist, role: textRole, lineLimit: collapsedLineLimit, startsExpanded: startsExpanded)
+        } else {
+          Text(verbatim: text)
+            .themeFont(textRole)
+            .foregroundStyle(Theme.Ink.primary)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
       }
     } footer: {
       footer
@@ -66,11 +72,11 @@ extension UserTurnView where Footer == EmptyView {
   public init(
     text: String, time: String, identifier: String = "thread.turn.user", textRole: Theme.TextRole = .subheadline,
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, gist: String? = nil, collapsedLineLimit: Int? = nil,
-    startsExpanded: Bool = false
+    startsExpanded: Bool = false, pictures: MemoPictures? = nil
   ) {
     self.init(
       text: text, time: time, identifier: identifier, textRole: textRole, onCopy: onCopy, onDetails: onDetails,
       hasFooter: false, gist: gist, collapsedLineLimit: collapsedLineLimit, startsExpanded: startsExpanded,
-      footer: { EmptyView() })
+      pictures: pictures, footer: { EmptyView() })
   }
 }

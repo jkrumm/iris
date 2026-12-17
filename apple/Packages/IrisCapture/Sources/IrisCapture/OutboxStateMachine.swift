@@ -19,6 +19,7 @@ public struct OutboxStateMachine: Sendable {
   private(set) var memos: [MemoID: OutboxMemo] = [:]
   private(set) var items: [MemoID: OutboxItem] = [:]
   private(set) var deletions: [MemoID: OutboxDeletion] = [:]
+  private(set) var images: [SegmentKey: OutboxImage] = [:]
   private var nextSequence: Int
   /// Items whose first save has not landed: in the queue, but never handed out, because the caller may still be told the
   /// queue refused them. Not persisted (after a relaunch an item on disk was saved).
@@ -26,6 +27,9 @@ public struct OutboxStateMachine: Sendable {
   /// Segments whose first save has not landed: queued, but never uploaded, because a crash now would lose a segment the
   /// server already has. Not persisted.
   private var withheldSegments: Set<SegmentKey> = []
+  /// Pictures whose first save has not landed: queued, but never uploaded, because a crash now would leave a copy on the
+  /// server that nothing names. Not persisted.
+  private var withheldImages: Set<SegmentKey> = []
   /// Deletions held back while the discarded take's `create` may still be on the wire: the `DELETE` must come after it.
   /// Not persisted (after a relaunch nothing is on the wire).
   private var withheldDeletions: Set<MemoID> = []
@@ -70,6 +74,10 @@ public struct OutboxStateMachine: Sendable {
       if deletion.state == .uploading { deletion.state = .pending }
       deletions[deletion.memoID] = deletion
     }
+    for var image in record.images {
+      if image.state == .uploading { image.state = .pending }
+      images[image.key] = image
+    }
     settleAssumedCompleteFlags()
     recoverUnfinishedTakes()
   }
@@ -91,6 +99,7 @@ public struct OutboxStateMachine: Sendable {
       memos: memos.values.sorted { $0.memoID.uuidString < $1.memoID.uuidString },
       items: orderedItems,
       deletions: deletions.values.sorted { $0.memoID.uuidString < $1.memoID.uuidString },
+      images: images.values.sorted { ($0.memoID.uuidString, $0.index) < ($1.memoID.uuidString, $1.index) },
       nextSequence: nextSequence,
       completedMemos: completedMemos
     )
@@ -112,6 +121,96 @@ public struct OutboxStateMachine: Sendable {
     items[item.memoID] = item
     if withheld { self.withheld.insert(item.memoID) }
     return true
+  }
+
+  /// Queues a picture of a memo, held back from `dispatch` until `release(_:)` when `withheld`. `false` when the picture is already
+  /// known, the memo is already completed (or discarded), or its `complete` has been handed out: the server may hold the memo
+  /// closed with the pictures it had.
+  @discardableResult
+  public mutating func enqueueImage(_ image: OutboxImage, withheld: Bool = false) -> Bool {
+    guard !completedMemos.contains(image.memoID), images[image.key] == nil else { return false }
+    if memos[image.memoID]?.completeMayHaveLanded == true { return false }
+    images[image.key] = image
+    if withheld { withheldImages.insert(image.key) }
+    return true
+  }
+
+  /// Lets a withheld picture go out.
+  public mutating func releaseImage(_ key: SegmentKey) {
+    withheldImages.remove(key)
+  }
+
+  /// Takes a picture back out without a trace (its write failed).
+  public mutating func withdrawImage(_ key: SegmentKey) {
+    images[key] = nil
+    withheldImages.remove(key)
+  }
+
+  /// The index the next picture of the memo takes: one past the highest.
+  public func nextImageIndex(for memoID: MemoID) -> Int {
+    (images.keys.filter { $0.memoID == memoID }.map(\.index).max()).map { $0 + 1 } ?? 0
+  }
+
+  /// Takes a picture out of a memo that has not been completed (the user removed it); its file, `nil` when it is unknown or the
+  /// memo's `complete` has gone out.
+  @discardableResult
+  public mutating func removeImage(_ key: SegmentKey) -> URL? {
+    guard memos[key.memoID]?.completeMayHaveLanded != true, let image = images[key] else { return nil }
+    images[key] = nil
+    withheldImages.remove(key)
+    return image.fileURL
+  }
+
+  /// The references of the memo's pictures, in order: what `create` or `complete` names. Pictures not uploaded yet are not in it.
+  public func imageRefs(of memoID: MemoID) -> [String] {
+    images.values.filter { $0.memoID == memoID }.sorted { $0.index < $1.index }.compactMap(\.ref)
+  }
+
+  /// The files of the memo's pictures.
+  func imageFiles(of memoID: MemoID) -> [URL] {
+    images.values.filter { $0.memoID == memoID }.map(\.fileURL)
+  }
+
+  public mutating func imageUploaded(_ key: SegmentKey, ref: String) {
+    images[key]?.state = .uploaded
+    images[key]?.ref = ref
+    items[key.memoID]?.lastError = nil
+  }
+
+  public mutating func imageFailed(
+    _ key: SegmentKey, now: Date, permanent: Bool = false, transient: Bool = false, reason: String? = nil
+  ) {
+    guard var image = images[key] else { return }
+    image.attempts += 1
+    image.state = failedState(attempts: image.attempts, now: now, permanent: permanent, transient: transient)
+    images[key] = image
+    items[key.memoID]?.lastError = reason
+  }
+
+  /// Shutdown, cancellation or the wrong server: not a failure, no backoff.
+  public mutating func imageCancelled(_ key: SegmentKey) {
+    guard images[key]?.state == .uploading else { return }
+    images[key]?.state = .pending
+  }
+
+  /// The server has no upload for these references (`unknown`; empty means all of the memo's): those pictures are uploaded again.
+  /// Returns `false` when none of the memo's pictures matches, which is a refusal a retry cannot change.
+  @discardableResult
+  public mutating func imagesExpired(_ memoID: MemoID, unknown: [String]) -> Bool {
+    var requeued = false
+    for (key, image) in images where key.memoID == memoID {
+      guard unknown.isEmpty || image.ref.map(unknown.contains) == true else { continue }
+      images[key]?.state = .pending
+      images[key]?.ref = nil
+      images[key]?.attempts = 0
+      requeued = true
+    }
+    return requeued
+  }
+
+  /// Every picture of the memo is up (a memo with none counts).
+  private func imagesUploaded(_ memoID: MemoID) -> Bool {
+    !images.values.contains { $0.memoID == memoID && $0.state != .uploaded }
   }
 
   /// Replaces the preset of a queued item. `false` when there is none, or its memo has been completed.
@@ -186,6 +285,12 @@ public struct OutboxStateMachine: Sendable {
       entries[key] = entry
       changed = true
     }
+    for (key, var image) in images where key.memoID == memoID && Self.isRetryable(image.state) {
+      image.state = .pending
+      image.attempts = 0
+      images[key] = image
+      changed = true
+    }
     if var memo = memos[memoID], Self.isRetryable(memo.completion) {
       memo.completion = .pending
       memo.attempts = 0
@@ -216,6 +321,10 @@ public struct OutboxStateMachine: Sendable {
       entries[key]?.state = .pending
       changed = true
     }
+    for (key, image) in images where Self.isBackedOff(image.state) {
+      images[key]?.state = .pending
+      changed = true
+    }
     for (id, memo) in memos where Self.isBackedOff(memo.completion) {
       memos[id]?.completion = .pending
       changed = true
@@ -240,7 +349,7 @@ public struct OutboxStateMachine: Sendable {
   /// queued (withheld until `releaseDeletion`).
   @discardableResult
   public mutating func discard(_ memoID: MemoID, deleteOnServer: Bool = false) -> [URL] {
-    let files = entries.values.filter { $0.key.memoID == memoID }.map(\.segment.fileURL)
+    let files = entries.values.filter { $0.key.memoID == memoID }.map(\.segment.fileURL) + imageFiles(of: memoID)
     let item = items[memoID]
     forget(memoID)
     discarded.insert(memoID)
@@ -321,7 +430,7 @@ public struct OutboxStateMachine: Sendable {
     if item.kind == .voice, memo == nil { return .recording }
     let states =
       [item.create] + entries.values.filter { $0.key.memoID == item.memoID }.map(\.state)
-      + [memo?.completion].compactMap { $0 }
+      + images.values.filter { $0.memoID == item.memoID }.map(\.state) + [memo?.completion].compactMap { $0 }
     if states.contains(.stalled) { return .failed(retryAt: nil, reason: item.lastError) }
     let retries = states.compactMap(Self.retryAt)
     if let soonest = retries.min() { return .failed(retryAt: soonest, reason: item.lastError) }
@@ -350,7 +459,10 @@ public struct OutboxStateMachine: Sendable {
   public mutating func settleEmptyRecoveries() -> [MemoID] {
     let empty = emptyRecoveredTakes.filter { memos[$0] == nil }
     emptyRecoveredTakes = []
-    for id in empty { items[id] = nil }
+    for id in empty {
+      items[id] = nil
+      images = images.filter { $0.key.memoID != id }
+    }
     return Array(empty)
   }
 
@@ -417,6 +529,7 @@ public struct OutboxStateMachine: Sendable {
     switch work {
     case .create(let item): item.serverKey
     case .upload(let segment): items[segment.memoID]?.serverKey
+    case .uploadImage(let image): items[image.memoID]?.serverKey
     case .complete(let memoID, _): items[memoID]?.serverKey
     case .delete(let memoID): deletions[memoID]?.serverKey
     }
@@ -459,9 +572,21 @@ public struct OutboxStateMachine: Sendable {
       capacity -= 1
     }
 
+    // A picture goes up on its own: the create of a typed memo and the complete of a take wait for it.
+    for image in images.values.sorted(by: { ($0.memoID.uuidString, $0.index) < ($1.memoID.uuidString, $1.index) })
+    where capacity > 0 && !withheldImages.contains(image.key) && isDue(image.state, now: now)
+      && Self.isSendable(boundTo: items[image.memoID]?.serverKey, to: serverKey)
+    {
+      images[image.key]?.state = .uploading
+      var started = image
+      started.state = .uploading
+      work.append(.uploadImage(started))
+      capacity -= 1
+    }
+
     for memo in memos.values.sorted(by: { $0.memoID.uuidString < $1.memoID.uuidString }) {
       guard capacity > 0 else { break }
-      guard isCreated(memo.memoID), isDue(memo.completion, now: now), allSettled(memo),
+      guard isCreated(memo.memoID), isDue(memo.completion, now: now), allSettled(memo), imagesUploaded(memo.memoID),
         Self.isSendable(boundTo: items[memo.memoID]?.serverKey, to: serverKey)
       else { continue }
       memos[memo.memoID]?.completion = .uploading
@@ -496,6 +621,8 @@ public struct OutboxStateMachine: Sendable {
       case .upload(let segment):
         let key = SegmentKey(memoID: segment.memoID, index: segment.index)
         if entries[key]?.state == .uploading { entries[key]?.state = .pending }
+      case .uploadImage(let image):
+        if images[image.key]?.state == .uploading { images[image.key]?.state = .pending }
       case .complete(let memoID, _):
         guard memos[memoID]?.completion == .uploading else { continue }
         memos[memoID]?.completion = .pending
@@ -579,6 +706,7 @@ public struct OutboxStateMachine: Sendable {
     let deadlines =
       entries.values.compactMap { Self.retryAt($0.state) } + memos.values.compactMap { Self.retryAt($0.completion) }
       + items.values.compactMap { Self.retryAt($0.create) } + deletions.values.compactMap { Self.retryAt($0.state) }
+      + images.values.compactMap { Self.retryAt($0.state) }
     return deadlines.filter { $0 > now }.min()
   }
 
@@ -594,7 +722,9 @@ public struct OutboxStateMachine: Sendable {
     flagBeforeDispatch[memoID] = nil
     withheld.remove(memoID)
     withheldSegments = withheldSegments.filter { $0.memoID != memoID }
+    withheldImages = withheldImages.filter { $0.memoID != memoID }
     entries = entries.filter { $0.key.memoID != memoID }
+    images = images.filter { $0.key.memoID != memoID }
   }
 
   private func failedState(attempts: Int, now: Date, permanent: Bool, transient: Bool) -> OutboxState {
@@ -623,7 +753,7 @@ public struct OutboxStateMachine: Sendable {
   private func isCreatable(_ item: OutboxItem) -> Bool {
     guard !withheld.contains(item.memoID) else { return false }
     return switch item.kind {
-    case .text: true
+    case .text: imagesUploaded(item.memoID)
     case .voice: memos[item.memoID] != nil || entries.keys.contains { $0.memoID == item.memoID }
     }
   }

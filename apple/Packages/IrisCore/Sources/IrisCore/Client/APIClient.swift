@@ -15,6 +15,9 @@ public protocol APIClient: Sendable {
   func createTextMemo(_ request: CreateTextMemoRequest) async throws -> Memo
   /// `PUT /v1/memos/:id/segments/:n`: raw m4a bytes, idempotent by content.
   func uploadSegment(memoID: String, index: Int, data: Data) async throws
+  /// `POST /v1/uploads`: one picture as raw PNG, JPEG or WebP bytes (at most 10 MB). The same bytes answer the same reference.
+  /// A memo names the reference in `images`; an upload nothing refers to is deleted after 24 hours.
+  func uploadImage(data: Data, contentType: String) async throws -> UploadedImage
   /// `POST /v1/memos/:id/complete`. Throws `APIError.missingSegments` while segments are absent.
   func completeMemo(id: String, request: CompleteMemoRequest) async throws -> Memo
   /// `POST /v1/memos/:id/retry`.

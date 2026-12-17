@@ -17,6 +17,40 @@
           }
         }
       }
+    },
+    "NSCameraUsageDescription" : {
+      "comment" : "Camera permission prompt",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris attaches the pictures you take to a memo."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris hängt Bilder, die du aufnimmst, an ein Memo."
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryUsageDescription" : {
+      "comment" : "Photo library permission, granted in Settings",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris attaches your latest screenshot to a memo when you allow it."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris hängt deinen letzten Screenshot an ein Memo, wenn du es erlaubst."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

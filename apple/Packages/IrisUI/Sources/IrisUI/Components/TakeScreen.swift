@@ -1,3 +1,4 @@
+import IrisCore
 import SwiftUI
 
 /// The words of the take screen, localized by the caller.
@@ -41,6 +42,8 @@ public struct TakeScreen: View {
   private let notice: String?
   private let preview: LiveTranscriptText?
   private let presetChip: PresetChip?
+  private let tray: AttachmentTray?
+  private let onAttach: ((AttachmentSource) -> Void)?
   private let labels: TakeScreenLabels
   private let onMinimize: () -> Void
   private let onPickInput: () -> Void
@@ -50,7 +53,8 @@ public struct TakeScreen: View {
 
   public init(
     isPaused: Bool, start: Date, frozenAt: Date? = nil, modeLabel: String, inputName: String?, levels: [Float],
-    notice: String? = nil, preview: LiveTranscriptText? = nil, presetChip: PresetChip? = nil, labels: TakeScreenLabels,
+    notice: String? = nil, preview: LiveTranscriptText? = nil, presetChip: PresetChip? = nil,
+    tray: AttachmentTray? = nil, onAttach: ((AttachmentSource) -> Void)? = nil, labels: TakeScreenLabels,
     onMinimize: @escaping () -> Void,
     onPickInput: @escaping () -> Void, onTogglePause: @escaping () -> Void, onStop: @escaping () -> Void,
     onDiscard: @escaping () -> Void
@@ -64,6 +68,8 @@ public struct TakeScreen: View {
     self.notice = notice
     self.preview = preview
     self.presetChip = presetChip
+    self.tray = tray
+    self.onAttach = onAttach
     self.labels = labels
     self.onMinimize = onMinimize
     self.onPickInput = onPickInput
@@ -101,6 +107,7 @@ public struct TakeScreen: View {
       }
       Spacer(minLength: Theme.Spacing.xl)
       VStack(spacing: Theme.Spacing.gutter) {
+        if let tray { attachments(tray) }
         inputRow
         VStack(spacing: Theme.Spacing.lg) {
           controls
@@ -163,6 +170,40 @@ public struct TakeScreen: View {
       microphoneButton
       if let presetChip { presetChip.layoutPriority(1) }
     }
+  }
+
+  /// The pictures of the take with the plus button beside them: each is queued as it is added, so the take goes on recording.
+  private func attachments(_ tray: AttachmentTray) -> some View {
+    HStack(spacing: Theme.Spacing.sm) {
+      if let onAttach {
+        AttachmentMenu(style: .glass, size: 40, onChoose: onAttach)
+      }
+      AttachmentStrip(
+        pictures: tray.pictures, preparing: tray.preparing, onRemove: { id in Task { await tray.remove(id) } })
+    }
+    .frame(maxWidth: .infinity, alignment: .center)
+    .overlay(alignment: .top) {
+      if let notice = tray.notice {
+        (notice == .limitReached ? limitText : unreadableText)
+          .themeFont(.footnote)
+          .foregroundStyle(Theme.Status.bad)
+          .offset(y: -Theme.Spacing.gutter)
+          .accessibilityIdentifier("take.attachments.notice")
+      }
+    }
+    .accessibilityIdentifier("take.attachments")
+  }
+
+  private var limitText: Text {
+    Text(
+      "A memo carries at most 6 pictures.", bundle: #bundle,
+      comment: "Notice on the take screen when a seventh picture is added")
+  }
+
+  private var unreadableText: Text {
+    Text(
+      "That picture could not be read.", bundle: #bundle,
+      comment: "Notice on the take screen when a picture cannot be decoded")
   }
 
   private var microphoneButton: some View {

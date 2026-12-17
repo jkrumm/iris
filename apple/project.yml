@@ -71,6 +71,8 @@ targets:
         # The git sha of the build, the `service.version` of every device record; the device build passes IRIS_BUILD_SHA.
         IrisBuildSHA: $(IRIS_BUILD_SHA)
         NSMicrophoneUsageDescription: Iris records your voice memos.
+        NSCameraUsageDescription: Iris attaches the pictures you take to a memo.
+        NSPhotoLibraryUsageDescription: Iris attaches your latest screenshot to a memo when you allow it.
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

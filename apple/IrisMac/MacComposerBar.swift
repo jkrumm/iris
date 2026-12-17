@@ -15,15 +15,32 @@ struct MacComposerBar: View {
   /// Each change puts the keyboard into the field ("Own answer" on a question's card).
   var focusRequest = 0
   @FocusState private var focused: Bool
+  /// The source the plus button chose; `attachmentSources` takes it up.
+  @State private var attachmentRequest: AttachmentSource?
+  @State private var isDropTargeted = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.hair) {
       notes
       presetRow
+      AttachmentStrip(
+        pictures: model.tray.pictures, preparing: model.tray.preparing,
+        onRemove: { id in Task { await model.tray.remove(id) } })
       HStack(alignment: .bottom, spacing: Theme.Spacing.macComposerGap) {
+        attach
         microphone
         field
         send
+      }
+    }
+    .attachmentSources(tray: model.tray, request: $attachmentRequest)
+    .attachmentDrop(tray: model.tray, isTargeted: $isDropTargeted)
+    .attachmentPaste(tray: model.tray)
+    .overlay {
+      if isDropTargeted {
+        RoundedRectangle(cornerRadius: Theme.Radius.card)
+          .strokeBorder(Theme.Accent.tint, style: StrokeStyle(lineWidth: 2, dash: [6]))
+          .allowsHitTesting(false)
       }
     }
     .frame(maxWidth: Theme.Spacing.macReadableWidth)
@@ -86,6 +103,14 @@ struct MacComposerBar: View {
 
   // MARK: Buttons
 
+  /// The plus button: a file, or the picture on the pasteboard. A picture can also be pasted or dropped on the bar.
+  private var attach: some View {
+    AttachmentMenu(size: Theme.Spacing.macComposerButtonSize, isEnabled: root.isConfigured && !model.isSending) {
+      attachmentRequest = $0
+    }
+    .help(String(localized: "Add a picture", comment: "Tooltip of the composer's plus button"))
+  }
+
   private var microphone: some View {
     Button {
       root.talk(in: model.threadId)
@@ -132,6 +157,7 @@ struct MacComposerBar: View {
               localized: "Send the text as a new memo that is only transcribed",
               comment: "Tooltip of the composer menu's Transcribe only")
           )
+          .disabled(!model.canTranscribe)
           .accessibilityIdentifier("mac.composer.transcribe")
         } label: {
           sendFace
@@ -181,7 +207,7 @@ struct MacComposerBar: View {
 
   private func submit(_ mode: MemoMode) {
     Task {
-      if mode == .hermes, let conversation {
+      if mode == .hermes, let conversation, model.tray.isEmpty {
         await send(through: conversation)
       } else {
         await root.sendTyped(model, mode: mode)
@@ -219,6 +245,12 @@ struct MacComposerBar: View {
         .foregroundStyle(Theme.Status.bad)
         .accessibilityIdentifier("mac.composer.error")
     }
+    if let notice = model.tray.notice {
+      Text(verbatim: noticeText(notice))
+        .macFont(.caption)
+        .foregroundStyle(Theme.Status.bad)
+        .accessibilityIdentifier("mac.composer.attachments.notice")
+    }
     if root.queuedNote == ObjectIdentifier(model) {
       Text(
         "Queued. It is sent as soon as the server answers.",
@@ -233,6 +265,16 @@ struct MacComposerBar: View {
         .macFont(.caption)
         .foregroundStyle(model.isOverLimit ? Theme.Status.bad : Theme.Ink.muted)
         .accessibilityIdentifier("mac.composer.counter")
+    }
+  }
+
+  private func noticeText(_ notice: AttachmentTray.Notice) -> String {
+    switch notice {
+    case .limitReached:
+      String(
+        localized: "A memo carries at most 6 pictures.", comment: "Composer notice when a seventh picture is added")
+    case .unreadable:
+      String(localized: "That picture could not be read.", comment: "Composer notice when a picture cannot be decoded")
     }
   }
 

@@ -35,8 +35,12 @@
 	<false/>
 	<key>IrisBuildSHA</key>
 	<string>$(IRIS_BUILD_SHA)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Iris attaches the pictures you take to a memo.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Iris records your voice memos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Iris attaches your latest screenshot to a memo when you allow it.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

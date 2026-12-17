@@ -16,9 +16,13 @@ nonisolated struct MediaAssetLoader: ReplyAssetLoader {
   /// the main actor here, and the file read would stay on it.
   @concurrent
   func data(for ref: ReplyAssetRef) async throws -> Data {
-    guard let request = await source().asset(memoID: ref.memoID, assetID: ref.assetID) else {
-      throw LoadError.unavailable
-    }
+    let request =
+      if let index = ref.memoImageIndex {
+        await source().memoImage(memoID: ref.memoID, index: index)
+      } else {
+        await source().asset(memoID: ref.memoID, assetID: ref.assetID)
+      }
+    guard let request else { throw LoadError.unavailable }
     let file = try await downloader.localURL(for: request)
     return try Data(contentsOf: file)
   }

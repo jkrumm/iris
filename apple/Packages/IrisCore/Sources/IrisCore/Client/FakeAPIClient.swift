@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// An in-memory `APIClient` for tests and previews in any package. It behaves like a small server:
@@ -14,6 +15,7 @@ public actor FakeAPIClient: APIClient {
     case createMemo(CreateMemoRequest)
     case createTextMemo(CreateTextMemoRequest)
     case uploadSegment(memoID: String, index: Int, byteCount: Int)
+    case uploadImage(byteCount: Int, contentType: String)
     case completeMemo(id: String, request: CompleteMemoRequest)
     case retryMemo(id: String, request: RetryMemoRequest)
     case setFlags(id: String, done: Bool?, favorite: Bool?, archived: Bool?, scope: MemoScope = .memo)
@@ -38,7 +40,7 @@ public actor FakeAPIClient: APIClient {
 
   /// The endpoints a failure can be scripted for.
   public enum Endpoint: Hashable, Sendable {
-    case health, whoami, createMemo, createTextMemo, uploadSegment, completeMemo, retryMemo
+    case health, whoami, createMemo, createTextMemo, uploadSegment, uploadImage, completeMemo, retryMemo
     case setFlags, deleteMemo, restoreMemo
     case listMemos, memo, listThreads, thread, result
     case registerDevice, setActivityToken, stats
@@ -79,6 +81,8 @@ public actor FakeAPIClient: APIClient {
   public private(set) var memos: [String: MemoDetail] = [:]
   public private(set) var threads: [String: ThreadDetail] = [:]
   public private(set) var segments: [String: [Int: Data]] = [:]
+  /// The pictures `uploadImage` stored, by reference.
+  public private(set) var uploads: [String: Data] = [:]
   public private(set) var activityTokens: [String: String] = [:]
   public private(set) var askRecords: [String: Ask] = [:]
   public private(set) var pinRecords: [String: Pin] = [:]
@@ -257,12 +261,14 @@ public actor FakeAPIClient: APIClient {
 
   private func storeTextMemo(_ request: CreateTextMemoRequest) throws -> Memo {
     let text = request.text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !text.isEmpty, text.unicodeScalars.count <= CreateTextMemoRequest.maxTextCharacters else {
+    let hasImages = !(request.images ?? []).isEmpty
+    guard !text.isEmpty || hasImages, text.unicodeScalars.count <= CreateTextMemoRequest.maxTextCharacters else {
       throw APIError.server(
         status: 400, body: ErrorBody(error: .badRequest, message: "text must be 1-20000 characters"))
     }
     if let existing = memos[request.id]?.memo {
-      guard existing.mode == request.mode, existing.startedAt == request.startedAt, existing.transcript == text,
+      guard existing.mode == request.mode, existing.startedAt == request.startedAt,
+        existing.transcript == (text.isEmpty ? Self.picturesOnlyText : text),
         existing.isTyped, existing.threadId == request.threadId
       else {
         throw APIError.server(
@@ -271,11 +277,12 @@ public actor FakeAPIClient: APIClient {
       return existing
     }
     try requireThread(request.threadId, mode: request.mode)
+    let images = try storedImages(request.images, mode: request.mode)
     let timestamp = now()
     let memo = Memo(
       id: request.id, mode: request.mode, device: deviceID, startedAt: request.startedAt, state: .transcribed,
-      transcript: text, threadId: request.threadId, preset: request.preset, isTyped: true, createdAt: timestamp,
-      updatedAt: timestamp)
+      transcript: text.isEmpty ? Self.picturesOnlyText : text, threadId: request.threadId, preset: request.preset,
+      images: images, isTyped: true, createdAt: timestamp, updatedAt: timestamp)
     memos[request.id] = MemoDetail(memo: memo, steps: [])
     attach(memo)
     return memo
@@ -289,6 +296,17 @@ public actor FakeAPIClient: APIClient {
     segments[memoID, default: [:]][index] = data
   }
 
+  /// Stores a picture like the server: the same bytes answer the same reference. The fake cannot decode it, so every picture is
+  /// 1600 by 1067.
+  public func uploadImage(data: Data, contentType: String) async throws -> UploadedImage {
+    calls.append(.uploadImage(byteCount: data.count, contentType: contentType))
+    try failIfScripted(.uploadImage)
+    let digest = SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
+    let ref = "iris-image:" + digest
+    uploads[ref] = data
+    return UploadedImage(ref: ref, width: 1600, height: 1067)
+  }
+
   public func completeMemo(id: String, request: CompleteMemoRequest) async throws -> Memo {
     calls.append(.completeMemo(id: id, request: request))
     try failIfScripted(.completeMemo)
@@ -300,6 +318,7 @@ public actor FakeAPIClient: APIClient {
       throw APIError.missingSegments(
         message: "segments missing: \(missing.map(String.init).joined(separator: ", "))", missing: missing)
     }
+    if detail.memo.state == .receiving { detail.memo.images = try storedImages(request.images, mode: detail.memo.mode) }
     detail.memo.state = .received
     detail.memo.segmentCount = request.segmentCount
     if let preset = request.preset { detail.memo.preset = preset }
@@ -743,6 +762,26 @@ public actor FakeAPIClient: APIClient {
     for (id, detail) in memos {
       if let purgeAt = detail.memo.purgeAt, purgeAt <= cutoff { memos[id] = nil }
     }
+  }
+
+  /// The line of a memo of pictures alone, as the server words it in English.
+  static let picturesOnlyText = "Take a look at the picture."
+
+  /// The pictures a memo names, as the server keeps them: at most six, Hermes modes only, and every reference must be an upload (else
+  /// a 422 `unknown_image` naming them). Repeats count once.
+  private func storedImages(_ refs: [String]?, mode: MemoMode) throws -> [MemoImage] {
+    var unique: [String] = []
+    for ref in refs ?? [] where !unique.contains(ref) { unique.append(ref) }
+    guard !unique.isEmpty else { return [] }
+    guard mode != .transcribe, unique.count <= CreateTextMemoRequest.maxImages else {
+      throw APIError.server(
+        status: 400, body: ErrorBody(error: .badRequest, message: "images: Hermes modes only, at most 6"))
+    }
+    let unknown = unique.filter { uploads[$0] == nil }
+    guard unknown.isEmpty else {
+      throw APIError.unknownImages(message: "no upload for \(unknown.joined(separator: ", "))", unknown: unknown)
+    }
+    return unique.indices.map { MemoImage(index: $0, width: 1600, height: 1067) }
   }
 
   private func badState(_ message: String) -> APIError {

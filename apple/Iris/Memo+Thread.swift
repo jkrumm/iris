@@ -89,6 +89,8 @@ extension ConversationTurn {
       case .failed(let error):
         .failed(error ?? String(localized: "This turn failed.", comment: "Failed turn in a thread"))
       }
-    self.init(id: entry.id, memoID: entry.memo.id, date: entry.date, content: content)
+    var pictures: MemoPictures?
+    if case .user = entry.kind { pictures = MemoPictures(entry.memo) }
+    self.init(id: entry.id, memoID: entry.memo.id, date: entry.date, content: content, pictures: pictures)
   }
 }

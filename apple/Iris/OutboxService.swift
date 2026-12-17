@@ -23,6 +23,8 @@ struct TextSubmission: Sendable, Equatable {
   var startedAt: Date
   /// The model preset the memo asks for; `nil` leaves it to the server.
   var preset: String? = nil
+  /// The pictures that go with the text (at most six); the memo is created once every one is uploaded. The text may be empty then.
+  var pictures: [PreparedPicture] = []
 }
 
 /// The memos the outbox created on the server, newest last, so a screen that waited for a send can show the memo and
@@ -109,14 +111,24 @@ nonisolated final class OutboxService: QueuedItemSource {
     guard let outbox = try? await stack.outbox() else { return .refused }
     let changes = await outbox.changes()
     let text = submission.text
+    var images: [OutboxImage] = []
+    for (index, picture) in submission.pictures.enumerated() {
+      guard let file = await stack.writePicture(picture, memoID: submission.id) else {
+        await removeFiles(of: images)
+        return .refused
+      }
+      images.append(OutboxImage(memoID: submission.id, index: index, fileURL: file.url, byteCount: file.byteCount))
+    }
     let item = OutboxItem(
       memoID: submission.id, kind: .text(text), mode: submission.mode.rawValue, threadID: submission.threadId,
-      startedAt: submission.startedAt, queuedAt: now(), title: String(text.prefix(80)), preset: submission.preset)
+      startedAt: submission.startedAt, queuedAt: now(),
+      title: text.isEmpty ? Self.picturesTitle(images.count) : String(text.prefix(80)), preset: submission.preset)
     do {
-      try await outbox.enqueueItem(item)
+      try await outbox.enqueueItem(item, images: images)
     } catch {
-      // The queue could not be written: nothing is held that a kill would lose, and the caller keeps the text.
+      // The queue could not be written: nothing is held that a kill would lose, and the caller keeps the text and the pictures.
       logger.error("item not queued: \(String(describing: error), privacy: .public)")
+      await removeFiles(of: images)
       return .refused
     }
     let outcome = await outcome(of: submission.id, outbox: outbox, changes: changes, window: window)
@@ -126,6 +138,33 @@ nonisolated final class OutboxService: QueuedItemSource {
       await outbox.discard(submission.id)
     }
     return outcome
+  }
+
+  /// The queue row of a memo of pictures alone.
+  static func picturesTitle(_ count: Int) -> String {
+    String(localized: "\(count) pictures", comment: "Outbox row of a memo that holds pictures and no text")
+  }
+
+  private func removeFiles(of images: [OutboxImage]) async {
+    for image in images { try? FileManager.default.removeItem(at: image.fileURL) }
+  }
+
+  /// Gives a picture to the take `memoID` that is being recorded: it goes up at once, and the take's `complete` waits for it.
+  /// `nil` when the queue is closed or the take no longer takes pictures.
+  func attach(_ picture: PreparedPicture, toTake memoID: MemoID) async -> SegmentKey? {
+    guard let outbox = try? await stack.outbox(), let file = await stack.writePicture(picture, memoID: memoID) else {
+      return nil
+    }
+    guard let image = await outbox.addImage(memoID: memoID, fileURL: file.url, byteCount: file.byteCount) else {
+      try? FileManager.default.removeItem(at: file.url)
+      return nil
+    }
+    return image.key
+  }
+
+  /// Takes a picture back off a take (the user removed it).
+  func detach(_ key: SegmentKey) async {
+    await (try? await stack.outbox())?.removeImage(key)
   }
 
   /// The outcome of a memo that is already in the outbox (a take that just stopped): `.sent` once the server has it.

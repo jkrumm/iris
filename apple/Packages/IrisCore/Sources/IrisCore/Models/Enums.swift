@@ -95,6 +95,7 @@ public enum APIErrorCode: String, Codable, Hashable, Sendable, CaseIterable {
   case conflict
   case badState = "bad_state"
   case missingSegments = "missing_segments"
+  case unknownImage = "unknown_image"
   case tooLarge = "too_large"
   case badRequest = "bad_request"
   case unavailable

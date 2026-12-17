@@ -174,6 +174,23 @@ final class TakeController {
     return id
   }
 
+  /// Gives a picture to the take being recorded: it goes up at once and the take's `complete` waits for it. The key takes it back.
+  /// `nil` when no take of this screen is running, or the queue is closed.
+  func attachPicture(_ picture: PreparedPicture) async -> SegmentKey? {
+    guard let session = try? await stack.session() else { return nil }
+    let state = await session.current
+    switch state.phase {
+    case .starting, .recording, .paused: break
+    case .idle, .stopping, .failed: return nil
+    }
+    guard state.request?.holdToTalk != true, let memoID = state.memoID else { return nil }
+    return await outbox.attach(picture, toTake: memoID)
+  }
+
+  func detachPicture(_ key: SegmentKey) async {
+    await outbox.detach(key)
+  }
+
   /// Ends the take: the memo is finished in the outbox. `nil` when there is none, or nothing was said.
   @discardableResult
   func stop(source: String = "app", ifMemo memoID: String? = nil) async throws -> TakeResult? {

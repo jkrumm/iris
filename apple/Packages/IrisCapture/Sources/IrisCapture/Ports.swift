@@ -69,6 +69,9 @@ public protocol SegmentUploader: Sendable {
   /// Creates the memo on the server: `POST /memos` for a take, `POST /memos/text` for a typed item.
   func create(_ item: OutboxItem) async throws
   func upload(_ segment: ClosedSegment) async throws
+  /// Uploads one picture of a memo (`POST /uploads`) and answers its reference. A refusal a retry cannot change is a
+  /// `PermanentTransferError`.
+  func uploadImage(_ image: OutboxImage) async throws -> String
   func complete(memoID: MemoID, segmentCount: Int) async throws
   /// `complete` with the model preset the take ended with (`OutboxItem/preset`), which replaces the one `create` sent. An uploader that
   /// knows no presets keeps the default, which drops it.
@@ -76,11 +79,22 @@ public protocol SegmentUploader: Sendable {
   /// Removes the memo of a discarded take (`DELETE /memos/:id`). Done when the server has deleted it, no longer has it, or
   /// refuses for good (the memo moved past `receiving`): the latter two return normally. Anything else throws and is retried.
   func delete(memoID: MemoID) async throws
+  /// `complete` naming the pictures the take carries (the references their uploads answered). An uploader that knows no pictures
+  /// sends none.
+  func complete(memoID: MemoID, segmentCount: Int, preset: String?, images: [String]) async throws
 }
 
 extension SegmentUploader {
   public func complete(memoID: MemoID, segmentCount: Int, preset: String?) async throws {
     try await complete(memoID: memoID, segmentCount: segmentCount)
+  }
+
+  public func complete(memoID: MemoID, segmentCount: Int, preset: String?, images: [String]) async throws {
+    try await complete(memoID: memoID, segmentCount: segmentCount, preset: preset)
+  }
+
+  public func uploadImage(_ image: OutboxImage) async throws -> String {
+    throw PermanentTransferError("this uploader sends no pictures")
   }
 }
 

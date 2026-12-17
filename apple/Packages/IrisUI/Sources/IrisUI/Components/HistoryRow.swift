@@ -23,6 +23,7 @@ public struct HistoryRow: View {
   private let isDone: Bool
   private let isFavorite: Bool
   private let isThread: Bool
+  private let hasPictures: Bool
 
   public init(
     status: HistoryRowStatus,
@@ -31,8 +32,10 @@ public struct HistoryRow: View {
     timeText: String,
     isDone: Bool = false,
     isFavorite: Bool = false,
-    isThread: Bool = false
+    isThread: Bool = false,
+    hasPictures: Bool = false
   ) {
+    self.hasPictures = hasPictures
     self.status = status
     self.headline = headline
     self.secondary = secondary
@@ -75,6 +78,11 @@ public struct HistoryRow: View {
 
   /// The trailing marks and the time; they sit beside the status when it fits, under it when it does not.
   @ViewBuilder private var marks: some View {
+    if hasPictures {
+      Image(systemName: "photo")
+        .foregroundStyle(Theme.Ink.faint)
+        .accessibilityHidden(true)
+    }
     if isThread {
       Image(systemName: "text.bubble")
         .foregroundStyle(Theme.Ink.faint)
@@ -150,6 +158,12 @@ public struct HistoryRow: View {
 
   private var accessibilityValue: String {
     var parts: [String] = []
+    if hasPictures {
+      parts.append(
+        String(
+          localized: "With pictures", bundle: #bundle,
+          comment: "VoiceOver value of a History row whose memo was sent with pictures."))
+    }
     if isThread {
       parts.append(
         String(

@@ -106,8 +106,21 @@ public struct ReplyAskRef: Codable, Hashable, Sendable {
   }
 }
 
+/// One picture of a memo (`GET /v1/memos/:id/images/:index` serves it): its place in the list and the size of the stored copy.
+public struct MemoImage: Codable, Hashable, Sendable {
+  public var index: Int
+  public var width: Int
+  public var height: Int
+
+  public init(index: Int, width: Int, height: Int) {
+    self.index = index
+    self.width = width
+    self.height = height
+  }
+}
+
 /// A memo as returned by create, complete, retry, result and list. Every key is always present on the
-/// wire, unset ones as explicit `null`, which `encode(to:)` reproduces; the exceptions are `threadId`, `typed`, `replyBlocks`, `replyArtifacts`, `replyAsk`, `deletedAt` and `purgeAt`, which are omitted when `nil` / `false` / empty (and `conversation`, present only on an item of a collapsed list).
+/// wire, unset ones as explicit `null`, which `encode(to:)` reproduces; the exceptions are `threadId`, `typed`, `images`, `replyBlocks`, `replyArtifacts`, `replyAsk`, `deletedAt` and `purgeAt`, which are omitted when `nil` / `false` / empty (and `conversation`, present only on an item of a collapsed list).
 public struct Memo: Codable, Hashable, Sendable, Identifiable {
   public var id: String
   public var mode: MemoMode
@@ -141,6 +154,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
   public var conversation: MemoConversation?
   /// What the memo is (Hermes decides, e.g. "task", "note"); omitted (never `null`) when not classified.
   public var kind: String?
+  /// The pictures sent with the memo, in order; empty when there are none, omitted then.
+  public var images: [MemoImage]
   /// The tools Hermes ran for the memo; empty when none, never `null` on the wire, omitted then.
   public var actions: [String]
   /// What the agent did in the turn, step by step; on a memo's detail and a conversation's memos, empty (and omitted on the wire) otherwise.
@@ -186,6 +201,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     preset: String? = nil,
     conversation: MemoConversation? = nil,
     kind: String? = nil,
+    images: [MemoImage] = [],
     actions: [String] = [],
     activity: [AgentStep] = [],
     isTyped: Bool = false,
@@ -219,6 +235,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     self.preset = preset
     self.conversation = conversation
     self.kind = kind
+    self.images = images
     self.actions = actions
     self.activity = activity
     self.isTyped = isTyped
@@ -235,7 +252,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     case id, mode, device, startedAt, state, failedStep, error, segmentCount, audioSeconds, transcript, route
     case destinationRef, replyText, replyBlocks, replyArtifacts, replyAsk, summary, transcriptGist, threadId, createdAt,
       updatedAt, preset
-    case done, favorite, archived, deletedAt, purgeAt, kind, actions, activity, conversation
+    case done, favorite, archived, deletedAt, purgeAt, kind, actions, activity, conversation, images
     case isTyped = "typed"
   }
 
@@ -263,6 +280,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     preset = try container.decodeIfPresent(String.self, forKey: .preset)
     conversation = try container.decodeIfPresent(MemoConversation.self, forKey: .conversation)
     kind = try container.decodeIfPresent(String.self, forKey: .kind)
+    images = try container.decodeIfPresent([MemoImage].self, forKey: .images) ?? []
     actions = try container.decodeIfPresent([String].self, forKey: .actions) ?? []
     activity = try container.decodeIfPresent([AgentStep].self, forKey: .activity) ?? []
     isTyped = try container.decodeIfPresent(Bool.self, forKey: .isTyped) ?? false
@@ -308,6 +326,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     try container.encode(createdAt, forKey: .createdAt)
     try container.encode(updatedAt, forKey: .updatedAt)
     try container.encodeIfPresent(kind, forKey: .kind)
+    if !images.isEmpty { try container.encode(images, forKey: .images) }
     if !actions.isEmpty { try container.encode(actions, forKey: .actions) }
     if !activity.isEmpty { try container.encode(activity, forKey: .activity) }
   }

@@ -51,7 +51,7 @@ struct MacCaptureStack {
           APIOutboxUploader(
             client: ConnectionBoundClient(base: client, epoch: epoch), created: created, keeping: segmentFiles),
           log: log),
-        events: events, segmentFiles: segmentFiles,
+        events: events, segmentFiles: segmentFiles, imageDirectory: captureDirectory,
         // Work is bound to the server it was queued under: after a switch it is held back, and a call checks it (`WrongServerError`).
         serverKey: { client.serverKey }))
     return MacCaptureStack(

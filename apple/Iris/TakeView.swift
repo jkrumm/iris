@@ -7,18 +7,22 @@ import SwiftUI
 struct TakeView: View {
   @Bindable var model: TakeModel
   @State private var confirmsDiscard = false
+  /// The source the plus button chose; `attachmentSources` takes it up.
+  @State private var attachmentRequest: AttachmentSource?
 
   var body: some View {
     TakeScreen(
       isPaused: model.isPaused, start: model.timerStart ?? Date(), frozenAt: model.timerFrozenAt,
       modeLabel: model.modeTitle, inputName: model.inputName, levels: model.levels, notice: model.screenNotice,
-      preview: preview, presetChip: presetChip, labels: Self.labels, onMinimize: { model.showsFull = false },
+      preview: preview, presetChip: presetChip, tray: model.tray, onAttach: { attachmentRequest = $0 },
+      labels: Self.labels, onMinimize: { model.showsFull = false },
       onPickInput: { Task { await model.openInputPicker() } },
       onTogglePause: { Task { await model.togglePause() } },
       onStop: { Task { await model.stop() } },
       onDiscard: { confirmsDiscard = true }
     )
     .disabled(model.isEnding)
+    .attachmentSources(tray: model.tray, request: $attachmentRequest)
     .confirmationDialog(
       String(localized: "Discard this recording?", comment: "Take discard confirmation title"),
       isPresented: $confirmsDiscard, titleVisibility: .visible

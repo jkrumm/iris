@@ -282,6 +282,50 @@ struct CaptureSessionTests {
     await finish(rig)
   }
 
+  @Test func aPictureAddedWhileTheTakeRecordsDoesNotTouchTheRecording() async throws {
+    // The photo picker runs out of process and the paste is instant: neither touches the audio session, so the take records on.
+    let rig = try await makeRig()
+    try await rig.session.start(request)
+    await rig.fake.record(seconds: 2)
+    let memoID = try #require(await rig.session.current.memoID)
+    let file = rig.directory.appending(path: "\(memoID.uuidString)-img-picker.jpg")
+    try Data("jpeg".utf8).write(to: file)
+    #expect(await rig.harness.outbox.addImage(memoID: memoID, fileURL: file, byteCount: 4) != nil)
+    #expect(await rig.session.current.phase == .recording)
+    await rig.fake.record(seconds: 2)
+    let result = try await rig.session.stop()
+    await rig.harness.outbox.settled()
+
+    #expect(result?.segmentCount == 1, "one segment: nothing rotated or paused")
+    #expect(await rig.harness.uploader.completedImages == [["iris-image:0-1"]])
+    await finish(rig)
+  }
+
+  @Test func theCameraInterruptsARecordingTakeAndTheTakeResumesWithItsPicture() async throws {
+    // The system camera takes the audio session while it is up: the take pauses on the interruption, a picture arrives meanwhile and
+    // goes into the outbox, and when the camera closes the session says it may resume and the take records on. The pictures and the
+    // take are completed together.
+    let rig = try await makeRig()
+    try await rig.session.start(request)
+    await rig.fake.record(seconds: 2)
+    await rig.fake.interrupt()  // the camera opens
+    try await waitForPhase(.paused, in: rig.session)
+    let memoID = try #require(await rig.session.current.memoID)
+    let file = rig.directory.appending(path: "\(memoID.uuidString)-img-camera.jpg")
+    try Data("jpeg".utf8).write(to: file)
+    #expect(await rig.harness.outbox.addImage(memoID: memoID, fileURL: file, byteCount: 4) != nil)
+    await rig.fake.endInterruption(shouldResume: true)  // the camera closes
+    try await waitForPhase(.recording, in: rig.session)
+    await rig.fake.record(seconds: 4)
+    let result = try await rig.session.stop()
+    await rig.harness.outbox.settled()
+
+    #expect(result?.segmentCount == 2, "the interruption closed segment 0; the rest is segment 1")
+    #expect(await rig.harness.uploader.completedImages == [["iris-image:0-1"]], "the take completes with the picture")
+    #expect(await rig.harness.uploader.uploaded.count == 2)
+    await finish(rig)
+  }
+
   @Test func aUserResumeReactivatesTheSessionBeforeTheRecorderRestarts() async throws {
     let rig = try await makeRig()
     try await rig.session.start(request)

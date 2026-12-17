@@ -33,7 +33,7 @@ struct HistoryView: View {
                 HistoryRow(
                   status: memo.rowStatus, headline: memo.listHeadline, secondary: memo.rowSecondary,
                   timeText: memo.timeText, isDone: memo.done, isFavorite: memo.favorite,
-                  isThread: memo.isConversationRow)
+                  isThread: memo.isConversationRow, hasPictures: !memo.images.isEmpty)
               }
               .accessibilityIdentifier("history.row")
               .listRowInsets(Self.rowInsets)

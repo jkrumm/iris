@@ -185,7 +185,7 @@ public struct ConversationTurnList: View {
         text: text, time: time(turn.date), identifier: style.userIdentifier ?? "thread.turn.user",
         textRole: style.textRole ?? .subheadline, onCopy: userCopy(turn.content), onDetails: details(of: turn),
         gist: gist,
-        collapsedLineLimit: Self.userLineLimit)
+        collapsedLineLimit: Self.userLineLimit, pictures: turn.pictures)
     case .assistant(let markdown, let mermaid, let artifacts, let recap):
       assistant(
         turn, markdown: markdown, mermaid: mermaid, artifacts: artifacts, isStreaming: false, live: nil, recap: recap)

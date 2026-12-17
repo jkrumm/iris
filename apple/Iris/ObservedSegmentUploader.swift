@@ -37,14 +37,33 @@ nonisolated final class ObservedSegmentUploader: SegmentUploader {
     }
   }
 
+  func uploadImage(_ image: OutboxImage) async throws -> String {
+    let started = ContinuousClock.now
+    do {
+      let ref = try await base.uploadImage(image)
+      report(
+        "outbox.image.upload", image.memoID, started, ["index": .int(image.index), "bytes": .int(image.byteCount)])
+      return ref
+    } catch {
+      report(
+        "outbox.image.upload", image.memoID, started, ["index": .int(image.index), "bytes": .int(image.byteCount)],
+        error)
+      throw error
+    }
+  }
+
   func complete(memoID: MemoID, segmentCount: Int) async throws {
-    try await complete(memoID: memoID, segmentCount: segmentCount, preset: nil)
+    try await complete(memoID: memoID, segmentCount: segmentCount, preset: nil, images: [])
   }
 
   func complete(memoID: MemoID, segmentCount: Int, preset: String?) async throws {
+    try await complete(memoID: memoID, segmentCount: segmentCount, preset: preset, images: [])
+  }
+
+  func complete(memoID: MemoID, segmentCount: Int, preset: String?, images: [String]) async throws {
     let started = ContinuousClock.now
     do {
-      try await base.complete(memoID: memoID, segmentCount: segmentCount, preset: preset)
+      try await base.complete(memoID: memoID, segmentCount: segmentCount, preset: preset, images: images)
       report("outbox.complete.sent", memoID, started, ["segment_count": .int(segmentCount)])
     } catch {
       report("outbox.complete.sent", memoID, started, ["segment_count": .int(segmentCount)], error)

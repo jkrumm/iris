@@ -25,6 +25,8 @@ public struct CreateMemoRequest: Codable, Hashable, Sendable {
 public struct CreateTextMemoRequest: Codable, Hashable, Sendable {
   /// The server's limit on the trimmed text, in Unicode code points.
   public static let maxTextCharacters = 20_000
+  /// The server's limit on the pictures of one memo.
+  public static let maxImages = 6
 
   public var id: String
   public var mode: MemoMode
@@ -34,9 +36,15 @@ public struct CreateTextMemoRequest: Codable, Hashable, Sendable {
   public var threadId: String?
   /// As on `CreateMemoRequest`.
   public var preset: String?
+  /// The pictures of the memo, 0 to `maxImages` references of `POST /v1/uploads` (`UploadedImage.ref`); omitted when `nil`. The text
+  /// may then be empty. Hermes modes only.
+  public var images: [String]?
+  /// The app's language (a BCP 47 tag), which words the line the server sends Hermes for a memo of pictures alone; omitted when `nil`.
+  public var language: String?
 
   public init(
-    id: String, mode: MemoMode, startedAt: Date, text: String, threadId: String? = nil, preset: String? = nil
+    id: String, mode: MemoMode, startedAt: Date, text: String, threadId: String? = nil, preset: String? = nil,
+    images: [String]? = nil, language: String? = nil
   ) {
     self.id = id
     self.mode = mode
@@ -44,6 +52,8 @@ public struct CreateTextMemoRequest: Codable, Hashable, Sendable {
     self.text = text
     self.threadId = threadId
     self.preset = preset
+    self.images = images
+    self.language = language
   }
 }
 
@@ -51,10 +61,13 @@ public struct CompleteMemoRequest: Codable, Hashable, Sendable {
   public var segmentCount: Int
   /// The preset the take ended with: it replaces the one `create` carried, so a pick made while recording counts. Omitted when `nil`.
   public var preset: String?
+  /// The pictures of the take (`UploadedImage.ref`, at most `CreateTextMemoRequest.maxImages`); omitted when `nil`.
+  public var images: [String]?
 
-  public init(segmentCount: Int, preset: String? = nil) {
+  public init(segmentCount: Int, preset: String? = nil, images: [String]? = nil) {
     self.segmentCount = segmentCount
     self.preset = preset
+    self.images = images
   }
 }
 

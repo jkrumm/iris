@@ -25,6 +25,9 @@ public final class ReplyBarModel {
   public static let minimumTake: TimeInterval = 0.8
 
   public var draft = ""
+  /// The pictures of the next reply: staged while typing, they go with the text, or with the take that begins. While a take
+  /// records they are queued as they are added.
+  public let tray = AttachmentTray()
   /// The preset the user picked in this conversation; `nil` while none was, so the conversation keeps its own. A reply carries it.
   public var chosenPreset: String?
   /// When the take in progress began; `nil` when idle.
@@ -38,6 +41,8 @@ public final class ReplyBarModel {
   @ObservationIgnored private var beginTask: Task<Bool, Never>?
   /// A take is being stopped and sent: a new hold must wait, the capture is still busy with the last one.
   private var isEndingVoice = false
+  /// The pictures that were in the bar when the take began: they come back if the take ends without being sent.
+  private var stagedForTake: [PreparedPicture] = []
 
   public init(
     voice: any VoiceReplyCapture, now: @escaping () -> Date = { Date() },
@@ -50,7 +55,27 @@ public final class ReplyBarModel {
 
   // MARK: Draft
 
-  public var canSendDraft: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  public var canSendDraft: Bool {
+    (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || tray.count > 0) && tray.preparing == 0
+  }
+
+  /// The text of the draft, which may be empty when pictures go alone. Not cleared.
+  public var draftText: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+  /// What the send takes: the trimmed text (empty for pictures alone) and the pictures; both are cleared. `nil` when there is
+  /// nothing to send, or a picture is still being reduced.
+  public func takeSend() -> (text: String, pictures: [PreparedPicture])? {
+    guard canSendDraft else { return nil }
+    let text = draftText
+    draft = ""
+    return (text, tray.take())
+  }
+
+  /// Puts back what `takeSend()` took and the send did not take.
+  public func restoreSend(text: String, pictures: [PreparedPicture]) {
+    if !text.isEmpty { restoreDraft(text) }
+    tray.restore(pictures)
+  }
 
   /// The trimmed draft, which is cleared; `nil` when it is blank.
   public func takeDraft() -> String? {
@@ -78,15 +103,20 @@ public final class ReplyBarModel {
   public func beginVoice(threadID: String, preset: String? = nil) {
     guard voiceStartedAt == nil, !isEndingVoice, voice.isAvailable else { return }
     voiceStartedAt = now()
-    let request = VoiceReplyRequest(threadId: threadID, mode: .hermes, preset: preset)
+    let staged = tray.take()
+    stagedForTake = staged
+    let request = VoiceReplyRequest(threadId: threadID, mode: .hermes, preset: preset, pictures: staged)
     beginTask = Task {
       do {
         try await voice.begin(request)
+        // From now on a picture goes to the take at once.
+        tray.sink = voice.pictureSink
         return true
       } catch {
         logger.error("voice reply could not start: \(String(describing: error), privacy: .public)")
         onNotice(.couldNotStartRecording)
         voiceStartedAt = nil
+        tray.restore(staged)
         return false
       }
     }
@@ -105,7 +135,13 @@ public final class ReplyBarModel {
     let started = await beginTask.value
     let tooShort = now().timeIntervalSince(startedAt) < Self.minimumTake
     voiceStartedAt = nil
+    let staged = stagedForTake
+    stagedForTake = []
+    // A take that never began already gave the pictures back.
     guard started else { return nil }
+    // The take is over, sent or not: the pictures it took were queued with it and leave the bar.
+    tray.sink = nil
+    _ = tray.take()
     do {
       let outcome = try await voice.end(cancelled: cancelled || tooShort)
       if tooShort && !cancelled { onNotice(.tooShort) }
@@ -116,13 +152,16 @@ public final class ReplyBarModel {
         onNotice(.queued)
         return nil
       case .discarded:
+        tray.restore(staged)
         return nil
       case .recordingFailed:
+        tray.restore(staged)
         onNotice(.recordingFailed)
         return nil
       }
     } catch {
       logger.error("voice reply failed: \(String(describing: error), privacy: .public)")
+      tray.restore(staged)
       onNotice(.voiceFailed)
       return nil
     }

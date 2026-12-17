@@ -26,6 +26,8 @@ struct MacNewMemoPage: View {
       MacComposerBar(root: root, model: root.composer(for: nil))
     }
     .background(Theme.Surface.background)
+    // A picture dropped anywhere on the page goes with the memo that is being written.
+    .attachmentDrop(tray: root.composer(for: nil).tray)
     .accessibilityIdentifier("mac.new-memo")
   }
 

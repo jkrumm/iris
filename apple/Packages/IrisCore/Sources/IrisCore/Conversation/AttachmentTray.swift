@@ -1,0 +1,90 @@
+import Foundation
+import Observation
+
+/// Where a picture goes once it is prepared, when something other than the send of a draft takes it: a take in progress queues it
+/// at once, so it uploads while the take is still recording.
+@MainActor
+public protocol AttachmentSink: AnyObject {
+  /// `false` when the picture could not be taken (the queue is closed, the take is over): it is not shown then.
+  func attach(_ picture: PreparedPicture) async -> Bool
+  /// The user removed a picture that `attach` took.
+  func detach(_ picture: PreparedPicture) async
+}
+
+/// The pictures of a draft: a composer, a reply bar, a take. They are picked, pasted or dropped as bytes, reduced on the device and
+/// shown as thumbnails with a remove button; the send takes them along (`take()`), and puts them back when the send did not go out
+/// (`restore(_:)`). With a `sink` each picture goes to it as soon as it is ready.
+@MainActor
+@Observable
+public final class AttachmentTray {
+  /// What the user is told when a picture did not make it in.
+  public enum Notice: Equatable, Sendable {
+    /// The memo already has the most pictures it can carry.
+    case limitReached
+    /// The bytes are no picture Iris can read.
+    case unreadable
+  }
+
+  public private(set) var pictures: [PreparedPicture] = []
+  /// Pictures being reduced, counted against the limit so a quick second pick cannot overshoot it.
+  public private(set) var preparing = 0
+  public private(set) var notice: Notice?
+  @ObservationIgnored public weak var sink: (any AttachmentSink)?
+
+  public init() {}
+
+  public var isEmpty: Bool { pictures.isEmpty && preparing == 0 }
+  public var canAdd: Bool { pictures.count + preparing < CreateTextMemoRequest.maxImages }
+  public var count: Int { pictures.count }
+
+  /// Reduces `data` and adds the picture; the notice says what went wrong.
+  public func add(_ data: Data) async {
+    guard canAdd else {
+      notice = .limitReached
+      return
+    }
+    notice = nil
+    preparing += 1
+    let prepared = await Self.prepare(data)
+    preparing -= 1
+    guard let prepared else {
+      notice = .unreadable
+      return
+    }
+    if let sink, !(await sink.attach(prepared)) { return }
+    pictures.append(prepared)
+  }
+
+  /// Adds the pictures a picker answered, in order; the limit cuts the rest off with its notice.
+  public func add(contentsOf datas: [Data]) async {
+    for data in datas { await add(data) }
+  }
+
+  public func remove(_ id: UUID) async {
+    guard let index = pictures.firstIndex(where: { $0.id == id }) else { return }
+    let picture = pictures.remove(at: index)
+    await sink?.detach(picture)
+  }
+
+  /// The pictures for the send, which empties the tray.
+  public func take() -> [PreparedPicture] {
+    defer {
+      pictures = []
+      notice = nil
+    }
+    return pictures
+  }
+
+  /// Puts pictures back that did not go out: in front of anything added since, up to the limit.
+  public func restore(_ restored: [PreparedPicture]) {
+    pictures = Array((restored + pictures).prefix(CreateTextMemoRequest.maxImages))
+  }
+
+  public func dismissNotice() { notice = nil }
+
+  /// `@concurrent`: reducing a 48 MP photo must not stay on the main actor.
+  @concurrent
+  private static func prepare(_ data: Data) async -> PreparedPicture? {
+    PictureReducer.prepare(data)
+  }
+}

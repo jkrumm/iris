@@ -53,6 +53,8 @@ actor CaptureStack {
     var deletesFilesWhenDone = true
     /// The capture directory the recorder writes segment files to, for the startup sweep; `nil` skips it (fakes).
     var segmentFiles: (any SegmentFileStore)?
+    /// Where the pictures of memos are written until the server has the memo (the capture directory); `nil` takes none (fakes use a temporary one).
+    var imageDirectory: URL?
     /// The server the uploader sends to now; items are bound to it when queued (``Outbox``). `nil` binds nothing.
     var serverKey: @Sendable () -> String? = { nil }
     /// Whether the app is frontmost, so a refused resume in the background waits for it. `nil` (the Mac, fakes): always active.
@@ -76,6 +78,23 @@ actor CaptureStack {
 
   init(_ parts: Parts) {
     self.parts = parts
+  }
+
+  /// Writes a picture into the queue's directory under a name of its own (so a removed picture's file can never be mistaken for the
+  /// next one's) and answers its file. `nil` when the directory cannot be written.
+  func writePicture(_ picture: PreparedPicture, memoID: MemoID) -> (url: URL, byteCount: Int)? {
+    let directory =
+      parts.imageDirectory
+      ?? FileManager.default.temporaryDirectory.appending(path: "iris-pictures", directoryHint: .isDirectory)
+    let url = directory.appending(path: "\(memoID.uuidString)-img-\(picture.id.uuidString).jpg")
+    do {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      try picture.jpeg.write(to: url, options: .atomic)
+      return (url, picture.jpeg.count)
+    } catch {
+      logger.error("picture not written: \(String(describing: error), privacy: .public)")
+      return nil
+    }
   }
 
   /// The route manager the session records through (the microphone list of the take screen reads it).

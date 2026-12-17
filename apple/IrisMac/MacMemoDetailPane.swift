@@ -46,6 +46,7 @@ struct MacMemoDetailPane: View {
     }
     .background(Theme.Surface.background)
     .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+    .modifier(PictureDrop(tray: model.isChat ? model.replyThreadID.map { root.composer(for: $0).tray } : nil))
     .toolbar { toolbar }
     .task(id: refreshToken) { await model.load() }
     // The running turn streams in: the window's list multicasts the stream's tool and text events.
@@ -199,5 +200,18 @@ private struct MacMemoHeader: View {
       totals?.costUsd.map { StepText.dollars($0) },
     ]
     .compactMap { $0 }.joined(separator: " · ")
+  }
+}
+
+/// A picture dropped anywhere on a conversation goes with the reply being written; a document takes none.
+private struct PictureDrop: ViewModifier {
+  let tray: AttachmentTray?
+
+  func body(content: Content) -> some View {
+    if let tray {
+      content.attachmentDrop(tray: tray)
+    } else {
+      content
+    }
   }
 }

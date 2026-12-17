@@ -28,6 +28,8 @@ struct ThreadView: View {
   @Environment(ConversationPresence.self) private var presence: ConversationPresence?
   /// Counts the keyboard requests of a link or notification (the reply bar focuses its field on each).
   @State private var keyboardRequest = 0
+  /// The source the plus button of the reply bar chose; `attachmentSources` takes it up.
+  @State private var attachmentRequest: AttachmentSource?
 
   private struct ZoomedImage: Identifiable {
     let id = UUID()
@@ -256,7 +258,10 @@ struct ThreadView: View {
       onSend: { Task { await model.sendDraft() } },
       onHoldBegan: { model.beginVoice() },
       onHoldEnded: { cancelled in Task { await model.endVoice(cancelled: cancelled) } },
-      focusRequest: keyboardRequest, presetChip: presetChip, showsPresetAlways: model.showsPresetAlways)
+      focusRequest: keyboardRequest, presetChip: presetChip, showsPresetAlways: model.showsPresetAlways,
+      tray: model.canAttach ? bar.tray : nil, onAttach: { attachmentRequest = $0 }
+    )
+    .attachmentSources(tray: bar.tray, request: $attachmentRequest)
   }
 
   /// The model of the next reply; nothing for a server without presets.

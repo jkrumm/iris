@@ -181,7 +181,7 @@ public enum AskAnswerDelivery {
     case .transport, .unauthorized, .decoding: true
     case .unexpectedStatus(let status): status == 408 || status == 429 || status >= 500
     case .server(let status, _): status == 408 || status == 429 || status >= 500
-    case .askClosed, .missingSegments, .tooLarge, .notScripted: false
+    case .askClosed, .missingSegments, .unknownImages, .tooLarge, .notScripted: false
     }
   }
 }

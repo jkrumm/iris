@@ -76,6 +76,24 @@ final class AgentsDemoUITests: IrisUITestCase {
     shot("report")
   }
 
+  /// A conversation whose first turn was sent with three pictures: History's row opens it and the pictures sit above the text.
+  @MainActor
+  func testPictures() throws {
+    let app = try launch()
+    app.tabBars.buttons.element(boundBy: 0).tap()
+    let row = element("history.row", in: app)
+    XCTAssertTrue(waitForPresence(row, timeout: 30), "the memo is in History")
+    row.tap()
+    let pictures = element("thread.turn.pictures", in: app)
+    XCTAssertTrue(waitForPresence(pictures, timeout: 30), "the turn shows its pictures")
+    XCTAssertTrue(
+      waitForPresence(element("thread.turn.picture", in: app), timeout: 30),
+      "the first picture has loaded")
+    // The three downloads finish one after the other.
+    sleep(3)
+    shot("pictures")
+  }
+
   @MainActor
   func testEmpty() throws {
     let app = try launch()

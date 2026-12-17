@@ -33,6 +33,9 @@ struct MacMemoListRow: View {
           if hovering, memo.macRowCopyText != nil {
             MacRowCopyButton(root: root, memo: memo).macRowInk(Theme.Ink.muted)
           } else {
+            if !memo.images.isEmpty {
+              Image(systemName: "photo").accessibilityHidden(true)
+            }
             if memo.conversation != nil {
               Image(systemName: "bubble.left.and.bubble.right").accessibilityHidden(true)
             }

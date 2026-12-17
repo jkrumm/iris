@@ -40,6 +40,9 @@ nonisolated struct ConnectionBoundClient: APIClient {
   func uploadSegment(memoID: String, index: Int, data: Data) async throws {
     try await base.uploadSegment(memoID: memoID, index: index, data: data)
   }
+  func uploadImage(data: Data, contentType: String) async throws -> UploadedImage {
+    try await base.uploadImage(data: data, contentType: contentType)
+  }
   func completeMemo(id: String, request: CompleteMemoRequest) async throws -> Memo {
     try await base.completeMemo(id: id, request: request)
   }

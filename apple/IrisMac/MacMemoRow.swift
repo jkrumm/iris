@@ -24,6 +24,9 @@ struct MacMemoRow: View {
             .lineLimit(1)
             .truncationMode(.tail)
           Spacer(minLength: 0)
+          if !memo.images.isEmpty {
+            Image(systemName: "photo").foregroundStyle(Theme.Ink.faint).accessibilityHidden(true)
+          }
           if memo.favorite {
             Image(systemName: "star.fill").foregroundStyle(Theme.Status.warn).accessibilityHidden(true)
           }

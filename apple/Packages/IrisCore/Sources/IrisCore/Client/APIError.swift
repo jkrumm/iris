@@ -9,6 +9,9 @@ public enum APIError: Error, Hashable, Sendable {
   case server(status: Int, body: ErrorBody)
   /// 422 from `complete`: these segment indices are missing.
   case missingSegments(message: String, missing: [Int])
+  /// 422 from a typed memo or `complete`: the server has no upload for these picture references (they expired, or were
+  /// never uploaded). The pictures are uploaded again.
+  case unknownImages(message: String, unknown: [String])
   /// 413 from the segment upload.
   case tooLarge(message: String, maxBytes: Int)
   /// A non-2xx response whose body is not a contract error body (a proxy page, for instance).
@@ -32,7 +35,11 @@ extension APIError {
     switch error.error {
     case .missingSegments:
       if let detail = try? decoder.decode(MissingSegmentsBody.self, from: body) {
-        return .missingSegments(message: detail.message, missing: detail.missing)
+        return .missingSegments(message: detail.message, missing: detail.missing ?? [])
+      }
+    case .unknownImage:
+      if let detail = try? decoder.decode(MissingSegmentsBody.self, from: body) {
+        return .unknownImages(message: detail.message, unknown: detail.unknown ?? [])
       }
     case .tooLarge:
       if let detail = try? decoder.decode(TooLargeBody.self, from: body) {

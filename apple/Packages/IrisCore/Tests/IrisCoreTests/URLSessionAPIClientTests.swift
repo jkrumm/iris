@@ -100,6 +100,47 @@ struct URLSessionAPIClientTests {
     #expect(request.body == bytes)
   }
 
+  @Test("uploadImage: POST the raw bytes to /v1/uploads with their content type and decode the reference")
+  func uploadImage() async throws {
+    let server = StubServer { _ in try .json(200, fixture: "uploads.create.response") }
+    let bytes = Data((0..<3000).map { UInt8($0 % 251) })
+
+    let uploaded = try await server.makeClient().uploadImage(data: bytes, contentType: "image/jpeg")
+
+    #expect(uploaded == UploadedImage(ref: "iris-image:0123456789abcdef0123456789abcdef", width: 1600, height: 1067))
+    let request = try #require(server.request)
+    #expect(request.method == "POST")
+    #expect(request.url.path == "/v1/uploads")
+    #expect(request.header("Content-Type") == "image/jpeg")
+    #expect(request.header("Authorization") == "Bearer test-token")
+    #expect(request.body == bytes)
+  }
+
+  @Test("a typed memo with pictures posts their references and the language, and the memo lists the pictures")
+  func createTextMemoWithPictures() async throws {
+    let server = StubServer { _ in try .json(202, fixture: "memos.detail.response.images") }
+    let fixture = try Contracts.fixtureData("memos.text.request.images")
+    let body = try IrisJSON.makeDecoder().decode(CreateTextMemoRequest.self, from: fixture)
+    #expect(body.images?.count == 2 && body.language == "en")
+
+    let memo = try await server.makeClient().createTextMemo(body)
+
+    #expect(
+      memo.images == [MemoImage(index: 0, width: 1600, height: 1067), MemoImage(index: 1, width: 900, height: 1600)])
+    #expect(try jsonValue(try #require(server.request).body) == jsonValue(fixture))
+  }
+
+  @Test("completeMemo names the pictures of a take")
+  func completeWithPictures() async throws {
+    let server = StubServer { _ in try .json(202, fixture: "memos.complete.response") }
+    let fixture = try Contracts.fixtureData("memos.complete.request.images")
+    let body = try IrisJSON.makeDecoder().decode(CompleteMemoRequest.self, from: fixture)
+
+    _ = try await server.makeClient().completeMemo(id: memoID, request: body)
+
+    #expect(try jsonValue(try #require(server.request).body) == jsonValue(fixture))
+  }
+
   @Test("completeMemo and retryMemo post their JSON bodies")
   func completeAndRetry() async throws {
     let server = StubServer { request in
@@ -392,6 +433,11 @@ struct URLSessionAPIClientTests {
       ErrorCase(
         name: "422 missing_segments", response: try .json(422, fixture: "error.missing-segments"),
         expected: .missingSegments(message: "segments missing: 1, 3", missing: [1, 3])),
+      ErrorCase(
+        name: "422 unknown_image", response: try .json(422, fixture: "error.missing-segments.unknown-image"),
+        expected: .unknownImages(
+          message: "no upload for iris-image:fedcba9876543210fedcba9876543210",
+          unknown: ["iris-image:fedcba9876543210fedcba9876543210"])),
       ErrorCase(
         name: "413 too_large", response: try .json(413, fixture: "error.too-large"),
         expected: .tooLarge(message: "segment exceeds 1048576 bytes", maxBytes: 1_048_576)),

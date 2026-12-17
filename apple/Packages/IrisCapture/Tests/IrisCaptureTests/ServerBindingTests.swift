@@ -313,6 +313,7 @@ extension OutboxWork {
     switch self {
     case .create(let item): item.memoID
     case .upload(let segment): segment.memoID
+    case .uploadImage(let image): image.memoID
     case .complete(let id, _), .delete(let id): id
     }
   }

@@ -12,11 +12,12 @@ public actor Outbox: SegmentOutbox {
     case segment(SegmentKey)
     case completion(MemoID)
     case deletion(MemoID)
+    case image(SegmentKey)
 
     var memoID: MemoID {
       switch self {
       case .creation(let id), .completion(let id), .deletion(let id): id
-      case .segment(let key): key.memoID
+      case .segment(let key), .image(let key): key.memoID
       }
     }
   }
@@ -46,6 +47,8 @@ public actor Outbox: SegmentOutbox {
   private var isDirty = false
   /// Segments held back from upload, with the number of the `persist()` call that will carry them.
   private var unsavedSegments: [SegmentKey: Int] = [:]
+  /// The same for pictures.
+  private var unsavedImages: [SegmentKey: Int] = [:]
   private var lastSaveError: String?
   private var saveRetry: Task<Void, Never>?
   private let policy: OutboxPolicy
@@ -108,8 +111,12 @@ public actor Outbox: SegmentOutbox {
   /// Queues a whole memo or message and starts sending it. `false` when the memo id is already queued or done.
   /// Throws `OutboxError.notSaved` when the queue could not be written (a full disk, an I/O error): the item is taken
   /// back out, so nothing is "queued" that a kill would lose, and the caller keeps what the user typed.
+  ///
+  /// `images` are the memo's pictures (their files written already): they are queued with the item in one step, so the item's `create`
+  /// can never go out before they are known, and it goes out only once every one is uploaded. A failed save takes them back out too
+  /// (the caller keeps the files).
   @discardableResult
-  public func enqueueItem(_ item: OutboxItem) async throws -> Bool {
+  public func enqueueItem(_ item: OutboxItem, images: [OutboxImage] = []) async throws -> Bool {
     // Withheld from dispatch while the save is out: another call can run `resume()` at the suspension, and the server must
     // not create a memo the caller is about to be told the queue refused.
     // Bound to the server configured now, read here in the actor and never again: the item is the user's hand-over to this
@@ -117,16 +124,53 @@ public actor Outbox: SegmentOutbox {
     var item = item
     if item.serverKey == nil { item.serverKey = serverKey() }
     guard machine.enqueueItem(item, withheld: true) else { return false }
+    for image in images { machine.enqueueImage(image, withheld: true) }
     guard await persist() else {
       // No save that carries this item landed. Take it out and say so on disk too, in case another caller's save wrote it
       // between the failure and now: an item the caller was told was refused must not come back after a relaunch.
       machine.withdrawItem(item.memoID)
+      for image in images { machine.withdrawImage(image.key) }
       await persist()
       throw OutboxError.notSaved
     }
     machine.release(item.memoID)
+    for image in images { machine.releaseImage(image.key) }
     await resume()
     return true
+  }
+
+  /// Adds a picture to a take that is not completed yet and starts uploading it once a save that carries it has landed (a take
+  /// in progress: the pictures go up while it is still recording). `false` when the picture is known, the memo is done or its
+  /// `complete` has gone out.
+  @discardableResult
+  public func enqueueImage(_ image: OutboxImage) async -> Bool {
+    guard machine.enqueueImage(image, withheld: true) else { return false }
+    unsavedImages[image.key] = requested + 1
+    await persist()
+    await resume()
+    return true
+  }
+
+  /// Queues the picture at `fileURL` as the next picture of a memo (a take in progress). The file is written already and is the
+  /// outbox's from here: it is deleted once the memo is done or the picture removed. `nil` when the memo no longer takes pictures.
+  public func addImage(memoID: MemoID, fileURL: URL, byteCount: Int, contentType: String = "image/jpeg") async
+    -> OutboxImage?
+  {
+    let image = OutboxImage(
+      memoID: memoID, index: machine.nextImageIndex(for: memoID), fileURL: fileURL, byteCount: byteCount,
+      contentType: contentType)
+    return await enqueueImage(image) ? image : nil
+  }
+
+  /// Takes a picture back out (the user removed it) and deletes its file once the save that no longer lists it has landed. A
+  /// transfer on the wire is cancelled.
+  public func removeImage(_ key: SegmentKey) async {
+    inFlight[.image(key)]?.cancel()
+    guard let file = machine.removeImage(key) else { return }
+    unsavedImages[key] = nil
+    retire([file])
+    await persist()
+    await resume()
   }
 
   /// Sends a failed or stalled item again now, with a fresh attempt count.
@@ -158,6 +202,7 @@ public actor Outbox: SegmentOutbox {
     for (id, task) in inFlight where id.memoID == memoID { task.cancel() }
     retire(machine.discard(memoID, deleteOnServer: deleteOnServer))
     unsavedSegments = unsavedSegments.filter { $0.key.memoID != memoID }
+    unsavedImages = unsavedImages.filter { $0.key.memoID != memoID }
     let saved = await persist()
     await creating?.value
     machine.releaseDeletion(memoID)
@@ -228,6 +273,7 @@ public actor Outbox: SegmentOutbox {
     case .create(let item): machine.items[item.memoID]?.create == .uploading
     case .upload(let segment):
       machine.entries[SegmentKey(memoID: segment.memoID, index: segment.index)]?.state == .uploading
+    case .uploadImage(let image): machine.images[image.key]?.state == .uploading
     case .complete(let memoID, _): machine.memos[memoID]?.completion == .uploading
     case .delete(let memoID): machine.deletions[memoID]?.state == .uploading
     }
@@ -268,6 +314,7 @@ public actor Outbox: SegmentOutbox {
   public func entries() -> [OutboxEntry] { machine.record.entries }
   public func memos() -> [OutboxMemo] { machine.record.memos }
   public func items() -> [OutboxItem] { machine.record.items }
+  public func images() -> [OutboxImage] { machine.record.images }
 
   // MARK: Startup sweep (`OutboxSweep.swift`)
 
@@ -312,27 +359,34 @@ public actor Outbox: SegmentOutbox {
     switch work {
     case .create(let item): id = .creation(item.memoID)
     case .upload(let segment): id = .segment(SegmentKey(memoID: segment.memoID, index: segment.index))
+    case .uploadImage(let image): id = .image(image.key)
     case .complete(let memoID, _): id = .completion(memoID)
     case .delete(let memoID): id = .deletion(memoID)
     }
     let server = machine.boundServer(of: work)
     let preset: String?
     if case .complete(let memoID, _) = work { preset = machine.items[memoID]?.preset } else { preset = nil }
+    // The pictures of the memo as they are now: every one is up, or the state machine would not have handed the work out.
+    let refs = machine.imageRefs(of: id.memoID)
     // Owned by `inFlight` and cancelled by `shutdown()`.
     inFlight[id] = Task { [uploader] in
-      let outcome: Result<Void, any Error>
+      let outcome: Result<String?, any Error>
       do {
         // The client checks the server at the moment it picks its target (`OutboxTransfer`).
-        try await OutboxTransfer.$serverKey.withValue(server) {
+        let ref: String? = try await OutboxTransfer.$serverKey.withValue(server) {
           switch work {
-          case .create(let item): try await uploader.create(item)
+          case .create(var item):
+            item.imageRefs = refs
+            try await uploader.create(item)
           case .upload(let segment): try await uploader.upload(segment)
+          case .uploadImage(let image): return try await uploader.uploadImage(image)
           case .complete(let memoID, let count):
-            try await uploader.complete(memoID: memoID, segmentCount: count, preset: preset)
+            try await uploader.complete(memoID: memoID, segmentCount: count, preset: preset, images: refs)
           case .delete(let memoID): try await uploader.delete(memoID: memoID)
           }
+          return nil
         }
-        outcome = .success(())
+        outcome = .success(ref)
       } catch {
         outcome = .failure(error)
       }
@@ -340,7 +394,7 @@ public actor Outbox: SegmentOutbox {
     }
   }
 
-  private func finished(_ id: TransferID, _ outcome: Result<Void, any Error>) async {
+  private func finished(_ id: TransferID, _ outcome: Result<String?, any Error>) async {
     // Counted so `settled()` does not return between this transfer ending and the follow-up dispatch.
     finishing += 1
     let now = await clock.now()
@@ -350,9 +404,16 @@ public actor Outbox: SegmentOutbox {
     if case .failure(let error) = outcome, error is WrongServerError { wrongServer = true }
     let cancelled = Task.isCancelled || isShutDown || wrongServer
     switch (id, outcome) {
-    case (.creation(let memoID), .success): machine.createSucceeded(memoID)
+    case (.creation(let memoID), .success):
+      // A typed memo is done once the server has it, and so are its pictures; a take keeps them until its `complete`.
+      if deletesFilesWhenDone, case .text? = machine.items[memoID]?.kind { retire(machine.imageFiles(of: memoID)) }
+      machine.createSucceeded(memoID)
     case (.creation(let memoID), .failure) where wrongServer: machine.createBounced(memoID)
     case (.creation(let memoID), .failure) where cancelled: machine.createCancelled(memoID)
+    case (.creation(let memoID), .failure(let error as UnknownImagesError)):
+      Log.outbox.error("create refused, the server lacks \(error.refs.count) pictures: uploading them again")
+      let requeued = machine.imagesExpired(memoID, unknown: error.refs)
+      machine.createFailed(memoID, now: now, permanent: !requeued, reason: error.message)
     case (.creation(let memoID), .failure(let error)):
       Log.outbox.error("create failed: \(String(describing: error), privacy: .public)")
       machine.createFailed(
@@ -365,10 +426,20 @@ public actor Outbox: SegmentOutbox {
       machine.uploadFailed(
         key, now: now, permanent: Self.isPermanent(error), transient: Self.isTransient(error),
         reason: Self.reason(error))
+    case (.image(let key), .success(let ref)):
+      if let ref { machine.imageUploaded(key, ref: ref) } else { machine.imageCancelled(key) }
+    case (.image(let key), .failure) where cancelled: machine.imageCancelled(key)
+    case (.image(let key), .failure(let error)):
+      Log.outbox.error("picture upload failed: \(String(describing: error), privacy: .public)")
+      machine.imageFailed(
+        key, now: now, permanent: Self.isPermanent(error), transient: Self.isTransient(error),
+        reason: Self.reason(error))
     case (.completion(let memoID), .success):
       // The server acknowledged the memo: its segment files are no longer needed, once the state that says so is saved.
       if deletesFilesWhenDone {
-        retire(machine.entries.values.filter { $0.key.memoID == memoID }.map(\.segment.fileURL))
+        retire(
+          machine.entries.values.filter { $0.key.memoID == memoID }.map(\.segment.fileURL)
+            + machine.imageFiles(of: memoID))
       }
       machine.completeSucceeded(memoID)
     case (.completion(let memoID), .failure) where wrongServer: machine.completeBounced(memoID)
@@ -376,6 +447,10 @@ public actor Outbox: SegmentOutbox {
     case (.completion(let memoID), .failure(let error as MissingSegmentsError)):
       Log.outbox.error("complete refused, the server lacks \(error.indices.count) segments: sending them again")
       machine.completeMissingSegments(memoID, missing: error.indices, now: now, reason: error.message)
+    case (.completion(let memoID), .failure(let error as UnknownImagesError)):
+      Log.outbox.error("complete refused, the server lacks \(error.refs.count) pictures: uploading them again")
+      let requeued = machine.imagesExpired(memoID, unknown: error.refs)
+      machine.completeFailed(memoID, now: now, permanent: !requeued, reason: error.message)
     case (.completion(let memoID), .failure(let error)):
       Log.outbox.error("complete failed: \(String(describing: error), privacy: .public)")
       machine.completeFailed(
@@ -485,6 +560,10 @@ public actor Outbox: SegmentOutbox {
     for (key, generation) in unsavedSegments where generation <= savedThrough {
       machine.release(key)
       unsavedSegments[key] = nil
+    }
+    for (key, generation) in unsavedImages where generation <= savedThrough {
+      machine.releaseImage(key)
+      unsavedImages[key] = nil
     }
     if lastSaveError != nil { retrySave() }
     let (due, later) = (

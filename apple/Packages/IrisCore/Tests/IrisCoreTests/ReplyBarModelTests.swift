@@ -40,6 +40,65 @@ struct ReplyBarModelTests {
     #expect(bar.draft == "older\nnewer")
   }
 
+  // MARK: Pictures
+
+  @Test("pictures alone make a sendable reply, and the send takes both")
+  func picturesAlone() async throws {
+    let bar = model(voice: UnavailableVoiceReplyCapture(), clock: Clock(start))
+    #expect(!bar.canSendDraft)
+    await bar.tray.add(PictureFixtures.data(width: 90, height: 60))
+    #expect(bar.canSendDraft)
+
+    let send = try #require(bar.takeSend())
+    #expect(send.text.isEmpty && send.pictures.count == 1)
+    #expect(bar.tray.isEmpty && !bar.canSendDraft)
+
+    bar.restoreSend(text: "", pictures: send.pictures)
+    #expect(bar.tray.count == 1 && bar.draft.isEmpty, "a send that did not go out leaves the pictures in the bar")
+  }
+
+  @Test("text and pictures go together")
+  func textWithPictures() async throws {
+    let bar = model(voice: UnavailableVoiceReplyCapture(), clock: Clock(start))
+    bar.draft = " look at this "
+    await bar.tray.add(PictureFixtures.data(width: 90, height: 60))
+    let send = try #require(bar.takeSend())
+    #expect(send.text == "look at this" && send.pictures.count == 1)
+  }
+
+  @Test("pictures staged in the bar go with the take, and come back when the take is discarded")
+  func stagedPicturesGoWithTheTake() async throws {
+    let sent = ConversationFixtures.memo("v", state: .receiving, threadId: "t")
+    let voice = ScriptedVoice(outcome: .sent(sent))
+    let clock = Clock(start)
+    let bar = model(voice: voice, clock: clock)
+    await bar.tray.add(PictureFixtures.data(width: 90, height: 60))
+
+    bar.beginVoice(threadID: "t")
+    #expect(bar.tray.isEmpty, "the take has them")
+    clock.now = start.addingTimeInterval(3)
+    #expect(try #require(await bar.endVoice(cancelled: false)) == sent)
+    #expect(voice.requests.first?.pictures.count == 1)
+    #expect(bar.tray.isEmpty)
+
+    let discarded = ScriptedVoice(outcome: .discarded)
+    let second = model(voice: discarded, clock: Clock(start))
+    await second.tray.add(PictureFixtures.data(width: 90, height: 60))
+    second.beginVoice(threadID: "t")
+    #expect(await second.endVoice(cancelled: true) == nil)
+    #expect(second.tray.count == 1, "nothing was sent, so the pictures are back in the bar")
+  }
+
+  @Test("pictures staged for a take that could not start come back")
+  func stagedPicturesComeBackWhenTheTakeCannotStart() async {
+    let voice = ScriptedVoice(beginFails: true)
+    let bar = model(voice: voice, clock: Clock(start))
+    await bar.tray.add(PictureFixtures.data(width: 90, height: 60))
+    bar.beginVoice(threadID: "t")
+    _ = await bar.endVoice(cancelled: false)
+    #expect(bar.tray.count == 1)
+  }
+
   // MARK: Voice
 
   @Test("a voice reply is a capture request bound to the thread, and the take becomes the memo")

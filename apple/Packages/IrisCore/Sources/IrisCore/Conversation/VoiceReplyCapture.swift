@@ -6,11 +6,14 @@ public struct VoiceReplyRequest: Equatable, Sendable {
   public let mode: MemoMode
   /// The preset the user picked for this reply (`GET /v1/presets`); `nil` leaves the conversation's own.
   public let preset: String?
+  /// The pictures staged in the bar when the take began: they go with the take, which is not completed before they are up.
+  public let pictures: [PreparedPicture]
 
-  public init(threadId: String, mode: MemoMode, preset: String? = nil) {
+  public init(threadId: String, mode: MemoMode, preset: String? = nil, pictures: [PreparedPicture] = []) {
     self.threadId = threadId
     self.mode = mode
     self.preset = preset
+    self.pictures = pictures
   }
 }
 
@@ -37,6 +40,12 @@ public protocol VoiceReplyCapture {
   func begin(_ request: VoiceReplyRequest) async throws
   /// Ends the take. Cancelled: nothing is sent and the outcome is `.discarded`.
   func end(cancelled: Bool) async throws -> VoiceReplyOutcome
+  /// Where a picture added while the take records goes (it is queued at once); `nil` when this capture takes none.
+  var pictureSink: (any AttachmentSink)? { get }
+}
+
+extension VoiceReplyCapture {
+  public var pictureSink: (any AttachmentSink)? { nil }
 }
 
 public struct UnavailableVoiceReplyCapture: VoiceReplyCapture {

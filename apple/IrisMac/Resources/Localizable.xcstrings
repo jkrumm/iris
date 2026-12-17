@@ -3292,6 +3292,80 @@
           }
         }
       }
+    },
+    "A memo carries at most 6 pictures." : {
+      "comment" : "Composer notice when a seventh picture is added",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Memo trägt höchstens 6 Bilder."
+          }
+        }
+      }
+    },
+    "That picture could not be read." : {
+      "comment" : "Composer notice when a picture cannot be decoded",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bild konnte nicht gelesen werden."
+          }
+        }
+      }
+    },
+    "Add a picture" : {
+      "comment" : "Tooltip of the composer's plus button",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild hinzufügen"
+          }
+        }
+      }
+    },
+    "%lld pictures" : {
+      "comment" : "Outbox row of a memo that holds pictures and no text",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Bild"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Bilder"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld picture"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pictures"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
