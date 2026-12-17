@@ -193,7 +193,7 @@ public struct ConversationTurnList: View {
       assistant(
         turn, markdown: markdown, mermaid: [:], artifacts: [:], isStreaming: true, live: live, recap: nil)
     case .working(let live):
-      ActivityTurnView(live: live, compact: style.compactSteps, announcer: announcer)
+      ActivityTurnView(live: live, compact: style.compactSteps, announcer: announcer.scoped(to: turn.memoID))
     case .pending(let progress, let caption):
       PendingTurnView(progress: progress, caption: caption)
     case .failed(let message):
@@ -217,7 +217,7 @@ public struct ConversationTurnList: View {
       textRole: style.textRole ?? .callout,
       onOpenImage: onOpenImage, onCopy: copy(plainText(markdown)), onDetails: details(of: turn),
       isStreaming: isStreaming, live: live, recap: recap, compactSteps: style.compactSteps,
-      announcer: announcer,
+      announcer: announcer.scoped(to: turn.memoID),
       ask: turn.memoID.flatMap { asks?.slot($0) },
       onOwnAnswer: asks?.onOwnAnswer, hasFooter: speaking != nil
     ) {

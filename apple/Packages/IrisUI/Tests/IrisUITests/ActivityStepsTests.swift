@@ -121,20 +121,28 @@ struct ActivityStepsTests {
 
   @MainActor
   @Test(
-    "a step the last bubble just said is not said again; the same title in a later turn is; a new one waits out the pacing"
-  )
+    "a step is said once however many bubbles show it and however late; the same words in a later turn are a new step")
   func announcer() async {
     var clock = Date(timeIntervalSince1970: 100)
     var said: [String] = []
     let announcer = StepAnnouncer()
-    await announcer.announce("Searching the web", now: { clock }, post: { said.append($0) })
-    await announcer.announce("Searching the web", now: { clock }, post: { said.append($0) })
-    #expect(said == ["Searching the web"], "the next bubble shows the same step: said once")
-    #expect(announcer.wait(for: "reports show", now: clock.addingTimeInterval(1)) == 4)
+    let working = announcer.scoped(to: "a")
+    let streaming = announcer.scoped(to: "a")
+    let later = announcer.scoped(to: "b")
+    let web = ActivityStep(id: 2, kind: .web, title: "Searching the web")
+    func say(_ scope: StepAnnouncement, _ step: ActivityStep) async {
+      await scope.announcer.announce(
+        step.title, key: "\(scope.turn)/\(step.id)", now: { clock }, post: { said.append($0) })
+    }
+    await say(working, web)
+    #expect(announcer.wait(for: "a/3", now: clock.addingTimeInterval(1)) == 4, "the next step waits out the pacing")
+    clock = clock.addingTimeInterval(8)
+    await say(streaming, web)
+    #expect(said == ["Searching the web"], "the bubble that takes over, even much later, stays quiet")
     clock = clock.addingTimeInterval(60)
-    await announcer.announce("Searching the web", now: { clock }, post: { said.append($0) })
-    #expect(
-      said == ["Searching the web", "Searching the web"], "a later turn's step with the same title is a new step")
+    await say(later, web)
+    #expect(said == ["Searching the web", "Searching the web"], "the same title in turn b is a new step")
+    #expect(StepAnnouncer().scoped(to: nil).turn == "")
   }
 
   @Test("VoiceOver hears a step at once the first time, then at most every five seconds")

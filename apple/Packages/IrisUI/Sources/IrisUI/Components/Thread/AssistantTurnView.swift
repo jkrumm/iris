@@ -20,7 +20,7 @@ public struct AssistantTurnView<Footer: View>: View {
   private let live: ActivityLive?
   private let recap: ActivityRecap?
   private let compactSteps: Bool
-  private let announcer: StepAnnouncer?
+  private let announcer: StepAnnouncement?
   private let ask: ReplyAskSlot?
   private let onOwnAnswer: (() -> Void)?
   private let footer: Footer
@@ -39,8 +39,8 @@ public struct AssistantTurnView<Footer: View>: View {
     textRole: Theme.TextRole = .callout, onOpenImage: @escaping (CGImage) -> Void = { _ in },
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
     live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false,
-    announcer: StepAnnouncer? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil, hasFooter: Bool = true,
-    @ViewBuilder footer: () -> Footer
+    announcer: StepAnnouncement? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil,
+    hasFooter: Bool = true, @ViewBuilder footer: () -> Footer
   ) {
     self.markdown = markdown
     self.time = time
@@ -87,7 +87,7 @@ extension AssistantTurnView where Footer == EmptyView {
     textRole: Theme.TextRole = .callout, onOpenImage: @escaping (CGImage) -> Void = { _ in },
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
     live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false,
-    announcer: StepAnnouncer? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil
+    announcer: StepAnnouncement? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil
   ) {
     self.init(
       markdown: markdown, time: time, mermaid: mermaid, artifacts: artifacts, identifier: identifier,

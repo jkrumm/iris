@@ -6,12 +6,12 @@ import SwiftUI
 public struct ActivityTurnView: View {
   private let live: ActivityLive
   private let compact: Bool
-  private let announcer: StepAnnouncer?
+  private let announcer: StepAnnouncement?
 
   /// - Parameters:
   ///   - compact: The Mac's smaller text.
   ///   - announcer: What VoiceOver was last told, shared with the list's other bubbles.
-  public init(live: ActivityLive, compact: Bool = false, announcer: StepAnnouncer? = nil) {
+  public init(live: ActivityLive, compact: Bool = false, announcer: StepAnnouncement? = nil) {
     self.live = live
     self.compact = compact
     self.announcer = announcer
@@ -35,12 +35,12 @@ public struct ActivityTurnView: View {
 public struct LiveStepsView: View {
   private let live: ActivityLive
   private let compact: Bool
-  private let announcer: StepAnnouncer?
+  private let announcer: StepAnnouncement?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var ownAnnouncer = StepAnnouncer()
 
   /// - Parameter announcer: What was last said to VoiceOver, shared by the bubbles of one list; a view without one keeps its own.
-  public init(live: ActivityLive, compact: Bool = false, announcer: StepAnnouncer? = nil) {
+  public init(live: ActivityLive, compact: Bool = false, announcer: StepAnnouncement? = nil) {
     self.live = live
     self.compact = compact
     self.announcer = announcer
@@ -86,8 +86,8 @@ public struct LiveStepsView: View {
   /// Tells VoiceOver the new step, but not sooner than the pacing allows; a step that comes meanwhile cancels this task and the
   /// next one waits out what is left, so the latest step is the one that is heard.
   private func announceCurrentStep() async {
-    guard let title = live.current?.title else { return }
-    await (announcer ?? ownAnnouncer).announce(title)
+    guard let step = live.current else { return }
+    await (announcer ?? ownAnnouncer.scoped(to: nil)).announce(step)
   }
 }
 

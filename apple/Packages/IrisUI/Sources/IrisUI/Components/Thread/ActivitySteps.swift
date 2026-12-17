@@ -175,36 +175,48 @@ public enum AnnouncementPacing {
 }
 
 /// What VoiceOver was last told about the steps, kept by the list that holds the turns (not by a bubble: the working bubble gives
-/// way to the streaming one, and a new bubble must not say the same step again at once).
+/// way to the streaming one, and a new bubble must not say the same step again). A step is the same step by its turn and its
+/// number, not by its words or by how long ago it was said: the same title in a later turn is a new step.
 @MainActor
 public final class StepAnnouncer {
   private var lastAt: Date?
-  private var lastTitle: String?
+  private var lastStep: String?
 
   public init() {}
 
-  /// How long to wait before saying `title`, or `nil` when it is what was said a moment ago (the same step shown by the next
-  /// bubble). The same title in a later turn is a new step and is said.
-  func wait(for title: String, now: Date) -> TimeInterval? {
-    if title == lastTitle, let lastAt, now.timeIntervalSince(lastAt) < AnnouncementPacing.interval { return nil }
+  /// This announcer as the bubbles of one turn (a memo's id; `nil` for a turn without one) use it.
+  public func scoped(to turn: String?) -> StepAnnouncement {
+    StepAnnouncement(announcer: self, turn: turn ?? "")
+  }
+
+  /// How long to wait before saying step `key`, or `nil` when it was the last thing said.
+  func wait(for key: String, now: Date) -> TimeInterval? {
+    guard key != lastStep else { return nil }
     return AnnouncementPacing.delay(since: lastAt, now: now)
   }
 
-  func said(_ title: String, at now: Date) {
-    lastAt = now
-    lastTitle = title
-  }
-
-  /// Tells `post` the step, but not sooner than the pacing allows. A step that comes meanwhile cancels the caller's task and the next
-  /// call waits out what is left, so the latest step is the one that is heard.
+  /// Tells `post` the step's title, but not sooner than the pacing allows. A step that comes meanwhile cancels the caller's task and
+  /// the next call waits out what is left, so the latest step is the one that is heard.
   func announce(
-    _ title: String, now: () -> Date = Date.init,
+    _ title: String, key: String, now: () -> Date = Date.init,
     post: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
   ) async {
-    guard let wait = wait(for: title, now: now()) else { return }
+    guard let wait = wait(for: key, now: now()) else { return }
     if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
     guard !Task.isCancelled else { return }
-    said(title, at: now())
+    lastAt = now()
+    lastStep = key
     post(title)
+  }
+}
+
+/// A `StepAnnouncer` bound to one turn: what a bubble is given.
+@MainActor
+public struct StepAnnouncement {
+  let announcer: StepAnnouncer
+  let turn: String
+
+  func announce(_ step: ActivityStep) async {
+    await announcer.announce(step.title, key: "\(turn)/\(step.id)")
   }
 }
