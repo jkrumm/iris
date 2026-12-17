@@ -1,0 +1,121 @@
+import XCTest
+
+/// The Agents tab of the real iPhone app against a real iris-server, walked for the demo page (`make demo-apple`,
+/// `scripts/demo-apps.ts`, `docs/validate.md`): read a question, answer it by tap, see it fold and the outcome arrive, look at the
+/// pins, open the report a question carries, and the empty state. The script starts the server and seeds it, answers for the sender (it posts the outcome),
+/// runs one configuration per launch and exports the screenshots attached here (`demo-<step>-<config>`).
+///
+/// Without `IRIS_DEMO_SERVER` (every other run of the suite) the tests skip. The configuration is `IRIS_DEMO_CONFIG`: `de-light`,
+/// `de-dark` or `de-large` (light, at an accessibility text size). The elements are found by identifier, so German does not matter.
+final class AgentsDemoUITests: IrisUITestCase {
+  private let environment = ProcessInfo.processInfo.environment
+
+  private var config: String { environment["IRIS_DEMO_CONFIG"] ?? "de-light" }
+
+  override var appLanguage: (language: String, region: String) { ("de", "de_DE") }
+
+  /// A failed test leaves one picture of where it stopped, named `demo-FAILED-<config>`; the appearance outlives the test on the
+  /// simulator, so it is put back for the classes that run after this one.
+  override func tearDown() {
+    MainActor.assumeIsolated {
+      if testRun?.hasSucceeded == false { shot("FAILED") }
+    }
+    super.tearDown()
+    MainActor.assumeIsolated { XCUIDevice.shared.appearance = .light }
+  }
+
+  @MainActor
+  func testWalk() throws {
+    let app = try launch()
+    openAgents(app)
+    let card = element("ask.card", in: app)
+    XCTAssertTrue(waitForPresence(card, timeout: 30), "the open question is on the Agents tab")
+    XCTAssertTrue(waitForPresence(element("pin.header.nightly-digest", in: app), timeout: 30), "the pin is there")
+    shot("agents-open")
+
+    // Down to the pins and back.
+    let list = element("agents.view", in: app)
+    element("pin.header.nightly-digest", in: app).scrollIntoClearBand(of: list, app: app)
+    shot("pins")
+    list.swipeDown()
+    list.swipeDown()
+
+    // The answer by tap: the card folds into Done, the next question stands in its place.
+    let count = element("agents.openCount", in: app)
+    XCTAssertEqual(count.label, "2")
+    element("ask.option.deploy", in: app).tap()
+    let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == '1'"), object: count)
+    XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 20), .completed, "one question is left after the answer")
+    shot("answered")
+
+    // The sender reports what came of it; the answered card shows it under Done.
+    let done = element("agents.done", in: app)
+    done.scrollIntoClearBand(of: list, app: app)
+    done.tap()
+    let outcome = element("ask.outcome", in: app)
+    XCTAssertTrue(waitForPresence(outcome, timeout: 30), "the sender's outcome arrives on the answered card")
+    outcome.scrollIntoClearBand(of: list, app: app)
+    shot("outcome")
+
+    // The next question carries a report: its document card opens the viewer.
+    let open = element("artifact.open", in: app)
+    var scrolls = 0
+    while scrolls < 8, presence(of: open, within: 2) == false {
+      list.swipeDown()
+      scrolls += 1
+    }
+    XCTAssertTrue(waitForPresence(open, timeout: 30), "the second question carries a report")
+    open.scrollIntoClearBand(of: list, app: app)
+    open.tap()
+    XCTAssertTrue(waitForPresence(element("artifact.viewer.close", in: app), timeout: 30), "the report opens")
+    // The document renders in a web view that loads after the viewer is up.
+    sleep(3)
+    shot("report")
+  }
+
+  @MainActor
+  func testEmpty() throws {
+    let app = try launch()
+    openAgents(app)
+    let empty = element("agents.empty", in: app)
+    XCTAssertTrue(waitForPresence(empty, timeout: 30), "an empty server shows the empty state")
+    shot("empty")
+  }
+
+  // MARK: Steps
+
+  @MainActor
+  private func launch() throws -> XCUIApplication {
+    let server = try XCTUnwrap(environment["IRIS_DEMO_SERVER"].flatMap { $0.isEmpty ? nil : $0 }, "no demo server")
+    let token = try XCTUnwrap(environment["IRIS_DEMO_TOKEN"], "no demo token")
+    XCUIDevice.shared.appearance = config.hasSuffix("dark") ? .dark : .light
+    let app = XCUIApplication()
+    app.launchArguments = ["-IrisDemoServer", server, "-IrisDemoToken", token]
+    if config.hasSuffix("large") {
+      app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+    }
+    start(app)
+    XCTAssertTrue(waitForPresence(app.tabBars.buttons.element(boundBy: 1), timeout: 30), "the app is up")
+    return app
+  }
+
+  /// The second tab, whatever the language calls it.
+  @MainActor
+  private func openAgents(_ app: XCUIApplication) {
+    app.tabBars.buttons.element(boundBy: 1).tap()
+    XCTAssertTrue(waitForPresence(element("agents.view", in: app), timeout: 30))
+  }
+
+  @MainActor
+  private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+    app.descendants(matching: .any)[identifier].firstMatch
+  }
+
+  @MainActor
+  private func shot(_ step: String) {
+    let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    attachment.name = "demo-\(step)-\(config)"
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
+}

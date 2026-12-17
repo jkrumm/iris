@@ -127,6 +127,11 @@
     },
     {
       "name": "a UI test file runs its own classes",
+      "paths": ["apple/Tests/UITests/AgentsDemoUITests.swift", "apple/Iris/DemoConnection.swift"],
+      "classes": ["AgentsDemoUITests"]
+    },
+    {
+      "name": "a UI test file runs its own classes",
       "paths": ["apple/Tests/UITests/CaptureUITests.swift"],
       "classes": ["CaptureUITests"]
     },

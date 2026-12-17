@@ -1,0 +1,46 @@
+import Foundation
+import Synchronization
+
+/// `-IrisDemoServer <url> -IrisDemoToken <token>` (Debug builds only): the app runs its production composition against the server
+/// the demo started (`scripts/demo-apps.ts`), with the connection held in memory instead of the Keychain (an unsigned build gets
+/// `-34018` from it). A Release build ignores both arguments, so no shipped app can be pointed at a server this way.
+nonisolated enum DemoConnection {
+  static let serverArgument = "-IrisDemoServer"
+  static let tokenArgument = "-IrisDemoToken"
+  /// The memo the Mac demo run opens (the one conversation the demo server holds).
+  static let memoArgument = "-IrisDemoMemo"
+
+  static func credentials(arguments: [String] = ProcessInfo.processInfo.arguments) -> ConnectionCredentials? {
+    #if DEBUG
+      guard let url = value(of: serverArgument, in: arguments), let token = value(of: tokenArgument, in: arguments)
+      else { return nil }
+      return ConnectionCredentials(urlText: url, token: token)
+    #else
+      return nil
+    #endif
+  }
+
+  static func store(arguments: [String] = ProcessInfo.processInfo.arguments) -> (any CredentialStore)? {
+    credentials(arguments: arguments).map { DemoCredentialStore($0) }
+  }
+
+  static func memoID(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+    value(of: memoArgument, in: arguments)
+  }
+
+  private static func value(of argument: String, in arguments: [String]) -> String? {
+    guard let index = arguments.firstIndex(of: argument), arguments.indices.contains(index + 1) else { return nil }
+    return arguments[index + 1]
+  }
+}
+
+/// The connection of a demo run: held in memory, so nothing is saved and nothing reads another install's.
+nonisolated final class DemoCredentialStore: CredentialStore {
+  private let state: Mutex<ConnectionCredentials?>
+
+  init(_ credentials: ConnectionCredentials) { state = Mutex(credentials) }
+
+  func load() -> ConnectionCredentials? { state.withLock { $0 } }
+  func save(_ credentials: ConnectionCredentials) throws { state.withLock { $0 = credentials } }
+  func clear() { state.withLock { $0 = nil } }
+}

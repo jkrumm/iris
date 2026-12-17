@@ -178,11 +178,13 @@ final class MacCompositionRoot {
     updateEngine: (any UpdateEngine)? = nil
   ) {
     updater = updateEngine.map(Updater.init(engine:))
-    whatsNew = arguments.contains(Self.fakeDataArgument) ? .inactive : .production()
+    // A demo run (`-IrisDemoServer`, `DemoConnection`) is the production composition on a connection held in memory.
+    let demoStore = DemoConnection.store(arguments: arguments)
+    whatsNew = arguments.contains(Self.fakeDataArgument) || demoStore != nil ? .inactive : .production()
     sampleNow = SampleData.now(arguments: arguments)
     let client: any APIClient
     let isFakeLaunch = arguments.contains(Self.fakeDataArgument)
-    let store = credentials ?? (isFakeLaunch ? InMemoryCredentialStore() : KeychainCredentialStore())
+    let store = credentials ?? demoStore ?? (isFakeLaunch ? InMemoryCredentialStore() : KeychainCredentialStore())
     log = deviceLog ?? MacTelemetry.makeDeviceLog(fake: isFakeLaunch, credentials: store)
     events = MacEvents(log: log)
     let serverBox = ServerKeyBox(store.load()?.serverKey)

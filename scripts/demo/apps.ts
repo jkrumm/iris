@@ -1,0 +1,355 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { timelinePng } from "./png";
+import type { Client, Reply } from "./scenarios";
+
+/**
+ * What `make demo-apple` (scripts/demo-apps.ts) needs besides the scenarios: the content the real apps are shown, the sender's side of
+ * a question, and the pictures the apps took, as the page reads them back. Written against the wire only, like the scenarios: senders
+ * are `builder` and `reports`, and nothing names a real host, person or repository.
+ */
+
+export interface DemoClients {
+  builder: Client;
+  reports: Client;
+  phone: Client;
+}
+
+/** One picture of one app in one configuration. `exhibit` is the plan page's exhibit it follows (A the Agents tab, B the cards, D a report, E the Mac window). */
+export interface AppShot {
+  device: "iPhone" | "Mac";
+  /** `de-light`, `de-dark` or `de-large` (light at an accessibility text size). */
+  config: string;
+  step: string;
+  title: string;
+  exhibit: "A" | "B" | "D" | "E" | "-";
+  /** Relative to the manifest. */
+  file: string;
+  /** The step where the run stopped: the picture of a broken run. */
+  failed?: boolean;
+}
+
+export interface AppsManifest {
+  shots: AppShot[];
+  /** One line per run or step that broke. The job fails when this is not empty. */
+  problems: string[];
+}
+
+export interface LoadedAppShot extends AppShot {
+  /** PNG bytes as base64. */
+  png: string;
+}
+
+export interface AppsReport {
+  shots: LoadedAppShot[];
+  problems: string[];
+}
+
+/** The steps the apps walk, in page order: what each picture is called and which exhibit it follows. */
+export const STEP_INFO: Record<
+  string,
+  { title: string; exhibit: AppShot["exhibit"]; order: number }
+> = {
+  "agents-open": {
+    title: "The Agents tab: a question that needs you, and the pins",
+    exhibit: "A",
+    order: 1,
+  },
+  pins: { title: "The pinned cards", exhibit: "A", order: 2 },
+  answered: {
+    title: "Answered by tap: the card folds, the next question takes its place",
+    exhibit: "B",
+    order: 3,
+  },
+  outcome: { title: "What came of the answer, reported by the sender", exhibit: "B", order: 4 },
+  report: { title: "A report, opened from its question", exhibit: "D", order: 5 },
+  empty: { title: "The Agents tab with nothing to show", exhibit: "A", order: 6 },
+  "window-shell": {
+    title: "The Mac window on a conversation with a question and a table",
+    exhibit: "E",
+    order: 7,
+  },
+  FAILED: { title: "Where the run stopped", exhibit: "-", order: 99 },
+};
+
+/** The picture of a step in a language the page can show; an unknown step is shown under its own name. */
+export function describeStep(step: string): {
+  title: string;
+  exhibit: AppShot["exhibit"];
+  order: number;
+} {
+  return STEP_INFO[step] ?? { title: step, exhibit: "-", order: 50 };
+}
+
+export async function readAppShots(dir: string): Promise<AppsReport> {
+  let manifest: AppsManifest;
+  try {
+    manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as AppsManifest;
+  } catch {
+    return { shots: [], problems: ["no pictures of the apps: the run did not write its manifest"] };
+  }
+  const shots = await Promise.all(
+    manifest.shots.map(async (shot) => ({
+      ...shot,
+      png: (await readFile(join(dir, shot.file))).toString("base64"),
+    })),
+  );
+  return { shots, problems: manifest.problems };
+}
+
+// --- what the apps are shown ----------------------------------------------------------------------------------------------
+
+const inSeconds = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function must(
+  reply: Promise<Reply>,
+  status: number | number[],
+  what: string,
+): Promise<Reply> {
+  const answered = await reply;
+  const accepted = Array.isArray(status) ? status : [status];
+  if (!accepted.includes(answered.status)) {
+    throw new Error(`${what}: expected ${accepted.join(" or ")}, got ${answered.status}`);
+  }
+  return answered;
+}
+
+export const DEPLOY_ASK_KEY = "deploy-gate";
+
+/**
+ * The Agents tab's content: two open questions (the first is the more urgent, so the phone shows it in full and the second as a line),
+ * the second with a Markdown report and a picture inside it, and two pins. German, as the owner reads it.
+ */
+export async function seedAgents({
+  builder,
+  reports,
+}: DemoClients): Promise<{ deployAskId: string; reportAskId: string }> {
+  await must(
+    builder.post("/asks", {
+      key: DEPLOY_ASK_KEY,
+      from: "builder",
+      question: "Build 1742 jetzt produktiv nehmen oder bis zum Wartungsfenster halten?",
+      context: [
+        "Alle **412 Prüfungen** sind auf dem Release-Zweig bestanden. Der Build ändert den *Upload-Retry* und fügt zwei Texte hinzu.",
+        "",
+        "- Die Migration `2026_12_add_run_state` ist additiv",
+        "- Der Rollout dauert etwa vier Minuten, ohne Ausfall",
+        "- Zurück geht es mit einem Befehl: `make rollback BUILD=1741`",
+      ].join("\n"),
+      attachment: {
+        type: "table",
+        title: "Läufe dieses Builds",
+        columns: ["Job", "Zustand", "Dauer"],
+        columnKinds: ["text", "status", "number"],
+        rows: [
+          ["lint", "success:bestanden", 38],
+          ["unit tests", "success:bestanden", 412],
+          ["smoke", "warning:wiederholt", 87],
+        ],
+      },
+      options: [
+        {
+          id: "deploy",
+          label: "Jetzt ausrollen",
+          detail: "Startet den Rollout, etwa vier Minuten.",
+          recommended: true,
+        },
+        {
+          id: "window",
+          label: "Bis zum Wartungsfenster halten",
+          detail: "Build 1741 bleibt bis 22:00 live.",
+        },
+        { id: "discard", label: "Build verwerfen", destructive: true },
+      ],
+      text: "optional",
+      expiresAt: inSeconds(2 * 60 * 60),
+    }),
+    201,
+    "POST /asks (deploy)",
+  );
+
+  const uploaded = await must(
+    reports.request("POST", "/uploads", undefined, { bytes: timelinePng(), type: "image/png" }),
+    200,
+    "POST /uploads",
+  );
+  const ref = uploaded.json<{ ref: string }>().ref;
+  const report = [
+    "# Build-Zeitleiste",
+    "",
+    "Der **nächtliche Build** dauerte *38 Minuten*, sechs davon im Warten auf einen Runner.",
+    "",
+    `![Build-Zeitleiste: sechs Stufen, die letzten beiden laufen am längsten](${ref})`,
+    "",
+    "| Stufe | Minuten | Zustand |",
+    "|-|-|-|",
+    "| Install | 2 | fertig |",
+    "| Compile | 11 | fertig |",
+    "| Test | 14 | fertig |",
+    "| Package | 11 | fertig |",
+  ].join("\n");
+  await must(
+    reports.post("/asks", {
+      key: "publish-report",
+      from: "reports",
+      question: "Den Build-Bericht an den Team-Kanal schicken?",
+      attachment: { format: "markdown", title: "Build-Bericht", content: report },
+      options: [
+        { id: "publish", label: "Senden", recommended: true },
+        { id: "later", label: "Später" },
+      ],
+      expiresAt: inSeconds(3 * 60 * 60),
+    }),
+    201,
+    "POST /asks (report)",
+  );
+
+  const board = {
+    type: "board",
+    title: "Nächtliche Übersicht",
+    blocks: [
+      {
+        type: "stat",
+        items: [
+          { label: "Läufe", value: 412, delta: 12 },
+          { label: "Fehler", value: 3, tone: "danger" },
+          { label: "Monatsbudget", value: 62, unit: "%", meter: 0.62, tone: "warning" },
+        ],
+      },
+      {
+        type: "table",
+        columns: ["Job", "Zustand"],
+        columnKinds: ["text", "status"],
+        rows: [
+          ["builder", "success:bestanden"],
+          ["reports", "info:läuft"],
+        ],
+      },
+    ],
+  };
+  await must(
+    reports.put("/pins/nightly-digest", {
+      title: "Nächtliche Übersicht",
+      from: "reports",
+      summary: "412 Läufe, 3 Fehler",
+      tone: "warning",
+      content: board,
+      staleAfter: 6 * 60 * 60,
+    }),
+    [200, 201],
+    "PUT /pins/nightly-digest",
+  );
+  await must(
+    reports.put("/pins/open-points", {
+      title: "Offene Punkte",
+      from: "reports",
+      summary: "Alles ruhig",
+      tone: "success",
+      content: {
+        type: "callout",
+        tone: "success",
+        title: "Alles ruhig",
+        body: "Keine offenen Punkte, nichts wartet auf dich.",
+      },
+      staleAfter: 6 * 60 * 60,
+    }),
+    [200, 201],
+    "PUT /pins/open-points",
+  );
+
+  const list = (await builder.get("/asks?state=open")).json<{
+    items: { id: string; from: string }[];
+  }>().items;
+  const deployAsk = list.find((item) => item.from === "builder");
+  const reportAsk = list.find((item) => item.from === "reports");
+  if (!deployAsk || !reportAsk) throw new Error("the seeded questions are not both open");
+  return { deployAskId: deployAsk.id, reportAskId: reportAsk.id };
+}
+
+/**
+ * The Mac's content: one conversation whose reply holds a question, a table and a report, as a Hermes reply does (the fake Hermes
+ * answers a memo that opens with an `iris-ask` fence with that fence). Resolves to the memo's id once it is notified.
+ */
+export async function seedMemo({ phone }: DemoClients): Promise<string> {
+  const ask = JSON.stringify({
+    question: "Soll ich den Kostenbericht jetzt an das Team schicken?",
+    context:
+      "Der Bericht ist fertig: **412 Läufe**, davon 3 mit Fehlern. Die Gesamtkosten liegen **7 % über dem Vormonat**.",
+    options: [
+      { id: "send", label: "Ja, senden", recommended: true },
+      { id: "hold", label: "Erst Anna fragen" },
+    ],
+    text: "optional",
+  });
+  const table = JSON.stringify({
+    type: "table",
+    title: "Kosten pro Bereich",
+    columns: ["Bereich", "Läufe", "Kosten"],
+    columnKinds: ["text", "number", "number"],
+    rows: [
+      ["Plattform", 212, 1840.5],
+      ["Suche", 96, 620],
+      ["Integrationen", 104, 412.25],
+    ],
+  });
+  const text = [
+    "```iris-ask",
+    ask,
+    "```",
+    "",
+    "```iris-show",
+    table,
+    "```",
+    "",
+    '```iris-doc title="Kostenbericht" format=markdown',
+    "# Kostenbericht",
+    "",
+    "Die Kosten liegen **7 % über dem Vormonat**; der größte Posten ist die Plattform.",
+    "```",
+  ].join("\n");
+  const id = crypto.randomUUID();
+  await must(
+    phone.post("/memos/text", { id, mode: "hermes", startedAt: new Date().toISOString(), text }),
+    202,
+    "POST /memos/text",
+  );
+  await must(phone.get(`/memos/${id}/result?wait=30`), 200, "GET /memos/:id/result");
+  const state = (await phone.get(`/memos/${id}`)).json<{ state: string }>().state;
+  if (state !== "notified") throw new Error(`the demo memo is ${state}, not notified`);
+  return id;
+}
+
+/** What the sender does once a question is answered: reports what came of it, shortly after (the phone shows it on the answered card). */
+export interface Responder {
+  /** Resolves when the sender has reported, or when stopped. */
+  done: Promise<void>;
+  stop(): void;
+}
+
+export function reportWhenAnswered(
+  sender: Client,
+  askId: string,
+  outcome: { text: string; tone: string },
+): Responder {
+  const state = { stopped: false };
+  const done = (async () => {
+    while (!state.stopped) {
+      const reply = await sender.get(`/asks/${askId}?wait=5`).catch(() => undefined);
+      if (!reply || reply.status !== 200) {
+        await pause(500);
+        continue;
+      }
+      if (reply.json<{ state: string }>().state === "open") continue;
+      await pause(1_500);
+      await sender.post(`/asks/${askId}/outcome`, outcome).catch(() => undefined);
+      return;
+    }
+  })();
+  return {
+    done,
+    stop() {
+      state.stopped = true;
+    },
+  };
+}

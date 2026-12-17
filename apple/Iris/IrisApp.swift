@@ -6,13 +6,18 @@ import SwiftUI
 @main
 struct IrisApp: App {
   @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
-  @State private var root = CompositionRoot()
+  @State private var root = CompositionRoot(credentials: IrisApp.connectionStore())
   @Environment(\.scenePhase) private var scenePhase
 
   init() {
     IntentEvents.sink = DeviceLogIntentSink()
     DeviceLog.shared.start()
     if !FakeCapture.isRequested() { MetricKitRelay.shared.start() }
+  }
+
+  /// The Keychain, except in a Debug demo run (`-IrisDemoServer`, `DemoConnection`).
+  private static func connectionStore() -> any CredentialStore {
+    DemoConnection.store() ?? KeychainCredentialStore()
   }
 
   var body: some Scene {

@@ -1,0 +1,145 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { IOS_RUNS, MAC_PICTURES } from "./demo-apps";
+import { startDemoServer, type DemoServer } from "./demo";
+import {
+  describeStep,
+  readAppShots,
+  reportWhenAnswered,
+  seedAgents,
+  seedMemo,
+  STEP_INFO,
+  type AppsManifest,
+} from "./demo/apps";
+import { demoPage } from "./demo/page";
+
+describe("what the apps are walked through", () => {
+  test("every step a run expects is described, with its exhibit", () => {
+    const steps = [...IOS_RUNS.flatMap((run) => run.steps), "window-shell"];
+    for (const step of steps) {
+      expect(STEP_INFO[step]).toBeDefined();
+      expect(describeStep(step).exhibit).not.toBe("-");
+    }
+  });
+
+  test("every configuration the UI test knows is run, the walk in each", () => {
+    expect(IOS_RUNS.filter((run) => run.test === "testWalk").map((run) => run.config)).toEqual([
+      "de-light",
+      "de-dark",
+      "de-large",
+    ]);
+    expect(IOS_RUNS.filter((run) => run.test === "testEmpty")).toHaveLength(1);
+    expect(MAC_PICTURES.map((picture) => picture.config)).toEqual(["light", "dark"]);
+  });
+});
+
+describe("the pictures the apps took", () => {
+  let dir = "";
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "iris-demo-apps-test-"));
+  });
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test("a directory without a manifest is a problem, not a crash", async () => {
+    const report = await readAppShots(join(dir, "nothing"));
+    expect(report.shots).toEqual([]);
+    expect(report.problems).toHaveLength(1);
+  });
+
+  test("the page shows them by step with their exhibit, a broken run in red, and stays offline", async () => {
+    await mkdir(join(dir, "iphone"), { recursive: true });
+    await writeFile(join(dir, "iphone", "a.png"), Buffer.from("AAAA"));
+    await writeFile(join(dir, "iphone", "b.png"), Buffer.from("BBBB"));
+    const manifest: AppsManifest = {
+      shots: [
+        {
+          device: "iPhone",
+          config: "de-light",
+          step: "agents-open",
+          title: "The Agents tab",
+          exhibit: "A",
+          file: "iphone/a.png",
+        },
+        {
+          device: "iPhone",
+          config: "de-dark",
+          step: "FAILED",
+          title: "Where the run stopped",
+          exhibit: "-",
+          file: "iphone/b.png",
+          failed: true,
+        },
+      ],
+      problems: ['iPhone de-dark (testWalk): xcodebuild exited 65 <and> "more"'],
+    };
+    await writeFile(join(dir, "manifest.json"), JSON.stringify(manifest));
+    const apps = await readAppShots(dir);
+    const page = demoPage({ results: [], seconds: 1, apps });
+    expect(page).toContain('<section id="apps">');
+    expect(page).toContain('href="#apps"');
+    expect(page).toContain("The Agents tab, exhibit A");
+    expect(page).toContain("iPhone, de light");
+    expect(page).toContain('class="pic iPhone failed"');
+    expect(page).toContain("xcodebuild exited 65 &lt;and&gt; &quot;more&quot;");
+    expect(page).toContain(Buffer.from("AAAA").toString("base64"));
+    expect(page).not.toMatch(/<script/i);
+    expect(page).not.toMatch(/(?:src|href)=["']https?:/i);
+  });
+});
+
+describe("what the demo server holds for the apps", () => {
+  let demo: DemoServer;
+  beforeAll(async () => {
+    demo = await startDemoServer();
+  });
+  afterAll(async () => {
+    await demo.stop();
+  });
+
+  test("the Agents tab: two open questions, two pins; the answered one gets its outcome from the sender", async () => {
+    const { deployAskId, reportAskId } = await seedAgents(demo.clients);
+    const open = (await demo.clients.phone.get("/asks?state=open")).json<{
+      items: { id: string }[];
+    }>();
+    expect(open.items.map((item) => item.id).toSorted()).toEqual(
+      [deployAskId, reportAskId].toSorted(),
+    );
+    const pins = (await demo.clients.phone.get("/pins")).json<{ items: { key: string }[] }>();
+    expect(pins.items.map((pin) => pin.key).toSorted()).toEqual(["nightly-digest", "open-points"]);
+
+    const responder = reportWhenAnswered(demo.clients.builder, deployAskId, {
+      text: "Ausgerollt.",
+      tone: "success",
+    });
+    const answered = await demo.clients.phone.post(`/asks/${deployAskId}/answer`, {
+      option: "deploy",
+    });
+    expect(answered.status).toBe(200);
+    await responder.done;
+    const view = (await demo.clients.phone.get(`/asks/${deployAskId}`)).json<{
+      state: string;
+      outcome: { text: string } | null;
+    }>();
+    expect(view.state).toBe("answered");
+    expect(view.outcome?.text).toBe("Ausgerollt.");
+  }, 30_000);
+
+  test("the Mac: one notified conversation whose reply carries a question and a report", async () => {
+    const id = await seedMemo(demo.clients);
+    const memo = (await demo.clients.phone.get(`/memos/${id}`)).json<{
+      state: string;
+      replyAsk?: { askId: string };
+      replyArtifacts?: { kind: string }[];
+    }>();
+    expect(memo.state).toBe("notified");
+    expect(memo.replyAsk?.askId).toBeDefined();
+    expect(memo.replyArtifacts?.map((artifact) => artifact.kind).toSorted()).toEqual([
+      "doc",
+      "show",
+    ]);
+  }, 40_000);
+});

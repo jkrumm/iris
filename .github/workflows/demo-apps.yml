@@ -1,0 +1,73 @@
+name: demo-apps
+# The real iPhone app (simulator) and the real Mac app against the demo server, a picture at each step, one page with the pictures of the
+# server scenarios (make demo-apple, then make demo APPS=...). Never a required check: it runs when apple/** or web/** changed on master, on
+# demand, and on a pull request only when the demo's own files changed (so a change to the demo proves itself). Hosted CI renders, not the mini.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "apple/**"
+      - "!apple/*.md"
+      - "!apple/**/*.md"
+      - "web/**"
+      - "!web/**/*.md"
+      - ".github/workflows/demo-apps.yml"
+  pull_request:
+    branches: [master]
+    paths:
+      - ".github/workflows/demo-apps.yml"
+      - "scripts/demo-apps.ts"
+      - "scripts/demo/apps.ts"
+      - "apple/Iris/DemoConnection.swift"
+      - "apple/IrisMac/MacSnapshotRun.swift"
+      - "apple/Tests/UITests/AgentsDemoUITests.swift"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The newest run of a ref wins: a stale one is cancelled.
+concurrency:
+  group: demo-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  demo-apps:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.2
+      - uses: ./.github/actions/apple
+        with: { step: setup, name: demo-apps }
+      # The picture upload of the server scenarios needs ffmpeg.
+      - name: ffmpeg
+        run: command -v ffmpeg >/dev/null || brew install ffmpeg
+      - name: The apps against the demo server
+        run: make demo-apple
+      # After a broken run too: the page then says what broke and shows the picture where it stopped.
+      - name: The page
+        if: always()
+        run: make demo APPS=.artifacts/demo-apps
+      - name: Upload the page
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: iris-demo-page
+          path: .artifacts/demo/index.html
+          if-no-files-found: warn
+      - name: Upload the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: demo-apps-diagnostics
+          path: |
+            .artifacts/demo-apps/logs
+            .artifacts/demo-apps/manifest.json
+            apple/.dd.noindex/Logs/Test
+          if-no-files-found: warn
+      - uses: ./.github/actions/apple
+        if: github.event_name != 'pull_request'
+        with: { step: save, name: demo-apps }

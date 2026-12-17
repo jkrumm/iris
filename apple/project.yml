@@ -167,6 +167,7 @@ targets:
       - Iris/SampleThreads.swift
       # The connection (URL + Keychain token), the detail's step waterfall and the markdown reading are shared too.
       - Iris/ConnectionCredentials.swift
+      - Iris/DemoConnection.swift
       - Iris/ConnectionModel.swift
       - Iris/ReconfigurableAPIClient.swift
       - Iris/HistorySections.swift

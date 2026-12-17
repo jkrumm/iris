@@ -281,10 +281,21 @@ e2e: ## Pipeline end to end against a fake-booted server
 # Questions, pins and documents end to end against a fake-booted server, then every artifact rendered through web/ into .artifacts/demo/index.html.
 # The page it needs is the Vite build of web/ (untracked web/dist, not the committed bundle), rendered in the Chromium web/ installs for its own tests.
 .PHONY: demo
-demo: ## Questions, pins and documents end to end, rendered into one page of pictures (.artifacts/demo/index.html)
+demo: ## Questions, pins and documents end to end, rendered into one page of pictures (.artifacts/demo/index.html); APPS=<dir> adds the pictures of demo-apple
 	cd server && bun install --frozen-lockfile
 	cd web && bun install --frozen-lockfile && bunx playwright install chromium && bun run build
-	bun scripts/demo.ts
+	bun scripts/demo.ts$(if $(APPS), --apps $(APPS))
+
+# The real iPhone and Mac apps against that server, a picture at each step of the Agents scenarios (scripts/demo-apps.ts, XCUITest class
+# AgentsDemoUITests, MacSnapshotRun `-IrisMacDemo`) into .artifacts/demo-apps. Hosted CI renders (.github/workflows/demo-apps.yml), never
+# the mini: the Mac app runs on the real client and writes into its own data directory.
+.PHONY: demo-apple
+demo-apple: generate ## The real iPhone and Mac apps against the demo server, pictures in .artifacts/demo-apps (CI only)
+	@if [ -z "$$CI" ]; then echo "  make demo-apple is CI's job (.github/workflows/demo-apps.yml): hosted runners render the apps, not the mini."; exit 1; fi
+	cd server && bun install --frozen-lockfile
+	$(XCB) -scheme Iris -destination '$(SIM_DEST)' build-for-testing
+	$(XCB) -scheme IrisMac -destination 'platform=macOS' build
+	bun scripts/demo-apps.ts --destination '$(SIM_DEST)' --derived-data '$(DD)' $(if $(XCB_RETRY),--retry '$(XCB_RETRY)')
 
 # The Apple targets and variables live in apple/Makefile.mk: apple.yml filters on that file, so a web or server Makefile edit does not run the Apple jobs.
 include apple/Makefile.mk

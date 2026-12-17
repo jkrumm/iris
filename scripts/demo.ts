@@ -6,17 +6,19 @@
  * .artifacts/demo/index.html, grouped by scenario, with the step log beside the pictures.
  *
  *   make demo                      # every scenario (about 65 s warm: a pin has to wait out its 60 s stale floor)
- *   bun scripts/demo.ts --only ask-roundtrip,ask-lapse [--no-render] [--out <dir>]
+ *   bun scripts/demo.ts --only ask-roundtrip,ask-lapse [--no-render] [--out <dir>] [--apps <dir>]
  */
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
+import { readAppShots } from "./demo/apps";
 import { demoPage, type ScenarioResult, type Shown } from "./demo/page";
 import { openRenderer, type Renderer } from "./demo/render";
 import {
   client,
   scenarios,
+  type Client,
   type Artifact,
   type Scenario,
   type ScenarioContext,
@@ -39,12 +41,24 @@ export interface DemoOptions {
   pollSeconds?: number;
   /** Where the page goes; none written when unset. */
   outDir?: string;
+  /** The pictures `make demo-apple` took (scripts/demo-apps.ts `--out`): added to the page when set. */
+  appsDir?: string;
   log?: (line: string) => void;
 }
 
 export interface DemoRun {
   results: ScenarioResult[];
   seconds: number;
+}
+
+export interface DemoServer {
+  base: string;
+  /** The bearer tokens of the three callers. The phone is registered as a device. */
+  tokens: Record<"builder" | "reports" | "phone", string>;
+  clients: { builder: Client; reports: Client; phone: Client };
+  /** The last lines of the server's own output, for a failure report. */
+  tail(): string;
+  stop(): Promise<void>;
 }
 
 function freePort(): number {
@@ -64,6 +78,73 @@ async function waitHealthy(base: string, server: Bun.Subprocess) {
     await Bun.sleep(200);
   }
   throw new Error(`server not healthy within ${HEALTH_DEADLINE_MS / 1000}s`);
+}
+
+/**
+ * Boots iris-server like scripts/e2e.ts does (free port, IRIS_FAKES=1, a temp data dir) and registers the phone. Shared by `make demo`
+ * and `make demo-apple` (scripts/demo-apps.ts), where the apps are the phone.
+ */
+export async function startDemoServer(): Promise<DemoServer> {
+  const dataDir = await mkdtemp(join(tmpdir(), "iris-demo-"));
+  const port = freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const tokens = Object.fromEntries(
+    ["builder", "reports", "phone"].map((name) => [name, `${name}-${crypto.randomUUID()}`]),
+  ) as DemoServer["tokens"];
+  const output: string[] = [];
+  const capture = async (stream: ReadableStream<Uint8Array>) => {
+    for await (const chunk of stream) output.push(new TextDecoder().decode(chunk));
+  };
+
+  const server = Bun.spawn(["bun", "server/src/index.ts"], {
+    cwd: ROOT,
+    stdout: "pipe",
+    stderr: "pipe",
+    env: {
+      ...process.env,
+      IRIS_FAKES: "1",
+      HOST: "127.0.0.1",
+      PORT: String(port),
+      IRIS_DATA: dataDir,
+      IRIS_DEVICE_TOKENS: Object.entries(tokens)
+        .map(([name, token]) => `${token}=${name}`)
+        .join(","),
+      OTEL_EXPORTER_OTLP_ENDPOINT: "",
+    },
+  });
+  void capture(server.stdout as ReadableStream<Uint8Array>);
+  void capture(server.stderr as ReadableStream<Uint8Array>);
+  const stop = async () => {
+    server.kill();
+    await server.exited;
+    await rm(dataDir, { recursive: true, force: true });
+  };
+
+  try {
+    await waitHealthy(base, server);
+    const phone = client(base, tokens.phone);
+    const registered = await phone.post("/devices/register", {
+      name: "demo phone",
+      platform: "ios",
+    });
+    if (registered.status !== 200)
+      throw new Error(`the phone could not register (${registered.status})`);
+    return {
+      base,
+      tokens,
+      clients: {
+        builder: client(base, tokens.builder),
+        reports: client(base, tokens.reports),
+        phone,
+      },
+      tail: () => output.join("").split("\n").slice(-TAIL_LINES).join("\n"),
+      stop,
+    };
+  } catch (err) {
+    process.stderr.write(`${output.join("").split("\n").slice(-TAIL_LINES).join("\n")}\n`);
+    await stop();
+    throw err;
+  }
 }
 
 async function runScenario(
@@ -123,57 +204,17 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoRun> {
   const unknown = (options.only ?? []).filter((id) => !scenarios.some((s) => s.id === id));
   if (unknown.length > 0) throw new Error(`unknown scenario: ${unknown.join(", ")}`);
 
-  const dataDir = await mkdtemp(join(tmpdir(), "iris-demo-"));
-  const port = freePort();
-  const base = `http://127.0.0.1:${port}`;
-  const tokens = Object.fromEntries(
-    ["builder", "reports", "phone"].map((name) => [name, `${name}-${crypto.randomUUID()}`]),
-  ) as Record<"builder" | "reports" | "phone", string>;
-  const output: string[] = [];
-  const capture = async (stream: ReadableStream<Uint8Array>) => {
-    for await (const chunk of stream) output.push(new TextDecoder().decode(chunk));
-  };
-
-  const server = Bun.spawn(["bun", "server/src/index.ts"], {
-    cwd: ROOT,
-    stdout: "pipe",
-    stderr: "pipe",
-    env: {
-      ...process.env,
-      IRIS_FAKES: "1",
-      HOST: "127.0.0.1",
-      PORT: String(port),
-      IRIS_DATA: dataDir,
-      IRIS_DEVICE_TOKENS: Object.entries(tokens)
-        .map(([name, token]) => `${token}=${name}`)
-        .join(","),
-      OTEL_EXPORTER_OTLP_ENDPOINT: "",
-    },
-  });
-  void capture(server.stdout as ReadableStream<Uint8Array>);
-  void capture(server.stderr as ReadableStream<Uint8Array>);
-
+  const demo = await startDemoServer();
   let renderer: Renderer | undefined;
   try {
-    const [, opened] = await Promise.all([
-      waitHealthy(base, server),
-      options.render === false ? undefined : openRenderer(),
-    ]);
-    renderer = opened;
-    log(`demo: server on ${base}, ${selected.length} scenarios`);
+    renderer = options.render === false ? undefined : await openRenderer();
+    log(`demo: server on ${demo.base}, ${selected.length} scenarios`);
 
-    const phone = client(base, tokens.phone);
-    const registered = await phone.post("/devices/register", {
-      name: "demo phone",
-      platform: "ios",
-    });
-    if (registered.status !== 200)
-      throw new Error(`the phone could not register (${registered.status})`);
-
+    const { builder, reports, phone } = demo.clients;
     const pollSeconds = options.pollSeconds ?? DEFAULT_POLL_SECONDS;
     const context = {
-      builder: client(base, tokens.builder),
-      reports: client(base, tokens.reports),
+      builder,
+      reports,
       phone,
       pollSeconds,
       phoneAnswers: async (askId: string, body: { option?: string; text?: string }) =>
@@ -196,7 +237,8 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoRun> {
     if (options.outDir) {
       await mkdir(options.outDir, { recursive: true });
       const path = join(options.outDir, "index.html");
-      await Bun.write(path, demoPage({ results, seconds }));
+      const apps = options.appsDir ? await readAppShots(options.appsDir) : undefined;
+      await Bun.write(path, demoPage({ results, seconds, ...(apps ? { apps } : {}) }));
       log(`demo: wrote ${path}`);
     }
     const failed = results.filter((result) => result.failure);
@@ -207,13 +249,11 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoRun> {
     return { results, seconds };
   } catch (err) {
     log(`demo: failed; the last ${TAIL_LINES} lines of the server's output:`);
-    log(output.join("").split("\n").slice(-TAIL_LINES).join("\n"));
+    log(demo.tail());
     throw err;
   } finally {
     await renderer?.close().catch(() => undefined);
-    server.kill();
-    await server.exited;
-    await rm(dataDir, { recursive: true, force: true });
+    await demo.stop();
   }
 }
 
@@ -223,6 +263,7 @@ if (import.meta.main) {
       only: { type: "string" },
       "no-render": { type: "boolean" },
       out: { type: "string" },
+      apps: { type: "string" },
     },
   });
   const only = values.only?.split(",").filter(Boolean);
@@ -230,6 +271,7 @@ if (import.meta.main) {
     ...(only ? { only } : {}),
     render: values["no-render"] !== true,
     outDir: values.out ?? join(ROOT, ".artifacts", "demo"),
+    ...(values.apps ? { appsDir: values.apps } : {}),
   }).catch((err: unknown) => {
     process.stderr.write(`demo: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);

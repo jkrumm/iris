@@ -33,7 +33,9 @@ struct IrisMacApp: App {
       let scriptedEngine: ScriptedUpdateEngine? = nil
     #endif
     let updateEngine: (any UpdateEngine)?
-    if isFake {
+    // The demo run (`-IrisDemoServer`) has no updater either: no Sparkle, no network beyond its own server.
+    let isDemo = DemoConnection.credentials() != nil
+    if isFake || isDemo {
       updateEngine = scriptedEngine
     } else {
       updateEngine = SparkleUpdateEngine()
@@ -58,7 +60,7 @@ struct IrisMacApp: App {
     }
     // The screenshot proof exists in Debug builds only (it reaches for a private window capture), and only on the fake composition.
     #if DEBUG
-      if root.mode == .fake,
+      if root.mode == .fake || isDemo,
         let snapshot = MacSnapshotRun(
           arguments: ProcessInfo.processInfo.arguments, root: root, updateEngine: scriptedEngine)
       {

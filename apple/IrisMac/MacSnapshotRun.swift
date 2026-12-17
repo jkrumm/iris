@@ -14,6 +14,9 @@
   @MainActor
   struct MacSnapshotRun {
     static let argument = "-IrisMacSnapshot"
+    /// `-IrisMacDemo <directory>` with `-IrisDemoServer`/`-IrisDemoToken`/`-IrisDemoMemo`: the same pictures on the real client of the demo
+    /// server (`scripts/demo-apps.ts`) instead of the fakes: the three columns on the demo memo, light and dark.
+    static let demoArgument = "-IrisMacDemo"
     private static let logger = Logger(subsystem: "com.jkrumm.iris", category: "snapshot")
 
     /// The panel window's title as the app localizes it (the scene is declared with `String(localized:)`).
@@ -22,6 +25,8 @@
     private static let onboardingTitle = String(localized: "Welcome to Iris", comment: "Onboarding window title")
 
     let directory: URL
+    /// A demo run (`-IrisMacDemo`): the server's own memos, no fakes.
+    let isDemo: Bool
     let root: MacCompositionRoot
     /// Scripts what an update check found, for the Settings and badge pictures; nil when the run has no updater.
     let updateEngine: ScriptedUpdateEngine?
@@ -36,13 +41,15 @@
       arguments: [String], root: MacCompositionRoot, updateEngine: ScriptedUpdateEngine? = nil,
       replyMemoID: String = "0b6d1f4e-3a52-4c1d-9f0e-7a2c5d8e1b34"
     ) {
-      guard let index = arguments.firstIndex(of: Self.argument), arguments.indices.contains(index + 1) else {
-        return nil
-      }
+      let demoIndex = arguments.firstIndex(of: Self.demoArgument)
+      guard let index = demoIndex ?? arguments.firstIndex(of: Self.argument), arguments.indices.contains(index + 1)
+      else { return nil }
       directory = URL(filePath: arguments[index + 1], directoryHint: .isDirectory)
+      isDemo = demoIndex != nil
       self.root = root
       self.updateEngine = updateEngine
-      self.replyMemoID = replyMemoID
+      let demoMemo = DemoConnection.memoID(arguments: arguments)
+      self.replyMemoID = demoIndex == nil ? replyMemoID : demoMemo ?? replyMemoID
     }
 
     func run() async {
@@ -50,6 +57,10 @@
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
       } catch {
         Self.logger.error("snapshot directory not created: \(String(describing: error), privacy: .public)")
+      }
+      if isDemo {
+        await runDemo()
+        return
       }
       try? await Task.sleep(for: .seconds(4))
       write(windowTitled: Self.panelTitle, as: "menu", chrome: false)
@@ -67,6 +78,32 @@
       await writeArtifactIslands()
       await writeArtifactScreens()
       await writeQuickAsk()
+      NSApp.terminate(nil)
+    }
+
+    /// The demo run: waits for the demo memo to arrive from the server, then draws the three columns on it, light and dark. A memo that
+    /// never arrives writes `FAILED.txt` instead of the pictures, so the job fails with the reason.
+    private func runDemo() async {
+      var arrived = false
+      for _ in 0..<60 {
+        await root.history.load()
+        if root.history.memos.contains(where: { $0.id == replyMemoID }) {
+          arrived = true
+          break
+        }
+        try? await Task.sleep(for: .seconds(1))
+      }
+      guard arrived else {
+        let reason = "the demo memo did not arrive from the demo server within 60 s"
+        Self.logger.error("\(reason, privacy: .public)")
+        try? reason.write(to: directory.appending(path: "FAILED.txt"), atomically: true, encoding: .utf8)
+        NSApp.terminate(nil)
+        return
+      }
+      await root.windowHistory.load()
+      // The conversation pane reads the thread, its question and its artifacts over the wire.
+      try? await Task.sleep(for: .seconds(4))
+      await writeShell()
       NSApp.terminate(nil)
     }
 

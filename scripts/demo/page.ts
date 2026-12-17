@@ -1,3 +1,4 @@
+import { describeStep, type AppsReport } from "./apps";
 import type { Artifact, Step } from "./scenarios";
 
 /** One rendered picture of an artifact: `scheme` is null for an HTML document, which brings its own styling. */
@@ -53,6 +54,9 @@ section{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:24px;padd
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-bottom:12px}
 .pic{margin:0}.pic figcaption{font-size:12px;color:var(--muted);margin-bottom:4px}
 .pic img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px}
+.pic.iPhone img{width:260px}.pic.Mac img{width:640px}
+.pic.failed figcaption{color:var(--bad);font-weight:700}
+.problem{color:var(--bad);font-weight:600;margin:8px 0 0}
 `;
 
 function stepList(steps: Step[]): string {
@@ -89,19 +93,57 @@ function scenarioSection(result: ScenarioResult): string {
 }
 
 /**
+ * The pictures the real apps took (`make demo-apple`), grouped by what they show: one block per step, the configurations side by
+ * side (an exhibit letter names the exhibit of the plan page the step follows). A run that broke says so above them.
+ */
+function appsSection(apps: AppsReport): string {
+  const groups = new Map<string, AppsReport["shots"]>();
+  for (const shot of apps.shots) {
+    const key = `${shot.device}/${shot.step}`;
+    groups.set(key, [...(groups.get(key) ?? []), shot]);
+  }
+  const ordered = [...groups.values()].toSorted(
+    (left, right) =>
+      describeStep(left[0]?.step ?? "").order - describeStep(right[0]?.step ?? "").order ||
+      (left[0]?.device ?? "").localeCompare(right[0]?.device ?? ""),
+  );
+  const blocks = ordered.map((shots) => {
+    const first = shots[0];
+    if (!first) return "";
+    const exhibit = first.exhibit === "-" ? "" : `, exhibit ${first.exhibit}`;
+    const figures = shots.map((shot) => {
+      const caption = `${shot.device}, ${shot.config.replaceAll("-", " ")}`;
+      return `<figure class="pic ${shot.device}${shot.failed ? " failed" : ""}"><figcaption>${escape(caption)}</figcaption><img alt="${escape(`${first.title}: ${caption}`)}" src="data:image/png;base64,${shot.png}"></figure>`;
+    });
+    return `<div class="shot"><p>${escape(first.title)}${exhibit}</p><div class="row">${figures.join("")}</div></div>`;
+  });
+  const problems = apps.problems.map((problem) => `<p class="problem">${escape(problem)}</p>`);
+  const summary =
+    "The real iPhone app in the simulator and the real Mac app, each against the demo server, in German: the iPhone light, dark and at an accessibility text size, the Mac light and dark.";
+  return `<section id="apps"><div><h2>The apps</h2><p class="meta">${escape(summary)}</p>${problems.join("")}</div><div>${blocks.join("") || '<p class="meta">No picture.</p>'}</div></section>`;
+}
+
+/**
  * The one page `make demo` writes: a header, a link per scenario, then each scenario's step log beside its pictures. Self-contained on
  * purpose: inline style, `data:` images, no script, no link out, so it opens from a file with no network.
  */
-export function demoPage(params: { results: ScenarioResult[]; seconds: number }): string {
-  const { results, seconds } = params;
+export function demoPage(params: {
+  results: ScenarioResult[];
+  seconds: number;
+  /** The pictures of the apps, when `make demo-apple` ran before. */
+  apps?: AppsReport;
+}): string {
+  const { results, seconds, apps } = params;
   const steps = results.reduce((sum, result) => sum + result.steps.length, 0);
   const links = results.map(
     (result) =>
       `<a class="${result.failure ? "bad" : ""}" href="#${escape(result.id)}">${escape(result.title)}</a>`,
   );
+  if (apps)
+    links.push(`<a class="${apps.problems.length > 0 ? "bad" : ""}" href="#apps">The apps</a>`);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Iris demo</title><style>${CSS}</style></head>
 <body><header><h1>Iris demo</h1><p class="meta">${results.length} scenarios, ${steps} steps asserted, ${seconds} s. Every picture is the web page the apps load, rendered at 390 px and 900 px, light and dark.</p><nav>${links.join("")}</nav></header>
-<main>${results.map(scenarioSection).join("")}</main></body></html>
+<main>${results.map(scenarioSection).join("")}${apps ? appsSection(apps) : ""}</main></body></html>
 `;
 }
