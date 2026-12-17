@@ -9,8 +9,11 @@
 #      to PNG and quits; the mini has no Screen Recording grant, so screencapture cannot see it)
 #   4. shuts every simulator down and prints the artifacts, the simulator state and the load (start, peak, end)
 #
-# Output: .artifacts/proof/<time>/{ios/,mac/,mac-de/,proof.txt} (mac/ English, mac-de/ German). Exit 0 only when the iOS screenshot and every expected Mac PNG exist
-# and no simulator is left booted. This proves "it builds, launches and looks right"; the test suites stay CI's.
+# Output: .artifacts/proof/<time>/{ios/,mac/,mac-de/,contact-*.png,proof.txt} (mac/ English, mac-de/ German; the iPhone tour is German). Exit 0 only when the iOS
+# screenshot and every expected Mac PNG exist, no picture is of one colour or byte-identical to another of its directory
+# (scripts/proof-pictures.ts: a file that exists proves nothing), and no simulator is left booted. One contact sheet per device
+# (contact-ios.png, contact-mac.png, contact-mac-de.png, ImageMagick) shows every screen at once; a reader still looks at each picture.
+# This proves "it builds, launches and looks right"; the test suites stay CI's.
 # Env: SIM_NAME / SIM_OS (the pinned simulator in apple/Makefile.mk), IOS_ARGS (extra launch arguments for Iris), PROOF_MAC=0 / PROOF_IOS=0
 # (skip a half), UI_SETTLE (seconds before the UI tree, default 8), MAC_TIMEOUT (seconds for the Mac snapshot run, default 240).
 set -uo pipefail
@@ -65,6 +68,19 @@ if [[ "${PROOF_MAC:-1}" != 0 ]] && pgrep -x IrisMac >/dev/null; then
 fi
 udid=$(xcrun simctl list devices available -j | jq -r --arg rt "com.apple.CoreSimulator.SimRuntime.iOS-${SIM_OS//./-}" --arg n "$SIM_NAME" \
   '.devices[$rt] // [] | map(select(.name == $n)) | first | .udid // empty')
+
+# What to do when the pinned simulator is missing: the restore command is the one apple/Makefile.mk names (SIM_OS substituted).
+runtime_hint() {
+  local runtime="com.apple.CoreSimulator.SimRuntime.iOS-${SIM_OS//./-}" restore
+  if xcrun simctl list runtimes available -j 2>/dev/null | jq -e --arg rt "$runtime" '.runtimes | any(.identifier == $rt)' >/dev/null; then
+    say "  the runtime iOS $SIM_OS is installed, the device is not: xcrun simctl create '$SIM_NAME' '$SIM_NAME' $runtime"
+    return
+  fi
+  restore=$(sed -n 's/.*`\(xcodebuild -downloadPlatform[^`]*\)`.*/\1/p' apple/Makefile.mk | head -n 1)
+  restore=${restore:-"xcodebuild -downloadPlatform iOS -buildVersion $SIM_OS -exportPath <empty dir> -architectureVariant arm64"}
+  say "  the runtime iOS $SIM_OS is not installed. Restore it (about 8 GB), then delete the export dir:"
+  say "    ${restore//27.0/$SIM_OS}"
+}
 
 # The artifact island spike (WebView islands in the demo screen): light and dark screenshots, then the WebKit memory for 1, 5 and
 # 10 islands. The screenshots count; the memory file is fail-soft (it says why when it could not measure).
@@ -140,30 +156,70 @@ artifact_spike() {
   xcrun simctl terminate "$udid" "$APP_BUNDLE" >/dev/null 2>&1 || true
 }
 
-# The screen tour: every tab and the pushed screens of the sample data, light and dark, one launch each. `-IrisStartTab` picks the
-# tab, `-IrisOpenURL iris://memo/<id>` pushes a conversation or a memo's detail (fakes only).
+# The screen tour, in German like the owner's phone: every tab, History in its three scopes, the recording screen, the composer with
+# its keyboard, the filter sheet, Agents and Settings scrolled to their end, and the pushed screens of the sample data, light and
+# dark, one launch each. `-IrisStartTab` picks the tab, `-IrisHistoryScope` History's switch, `-IrisOpen take|composer|filters` a screen
+# over History, `-IrisOpenURL iris://memo/<id>` pushes a conversation or a memo's detail (fakes only). `@scroll` swipes the screen up
+# until it ends (scripts/mbm; the UI tree is kept beside the picture).
 IOS_TOUR=(
-  "history:"
+  "history-all:-IrisHistoryScope all"
+  "history-chats:-IrisHistoryScope chats"
+  "history-transcripts:-IrisHistoryScope transcripts"
   "agents:-IrisStartTab agents"
+  "agents-end:-IrisStartTab agents @scroll"
   "agents-empty:-IrisStartTab agents -IrisFakeNoAgents"
   "settings:-IrisStartTab settings"
+  "settings-end:-IrisStartTab settings @scroll"
+  "recording:-IrisOpen take"
+  "composer:-IrisOpen composer"
+  "filters:-IrisOpen filters"
   "chat:-IrisOpenURL iris://memo/c1a0b7d2-4e61-4f38-9a15-3d8e6b2f7c40"
   "hermes:-IrisOpenURL iris://memo/d2b1c8e3-5f72-4a49-8b26-4e9f7c3a8d51"
   "transcript:-IrisOpenURL iris://memo/e8b3d2f0-4a17-4c59-8d60-1b7f3a9e5c24"
   "note:-IrisOpenURL iris://memo/a9d2e6c4-1f38-4b70-9c85-2e4a7d0b3f61"
 )
+# Swipes the open screen up until it ends: four long swipes within its first scroll view. A swipe drops the UI snapshot its refs belong
+# to, so each one reads the tree again; every tree and answer is kept in the file.
+scroll_to_end() { # <udid> <file>
+  local snapshot ref swipe
+  : >"$2"
+  for swipe in 1 2 3 4; do
+    ref=""
+    for _ in 1 2 3; do
+      snapshot=$(scripts/mbm ui-automation snapshot-ui --simulator-id "$1" 2>&1)
+      echo "$snapshot" >>"$2"
+      ref=$(awk -F'|' '/^Scroll \(/ { on = 1; next } on && $2 == "swipe" && $3 == "scroll-view" { gsub(/ /, "", $1); print $1; exit }' <<<"$snapshot")
+      [[ -n "$ref" ]] && break
+      sleep 3
+    done
+    [[ -n "$ref" ]] || return 1
+    scripts/mbm ui-automation swipe --simulator-id "$1" --within-element-ref "$ref" --direction up --distance 0.9 --post-delay 1 >>"$2" 2>&1 || return 1
+  done
+}
+# The simulator is still booted (the host's memory pressure can shut it down mid-run: every later step would wait out its sleep for nothing).
+sim_is_up() { xcrun simctl list devices booted | grep -q "$udid"; }
 ios_tour() {
   local entry name args appearance
   mkdir -p "$out/ios/tour"
+  # The keyboard's first-use tip (swipe typing, "Continue") would cover the composer's first picture.
+  xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true >/dev/null 2>&1 || true
+  xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences KeyboardContinuousPathEnabled -bool false >/dev/null 2>&1 || true
   for appearance in light dark; do
     xcrun simctl ui "$udid" appearance "$appearance" >/dev/null 2>&1 || true
     for entry in "${IOS_TOUR[@]}"; do
       name=${entry%%:*}
       args=${entry#*:}
+      sim_is_up || { fail "ios: the simulator is no longer booted, the tour stops before $name-$appearance"; return; }
+      local scroll=0
+      [[ "$args" == *@scroll* ]] && { scroll=1; args=${args//@scroll/}; }
       xcrun simctl terminate "$udid" "$APP_BUNDLE" >/dev/null 2>&1 || true
       # shellcheck disable=SC2086
-      xcrun simctl launch "$udid" "$APP_BUNDLE" -IrisFakeCapture -AppleLanguages "(en)" -AppleLocale en_US $args >>"$out/ios/tour/launch.txt" 2>&1 || true
+      xcrun simctl launch "$udid" "$APP_BUNDLE" -IrisFakeCapture -AppleLanguages "(de)" -AppleLocale de_DE $args >>"$out/ios/tour/launch.txt" 2>&1 || true
       sleep 7
+      if ((scroll)); then
+        scroll_to_end "$udid" "$out/ios/tour/$name-$appearance.ui.txt" || fail "ios: tour $name-$appearance did not scroll (see ios/tour/$name-$appearance.ui.txt)"
+        sleep 1
+      fi
       xcrun simctl io "$udid" screenshot "$out/ios/tour/$name-$appearance.png" >/dev/null 2>&1
       [[ -s "$out/ios/tour/$name-$appearance.png" ]] || fail "ios: tour $name-$appearance.png missing"
     done
@@ -172,10 +228,33 @@ ios_tour() {
   xcrun simctl terminate "$udid" "$APP_BUNDLE" >/dev/null 2>&1 || true
 }
 
+# One picture of every picture of a device: the tiles carry the file name. Fail-soft: it is for the reader, the check is the next step.
+contact_sheet() { # <sheet.png> <tile geometry> <columns> <directory>...
+  local sheet=$1 geometry=$2 columns=$3 dir
+  shift 3
+  local files=()
+  for dir in "$@"; do files+=("$dir"/*.png); done
+  command -v magick >/dev/null 2>&1 || { say "contact sheet $sheet skipped: ImageMagick (magick) not found"; return; }
+  magick montage -label '%t' "${files[@]}" -tile "${columns}x" -geometry "$geometry+6+6" -background '#1c1c1e' -fill white -pointsize 13 "$sheet" >/dev/null 2>&1 ||
+    true
+  [[ -s "$sheet" ]] || say "contact sheet $sheet not written"
+}
+
+# The pictures that exist must show something: none of one colour, none identical to another of its directory (a screen that did not
+# change, a window the host did not draw). Every failure names its file.
+check_pictures() { # <directory>...
+  local result line
+  command -v bun >/dev/null 2>&1 || { fail "pictures: bun not found, the pictures are not checked"; return; }
+  result=$(bun scripts/proof-pictures.ts "$@" 2>&1) && return
+  [[ -n "$result" ]] || fail "pictures: the check failed without a word"
+  while IFS= read -r line; do [[ -n "$line" ]] && fail "pictures: ${line#FAIL: }"; done <<<"$result"
+}
+
 # --- 2. iOS
 if [[ "${PROOF_IOS:-1}" != 0 ]]; then
   if [[ -z "$udid" ]]; then
     fail "no simulator '$SIM_NAME' on iOS $SIM_OS (xcrun simctl list devices available)"
+    runtime_hint
   else
     phase ios-boot
     xcrun simctl erase "$udid" >/dev/null 2>&1 || true
@@ -245,7 +324,17 @@ if [[ "${PROOF_MAC:-1}" != 0 ]]; then
   fi
 fi
 
-# --- 4. leave nothing behind, report
+# --- 4. look at what was written, leave nothing behind, report
+phase pictures
+if [[ -d "$out/ios/tour" ]]; then
+  check_pictures "$out/ios" "$out/ios/tour"
+  contact_sheet "$out/contact-ios.png" 200x432 12 "$out/ios" "$out/ios/tour"
+fi
+if [[ -d "$out/mac" ]] && compgen -G "$out/mac/*.png" >/dev/null; then
+  check_pictures "$out/mac" "$out/mac-de"
+  contact_sheet "$out/contact-mac.png" 260x210 10 "$out/mac"
+  contact_sheet "$out/contact-mac-de.png" 260x210 10 "$out/mac-de"
+fi
 xcrun simctl shutdown all >/dev/null 2>&1 || true
 booted=$(xcrun simctl list devices booted | grep -c Booted || true)
 ((booted == 0)) || fail "$booted simulator(s) still booted"
@@ -254,6 +343,7 @@ say "load (host-wide 1-minute average, budget < 40): start $(awk 'NR == 1 {print
 awk '{ if (!($1 in p) || $2 > p[$1]) p[$1] = $2; if (!($1 in o)) { o[$1] = ++n; k[n] = $1 } } END { for (i = 1; i <= n; i++) printf "  %s %s\n", k[i], p[k[i]] }' "$loadlog" | tee -a "$report"
 say "artifacts:"
 find "$out" -name '*.png' -o -name '*.txt' | sort | sed 's/^/  /' | tee -a "$report"
+say "contact sheets: $(ls "$out"/contact-*.png 2>/dev/null | tr '\n' ' ')"
 if ((failures > 0)); then
   say "proof-apple: $failures failure(s)"
   exit 1

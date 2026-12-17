@@ -43,6 +43,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
   let opensOnSettings: Bool
   /// `-IrisStartTab agents|settings` (fakes only, the proof run's screen tour): the tab the app opens on instead of History.
   let launchSection: RootView.Section?
+  /// `-IrisOpen take|composer|filters` (fakes only, the proof run's screen tour): the screen the app opens on over History.
+  let launchScreen: RootView.LaunchScreen?
   let fakeCapture: FakeCapture?
   let history: HistoryModel
   let stats: StatsModel
@@ -118,6 +120,9 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       launchSection = arguments.firstIndex(of: "-IrisStartTab")
         .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
         .flatMap { ["agents": RootView.Section.agents, "settings": .settings][$0] }
+      launchScreen = arguments.firstIndex(of: "-IrisOpen")
+        .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+        .flatMap(RootView.LaunchScreen.init(rawValue:))
       launchLink = arguments.firstIndex(of: "-IrisOpenURL")
         .flatMap { arguments.indices.contains($0 + 1) ? URL(string: arguments[$0 + 1]) : nil }
         .flatMap { ConversationLink(url: $0) }
@@ -183,6 +188,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       mode = .production
       opensOnSettings = saved == nil
       launchSection = nil
+      launchScreen = nil
       api = client
       let presetStore = PresetStore(client: client, cache: UserDefaultsPresetCache())
       presets = presetStore

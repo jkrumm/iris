@@ -16,6 +16,8 @@ struct HistoryView: View {
   let makeDetail: (Memo) -> MemoDetailModel
   /// Builds the model of a conversation screen.
   let makeThread: (Memo) -> ThreadModel
+  /// Opens the filter sheet once at launch (`-IrisOpen filters`, the proof run's screen tour).
+  var opensFilters = false
   /// The mockup's row: 12 pt above and below, 20 pt screen margin on both sides (`history.html` `.row`).
   private static let rowInsets = EdgeInsets(
     top: Theme.Spacing.rowVertical, leading: Theme.Spacing.screenMargin, bottom: Theme.Spacing.rowVertical,
@@ -23,6 +25,7 @@ struct HistoryView: View {
   /// The day header draws its own margin: its solid backing has to reach both screen edges.
   private static let headerInsets = EdgeInsets()
   @State private var showingFilters = false
+  @State private var openedFiltersAtLaunch = false
   /// The search field has the keyboard.
   @State private var isSearchEditing = false
 
@@ -104,6 +107,11 @@ struct HistoryView: View {
         .presentationDragIndicator(.visible)
       }
       .refreshable { await model.load(fromTop: true) }
+      .task {
+        guard opensFilters, !openedFiltersAtLaunch else { return }
+        openedFiltersAtLaunch = true
+        showingFilters = true
+      }
       .task(id: model.filters) {
         // Typing restarts this task, so only the last keystroke of a burst reaches the server.
         if !model.filters.searchText.isEmpty {

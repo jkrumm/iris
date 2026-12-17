@@ -26,10 +26,10 @@
         window.contentView = NSHostingView(rootView: ArtifactIslandDemo(islands: 1))
         window.appearance = NSAppearance(named: .aqua)
         try? await Task.sleep(for: Self.islandSettle)
-        await writeWithWebContent(window, as: "artifact-island")
+        await write(window, as: "artifact-island")
         window.appearance = NSAppearance(named: .darkAqua)
         try? await Task.sleep(for: Self.islandSettle)
-        await writeWithWebContent(window, as: "artifact-island-dark")
+        await write(window, as: "artifact-island-dark")
         window.contentView = original
         window.appearance = nil
         try? await Task.sleep(for: .seconds(2))
@@ -84,7 +84,7 @@
           window.appearance = NSAppearance(named: appearance)
           try? await Task.sleep(for: Self.islandSettle)
           // The content view itself, not the window server's picture: the latter came out blank for the viewer.
-          await writeWithWebContent(window, as: name + suffix, chrome: false)
+          await write(window, as: name + suffix, chrome: false)
         }
       }
       window.contentView = original
@@ -92,13 +92,25 @@
       try? await Task.sleep(for: .seconds(2))
     }
 
-    /// WebKit does not paint into a window it considers occluded (the mini's headless display), so the window server's picture of
-    /// the island is empty. The web view's own `takeSnapshot` renders on demand; it is laid over the web view for the capture.
-    private func writeWithWebContent(_ window: NSWindow, as name: String, chrome: Bool = true) async {
-      guard let content = window.contentView else { return }
+    /// WebKit does not paint into a window it considers occluded (the mini's headless display), so a picture of a window holds nothing of
+    /// its web content. The web view's own `takeSnapshot` renders on demand, once the page has loaded; it is laid over the web view for
+    /// the capture, and the caller removes it again.
+    func overlayWebContent(in window: NSWindow) async -> [NSImageView] {
+      guard let content = window.contentView else { return [] }
+      let webViews = Self.webViews(in: content)
+      guard !webViews.isEmpty else { return [] }
+      for _ in 0..<100 where webViews.contains(where: { $0.isLoading }) {
+        try? await Task.sleep(for: .milliseconds(100))
+      }
       var overlays: [NSImageView] = []
-      for web in Self.webViews(in: content) {
-        guard let image = try? await web.takeSnapshot(configuration: WKSnapshotConfiguration()) else { continue }
+      Self.artifactLogger.notice("web views in \(window.title, privacy: .public): \(webViews.count, privacy: .public)")
+      for web in webViews {
+        guard let image = try? await web.takeSnapshot(configuration: WKSnapshotConfiguration()) else {
+          Self.artifactLogger.error("a web view gave no snapshot")
+          continue
+        }
+        Self.artifactLogger.notice(
+          "web view snapshot \(image.size.width, privacy: .public) x \(image.size.height, privacy: .public)")
         let overlay = NSImageView(frame: content.convert(web.bounds, from: web))
         overlay.image = image
         overlay.imageScaling = .scaleAxesIndependently
@@ -106,8 +118,7 @@
         overlays.append(overlay)
       }
       try? await Task.sleep(for: .milliseconds(300))
-      write(window, as: name, chrome: chrome)
-      for overlay in overlays { overlay.removeFromSuperview() }
+      return overlays
     }
 
     private static func webViews(in view: NSView) -> [WKWebView] {

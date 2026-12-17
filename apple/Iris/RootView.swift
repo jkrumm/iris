@@ -36,9 +36,15 @@ struct RootView: View {
     case history, agents, settings
   }
 
+  /// A screen the app opens on at launch (`-IrisOpen take|composer|filters`, fakes only: the proof run's screen tour).
+  enum LaunchScreen: String {
+    case take, composer, filters
+  }
+
   @State private var selection: Section
   /// The composer the record row's Text button opens.
   @State private var composer: ComposerRequest?
+  private let launchScreen: LaunchScreen?
   /// The screens pushed on History's stack.
   @State private var historyPath: [Memo] = []
 
@@ -49,7 +55,8 @@ struct RootView: View {
     settings: SettingsModel,
     diagnostics: DiagnosticsModel, micRules: MicRulesModel, spokenReplies: SpokenReplies,
     connectionForm: ConnectionModel? = nil, startsOnSettings: Bool = false, startsOn: Section? = nil,
-    makeDetail: @escaping (Memo) -> MemoDetailModel, makeComposer: @escaping (ComposerRequest) -> ComposerModel,
+    opens: LaunchScreen? = nil, makeDetail: @escaping (Memo) -> MemoDetailModel,
+    makeComposer: @escaping (ComposerRequest) -> ComposerModel,
     makeThread: @escaping (Memo) -> ThreadModel, router: ConversationRouter, presence: ConversationPresence,
     startReplyByVoice: @escaping (String) -> Void = { _ in }, fetchMemo: @escaping (String) async throws -> Memo,
     whatsNew: WhatsNewPresenter? = nil
@@ -76,6 +83,8 @@ struct RootView: View {
     self.fetchMemo = fetchMemo
     self.whatsNew = whatsNew
     _selection = State(initialValue: startsOn ?? (startsOnSettings ? .settings : .history))
+    launchScreen = opens
+    _composer = State(initialValue: opens == .composer ? ComposerRequest() : nil)
   }
 
   var body: some View {
@@ -83,7 +92,8 @@ struct RootView: View {
       Tab(String(localized: "History", comment: "Tab title"), systemImage: "clock", value: Section.history) {
         HistoryView(
           model: history, path: $historyPath, isConfigured: isConfigured, onConnect: { selection = .settings },
-          onCompose: openComposer, makeDetail: makeDetail, makeThread: makeThread)
+          onCompose: openComposer, makeDetail: makeDetail, makeThread: makeThread,
+          opensFilters: launchScreen == .filters)
       }
       Tab(String(localized: "Agents", comment: "Tab title"), systemImage: "bubble.left.fill", value: Section.agents) {
         AgentsView(
@@ -121,6 +131,12 @@ struct RootView: View {
       Text(verbatim: take.failure ?? "")
     }
     .task { await take.run() }
+    .task {
+      guard launchScreen == .take else { return }
+      // The take loop and the fake server's seed are started by the tasks above and the root's; the take opens on the full screen.
+      try? await Task.sleep(for: .seconds(1))
+      await take.start()
+    }
     .modifier(WhatsNewModifier(presenter: whatsNew, isCalm: { isCalmForWhatsNew }))
     // A link, a notification or the Live Activity wants a conversation. A running take is left alone; the composer sheet goes.
     .task(id: router.pending?.id) { await openPendingConversation() }

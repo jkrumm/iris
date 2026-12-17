@@ -44,7 +44,7 @@ struct IrisApp: App {
       settings: root.settings,
       diagnostics: root.diagnostics, micRules: root.micRules, spokenReplies: root.spokenReplies,
       connectionForm: root.connectionForm, startsOnSettings: root.opensOnSettings, startsOn: root.launchSection,
-      makeDetail: root.detailModel(for:), makeComposer: root.composerModel(for:),
+      opens: root.launchScreen, makeDetail: root.detailModel(for:), makeComposer: root.composerModel(for:),
       makeThread: root.threadModel(for:), router: root.router, presence: root.presence,
       startReplyByVoice: { threadID in Task { await root.startReplyByVoice(threadID: threadID) } },
       fetchMemo: root.fetchMemo(id:), whatsNew: root.whatsNew

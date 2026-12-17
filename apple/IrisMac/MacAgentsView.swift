@@ -9,7 +9,7 @@ struct MacAgentsView: View {
   let root: MacCompositionRoot
 
   @Environment(\.locale) private var locale
-  @State private var islands = ArtifactIslandBudget()
+  @State private var islands: ArtifactIslandBudget
   @State private var focusedID: String?
   @State private var showsDone = false
   @State private var isWide = false
@@ -18,6 +18,12 @@ struct MacAgentsView: View {
 
   enum Screen: Hashable {
     case artifacts
+  }
+
+  /// `islands` is the pins' live-island budget; the snapshot run passes its own to mark the pins on screen (a host with no display never reports it).
+  init(root: MacCompositionRoot, islands: ArtifactIslandBudget = ArtifactIslandBudget()) {
+    self.root = root
+    _islands = State(initialValue: islands)
   }
 
   private var model: AgentsModel { root.agents }

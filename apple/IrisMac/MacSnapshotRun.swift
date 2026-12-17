@@ -63,8 +63,7 @@
         return
       }
       try? await Task.sleep(for: .seconds(4))
-      write(windowTitled: Self.panelTitle, as: "menu", chrome: false)
-      await writeDark(windowTitled: Self.panelTitle, as: "menu-dark", chrome: false)
+      await writeMenuPictures()
       await writeMainWindow()
       await writeSettings()
       await writeOnboarding()
@@ -108,6 +107,24 @@
       NSApp.terminate(nil)
     }
 
+    /// The popover's content in a window of ours, light and dark. The panel window keeps the first appearance it was drawn in (a later
+    /// switch never reached its picture: `menu` and `menu-dark` were the same file), a fresh host is drawn in the one it is given.
+    private func writeMenuPictures() async {
+      for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
+        let host = NSHostingView(rootView: MacMenuPanel(root: root))
+        host.appearance = NSAppearance(named: appearance)
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let window = Self.standaloneWindow(
+          contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView = host
+        window.orderFrontRegardless()
+        try? await Task.sleep(for: .seconds(2))
+        await write(window, as: "menu\(suffix)", chrome: false)
+        window.close()
+      }
+    }
+
     /// The main window with a memo that has a reply and a chat thread selected.
     private func writeMainWindow() async {
       root.show(replyMemoID, source: "snapshot")
@@ -126,16 +143,16 @@
       await writeDetails(memoID: replyMemoID, names: [("window-details", .aqua), ("window-details-dark", .darkAqua)])
       root.selectedMemoID = threadMemoID
       try? await Task.sleep(for: .seconds(2))
-      write(windowTitled: Self.mainTitle, as: "window-thread")
+      await write(windowTitled: Self.mainTitle, as: "window-thread")
       // The diagram of the first answer has been fetched by now.
       try? await Task.sleep(for: .seconds(2))
-      write(windowTitled: Self.mainTitle, as: "window-chat-mermaid")
+      await write(windowTitled: Self.mainTitle, as: "window-chat-mermaid")
       // The conversation: Previous and Next between its answers.
       await writeDetails(memoID: threadMemoID, names: [("window-details-thread", .aqua)])
       // A turn in flight: the pending bubble with the pipeline's dashes.
       root.selectedMemoID = SampleData.hermesFollowUpID
       try? await Task.sleep(for: .seconds(2))
-      write(windowTitled: Self.mainTitle, as: "window-running")
+      await write(windowTitled: Self.mainTitle, as: "window-running")
       await writeStreaming(memoID: SampleData.hermesFollowUpID)
       // A thread that cannot be read: its own reply and transcript show, with the reason (another memo in between drops the cached model).
       root.selectedMemoID = replyMemoID
@@ -143,11 +160,11 @@
       await root.fakeAPI?.enqueueFailure(.transport(.notConnectedToInternet), for: .thread)
       root.selectedMemoID = threadMemoID
       try? await Task.sleep(for: .seconds(2))
-      write(windowTitled: Self.mainTitle, as: "window-thread-failed")
+      await write(windowTitled: Self.mainTitle, as: "window-thread-failed")
       // A transcript continued with a second recording: one document of both parts.
       root.selectedMemoID = SampleData.transcriptThreadID
       try? await Task.sleep(for: .seconds(3))
-      write(windowTitled: Self.mainTitle, as: "window-transcript")
+      await write(windowTitled: Self.mainTitle, as: "window-transcript")
       await writeTranscriptPane()
       // The transcript memo's Details at desktop density, light and dark.
       await writeDetails(
@@ -162,7 +179,7 @@
       await writeDeleteDialog()
       root.scope = .threads
       try? await Task.sleep(for: .seconds(2))
-      write(windowTitled: Self.mainTitle, as: "window-filtered")
+      await write(windowTitled: Self.mainTitle, as: "window-filtered")
       root.scope = .all
       await writeTranscribeAndFilter()
       await writeNewMemo()
@@ -181,13 +198,13 @@
       await root.fakeAPI?.enqueueFailure(.transport(.notConnectedToInternet), for: .listMemos)
       await root.history.load()
       try? await Task.sleep(for: .seconds(1))
-      write(windowTitled: Self.mainTitle, as: "window-unreachable")
+      await write(windowTitled: Self.mainTitle, as: "window-unreachable")
       await writeSidebar(as: "sidebar-unreachable")
       await root.history.load()
       try? await Task.sleep(for: .seconds(1))
       updateEngine?.status = .available(version: "0.3.2", build: "820")
       try? await Task.sleep(for: .seconds(1))
-      write(windowTitled: Self.mainTitle, as: "window-update")
+      await write(windowTitled: Self.mainTitle, as: "window-update")
       updateEngine?.status = .upToDate
     }
 
@@ -218,7 +235,7 @@
       window.contentView = host
       window.orderFrontRegardless()
       try? await Task.sleep(for: .seconds(1))
-      write(window, as: "speaker-menu", chrome: false)
+      await write(window, as: "speaker-menu", chrome: false)
       window.close()
     }
 
@@ -252,7 +269,7 @@
           window.contentView = host
           window.orderFrontRegardless()
           try? await Task.sleep(for: .seconds(1))
-          write(window, as: "window-toolbar-detail-\(kind)\(suffix)", chrome: false)
+          await write(window, as: "window-toolbar-detail-\(kind)\(suffix)", chrome: false)
           window.close()
         }
       }
@@ -297,7 +314,7 @@
           window.contentView = host
           window.orderFrontRegardless()
           try? await Task.sleep(for: .seconds(0.5))
-          write(window, as: "tooltip-\(name)\(suffix)", chrome: false)
+          await write(window, as: "tooltip-\(name)\(suffix)", chrome: false)
           window.close()
         }
       }
@@ -322,7 +339,7 @@
         window.contentView = host
         window.orderFrontRegardless()
         try? await Task.sleep(for: .seconds(2))
-        write(window, as: "window-transcript-pane\(suffix)", chrome: false)
+        await write(window, as: "window-transcript-pane\(suffix)", chrome: false)
         window.close()
       }
     }
@@ -341,7 +358,7 @@
       window.contentView = host
       window.orderFrontRegardless()
       try? await Task.sleep(for: .seconds(1))
-      write(window, as: name)
+      await write(window, as: name)
       window.close()
     }
 
@@ -372,7 +389,7 @@
         window.contentView = host
         window.orderFrontRegardless()
         try? await Task.sleep(for: .seconds(2))
-        write(window, as: "window-shell\(suffix)", chrome: false)
+        await write(window, as: "window-shell\(suffix)", chrome: false)
         window.close()
       }
     }
@@ -401,7 +418,7 @@
         // The whole reply is the longer silent clip, so it still plays when the picture is taken.
         player.start(memo.id, .reply(.full), request: root.mediaSource.speech(for: memo, variant: .full))
         try? await Task.sleep(for: .seconds(2))
-        write(window, as: "window-conversation\(suffix)", chrome: false)
+        await write(window, as: "window-conversation\(suffix)", chrome: false)
         player.stop()
         window.close()
       }
@@ -436,7 +453,7 @@
           window.contentView = host
           window.orderFrontRegardless()
           try? await Task.sleep(for: .seconds(1))
-          write(window, as: "window-toolbar-\(recording ? "stop" : "transcribe")\(suffix)", chrome: false)
+          await write(window, as: "window-toolbar-\(recording ? "stop" : "transcribe")\(suffix)", chrome: false)
           window.close()
         }
       }
@@ -446,7 +463,7 @@
         try? await Task.sleep(for: .seconds(1))
         await writeSidebar(as: "sidebar-filtered", appearance: .aqua)
         await writeSidebar(as: "sidebar-filtered-dark", appearance: .darkAqua)
-        write(windowTitled: Self.mainTitle, as: "window-filter-active")
+        await write(windowTitled: Self.mainTitle, as: "window-filter-active")
         root.clearKindAndStateFilter()
       }
     }
@@ -472,7 +489,7 @@
         window.appearance = NSAppearance(named: appearance)
         window.orderFrontRegardless()
         try? await Task.sleep(for: .seconds(1))
-        write(window, as: name, chrome: false)
+        await write(window, as: name, chrome: false)
         window.close()
       }
     }
@@ -492,9 +509,9 @@
       // The sheet is a window of its own: its picture, else the parent's rectangle.
       Self.logger.notice("delete dialog sheet attached: \(window.attachedSheet != nil, privacy: .public)")
       if let sheet = window.attachedSheet {
-        write(sheet, as: "window-delete-dialog")
+        await write(sheet, as: "window-delete-dialog")
       } else {
-        write(window, as: "window-delete-dialog", sheet: true)
+        await write(window, as: "window-delete-dialog", sheet: true)
       }
       root.deleteRequest = nil
       try? await Task.sleep(for: .seconds(1))
@@ -505,17 +522,17 @@
     private func writeNewMemo() async {
       root.newMemo()
       try? await Task.sleep(for: .seconds(1))
-      write(windowTitled: Self.mainTitle, as: "window-new")
+      await write(windowTitled: Self.mainTitle, as: "window-new")
       let composer = root.composer(for: nil)
       // l10n:ignore sample text typed into the field
       composer.text = "Draft a short status update for the Friday release."
       try? await Task.sleep(for: .seconds(1))
-      write(windowTitled: Self.mainTitle, as: "window-composer")
+      await write(windowTitled: Self.mainTitle, as: "window-composer")
       await root.sendTyped(composer, mode: .hermes)
       try? await Task.sleep(for: .seconds(1.6))
-      write(windowTitled: Self.mainTitle, as: "window-sent")
+      await write(windowTitled: Self.mainTitle, as: "window-sent")
       try? await Task.sleep(for: .seconds(2.4))
-      write(windowTitled: Self.mainTitle, as: "window-answered")
+      await write(windowTitled: Self.mainTitle, as: "window-answered")
     }
 
     /// The running turn of the open conversation as the event stream fills it: the steps Hermes takes (one done, one running, a line
@@ -538,7 +555,7 @@
       // l10n:ignore sample step of a running turn
       fake.emit(step(3, "terminal", "started", "reports list", detail: "open reviews"))
       try? await Task.sleep(for: .seconds(1))
-      write(windowTitled: Self.mainTitle, as: "window-steps")
+      await write(windowTitled: Self.mainTitle, as: "window-steps")
       // l10n:ignore sample text of a streamed answer
       let pieces = [
         "The Friday release is on track. ", "Two reviews are still open and the migration ", "has run on staging.",
@@ -547,7 +564,7 @@
         fake.emit(.memoDelta(MemoDelta(id: memoID, attempt: 1, seq: offset + 1, text: piece)))
       }
       try? await Task.sleep(for: .seconds(1.5))
-      write(windowTitled: Self.mainTitle, as: "window-streaming")
+      await write(windowTitled: Self.mainTitle, as: "window-streaming")
     }
 
     /// A question typed into the popover's quick-ask line and sent: the answer streams in under the line. The fake pipeline holds
@@ -560,7 +577,7 @@
       for _ in 0..<300 where !isStreaming(root.quickAnswer) { try? await Task.sleep(for: .milliseconds(15)) }
       // The view catches up with the model on the next turn of the run loop.
       try? await Task.sleep(for: .milliseconds(60))
-      write(windowTitled: Self.panelTitle, as: "menu-ask", chrome: false)
+      await write(windowTitled: Self.panelTitle, as: "menu-ask", chrome: false)
     }
 
     /// The Agents view with the sample questions and pins, light and dark: the sidebar (Agents selected, with its count) and the wide
@@ -572,11 +589,12 @@
       root.scope = .agents
       let size = NSSize(width: 1320, height: Theme.Spacing.windowHeight)
       for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
+        let islands = ArtifactIslandBudget(maxLive: 10)
         let host = NSHostingView(
           rootView: HStack(spacing: 0) {
             MacSidebar(root: root).frame(width: Theme.Spacing.windowSidebarIdeal)
             Theme.Surface.hairline.frame(width: 1)
-            MacAgentsView(root: root)
+            MacAgentsView(root: root, islands: islands)
           }
           .tint(Theme.Accent.fill)
           .environment(\.replyImageStore, root.replyImages)
@@ -589,15 +607,23 @@
         window.appearance = NSAppearance(named: appearance)
         window.contentView = host
         window.orderFrontRegardless()
-        try? await Task.sleep(for: .seconds(2))
-        write(window, as: "agents\(suffix)", chrome: false)
+        // The pins sit in a scroll view, which reports nothing is on screen in a window the host does not show: a pin with no place
+        // in the budget stays an empty frame. They are marked on screen (again, a layout change reports once more), their pages load
+        // and render in their own process, and `write` snapshots them.
+        for _ in 0..<3 {
+          for pin in root.agents.visiblePins {
+            islands.setVisible("pin/\(pin.key)-\(Int(pin.updatedAt.timeIntervalSince1970))", true)
+          }
+          try? await Task.sleep(for: .seconds(2))
+        }
+        await write(window, as: "agents\(suffix)", chrome: false)
         window.close()
       }
       try? await Task.sleep(for: .seconds(1))
       // The quick answer of the earlier picture is done with: the popover goes back to its home, now with the open question.
       root.dismissQuickAnswer()
       try? await Task.sleep(for: .seconds(1))
-      write(windowTitled: Self.panelTitle, as: "menu-ask-open", chrome: false)
+      await write(windowTitled: Self.panelTitle, as: "menu-ask-open", chrome: false)
     }
 
     private func isStreaming(_ answer: MacMemoDetailModel?) -> Bool {
@@ -613,18 +639,18 @@
       root.connectionTest.test(urlText: root.connectionForm.urlText, tokenText: root.connectionForm.tokenText)
       await root.connectionTest.settled()
       try? await Task.sleep(for: .seconds(1))
-      writeSettingsWindow(as: "settings-connection")
+      await writeSettingsWindow(as: "settings-connection")
       await writeSettingsWindowDark(as: "settings-connection-dark")
       root.settingsTab = .recording
       try? await Task.sleep(for: .seconds(1))
-      writeSettingsWindow(as: "settings-recording")
+      await writeSettingsWindow(as: "settings-recording")
       root.settingsTab = .general
       updateEngine?.status = .upToDate
       try? await Task.sleep(for: .seconds(1))
-      writeSettingsWindow(as: "settings-general")
+      await writeSettingsWindow(as: "settings-general")
       updateEngine?.status = .available(version: "0.3.2", build: "820")
       try? await Task.sleep(for: .seconds(1))
-      writeSettingsWindow(as: "settings-general-update")
+      await writeSettingsWindow(as: "settings-general-update")
     }
 
     private func writeOnboarding() async {
@@ -633,7 +659,7 @@
       try? await Task.sleep(for: .seconds(2))
       await root.connectionTest.settled()
       try? await Task.sleep(for: .seconds(1))
-      write(windowTitled: Self.onboardingTitle, as: "onboarding")
+      await write(windowTitled: Self.onboardingTitle, as: "onboarding")
     }
 
     /// The real floating panel while a take records: the hotkey's path (`toggle`), a scripted level, the panel's own window.
@@ -645,7 +671,7 @@
         try? await Task.sleep(for: .milliseconds(40))
       }
       try? await Task.sleep(for: .seconds(1.5))
-      write(windowTitled: RecordingPanelController.title, as: name, chrome: false)
+      await write(windowTitled: RecordingPanelController.title, as: name, chrome: false)
       root.recording.cancel()
       await root.recording.settled()
     }
@@ -664,7 +690,7 @@
       window.contentView = hosting
       window.orderFrontRegardless()
       try? await Task.sleep(for: .seconds(1))
-      write(windowTitled: "Iris refused snapshot", as: "recording-refused", chrome: false)
+      await write(windowTitled: "Iris refused snapshot", as: "recording-refused", chrome: false)
       window.close()
     }
 
@@ -694,9 +720,9 @@
       return window
     }
 
-    private func writeSettingsWindow(as name: String) {
+    private func writeSettingsWindow(as name: String) async {
       guard let window = settingsWindow() else { return }
-      write(window, as: name)
+      await write(window, as: name)
     }
 
     /// The same window forced to the light appearance (a host in dark mode would draw its own, so the light picture is not left to it).
@@ -705,7 +731,7 @@
       let before = window.appearance
       window.appearance = NSAppearance(named: .aqua)
       try? await Task.sleep(for: .seconds(1))
-      write(window, as: name)
+      await write(window, as: name)
       window.appearance = before
       try? await Task.sleep(for: .milliseconds(500))
     }
@@ -720,7 +746,7 @@
       let before = window.appearance
       window.appearance = NSAppearance(named: .darkAqua)
       try? await Task.sleep(for: .seconds(2))
-      write(window, as: name, chrome: chrome)
+      await write(window, as: name, chrome: chrome)
       window.appearance = before
       try? await Task.sleep(for: .milliseconds(500))
     }
@@ -731,25 +757,41 @@
       window.center()
     }
 
-    private func write(windowTitled title: String, as name: String, chrome: Bool = true) {
+    private func write(windowTitled title: String, as name: String, chrome: Bool = true) async {
       guard let window = NSApp.windows.first(where: { $0.title == title && $0.isVisible }) else {
         Self.logger.error(
           "no visible window titled \(title, privacy: .public); windows: \(describeWindows(), privacy: .public)")
         return
       }
-      write(window, as: name, chrome: chrome)
+      await write(window, as: name, chrome: chrome)
     }
 
-    /// `chrome`: the whole window as the window server draws it (title bar, toolbar, materials), else the content view alone.
-    func write(_ window: NSWindow, as name: String, chrome: Bool = true, sheet: Bool = false) {
+    /// `chrome`: the whole window as the window server draws it (title bar, toolbar, materials), else the content view alone. A host with
+    /// no display often has the window server answer with one colour for a scene window: the content view is drawn instead then, so a
+    /// picture is never a blank. Web content (pins, artifact cards) is out of process and paints nothing into a bitmap: its own
+    /// snapshot is laid over each web view for the picture.
+    func write(_ window: NSWindow, as name: String, chrome: Bool = true, sheet: Bool = false) async {
+      let overlays = await overlayWebContent(in: window)
+      // A window behind another one is not composited: it is brought forward for its picture.
+      if !sheet, window.sheetParent == nil { window.orderFrontRegardless() }
       window.displayIfNeeded()
-      let rep: NSBitmapImageRep?
+      var rep: NSBitmapImageRep?
       if chrome, let image = Self.windowImage(window, includingSheet: sheet) {
-        rep = NSBitmapImageRep(cgImage: image)
-      } else {
-        rep = Self.contentBitmap(of: window)
+        let candidate = NSBitmapImageRep(cgImage: image)
+        if candidate.isSingleColor {
+          Self.logger.notice("\(name, privacy: .public): the window server's picture is one colour, drawing the view")
+        } else {
+          rep = candidate
+        }
       }
-      Self.logger.notice("\(window.title, privacy: .public): \(window.frame.debugDescription, privacy: .public)")
+      if rep == nil { rep = Self.contentBitmap(of: window) }
+      for overlay in overlays { overlay.removeFromSuperview() }
+      let occluded = !window.occlusionState.contains(.visible)
+      Self.logger.notice(
+        """
+        \(name, privacy: .public) from \(window.title, privacy: .public): \(window.frame.debugDescription, privacy: .public) \
+        occluded=\(occluded, privacy: .public) onScreen=\(window.screen != nil, privacy: .public)
+        """)
       guard let png = rep?.representation(using: .png, properties: [:]) else {
         Self.logger.error("\(name, privacy: .public) not encoded as PNG")
         return
@@ -805,6 +847,21 @@
       NSApp.windows.map {
         "\($0.title.isEmpty ? "-" : $0.title) visible=\($0.isVisible) \($0.frame.size.debugDescription)"
       }.joined(separator: ", ")
+    }
+  }
+
+  extension NSBitmapImageRep {
+    /// Every pixel equals the first one: a picture of nothing (the proof run fails on it).
+    fileprivate var isSingleColor: Bool {
+      guard let data = bitmapData else { return false }
+      let bytesPerPixel = max(bitsPerPixel / 8, 1)
+      for row in 0..<pixelsHigh {
+        let line = data + row * bytesPerRow
+        for pixel in 0..<pixelsWide {
+          for byte in 0..<bytesPerPixel where line[pixel * bytesPerPixel + byte] != data[byte] { return false }
+        }
+      }
+      return true
     }
   }
 #endif
