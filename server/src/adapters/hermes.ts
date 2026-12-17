@@ -16,7 +16,7 @@ import type {
   DeliveryProgress,
   Destination,
 } from "../ports/destination.js";
-import type { StoredImage } from "../ports/images.js";
+import { dataUrlOf, type StoredImage } from "../ports/images.js";
 import { fetchFailure, hangGuardFailure, httpFailure } from "../ports/transient.js";
 import { log } from "../telemetry/log.js";
 import { withSpan } from "../telemetry/trace.js";
@@ -76,9 +76,7 @@ export function chatMessage(params: { transcript: string; images: readonly Store
     { type: "text", text: transcript },
     ...images.map((image) => ({
       type: "image_url",
-      image_url: {
-        url: `data:${image.type};base64,${Buffer.from(image.bytes).toString("base64")}`,
-      },
+      image_url: { url: dataUrlOf(image) },
     })),
   ];
 }

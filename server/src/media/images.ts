@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { MemoError } from "../memo/errors.js";
 import type { Clock } from "../ports/clock.js";
-import type { ImageNormalizer, ImageStore, StoredImage } from "../ports/images.js";
+import {
+  dataUrlOf,
+  type ImageNormalizer,
+  type ImageStore,
+  type StoredImage,
+} from "../ports/images.js";
 import { log } from "../telemetry/log.js";
 import { createKeyedQueue } from "../memo/keyed-queue.js";
 import { imageIds, inlineImages, type DocFormat } from "./inline.js";
@@ -12,11 +17,6 @@ export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 /** The most bytes of pictures one Hermes turn carries, as `data:` URLs: the gateway refuses a request body over 10 MB. */
 export const MAX_TURN_IMAGE_BYTES = 8 * 1024 * 1024;
-
-/** The wire size of a stored copy as a `data:` URL. */
-export function dataUrlOf(image: StoredImage): string {
-  return `data:${image.type};base64,${Buffer.from(image.bytes).toString("base64")}`;
-}
 
 /** An image nothing refers to is deleted this long after it was uploaded. */
 export const UNREFERENCED_GRACE_MS = 24 * 60 * 60 * 1000;

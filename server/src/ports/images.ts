@@ -21,6 +21,11 @@ export interface ImageStore {
   remove(id: string): Promise<void>;
 }
 
+/** A stored copy as a `data:` URL: the one encoding of a picture on its way to Hermes, whose size the turn's cap is checked against. */
+export function dataUrlOf(image: StoredImage): string {
+  return `data:${image.type};base64,${Buffer.from(image.bytes).toString("base64")}`;
+}
+
 /** The normalised copy of an upload. */
 export interface NormalizedImage {
   type: ImageType;
