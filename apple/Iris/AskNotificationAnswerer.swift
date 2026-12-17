@@ -36,7 +36,7 @@ nonisolated enum AskNotice: Equatable {
     switch self {
     case .notSent:
       String(
-        localized: "Iris sends it as soon as the server can be reached.",
+        localized: "Iris sends it when you next open it and the server can be reached.",
         comment: "Body of the notice: the answer is kept")
     case .alreadyAnswered:
       String(

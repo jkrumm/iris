@@ -187,13 +187,13 @@
         }
       }
     },
-    "Iris sends it as soon as the server can be reached." : {
+    "Iris sends it when you next open it and the server can be reached." : {
       "comment" : "Body of the notice: the answer is kept",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Iris sendet sie, sobald der Server erreichbar ist."
+            "value" : "Iris sendet sie, wenn du Iris das nächste Mal öffnest und der Server erreichbar ist."
           }
         }
       }

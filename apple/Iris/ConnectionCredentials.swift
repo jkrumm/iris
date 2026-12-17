@@ -174,7 +174,8 @@ nonisolated struct KeychainDefaultsStorage: ConnectionStorage {
       throw KeychainError(status: update)
     }
     shared.set(url, forKey: urlKey)
-    UserDefaults.standard.removeObject(forKey: urlKey)
+    // The legacy key goes only when the group's defaults are a store of their own (else the line above just wrote it there).
+    if shared !== UserDefaults.standard { UserDefaults.standard.removeObject(forKey: urlKey) }
   }
 
   func clear() {
