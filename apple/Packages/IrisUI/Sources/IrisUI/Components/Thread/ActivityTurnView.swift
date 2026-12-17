@@ -65,7 +65,7 @@ public struct LiveStepsView: View {
       }
     }
     .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: digest)
-    .task(id: live.current?.title) { await announceCurrentStep() }
+    .task(id: live.current.map { "\($0.id)/\($0.title)" }) { await announceCurrentStep() }
   }
 
   private var header: some View {
