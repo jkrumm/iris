@@ -120,15 +120,21 @@ struct ActivityStepsTests {
   }
 
   @MainActor
-  @Test("a step already said is not said again by the next bubble; a new one waits out the pacing")
-  func announcer() {
-    let t = Date(timeIntervalSince1970: 100)
+  @Test(
+    "a step the last bubble just said is not said again; the same title in a later turn is; a new one waits out the pacing"
+  )
+  func announcer() async {
+    var clock = Date(timeIntervalSince1970: 100)
+    var said: [String] = []
     let announcer = StepAnnouncer()
-    #expect(announcer.wait(for: "Searching the web", now: t) == 0)
-    announcer.said("Searching the web", at: t)
-    #expect(announcer.wait(for: "Searching the web", now: t.addingTimeInterval(1)) == nil)
-    #expect(announcer.wait(for: "reports show", now: t.addingTimeInterval(1)) == 4)
-    #expect(announcer.wait(for: "reports show", now: t.addingTimeInterval(6)) == 0)
+    await announcer.announce("Searching the web", now: { clock }, post: { said.append($0) })
+    await announcer.announce("Searching the web", now: { clock }, post: { said.append($0) })
+    #expect(said == ["Searching the web"], "the next bubble shows the same step: said once")
+    #expect(announcer.wait(for: "reports show", now: clock.addingTimeInterval(1)) == 4)
+    clock = clock.addingTimeInterval(60)
+    await announcer.announce("Searching the web", now: { clock }, post: { said.append($0) })
+    #expect(
+      said == ["Searching the web", "Searching the web"], "a later turn's step with the same title is a new step")
   }
 
   @Test("VoiceOver hears a step at once the first time, then at most every five seconds")

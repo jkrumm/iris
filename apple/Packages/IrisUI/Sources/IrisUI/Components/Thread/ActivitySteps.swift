@@ -1,5 +1,6 @@
 import Foundation
 import IrisCore
+import SwiftUI
 
 /// One step of a turn as the thread draws it: the words are final (the app words a step whose server sent none).
 public struct ActivityStep: Equatable, Sendable, Identifiable {
@@ -182,14 +183,28 @@ public final class StepAnnouncer {
 
   public init() {}
 
-  /// How long to wait before saying `title`, or `nil` when it was the last thing said.
+  /// How long to wait before saying `title`, or `nil` when it is what was said a moment ago (the same step shown by the next
+  /// bubble). The same title in a later turn is a new step and is said.
   func wait(for title: String, now: Date) -> TimeInterval? {
-    guard title != lastTitle else { return nil }
+    if title == lastTitle, let lastAt, now.timeIntervalSince(lastAt) < AnnouncementPacing.interval { return nil }
     return AnnouncementPacing.delay(since: lastAt, now: now)
   }
 
   func said(_ title: String, at now: Date) {
     lastAt = now
     lastTitle = title
+  }
+
+  /// Tells `post` the step, but not sooner than the pacing allows. A step that comes meanwhile cancels the caller's task and the next
+  /// call waits out what is left, so the latest step is the one that is heard.
+  func announce(
+    _ title: String, now: () -> Date = Date.init,
+    post: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
+  ) async {
+    guard let wait = wait(for: title, now: now()) else { return }
+    if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+    guard !Task.isCancelled else { return }
+    said(title, at: now())
+    post(title)
   }
 }

@@ -87,12 +87,7 @@ public struct LiveStepsView: View {
   /// next one waits out what is left, so the latest step is the one that is heard.
   private func announceCurrentStep() async {
     guard let title = live.current?.title else { return }
-    let announcer = announcer ?? ownAnnouncer
-    guard let wait = announcer.wait(for: title, now: Date()) else { return }
-    if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-    guard !Task.isCancelled else { return }
-    announcer.said(title, at: Date())
-    AccessibilityNotification.Announcement(title).post()
+    await (announcer ?? ownAnnouncer).announce(title)
   }
 }
 
