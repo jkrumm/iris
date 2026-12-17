@@ -61,7 +61,7 @@ struct MacAgentsView: View {
     .environment(\.openArtifact, OpenArtifactAction { openWindow(id: MacWindowID.artifact, value: $0) })
     .task(id: root.agentsFocusRequest) {
       // A click on a banner names the ask to look at.
-      guard let id = root.agentsFocusID else { return }
+      guard let id = root.takeAgentsFocus() else { return }
       focus(id)
     }
     .task { keysFocused = true }

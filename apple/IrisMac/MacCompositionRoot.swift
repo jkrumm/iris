@@ -592,6 +592,12 @@ final class MacCompositionRoot {
   /// A question is open: the menu-bar icon carries a dot.
   var hasOpenAsk: Bool { agents.openCount > 0 }
 
+  /// The ask a clicked banner named, once: the Agents view takes it when it appears, so a later visit does not look at it again.
+  func takeAgentsFocus() -> String? {
+    defer { agentsFocusID = nil }
+    return agentsFocusID
+  }
+
   /// Opens (or raises) the main window on the Agents view; `askID` is the question to look at (a clicked banner).
   func showAgents(focus askID: String? = nil, source: String = "menu") {
     scope = .agents

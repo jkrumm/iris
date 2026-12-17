@@ -260,5 +260,7 @@ struct MacAgentsTests {
     let root = fakeRoot()
     root.answerFromNotification(askID: "ask-two", connection: root.notifier.connectionID, response: .open)
     #expect(root.scope == .agents && root.agentsFocusID == "ask-two" && root.agentsFocusRequest == 1)
+    #expect(root.takeAgentsFocus() == "ask-two")
+    #expect(root.takeAgentsFocus() == nil)
   }
 }

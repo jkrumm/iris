@@ -189,11 +189,13 @@ struct MacAskAnswerer {
 }
 
 /// `UNUserNotificationCenter` for ask banners. Each ask has a category of its own (`ASK.<id>`) because its buttons are its own
-/// options; the categories are registered with the system just before the banner is posted. An actor, so two asks posted
-/// together do not overwrite each other's categories.
+/// options; the categories are registered with the system just before the banner is posted. The actor owns the set of registered
+/// categories and hands it over whole with no await between changing and setting it, so two asks posted or withdrawn together
+/// never drop each other's category.
 actor UserAskNotificationPoster: AskNotificationPoster {
   static let askIDKey = "askID"
   private let logger = Logger(subsystem: "com.jkrumm.iris", category: "notifications")
+  private var categories: [String: UNNotificationCategory] = [:]
 
   private static func categoryID(_ askID: String) -> String { "\(AskNotification.category).\(askID)" }
 
@@ -211,10 +213,8 @@ actor UserAskNotificationPoster: AskNotificationPoster {
     let category = UNNotificationCategory(
       identifier: Self.categoryID(notification.askID), actions: notification.buttons.map(Self.action),
       intentIdentifiers: [], options: [])
-    var categories = await center.notificationCategories()
-    categories = categories.filter { $0.identifier != category.identifier }
-    categories.insert(category)
-    center.setNotificationCategories(categories)
+    categories[category.identifier] = category
+    center.setNotificationCategories(Set(categories.values))
     let content = UNMutableNotificationContent()
     content.title = notification.title
     content.body = notification.body
@@ -231,8 +231,8 @@ actor UserAskNotificationPoster: AskNotificationPoster {
     let center = UNUserNotificationCenter.current()
     center.removeDeliveredNotifications(withIdentifiers: [askID])
     center.removePendingNotificationRequests(withIdentifiers: [askID])
-    let remaining = await center.notificationCategories().filter { $0.identifier != Self.categoryID(askID) }
-    center.setNotificationCategories(remaining)
+    categories[Self.categoryID(askID)] = nil
+    center.setNotificationCategories(Set(categories.values))
   }
 
   func postNotice(_ notice: MacAskNotice, askID: String, connectionID: String) async {

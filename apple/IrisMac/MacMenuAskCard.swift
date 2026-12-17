@@ -50,7 +50,11 @@ struct MacMenuAskCard: View {
     let confirming = card.phase == .confirming(option: option.id)
     let sending = isSending(option, in: card.phase)
     return Button {
-      Task { await card.choose(option.id) }
+      Task {
+        await card.choose(option.id)
+        // The popover is no screen that stays: an answer given here does not wait folded in the Agents view.
+        card.endVisit()
+      }
     } label: {
       HStack(spacing: Theme.Spacing.sm) {
         Text(verbatim: confirming ? Self.confirmTitle : option.label)
