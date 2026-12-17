@@ -40,6 +40,38 @@ struct MacCompositionRootTests {
     #expect(root.history.memos.contains { $0.id == Self.finished })
   }
 
+  @Test("a refresh reads the lists again and keeps the selection and a draft")
+  func refreshKeepsSelectionAndDraft() async {
+    let root = fakeRoot()
+    root.begin()
+    #expect(await eventually { !root.history.memos.isEmpty })
+    root.windowDidAppear()
+    root.selectedMemoID = Self.finished
+    let draft = root.composer(for: nil)
+    draft.text = "half a sentence"
+    let before = root.history.loadsFinished
+
+    await root.refresh()
+
+    #expect(root.history.loadsFinished > before && !root.windowHistory.memos.isEmpty && !root.isRefreshing)
+    #expect(root.selectedMemoID == Self.finished)
+    #expect(root.composer(for: nil).text == "half a sentence")
+  }
+
+  @Test("the freshness line: nothing while live, the age while polled, Offline when unreachable")
+  func freshness() {
+    let now = Date(timeIntervalSince1970: 1_000)
+    let old = now.addingTimeInterval(-12)
+    func label(down: TimeInterval?, _ link: ServerLink) -> String? {
+      MacFreshness(downSince: down.map { now.addingTimeInterval(-$0) }, link: link, freshAsOf: old, now: now).label
+    }
+    #expect(label(down: nil, .live) == nil)
+    #expect(label(down: 5, .live) == "Updated 12 s ago")
+    #expect(label(down: 1, .unknown) == nil)
+    #expect(label(down: 0, .unreachable) == "Offline")
+    #expect(label(down: 5, .rejected) == nil)
+  }
+
   @Test("a row's Copy puts every part of a continued transcript on the pasteboard, not the first part's words alone")
   func rowCopyIsTheWholeTranscript() async {
     let root = fakeRoot()

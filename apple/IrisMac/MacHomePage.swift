@@ -4,7 +4,7 @@ import IrisUI
 import SwiftUI
 
 /// The popover's home (`mac.html` `.menu`): the title with the Hermes and Transcribe buttons, the quick-ask line (focused when the
-/// popover opens; its answer streams in below it), the newest memos, the menu lines and the connection line.
+/// popover opens; its answer streams in below it), the newest memos, the menu lines and the foot (connection line and refresh).
 struct MacHomePage: View {
   let root: MacCompositionRoot
   /// The mockup shows four rows; the newest five fit a popover.
@@ -61,10 +61,25 @@ struct MacHomePage: View {
         hint: "⌘Q"  // l10n:ignore key hint
       ) { NSApplication.shared.terminate(nil) }
       .keyboardShortcut("q")
-      MacConnectionLine(root: root)
+      footer
     }
     .padding(Theme.Spacing.menuInset)
     .accessibilityIdentifier("mac.home")
+  }
+
+  /// The connection line (only while not connected) with the refresh button and the freshness line at the right: the header has
+  /// no room for them beside the two take buttons.
+  private var footer: some View {
+    HStack(alignment: .bottom, spacing: 0) {
+      MacConnectionLine(root: root)
+      Spacer(minLength: 0)
+      MacRefreshControl(root: root)
+        .buttonStyle(.plain)
+        .foregroundStyle(Theme.Ink.muted)
+        .padding(.horizontal, Theme.Spacing.menuRowHorizontal)
+        .padding(.top, Theme.Spacing.menuFooterTop)
+        .padding(.bottom, Theme.Spacing.menuFooterBottom)
+    }
   }
 
   private var header: some View {

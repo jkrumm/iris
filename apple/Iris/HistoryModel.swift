@@ -20,6 +20,12 @@ final class HistoryModel {
   }
   /// When ``link`` was last set; Settings compares it with the time of its own probe, and the newer of the two wins.
   private(set) var linkObservedAt: Date?
+  /// The event stream's keeper: ``observeEvents()`` runs on it.
+  let feed: LiveFeed
+  /// When the first page was last read.
+  private(set) var loadedAt: Date?
+  /// When the server last told this list something: a page read or an event of the stream.
+  var freshAsOf: Date? { [loadedAt, feed.heardAt].compactMap(\.self).max() }
   var filters = HistoryFilters()
   /// Told the id of a memo when the server says it is result-ready (`memo.done`); the app speaks the reply from here.
   var onMemoDone: ((String) -> Void)?
@@ -100,8 +106,9 @@ final class HistoryModel {
   init(
     client: any APIClient, hiddenStore: any HiddenMemoStore = InMemoryHiddenMemoStore(),
     evictMedia: @escaping (String) -> Void = { _ in }, serverKey: (() -> String?)? = nil,
-    pasteboard: (any Pasteboard)? = nil
+    pasteboard: (any Pasteboard)? = nil, feed: LiveFeed? = nil
   ) {
+    self.feed = feed ?? LiveFeed()
     self.pasteboard = pasteboard
     self.client = client
     self.serverKey = serverKey ?? { (client as? ReconfigurableAPIClient)?.serverKey }
@@ -114,21 +121,32 @@ final class HistoryModel {
 
   // MARK: Loading
 
-  /// Loads the first page for the current filters. Pull to refresh, a filter change and an SSE reconnect all land here.
-  func load() async {
+  /// Loads the first page for the current filters. Pull to refresh, a filter change and an SSE reconnect all land here. A
+  /// reload of the same filters keeps the older pages already loaded, so the list does not shorten under the reader.
+  /// - Parameters:
+  ///   - quiet: A poll in the background: no spinner, no error toast, and nothing while a visible load runs.
+  ///   - fromTop: Drop the older pages too (pull to refresh).
+  func load(quiet: Bool = false, fromTop: Bool = false) async {
+    if quiet, isLoading { return }
     generation += 1
     let current = generation
     let requested = filters
     let server = serverKey()
     // Rows of the old server are not shown while the new one's first page is on its way.
     if loadedFilters != requested || loadedServer != server { reset() }
-    isLoading = true
+    if !quiet { isLoading = true }
     defer { if current == generation { isLoading = false } }
     do {
       let page = try await client.listMemos(requested.query())
       guard current == generation, server == serverKey() else { return }
-      items = page.items.filter { !hidden.contains($0.id) }
-      nextCursor = page.nextCursor
+      let fresh = page.items.filter { !hidden.contains($0.id) }
+      if fromTop {
+        items = fresh
+        nextCursor = page.nextCursor
+      } else {
+        merge(firstPage: fresh, cursor: page.nextCursor)
+      }
+      loadedAt = Date()
       loadedFilters = requested
       loadedServer = server
       loadFailed = false
@@ -144,8 +162,26 @@ final class HistoryModel {
       finishLoad(page: nil)
       loadFailed = true
       // Rows from before the failure stay on a plain refresh; the error state takes over when there are none.
-      if !memos.isEmpty { toast = HistoryToast(kind: .error, message: Self.loadFailedMessage) }
+      if !quiet, !memos.isEmpty { toast = HistoryToast(kind: .error, message: Self.loadFailedMessage) }
     }
+  }
+
+  /// The server's first page over the rows held: it replaces what it covers, and the rows older than its last one stay with
+  /// their cursor. A page that shares no row with the list (too much happened in between) replaces everything.
+  private func merge(firstPage fresh: [Memo], cursor: String?) {
+    let held = Set(items.map(\.id))
+    guard let cursor, let last = fresh.last, fresh.contains(where: { held.contains($0.id) }) else {
+      items = fresh
+      nextCursor = cursor
+      return
+    }
+    let listed = Set(fresh.map(\.id))
+    let threads = Set(fresh.compactMap(\.threadId))
+    let older = items.filter {
+      Self.isNewer(last, than: $0) && !listed.contains($0.id) && !($0.threadId.map(threads.contains) ?? false)
+    }
+    items = fresh + older
+    if older.isEmpty { nextCursor = cursor }
   }
 
   private func finishLoad(page: [Memo]?) {
@@ -217,10 +253,10 @@ final class HistoryModel {
     else { return }
     isLoadingMore = true
     defer { isLoadingMore = false }
-    let loading = generation
     do {
       let page = try await client.listMemos(paging.query(cursor: cursor))
-      guard loading == generation, server == serverKey() else { return }
+      // A reload that kept the cursor (a poll, a reconnect) leaves this page valid; one that replaced the list does not.
+      guard nextCursor == cursor, loadedFilters == paging, server == serverKey() else { return }
       let known = Set(memos.map(\.id))
       let fresh = page.items.filter { !known.contains($0.id) && !hidden.contains($0.id) }
       // A row of the list that stands for a conversation this page brings its own row of (an older turn opened from a banner and held
@@ -238,24 +274,31 @@ final class HistoryModel {
 
   // MARK: Live updates
 
-  /// Follows `GET /v1/events` until cancelled, reconnecting after a drop. The stream has no replay, so every
-  /// (re)connect refetches the list.
+  /// Follows `GET /v1/events` until cancelled, reconnecting after a drop (see ``LiveFeed``). The stream has no replay, so
+  /// every (re)connect refetches the list.
   func observeEvents() async {
-    while !Task.isCancelled {
-      do {
-        for try await event in client.events() {
-          link = .live
-          await handle(event)
-        }
-        // The server closed the stream: unknown until the next one says `ready`. A cancelled follow is the screen going away,
-        // which says nothing about the server.
-        if !Task.isCancelled { link = .unknown }
-      } catch {
-        if !Task.isCancelled { note(failure: error) }
-        logger.error("history events dropped: \(String(describing: error), privacy: .public)")
-      }
-      guard (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+    await feed.run(
+      events: { [client] in client.events() },
+      onEvent: { [weak self] event in
+        self?.link = .live
+        await self?.handle(event)
+      },
+      onDrop: { [weak self] error, wasLive in self?.streamDropped(error, wasLive: wasLive) })
+  }
+
+  /// Reconnects the event stream at once on each trigger (wake, network change, app active), until cancelled.
+  func reconnect(on triggers: AsyncStream<Void>) async {
+    for await _ in triggers { feed.reconnect() }
+  }
+
+  private func streamDropped(_ error: (any Error)?, wasLive: Bool) {
+    // The server closed the stream, or a live one went silent: unknown until the next one says `ready`.
+    guard let error, !(wasLive && (error as? APIError) == .transport(.timedOut)) else {
+      link = .unknown
+      return
     }
+    note(failure: error)
+    logger.error("history events dropped: \(String(describing: error), privacy: .public)")
   }
 
   /// A request failed: a 401 means the token is wrong, a transport failure (no answer at all) means the server cannot be
@@ -357,7 +400,7 @@ final class HistoryModel {
       // A conversation row's star is the thread's (any turn), which the memo alone cannot say: when the newest turn reads unstarred under
       // a starred row, the server's list decides (another device unstarred the thread, or an older turn holds the star).
       if let held = items.first(where: { $0.id == memo.id }), held.conversation != nil, held.favorite, !memo.favorite {
-        await load()
+        await reload(settling: memo)
         return
       }
       // A reply into a conversation the list does not hold a row of yet: the server knows its title and turns, the event does not.
@@ -367,7 +410,7 @@ final class HistoryModel {
       }
       // One turn deleted alone (a client with no `scope`) leaves its conversation's earlier turns without a row: the server's list decides.
       if memo.isDeleted, let held = items.first(where: { $0.id == memo.id }), (held.conversation?.turns ?? 0) > 1 {
-        await load()
+        await reload(settling: memo)
         return
       }
       place(memo)
@@ -383,6 +426,13 @@ final class HistoryModel {
     } catch {
       return
     }
+  }
+
+  /// For a change the event alone cannot settle: the server's first page decides. A conversation row older than that page is not
+  /// in it, so it takes what the memo says, and the pages already loaded stay.
+  private func reload(settling memo: Memo) async {
+    await load()
+    if let index = items.firstIndex(where: { $0.id == memo.id }), index >= HistoryFilters.pageSize { place(memo) }
   }
 
   // MARK: Actions

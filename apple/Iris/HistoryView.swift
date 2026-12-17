@@ -100,7 +100,7 @@ struct HistoryView: View {
         )
         .presentationDragIndicator(.visible)
       }
-      .refreshable { await model.load() }
+      .refreshable { await model.load(fromTop: true) }
       .task(id: model.filters) {
         // Typing restarts this task, so only the last keystroke of a burst reaches the server.
         if !model.filters.searchText.isEmpty {

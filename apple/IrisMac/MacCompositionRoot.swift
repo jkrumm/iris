@@ -90,6 +90,11 @@ final class MacCompositionRoot {
   var settingsTab = MacSettingsTab.connection
   /// Times the server came back after the stream had been down; an open detail reloads on each.
   private(set) var reconnects = 0
+  /// A refresh the user asked for is running.
+  private(set) var isRefreshing = false
+  /// Whether the popover or a window is on screen: nothing is polled for a list nobody sees (tests replace it).
+  @ObservationIgnored var isShowingUI: @MainActor () -> Bool = MacVisibility.isShowingUI
+  private var reconnecting: Task<Void, Never>?
 
   let notifier: MemoNotifier
   /// The floating recording panel's state machine, and the controller that shows the panel for it.
@@ -433,7 +438,50 @@ final class MacCompositionRoot {
     async let returns: Void = countReturns(of: streamReady)
     async let states: Void = followStates(of: memoStates)
     async let window: Void = followWindow(of: windowEvents)
-    _ = await (list, events, returns, states, window)
+    async let polling: Void = pollWhileDown(history.feed)
+    _ = await (list, events, returns, states, window, polling)
+  }
+
+  // MARK: Staying current
+
+  private func pollWhileDown(_ feed: LiveFeed) async {
+    await feed.pollWhileDown(
+      isVisible: { [weak self] in self?.isShowingUI() ?? false }, poll: { [weak self] in await self?.pollLists() })
+  }
+
+  /// The first page of both lists again, in the background, while the event stream is down.
+  func pollLists() async {
+    await history.load(quiet: true)
+    if isWindowOpen { await windowHistory.load(quiet: true) }
+  }
+
+  /// The refresh button and Command-R: the lists, the open conversation and the popover's quick answer are read again, and a
+  /// stream that is down reconnects at once. The selection, the scroll position and every draft stay.
+  func refresh() async {
+    guard !isRefreshing, isConfigured else { return }
+    isRefreshing = true
+    defer { isRefreshing = false }
+    if !history.feed.isLive { history.feed.reconnect() }
+    await history.load()
+    if isWindowOpen {
+      await windowHistory.load()
+      if let open = detailCache, open.memoID == selectedMemoID { await open.load() }
+    }
+    await quickAnswer?.load()
+  }
+
+  /// Production: wake from sleep, a network change and the app coming to the front reconnect the stream at once.
+  func installReconnectTriggers() {
+    guard mode == .production, reconnecting == nil else { return }
+    let triggers = ReconnectTriggers.stream(
+      notifications: [
+        (NotificationCenter.default, NSApplication.didBecomeActiveNotification),
+        (NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification),
+      ], paths: ReconnectTriggers.systemPaths())
+    // Owned by the root, which lives as long as the app. Reads `history` per trigger: the model of the current connection.
+    reconnecting = Task { [weak self] in
+      for await _ in triggers { self?.history.feed.reconnect() }
+    }
   }
 
   /// Every `ready` of the event stream after the first is the server coming back; an open detail reloads on it, and the

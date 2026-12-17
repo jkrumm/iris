@@ -351,7 +351,16 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       await stats.load()
     }
     await history.load()
+    // Coming to the front and a network change reconnect the event stream at once.
+    let triggers: AsyncStream<Void> =
+      mode == .production
+      ? ReconnectTriggers.stream(
+        notifications: [(NotificationCenter.default, UIApplication.didBecomeActiveNotification)],
+        paths: ReconnectTriggers.systemPaths())
+      : AsyncStream { $0.finish() }
+    async let reconnects: Void = history.reconnect(on: triggers)
     await history.observeEvents()
+    await reconnects
   }
 
   private var hasLoggedLaunch = false

@@ -44,6 +44,7 @@ struct MacMainWindow: View {
         .accessibilityIdentifier("mac.toolbar.new-memo")
       }
       ToolbarItem(placement: .navigation) { MacTranscribeButton(root: root).macToolbarInk() }
+      ToolbarItem(placement: .primaryAction) { MacRefreshControl(root: root).macToolbarInk() }
       if let updater = root.updater {
         ToolbarItem(placement: .primaryAction) { UpdateBadge(updater: updater) }
       }

@@ -41,6 +41,7 @@ struct IrisMacApp: App {
     let root = MacCompositionRoot(updateEngine: updateEngine)
     _root = State(initialValue: root)
     root.installNotificationClicks()
+    root.installReconnectTriggers()
     root.installHotkey()
     root.installLaunchDetection()
     root.startTelemetry()

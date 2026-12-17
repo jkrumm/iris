@@ -47,3 +47,30 @@ struct MacConnectionStatus: Equatable {
     self.tone = tone
   }
 }
+
+/// The quiet line beside the refresh button: nothing while the event stream is live, how old the list is while it is polled,
+/// "Offline" when the server cannot be reached. A rejected token is the connection line's to say.
+struct MacFreshness: Equatable {
+  /// A reconnect that takes a moment says nothing.
+  private static let quietFor: TimeInterval = 2
+
+  let label: String?
+
+  init(downSince: Date?, link: ServerLink, freshAsOf: Date?, now: Date) {
+    guard let downSince, link != .rejected else {
+      label = nil
+      return
+    }
+    if link == .unreachable {
+      label = String(localized: "Offline", comment: "Beside the refresh button: the server cannot be reached")
+      return
+    }
+    guard let freshAsOf, now.timeIntervalSince(downSince) >= Self.quietFor else {
+      label = nil
+      return
+    }
+    label = String(
+      localized: "Updated \(Int(now.timeIntervalSince(freshAsOf))) s ago",
+      comment: "Beside the refresh button while the list is polled; the argument is seconds")
+  }
+}

@@ -226,6 +226,39 @@ struct HistoryModelTests {
     #expect(Set(ids).count == ids.count)
   }
 
+  @Test("a reload keeps the older pages already loaded, and a quiet one that fails says nothing")
+  func reloadKeepsLoadedPages() async {
+    let page = HistoryFilters.pageSize
+    for index in 0..<page + 4 { await seed(MemoFactory.memo("m\(index)", age: Double(index + 1))) }
+    await model.load()
+    await model.loadMoreIfNeeded(current: model.items[page - 1])
+    await seed(MemoFactory.memo("new", age: 0))
+    await model.load(quiet: true)
+    #expect(ids.count == page + 5 && Set(ids).count == ids.count)
+    #expect(ids.first == "new" && ids.last == "m\(page + 3)")
+
+    await client.enqueueFailure(.transport(.notConnectedToInternet), for: .listMemos)
+    await model.load(quiet: true)
+    #expect(model.toast == nil && model.link == .unreachable)
+    #expect(ids.count == page + 5)
+  }
+
+  @Test("a conversation on an older page that lost its last turn elsewhere does not outlive the reload")
+  func changeBeyondTheFirstPage() async throws {
+    let page = HistoryFilters.pageSize
+    for index in 0..<page { await seed(MemoFactory.memo("m\(index)", age: Double(index + 1))) }
+    await seed(
+      MemoFactory.memo("a", age: Double(page + 20), threadId: "a"),
+      MemoFactory.memo("b", age: Double(page + 10), threadId: "a"))
+    await model.load()
+    await model.loadMoreIfNeeded(current: model.items[page - 1])
+    #expect(ids.last == "b")
+
+    _ = try await client.deleteMemo(id: "b")
+    await model.handle(event("b"))
+    #expect(!ids.contains("b") && ids.count == page)
+  }
+
   @Test("only the last row triggers the next page")
   func pagingTriggersOnTheLastRow() async {
     let page = HistoryFilters.pageSize

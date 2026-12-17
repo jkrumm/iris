@@ -1,6 +1,50 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Offline" : {
+      "comment" : "Beside the refresh button: the server cannot be reached",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline"
+          }
+        }
+      }
+    },
+    "Updated %lld s ago" : {
+      "comment" : "Beside the refresh button while the list is polled; the argument is seconds",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktualisiert vor %lld s"
+          }
+        }
+      }
+    },
+    "Reload the list and the open conversation" : {
+      "comment" : "Tooltip of the refresh button",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste und offenes Gespräch neu laden"
+          }
+        }
+      }
+    },
+    "Refresh" : {
+      "comment" : "The refresh button",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktualisieren"
+          }
+        }
+      }
+    },
     "Filter" : {
       "comment" : "Sidebar group: narrows the memo list by kind and state",
       "localizations" : {

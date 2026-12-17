@@ -8,11 +8,20 @@ public struct URLSessionAPIClient: APIClient {
   private let baseURL: URL
   private let bearerToken: String
   private let session: URLSession
+  private let silenceLimit: Duration
+  private let clock: any Clock<Duration>
 
-  public init(baseURL: URL, bearerToken: String, session: URLSession = URLSession(configuration: .ephemeral)) {
+  /// - Parameter silenceLimit: How long the event stream may say nothing before it is given up; the server sends a keepalive
+  ///   every 15 s.
+  public init(
+    baseURL: URL, bearerToken: String, session: URLSession = URLSession(configuration: .ephemeral),
+    silenceLimit: Duration = .seconds(25), clock: any Clock<Duration> = ContinuousClock()
+  ) {
     self.baseURL = baseURL
     self.bearerToken = bearerToken
     self.session = session
+    self.silenceLimit = silenceLimit
+    self.clock = clock
   }
 
   // MARK: APIClient
@@ -130,10 +139,13 @@ public struct URLSessionAPIClient: APIClient {
     } catch {
       return AsyncThrowingStream { $0.finish(throwing: error) }
     }
+    let (limit, clock) = (silenceLimit, clock)
     return AsyncThrowingStream { continuation in
       let task = Task {
         do {
-          try await Self.stream(request, on: session, into: continuation)
+          try await withSilenceLimit(limit, clock: clock) { touch in
+            try await Self.stream(request, on: session, into: continuation, touch: touch)
+          }
           continuation.finish()
         } catch {
           continuation.finish(throwing: Self.isCancellation(error) ? nil : Self.mapped(error))
@@ -200,9 +212,11 @@ public struct URLSessionAPIClient: APIClient {
   private static func stream(
     _ request: URLRequest,
     on session: URLSession,
-    into continuation: AsyncThrowingStream<ServerEvent, any Error>.Continuation
+    into continuation: AsyncThrowingStream<ServerEvent, any Error>.Continuation,
+    touch: @Sendable () -> Void
   ) async throws {
     let (bytes, response) = try await session.bytes(for: request)
+    touch()
     guard let http = response as? HTTPURLResponse else { throw APIError.transport(.badServerResponse) }
     guard (200..<300).contains(http.statusCode) else {
       var body = Data()
@@ -214,6 +228,7 @@ public struct URLSessionAPIClient: APIClient {
     }
     var parser = SSEParser()
     for try await byte in bytes {
+      touch()
       for sse in parser.feed(CollectionOfOne(byte)) {
         if let event = ServerEvent.decodeSkippingMalformed(sse) { continuation.yield(event) }
       }

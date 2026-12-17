@@ -23,6 +23,8 @@ struct StubResponse: Sendable {
   var headers: [String: String] = [:]
   /// Delivered one after another, so a body can arrive in pieces.
   var chunks: [Data] = []
+  /// The body never ends, like a stream that went half open.
+  var staysOpen = false
 
   static func json(_ status: Int = 200, fixture name: String) throws -> StubResponse {
     StubResponse(
@@ -108,7 +110,7 @@ final class StubURLProtocol: URLProtocol {
       else { throw URLError(.badServerResponse) }
       client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
       for chunk in stub.chunks { client?.urlProtocol(self, didLoad: chunk) }
-      client?.urlProtocolDidFinishLoading(self)
+      if !stub.staysOpen { client?.urlProtocolDidFinishLoading(self) }
     } catch {
       client?.urlProtocol(self, didFailWithError: error)
     }

@@ -1,0 +1,3 @@
+kind: Fixed
+body: The memo list stays current after sleep or a network change, and on the Mac a refresh button (Command-R) shows when the list is being polled or the server is offline.
+time: 2026-12-17T00:15:34.131398+01:00
