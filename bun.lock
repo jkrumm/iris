@@ -5,11 +5,11 @@
     "": {
       "name": "iris",
       "devDependencies": {
-        "changie": "1.26.0",
+        "changie": "1.27.0",
       },
     },
   },
   "packages": {
-    "changie": ["changie@1.26.0", "", { "bin": { "changie": "npm/changie.js" } }, "sha512-uxNt7qEj5K0m+OzESAABldgUVn3I+KkiMH2gYjDCPJmsr0Qpoc5F6R2udiQkc8SJNsc7vfJBUaoHW8a0emflmg=="],
+    "changie": ["changie@1.27.0", "", { "bin": { "changie": "npm/changie.js" } }, "sha512-lkJuugrrWGkVfcTWp3CsS+ac92hIoPr0bX0fFajq8J1U++SlJ4Pm40a6WB5uH9pVKmDiSAr0FB/DaEv3GoNA5A=="],
   }
 }
