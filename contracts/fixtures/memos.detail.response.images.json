@@ -1,0 +1,89 @@
+{
+  "id": "7e1b4c93-2d85-4f60-9a3e-b8c05d6f1a24",
+  "mode": "hermes",
+  "device": "iphone",
+  "startedAt": "2026-03-14T09:45:12.000Z",
+  "state": "notified",
+  "failedStep": null,
+  "error": null,
+  "segmentCount": 0,
+  "audioSeconds": null,
+  "transcript": "What is this error?",
+  "route": "hermes",
+  "destinationRef": "iris-7e1b4c93-2d85-4f60-9a3e-b8c05d6f1a24",
+  "replyText": "Noted. Dentist appointment goes on next week's list.",
+  "summary": {
+    "headline": "Book the dentist next week",
+    "detail": "A reminder to book a dentist appointment for next week is on the list.",
+    "spoken": "Dentist booking is on next week's list."
+  },
+  "transcriptGist": null,
+  "typed": true,
+  "done": false,
+  "favorite": false,
+  "archived": false,
+  "createdAt": "2026-03-14T09:45:12.204Z",
+  "updatedAt": "2026-03-14T09:45:19.870Z",
+  "steps": [
+    {
+      "step": "route",
+      "status": "done",
+      "startedAt": "2026-03-14T09:45:12.260Z",
+      "finishedAt": "2026-03-14T09:45:12.271Z",
+      "error": null,
+      "usage": null,
+      "costUsd": null,
+      "attempts": 1
+    },
+    {
+      "step": "act",
+      "status": "done",
+      "startedAt": "2026-03-14T09:45:12.340Z",
+      "finishedAt": "2026-03-14T09:45:16.910Z",
+      "error": null,
+      "usage": {
+        "inputTokens": 420,
+        "outputTokens": 64,
+        "totalTokens": 484
+      },
+      "costUsd": 0.0102,
+      "attempts": 1
+    },
+    {
+      "step": "summarize",
+      "status": "done",
+      "startedAt": "2026-03-14T09:45:16.980Z",
+      "finishedAt": "2026-03-14T09:45:18.640Z",
+      "error": null,
+      "usage": {
+        "inputTokens": 310,
+        "outputTokens": 52,
+        "totalTokens": 362
+      },
+      "costUsd": 0.0011,
+      "attempts": 1
+    },
+    {
+      "step": "notify",
+      "status": "done",
+      "startedAt": "2026-03-14T09:45:18.700Z",
+      "finishedAt": "2026-03-14T09:45:19.860Z",
+      "error": null,
+      "usage": null,
+      "costUsd": null,
+      "attempts": 1
+    }
+  ],
+  "images": [
+    {
+      "index": 0,
+      "width": 1600,
+      "height": 1067
+    },
+    {
+      "index": 1,
+      "width": 900,
+      "height": 1600
+    }
+  ]
+}

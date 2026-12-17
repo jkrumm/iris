@@ -1,0 +1,11 @@
+{
+  "id": "7e1b4c93-2d85-4f60-9a3e-b8c05d6f1a24",
+  "mode": "hermes",
+  "startedAt": "2026-03-14T10:12:40.000Z",
+  "text": "What is this error?",
+  "images": [
+    "iris-image:0123456789abcdef0123456789abcdef",
+    "iris-image:fedcba9876543210fedcba9876543210"
+  ],
+  "language": "en"
+}

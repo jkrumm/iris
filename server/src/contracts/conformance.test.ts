@@ -48,6 +48,10 @@ const OPTIONAL_KEYS = [
   "replyArtifacts",
   "partialReply",
   "activity",
+  // A memo without pictures omits `images`; the 422 of `error.missing-segments` carries `missing` or `unknown`, not both.
+  "images",
+  "missing",
+  "unknown",
 ];
 
 /** Validates `value` against `schema` and compares its keys with each fixture (default: all of them). */
@@ -1091,6 +1095,23 @@ const query = (stem: string) =>
     ),
   ).toString();
 
+/** A request fixture names uploads this server never saw: one picture is uploaded per reference and the request names those. */
+const withPictures = async (app: App, value: unknown) => {
+  const body = value as { images?: string[] };
+  if (!body.images) return value;
+  const images: string[] = [];
+  for (const index of body.images.keys()) {
+    const res = await call(app, {
+      method: "POST",
+      path: "/v1/uploads",
+      headers: { ...PHONE, "content-type": "image/png" },
+      body: drawImage({ format: "png", width: 16 + index, height: 9 }),
+    });
+    images.push(((await res.json()) as { ref: string }).ref);
+  }
+  return { ...body, images };
+};
+
 describe("request fixtures are accepted by the server", () => {
   it("create, complete, retry, query strings", async () => {
     const { app, db } = testApp({ handlers: handlers() });
@@ -1109,7 +1130,11 @@ describe("request fixtures are accepted by the server", () => {
     }
 
     for (const f of fixturesOf("memos.text.request")) {
-      const res = await call(app, { method: "POST", path: "/v1/memos/text", json: f.value });
+      const res = await call(app, {
+        method: "POST",
+        path: "/v1/memos/text",
+        json: await withPictures(app, f.value),
+      });
       expect([f.stem, res.status]).toEqual([f.stem, 202]);
     }
 
@@ -1120,7 +1145,7 @@ describe("request fixtures are accepted by the server", () => {
       const res = await call(app, {
         method: "POST",
         path: `/v1/memos/${toComplete}/complete`,
-        json: f.value,
+        json: await withPictures(app, f.value),
       });
       expect([f.stem, res.status]).toEqual([f.stem, 202]);
     }
