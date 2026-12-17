@@ -53,6 +53,19 @@ struct AgentsModelTests {
     #expect(model.done.map(\.ask.id).first == "ask-deploy")
   }
 
+  @Test("An answer that lands after the screen was left goes straight under Done")
+  func landsAfterLeaving() async {
+    let client = await seeded()
+    let model = model(client)
+    await model.load()
+    await client.enqueueFailure(.transport(.notConnectedToInternet), for: .answerAsk)
+    await model.needsYou.first?.choose("now")
+    model.leave()
+    await model.load()
+    #expect(model.needsYou.map(\.ask.id) == ["ask-report"])
+    #expect(model.done.map(\.ask.id).first == "ask-deploy")
+  }
+
   @Test("A list read before the answer does not reopen an answered card")
   func staleList() async throws {
     let model = model(await seeded())
