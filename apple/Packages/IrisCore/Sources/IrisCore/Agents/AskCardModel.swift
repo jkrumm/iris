@@ -33,6 +33,8 @@ public final class AskCardModel {
   /// What this device sent from this card and the server took or has yet to take: the conversation shows it as the next turn.
   public var submitted: AskChoice? { lostRace || wasRefused ? nil : sent }
   private var sent: AskChoice?
+  /// An answer was given through this card, not on another device or in an earlier run.
+  public private(set) var actedHere = false
 
   @ObservationIgnored private let api: any APIClient
   @ObservationIgnored private let store: any PendingAskAnswerStore
@@ -139,6 +141,7 @@ public final class AskCardModel {
   private func submit(_ choice: AskChoice) async {
     wasRefused = false
     sent = choice
+    actedHere = true
     phase = .sending(choice)
     let pending = PendingAskAnswer(askID: ask.id, choice: choice, createdAt: now())
     await store.save(pending)

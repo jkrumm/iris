@@ -20,10 +20,8 @@ final class AgentsModel {
   /// The last load failed: what is shown is the last state.
   private(set) var isOffline = false
   private(set) var hiddenKeys: Set<String>
-  /// The asks the screen showed as open: closed while it is visible they stay folded under "Needs you", until it is left or
-  /// refreshed.
-  private var shownOpen: Set<String> = []
-  @ObservationIgnored private var isVisible = false
+  /// The asks answered here whose fold has ended: the screen was left or refreshed since.
+  private var settled: Set<String> = []
   /// The server the state belongs to.
   @ObservationIgnored private var server: String?
   /// The rows opened in place.
@@ -63,7 +61,7 @@ final class AgentsModel {
   /// Open asks, the most urgent first (the earliest deadline, then the oldest question), with those answered here still in place.
   var needsYou: [AskCardModel] {
     cards.values
-      .filter { $0.ask.state == .open || shownOpen.contains($0.ask.id) }
+      .filter { $0.ask.state == .open || isFolded($0) }
       .sorted { Self.urgency($0.ask) < Self.urgency($1.ask) }
   }
 
@@ -76,7 +74,7 @@ final class AgentsModel {
     return Array(
       cards.values
         .filter {
-          $0.ask.state == .answered && !shownOpen.contains($0.ask.id) && ($0.ask.closedAt ?? .distantPast) > since
+          $0.ask.state == .answered && !isFolded($0) && ($0.ask.closedAt ?? .distantPast) > since
         }
         .sorted { ($0.ask.closedAt ?? .distantPast) > ($1.ask.closedAt ?? .distantPast) }
         .prefix(Self.doneLimit))
@@ -135,21 +133,15 @@ final class AgentsModel {
     }
   }
 
-  /// A pull to refresh: the closed cards move under "Done".
+  /// A pull to refresh: the answered cards move under "Done".
   func refresh() async {
-    shownOpen = openIDs
+    leave()
     await load()
   }
 
-  func appear() {
-    isVisible = true
-    shownOpen.formUnion(openIDs)
-  }
-
-  /// The screen is left: a closed card no longer stays in place, and what closes while it is away never was there.
+  /// The screen is left: a card answered here no longer stays in place.
   func leave() {
-    isVisible = false
-    shownOpen = []
+    settled.formUnion(cards.values.filter { $0.actedHere && $0.ask.state != .open }.map(\.ask.id))
   }
 
   /// Follows the server's events until the stream ends.
@@ -176,7 +168,7 @@ final class AgentsModel {
     pins = []
     loadedAt = nil
     isOffline = false
-    shownOpen = []
+    settled = []
     expanded = []
     await snapshots.clear()
     for pending in await answers.all() { await answers.remove(askID: pending.askID) }
@@ -184,7 +176,11 @@ final class AgentsModel {
 
   // MARK: Private
 
-  private var openIDs: Set<String> { Set(cards.values.filter { $0.ask.state == .open }.map(\.ask.id)) }
+  /// Answered (or closed under the answer) on this screen: it stays under "Needs you" as a folded card. An ask closed
+  /// elsewhere never does.
+  private func isFolded(_ card: AskCardModel) -> Bool {
+    card.actedHere && card.ask.state != .open && !settled.contains(card.ask.id)
+  }
 
   private func sendKeptAnswers() async {
     for card in cards.values { await card.resend() }
@@ -231,7 +227,6 @@ final class AgentsModel {
     cards = next
     self.pins = pins
     loadedAt = at
-    if isVisible { shownOpen.formUnion(openIDs) }
   }
 
   private static func urgency(_ ask: Ask) -> (Date, Date, String) {

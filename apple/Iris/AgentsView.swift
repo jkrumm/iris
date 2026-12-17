@@ -53,7 +53,6 @@ struct AgentsView: View {
       }
     }
     .environment(\.artifactIslandBudget, islands)
-    .onAppear { model.appear() }
     .onDisappear { model.leave() }
   }
 

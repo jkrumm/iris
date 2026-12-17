@@ -34,7 +34,6 @@ struct AgentsModelTests {
   func answering() async {
     let model = model(await seeded())
     await model.load()
-    model.appear()
     await model.needsYou.first?.choose("now")
     #expect(model.openCount == 1)
     #expect(model.needsYou.map(\.ask.id) == ["ask-deploy", "ask-report"])
@@ -43,13 +42,11 @@ struct AgentsModelTests {
     #expect(model.done.map(\.ask.id) == ["ask-deploy", "ask-cleanup"])
   }
 
-  @Test("An ask closed while the screen is away goes straight under Done")
-  func closedWhileAway() async throws {
+  @Test("An ask answered on another device goes straight under Done")
+  func closedElsewhere() async throws {
     let client = await seeded()
     let model = model(client)
-    model.appear()
     await model.load()
-    model.leave()
     _ = try await client.answerAsk(id: "ask-deploy", request: AnswerAskRequest(option: "now"))
     await model.load()
     #expect(model.needsYou.map(\.ask.id) == ["ask-report"])
