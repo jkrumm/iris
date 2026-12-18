@@ -104,7 +104,7 @@ jobs:
   uitest:
     needs: uitest-select
     runs-on: xcode-27
-    # A shard takes about 30 minutes; the limit is the old one (not raised), which leaves a stalled run room for xcb-retry's one rerun.
+    # A shard takes about 30 minutes: 75 leaves a stalled run room for xcb-retry's one rerun. The 120 that sized one serial job of every class is gone with it.
     timeout-minutes: 75
     strategy:
       fail-fast: false
