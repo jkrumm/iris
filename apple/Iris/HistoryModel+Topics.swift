@@ -32,6 +32,8 @@ extension HistoryModel {
   /// Opens a topic: the list holds only what is filed there. `nil` closes it.
   func open(topic id: String?) {
     guard filters.topic != id else { return }
+    // The topic screen has no filter button: a quick filter, kind or state left from the sheet would narrow it where it cannot be seen.
+    if id != nil { filters.resetFilters() }
     filters.setTopic(id)
   }
 

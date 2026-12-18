@@ -68,6 +68,19 @@ struct HistoryTopicsTests {
     #expect(Set(model.memoIDs) == ["c", "a"], "Chats again once the topic is closed")
   }
 
+  @Test("opening a topic drops the filters of the sheet, which the topic screen cannot show")
+  func openingClearsTheSheetFilters() async throws {
+    let japan = try await topic("Japan")
+    model.filters.toggle(.archived)
+    model.filters.toggleKind("task")
+    #expect(model.filters.activeFilterCount == 2)
+
+    model.open(topic: japan.id)
+
+    #expect(model.filters.activeFilterCount == 0)
+    #expect(model.filters.topic == japan.id)
+  }
+
   @Test("a refused filing puts the row back and says so")
   func refusedFiling() async throws {
     await seed(MemoFactory.memo("a", age: 10, threadId: "a"))
