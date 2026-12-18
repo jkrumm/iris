@@ -125,8 +125,8 @@ jobs:
           # Not ONLY or UNIT: make reads those names from the environment as its own filters.
           CLASSES: ${{ matrix.only }}
           WITH_UNIT: ${{ matrix.unit }}
-          # A run silent for 10 minutes is stopped and retried once (scripts/xcb-retry).
-          XCB_STALL_SECONDS: 600
+          # A run silent for 5 minutes is stopped and retried once (scripts/xcb-retry). A stall before the first test has no per-test limit.
+          XCB_STALL_SECONDS: 300
         run: |
           set -o pipefail
           echo "UI tests: ${WITH_UNIT:+IrisTests + }$CLASSES"
