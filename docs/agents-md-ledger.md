@@ -174,3 +174,15 @@ Loaded on every turn: 127,848 bytes before, 6868 after.
 | `server/AGENTS.md` after the split | 4988 | the pointer names `src/memo/` and `src/pipeline/` work |
 
 Reach: a plain Read of `server/src/memo/store.ts` in a session did not surface the nested file, and two subagent reads did not either. The explicit pointer in `server/AGENTS.md` is what reaches the moved text.
+
+## Nested split: scripts/AGENTS.md (2026-12-18)
+
+`scripts/AGENTS.md` was 8,336 bytes, over the nested budget of 8,000. Its two demo bullets (`make demo`, `make demo-apple`) moved verbatim to `scripts/demo/AGENTS.md`; the parent keeps a pointer that names the work.
+
+| Block | Bytes | Now in |
+|-|-|-|
+| `make demo` and `make demo-apple` bullets | 1809 | `scripts/demo/AGENTS.md` (verbatim, under a new heading) |
+| `scripts/AGENTS.md` after the split | 6747 | the pointer names `scripts/demo.ts`, `scripts/demo-apps.ts` and `scripts/demo/` work |
+| `scripts/demo/AGENTS.md` after the split | 1855 | the moved text, with its heading |
+
+Reach: a fresh subagent that read `scripts/demo/scenarios.ts` did not get the nested file's marker. A subagent that read `scripts/AGENTS.md` and followed its pointer did. So the explicit pointer reaches the moved text, as in the server split above. The marker was removed after the proof.
