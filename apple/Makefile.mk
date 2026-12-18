@@ -22,7 +22,7 @@ XCB        := $(XCB_NICE) xcodebuild -project $(APPLE_DIR)/Iris.xcodeproj -deriv
 APPLE      := scripts/apple-slot
 APPLE_SIM  := scripts/apple-slot --sim
 XCB_TEST   := -parallel-testing-enabled NO -maximum-parallel-testing-workers 1
-# UI tests in CI: a test (UI or, in the shard that runs it, IrisTests) that has not finished in 4 minutes is stopped and named (the healthy ones take 20 to 130 s on a runner), instead of holding
+# UI tests in CI: a UI test (XCTest; IrisTests is Swift Testing, which the flags do not reach) that has not finished in 4 minutes is stopped and named (the healthy ones take 20 to 130 s on a runner), instead of holding
 # the job until its limit. xcb-retry runs a run whose only failures are such timeouts once more.
 XCB_UITEST := $(XCB_TEST) $(if $(CI),-test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240)
 # In CI only: an xcodebuild test run that died of the hosted runner (no simulator found, the UI-test runner never bootstrapped) runs once more;
