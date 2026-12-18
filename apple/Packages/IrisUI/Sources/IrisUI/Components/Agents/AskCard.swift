@@ -39,7 +39,7 @@ public struct AskCard: View {
 /// The ask card as a function of what it shows: no model, so a snapshot or a preview can put it in any phase.
 ///
 /// From the top: sender and age; the question; the context (four lines, then "More"); the attachment as the artifact card; the
-/// options; one quiet line "Own answer" with keyboard and microphone; the line that says what happens without an answer. Answered,
+/// options; one line "Own answer" in the brand colour, with keyboard and microphone; the line that says what happens without an answer. Answered,
 /// lapsed or withdrawn it folds to one line with the sender's outcome under it.
 public struct AskCardContent: View {
   private let ask: Ask
