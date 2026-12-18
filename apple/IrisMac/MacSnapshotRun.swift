@@ -7,17 +7,17 @@
   import SwiftUI
   import os
 
-  /// `-IrisMacSnapshot <directory>`: writes PNGs of the app's own windows and quits. The mini has no Screen Recording grant,
-  /// so `screencapture` cannot see the app; a window renders itself without one. Used with `-IrisFakeData` and
-  /// `-IrisMacPanelWindow` for the screenshot proof of a PR: the popover, the main window (a memo with a reply, one that needs a
-  /// route, a thread), the Settings tabs, the onboarding window and the recording panel.
-  @MainActor
   /// A window of ours that can be the key window, so the demo's pictures show a selection as the owner sees it (in a window that is
   /// not key the sidebar's selected row is the system's inactive grey: black with dim ink on the runner).
   private final class KeyableWindow: NSWindow {
     override var canBecomeKey: Bool { true }
   }
 
+  /// `-IrisMacSnapshot <directory>`: writes PNGs of the app's own windows and quits. The mini has no Screen Recording grant,
+  /// so `screencapture` cannot see the app; a window renders itself without one. Used with `-IrisFakeData` and
+  /// `-IrisMacPanelWindow` for the screenshot proof of a PR: the popover, the main window (a memo with a reply, one that needs a
+  /// route, a thread), the Settings tabs, the onboarding window and the recording panel.
+  @MainActor
   struct MacSnapshotRun {
     static let argument = "-IrisMacSnapshot"
     /// `-IrisMacDemo <directory>` with `-IrisDemoServer`/`-IrisDemoToken`/`-IrisDemoMemo`: the same pictures on the real client of the demo
