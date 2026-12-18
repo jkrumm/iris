@@ -12,8 +12,9 @@
 # The rule is narrow on purpose: a retry happens only when the log carries one of those signatures AND no test recorded a failure of its
 # own (`✘ Test … recorded an issue`, an XCTest `error: -[…]`). A real red test is never run twice; it stays red. One retry, never more.
 # A silent stall (no output for XCB_STALL_SECONDS, set by CI's UI tests) is stopped and retried the same way.
-# The retry resumes: every UI test that passed in the first run is passed to it as -skip-testing, so a stall at minute 35 costs the
-# tests that were left, not the 35 minutes again, and the one retry is enough for a second stall.
+# In CI's UI-test step (XCB_STALL_SECONDS set) the retry resumes: every UI test that passed in the first run is passed to it as
+# -skip-testing, so a stall at minute 35 costs the tests that were left, not the 35 minutes again. It resumes only while a test is
+# unfinished (started without a pass); every other caller, and a run with nothing unfinished, reruns whole.
 # Used by the Makefile only when CI is set (`XCB_RETRY`); on the mini a stall is for a human to see. The exit code is the command's.
 set -u
 
@@ -92,10 +93,11 @@ if ! grep -Fq "xcb-retry: ran past" "$log" && grep -Eq "$infra" "$log" && ! grep
   echo "xcb-retry: shutting the simulators down and running the command once more" >&2
   xcrun simctl shutdown all >/dev/null 2>&1 || true
   sleep "${XCB_RETRY_PAUSE:-20}"
-  # Only CI's UI-test step resumes (it sets XCB_STALL_SECONDS): the demo walk and the package runs rerun whole, as before. A run whose
-  # UI-test bundle already finished has nothing to resume, and a rerun that skipped every test would select none.
+  # Only CI's UI-test step resumes (it sets XCB_STALL_SECONDS): the demo walk and the package runs rerun whole, as before. With no
+  # unfinished test (every one that started passed) there is nothing to resume, and a rerun that skipped them all would select none.
   skips=()
-  if [[ -n ${XCB_STALL_SECONDS:-} ]] && ! grep -Fq "Test Suite 'IrisUITests.xctest' passed" "$log"; then
+  started=$(grep -cE "Test Case '-\[IrisUITests\.[A-Za-z0-9_]+ [A-Za-z0-9_]+\]' started" "$log")
+  if [[ -n ${XCB_STALL_SECONDS:-} ]] && (( started > $(passed_skips | wc -l) )); then
     while IFS= read -r skip; do skips+=("$skip"); done < <(passed_skips)
   fi
   echo "xcb-retry: the second run skips ${#skips[@]} UI tests that passed in the first" >&2
