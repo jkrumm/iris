@@ -97,14 +97,14 @@ public struct AskOptionButton: View {
           recommendedWord
             .themeFont(.caption, weight: .semibold)
             .textCase(.uppercase)
-            .foregroundStyle(foreground.opacity(0.8))
+            .foregroundStyle(isFilled ? foreground : foreground.opacity(0.8))
         }
         Text(verbatim: option.label)
           .themeFont(.callout, weight: .semibold)
         if let detail = option.detail {
           Text(verbatim: detail)
             .themeFont(.footnote)
-            .foregroundStyle(isFilled ? foreground.opacity(0.85) : Theme.Ink.secondary)
+            .foregroundStyle(isFilled ? foreground : Theme.Ink.secondary)
         }
       }
     }

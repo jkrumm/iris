@@ -49,4 +49,10 @@ struct AgentCardsTests {
     let text = AskContextText.inline("All checks are green. The release changes the **upload retry**.")
     #expect(String(text.characters) == "All checks are green. The release changes the upload retry.")
   }
+
+  @Test("a folded context has no blank line and shows a list item as a bullet")
+  func contextFolded() {
+    let folded = AskContextText.folded("Intro.\n\n- one\n  * two\n1. three")
+    #expect(folded == "Intro.\n• one\n• two\n1. three")
+  }
 }

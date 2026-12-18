@@ -81,7 +81,6 @@ export const STEP_INFO: Record<
     order: 8,
   },
   details: { title: "The memo's details: model, tools and timing", exhibit: "F", order: 8.1 },
-  steps: { title: "The memo's steps unfolded", exhibit: "F", order: 8.2 },
   "topics-chips": {
     title: "Verlauf with topics: the chips under the switch, by last activity",
     exhibit: "G",
@@ -406,8 +405,8 @@ export async function seedMemo({ phone }: DemoClients): Promise<string> {
     context:
       "Der Bericht ist fertig: **412 Läufe**, davon 3 mit Fehlern. Die Gesamtkosten liegen **7 % über dem Vormonat**.",
     options: [
-      { id: "send", label: "Ja, senden", recommended: true },
-      { id: "hold", label: "Erst Anna fragen" },
+      { id: "send", label: "Ja, senden", recommended: true, detail: "Geht an das ganze Team." },
+      { id: "hold", label: "Erst Anna fragen", detail: "Der Bericht bleibt bei dir." },
     ],
     text: "optional",
   });

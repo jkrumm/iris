@@ -69,10 +69,16 @@ struct AskContextText: View {
     .hidden()
   }
 
-  /// The folded preview has no blank lines: a paragraph break would spend one of the four lines on nothing and leave a gap
-  /// above "More".
+  /// The folded preview has no blank lines (a paragraph break would spend one of the four lines on nothing and leave a gap
+  /// above "More") and no block markers: inline Markdown does not render a list item, so a "- " would show as typed.
   static func folded(_ markdown: String) -> String {
-    markdown.split(separator: "\n", omittingEmptySubsequences: true).joined(separator: "\n")
+    markdown.split(separator: "\n", omittingEmptySubsequences: true).map { line in
+      let trimmed = line.drop { $0 == " " }
+      for marker in ["- ", "* ", "+ "] where trimmed.hasPrefix(marker) {
+        return "• " + trimmed.dropFirst(marker.count)
+      }
+      return String(line)
+    }.joined(separator: "\n")
   }
 
   static func inline(_ markdown: String) -> AttributedString {

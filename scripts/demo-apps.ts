@@ -67,7 +67,7 @@ interface IosRun {
 }
 
 const WALK = ["agents-open", "pins", "answered", "outcome", "report"];
-const PICTURE_STEPS = ["verlauf", "pictures", "details", "steps"];
+const PICTURE_STEPS = ["verlauf", "pictures", "details"];
 
 export const IOS_RUNS: IosRun[] = [
   { test: "testWalk", config: "de-light", seed: "agents", steps: WALK },

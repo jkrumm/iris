@@ -32,10 +32,13 @@ final class AgentsDemoUITests: IrisUITestCase {
   func testWalk() throws {
     let app = try launch()
     // The flow the owner walks: the Agents tab (tap 1), the option (tap 2). Timed from the app up to the answer in the log.
-    let flowStart = Date()
+    var flowSeconds = 0.0
+    var legStart = Date()
     openAgents(app)
     let card = element("ask.card", in: app)
     XCTAssertTrue(waitForPresence(card, timeout: 30), "the open question is on the Agents tab")
+    flowSeconds += Date().timeIntervalSince(legStart)
+    settleWeb(app)
     shot("agents-open")
 
     // Down to the pins and back. The list builds its rows as they scroll in: at an accessibility text size the pins are far below
@@ -44,22 +47,25 @@ final class AgentsDemoUITests: IrisUITestCase {
     let pin = element("pin.header.usage", in: app)
     XCTAssertTrue(reveal(pin, in: list), "the pin is there")
     pin.scrollIntoClearBand(of: list, app: app)
-    waitForPinContent(app)
+    settleWeb(app, word: "digest")
     shot("pins")
     scrollToTop(list)
 
     // The answer by tap: the card folds into Done, the next question stands in its place.
     let count = element("agents.openCount", in: app)
     XCTAssertEqual(count.label, "2")
+    legStart = Date()
     element("ask.option.deploy", in: app).tap()
     let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == '1'"), object: count)
     XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 20), .completed, "one question is left after the answer")
-    let seconds = Date().timeIntervalSince(flowStart)
-    let flow = String(format: "%.1f", seconds)
+    flowSeconds += Date().timeIntervalSince(legStart)
+    let flow = String(format: "%.1f", flowSeconds)
+    // The tabs' own taps only: the walk's looks at the pins and its waits for the web pages are not the owner's flow.
     XCTContext.runActivity(named: "DEMO-FLOW: 2 taps (Agents tab, option), app up to answered: \(flow) s") { _ in }
     // The answered card stays where it is until the tab is left: coming back folds it into Done, and the next question takes its place.
     app.tabBars.buttons.element(boundBy: 0).tap()
     openAgents(app)
+    settleWeb(app, word: "digest")
     shot("answered")
 
     // The sender reports what came of it; the answered card shows it under Done.
@@ -70,6 +76,7 @@ final class AgentsDemoUITests: IrisUITestCase {
     let outcome = element("ask.outcome", in: app)
     XCTAssertTrue(waitForPresence(outcome, timeout: 30), "the sender's outcome arrives on the answered card")
     outcome.scrollIntoClearBand(of: list, app: app)
+    settleWeb(app, word: "Wochenbericht")
     shot("outcome")
 
     // The next question carries a report: its document card opens the viewer.
@@ -84,7 +91,7 @@ final class AgentsDemoUITests: IrisUITestCase {
     open.tap()
     XCTAssertTrue(waitForPresence(element("artifact.viewer.close", in: app), timeout: 30), "the report opens")
     // The document renders in a web view that loads after the viewer is up; on a loaded runner that takes longer than a few seconds.
-    sleep(12)
+    settleWeb(app)
     shot("report")
   }
 
@@ -113,14 +120,12 @@ final class AgentsDemoUITests: IrisUITestCase {
     sleep(5)
     shot("pictures")
 
-    // The memo's details (the model and the steps): the toolbar's info button, then the steps unfolded.
+    // The memo's details (the model and the steps, which the sheet opens unfolded): the toolbar's info button.
     element("thread.details", in: app).tap()
     let steps = element("detail.steps.toggle", in: app)
     XCTAssertTrue(waitForPresence(steps, timeout: 30), "the details list the steps")
-    shot("details")
-    steps.tap()
     sleep(1)
-    shot("steps")
+    shot("details")
   }
 
   /// Verlauf with topics: the chip row under the switch, then a topic opened with the chats filed in it.
@@ -163,11 +168,17 @@ final class AgentsDemoUITests: IrisUITestCase {
     return presence(of: element, within: 10) == true
   }
 
-  /// The pins' pages render in their own process after they load: a picture taken at once shows an empty card. Waits for a word of
-  /// the usage pin (a sender's name in a meter row), then a moment for the chart under it.
+  /// Artifacts render in a web view of their own after it loads: a picture taken at once shows an empty card, and on a loaded runner
+  /// a page can fail to load (the card then shows its source with a retry). Waits for `word` (or any text) in a web view, taps a
+  /// retry that shows, and gives the chart under the text a moment.
   @MainActor
-  private func waitForPinContent(_ app: XCUIApplication) {
-    _ = presence(of: app.webViews.staticTexts["digest"].firstMatch, within: 30)
+  private func settleWeb(_ app: XCUIApplication, word: String? = nil) {
+    let content = word.map { app.webViews.staticTexts[$0].firstMatch } ?? app.webViews.staticTexts.firstMatch
+    for _ in 0..<3 {
+      if presence(of: content, within: 20) == true { break }
+      let retries = app.descendants(matching: .any).matching(identifier: "artifact.retry").allElementsBoundByIndex
+      for retry in retries where retry.isHittable { retry.tap() }
+    }
     sleep(4)
   }
 
