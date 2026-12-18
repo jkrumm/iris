@@ -26,27 +26,94 @@ on:
 permissions:
   contents: read
 
-# The newest run of a ref wins: a stale one is cancelled.
+# A running demo is never cancelled by a push: one waits behind it, and a newer push replaces the one that waits, so the next run takes the
+# newest commit. (A run that never started shows as cancelled; that is the replaced one.)
 concurrency:
   group: demo-apps-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  demo-apps:
+  # One job per part, each on a fresh runner: the iPhone simulator grows over a long walk until the hosted machine stops answering (three
+  # of the five single-job runs wedged), so no simulator lives longer than its own scenes. They run side by side.
+  render:
+    name: render (${{ matrix.part }})
     runs-on: xcode-27
-    timeout-minutes: 25
+    # Build 20 + walk 55 + the rest; each step has its own limit, so a stuck one still leaves the upload.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: de-light, kind: ios, args: "--scene de-light" }
+          - { part: de-dark, kind: ios, args: "--scene de-dark" }
+          - { part: de-large, kind: ios, args: "--scene de-large" }
+          - { part: mac, kind: mac, args: "--only mac" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
       - uses: ./.github/actions/apple
-        with: { step: setup, name: demo-apps }
-      # The picture upload of the server scenarios needs ffmpeg.
+        with: { step: setup, name: "demo-apps-${{ matrix.kind }}" }
+      # The scenes seed a picture upload, which needs ffmpeg.
       - name: ffmpeg
         run: command -v ffmpeg >/dev/null || brew install ffmpeg
-      - name: The apps against the demo server
-        run: make demo-apple
+      - name: Build the app
+        timeout-minutes: 20
+        run: make demo-apple-build-${{ matrix.kind }}
+      # Right after the build, not at the end: a walk that breaks must not throw the build away (the cache is saved only from a run that
+      # got this far, and this workflow once never did).
+      - uses: ./.github/actions/apple
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        with: { step: save, name: "demo-apps-${{ matrix.kind }}" }
+      # Each scene has its own limit in scripts/demo-apps.ts; this one is the part as a whole. When it fires the script writes its manifest
+      # with the scene it stopped in and the scenes it never reached, and the step is red.
+      - name: The app against the demo server
+        timeout-minutes: 55
+        run: make demo-apple-walk ARGS="${{ matrix.args }}"
+      # A scene that hung leaves its simulator and runner behind; the next job on this machine would meet them.
+      - name: Stop the simulators
+        if: always()
+        timeout-minutes: 3
+        run: |
+          killall -9 xcodebuild xctest IrisUITests-Runner 2>/dev/null || true
+          xcrun simctl shutdown all &
+          pid=$!
+          for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || exit 0; sleep 2; done
+          echo "simctl shutdown did not return: killing the simulator services"
+          kill -9 "$pid" || true
+          killall -9 xcodebuild xctest IrisUITests-Runner Iris IrisMac Simulator com.apple.CoreSimulator.CoreSimulatorService launchd_sim 2>/dev/null || true
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: demo-apps-${{ matrix.part }}
+          path: |
+            .artifacts/demo-apps
+            !.artifacts/demo-apps/xcresult
+            !.artifacts/demo-apps/mac-raw
+          if-no-files-found: warn
+
+  # One page from the parts that came back. A part that did not (a runner never acquired, a job cancelled) is named on the page and
+  # turns this job red, as does any red part.
+  page:
+    needs: render
+    if: ${{ !cancelled() }}
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - name: ffmpeg
+        run: command -v ffmpeg >/dev/null || brew install ffmpeg
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: demo-apps-*
+          path: .artifacts/demo-apps-parts
+      - name: Merge the parts
+        run: bun scripts/demo-apps.ts merge --out .artifacts/demo-apps --expect de-light,de-dark,de-large,mac .artifacts/demo-apps-parts/demo-apps-*
       # After a broken run too: the page then says what broke and shows the picture where it stopped.
       - name: The page
         if: always()
@@ -58,16 +125,8 @@ jobs:
           name: iris-demo-page
           path: .artifacts/demo/index.html
           if-no-files-found: warn
-      - name: Upload the logs
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: demo-apps-diagnostics
-          path: |
-            .artifacts/demo-apps/logs
-            .artifacts/demo-apps/manifest.json
-            apple/.dd.noindex/Logs/Test
-          if-no-files-found: warn
-      - uses: ./.github/actions/apple
-        if: github.event_name != 'pull_request'
-        with: { step: save, name: demo-apps }
+      - name: Every part came back green
+        if: ${{ needs.render.result != 'success' }}
+        run: |
+          echo "render: ${{ needs.render.result }}"
+          exit 1

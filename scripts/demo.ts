@@ -69,22 +69,24 @@ function freePort(): number {
   return port;
 }
 
-async function waitHealthy(base: string, server: Bun.Subprocess) {
-  const deadline = Date.now() + HEALTH_DEADLINE_MS;
+async function waitHealthy(base: string, server: Bun.Subprocess, deadlineMs: number) {
+  const deadline = Date.now() + deadlineMs;
   while (Date.now() < deadline) {
     if (server.exitCode !== null) throw new Error(`server exited ${server.exitCode} during boot`);
     const res = await fetch(`${base}/health`).catch(() => null);
     if (res?.ok) return;
     await Bun.sleep(200);
   }
-  throw new Error(`server not healthy within ${HEALTH_DEADLINE_MS / 1000}s`);
+  throw new Error(`server not healthy within ${deadlineMs / 1000}s`);
 }
 
 /**
  * Boots iris-server like scripts/e2e.ts does (free port, IRIS_FAKES=1, a temp data dir) and registers the phone. Shared by `make demo`
  * and `make demo-apple` (scripts/demo-apps.ts), where the apps are the phone.
  */
-export async function startDemoServer(): Promise<DemoServer> {
+export async function startDemoServer(
+  options: { healthDeadlineMs?: number } = {},
+): Promise<DemoServer> {
   const dataDir = await mkdtemp(join(tmpdir(), "iris-demo-"));
   const port = freePort();
   const base = `http://127.0.0.1:${port}`;
@@ -116,12 +118,13 @@ export async function startDemoServer(): Promise<DemoServer> {
   void capture(server.stderr as ReadableStream<Uint8Array>);
   const stop = async () => {
     server.kill();
-    await server.exited;
+    // A server stuck in disk wait does not answer the signal: it is given up on, the run goes on.
+    await Promise.race([server.exited, Bun.sleep(15_000)]);
     await rm(dataDir, { recursive: true, force: true });
   };
 
   try {
-    await waitHealthy(base, server);
+    await waitHealthy(base, server, options.healthDeadlineMs ?? HEALTH_DEADLINE_MS);
     const phone = client(base, tokens.phone);
     const registered = await phone.post("/devices/register", {
       name: "demo phone",

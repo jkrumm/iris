@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   type CiRun,
   type GuardPorts,
+  demoStreak,
   evaluate,
   headState,
   masterRed,
@@ -28,6 +29,8 @@ const ports = (options: {
   known?: boolean;
   rebased?: boolean;
   runs?: CiRun[] | null;
+  /** master's demo-apps.yml runs (default none) */
+  demo?: CiRun[] | null;
   /** the head's check.yml runs (default green) */
   headCheck?: CiRun[] | null;
   /** the head's apple.yml runs (default none) */
@@ -41,6 +44,7 @@ const ports = (options: {
     return "";
   },
   ciRuns: () => (options.runs === undefined ? [green] : options.runs),
+  demoRuns: () => (options.demo === undefined ? [] : options.demo),
   headRuns: (workflow) =>
     workflow === "check.yml"
       ? options.headCheck === undefined
@@ -75,7 +79,39 @@ describe("masterRed", () => {
   });
 });
 
+describe("demoStreak", () => {
+  const red = run("completed", "failure");
+
+  it("is clear for no runs, one red run or an unreadable list", () => {
+    expect(demoStreak([])).toBeNull();
+    expect(demoStreak([red])).toBeNull();
+    expect(demoStreak(null)).toBeNull();
+  });
+
+  it("is clear when either of the last two finished runs is green", () => {
+    expect(demoStreak([red, green])).toBeNull();
+    expect(demoStreak([green, red])).toBeNull();
+  });
+
+  it("names two red runs in a row, skipping a replaced run and one that is still going", () => {
+    const streak = demoStreak([run("in_progress", ""), run("completed", "cancelled"), red, red]);
+    expect(streak).toContain("failed twice in a row");
+  });
+
+  it("reaches back over a cancelled run to the green one before it", () => {
+    expect(demoStreak([red, run("completed", "cancelled"), green])).toBeNull();
+  });
+});
+
 describe("evaluate", () => {
+  it("warns, without refusing, when master's demo failed twice", () => {
+    const demo = [run("completed", "failure"), run("completed", "failure")];
+    const verdict = evaluate(ports({ demo }));
+    expect(verdict.refusals).toEqual([]);
+    expect(verdict.warnings).toHaveLength(1);
+    expect(evaluate(ports({ demo: [run("completed", "failure"), green] })).warnings).toEqual([]);
+  });
+
   it("refuses when origin/master is unknown", () => {
     expect(evaluate(ports({ known: false })).refusals).toEqual([
       "origin/master is unknown: git fetch origin master",
@@ -163,6 +199,7 @@ describe("evaluate: the head's CI", () => {
 
   it("does not need apple.yml when no changed file matches its filter", () => {
     expect(evaluate(ports({ files: ["server/src/app.ts"], headApple: [] }))).toEqual({
+      warnings: [],
       refusals: [],
       pending: [],
     });
@@ -174,7 +211,11 @@ describe("evaluate: the head's CI", () => {
     expect(
       evaluate(ports({ files, headApple: [run("completed", "failure")] })).refusals,
     ).toHaveLength(1);
-    expect(evaluate(ports({ files, headApple: [green] }))).toEqual({ refusals: [], pending: [] });
+    expect(evaluate(ports({ files, headApple: [green] }))).toEqual({
+      warnings: [],
+      refusals: [],
+      pending: [],
+    });
   });
 
   it("refuses when it cannot tell whether apple.yml applies", () => {

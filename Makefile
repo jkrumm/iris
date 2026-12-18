@@ -289,13 +289,25 @@ demo: ## Questions, pins and documents end to end, rendered into one page of pic
 # The real iPhone and Mac apps against that server, a picture at each step of the Agents scenarios (scripts/demo-apps.ts, XCUITest class
 # AgentsDemoUITests, MacSnapshotRun `-IrisMacDemo`) into .artifacts/demo-apps. Hosted CI renders (.github/workflows/demo-apps.yml), never
 # the mini: the Mac app runs on the real client and writes into its own data directory.
-.PHONY: demo-apple
-demo-apple: generate ## The real iPhone and Mac apps against the demo server, pictures in .artifacts/demo-apps (CI only)
+.PHONY: demo-apple-build demo-apple-build-ios demo-apple-build-mac demo-apple-walk demo-apple
+demo-apple-build-ios: generate ## The iPhone app built for testing, CI only (the workflow saves the cache after it)
 	@if [ -z "$$CI" ]; then echo "  make demo-apple is CI's job (.github/workflows/demo-apps.yml): hosted runners render the apps, not the mini."; exit 1; fi
 	cd server && bun install --frozen-lockfile
 	$(XCB) -scheme Iris -destination '$(SIM_DEST)' build-for-testing
+
+demo-apple-build-mac: generate ## The Mac app built, CI only
+	@if [ -z "$$CI" ]; then echo "  make demo-apple is CI's job (.github/workflows/demo-apps.yml): hosted runners render the apps, not the mini."; exit 1; fi
+	cd server && bun install --frozen-lockfile
 	$(XCB) -scheme IrisMac -destination 'platform=macOS' build
-	bun scripts/demo-apps.ts --destination '$(SIM_DEST)' --derived-data '$(DD)' $(if $(XCB_RETRY),--retry '$(XCB_RETRY)')
+
+demo-apple-build: demo-apple-build-ios demo-apple-build-mac ## Both builds the demo walk needs, CI only
+
+demo-apple-walk: ## The walk of the apps against the demo server on the builds above, CI only; ARGS="--scene de-dark" or "--only mac" runs part
+	@if [ -z "$$CI" ]; then echo "  make demo-apple is CI's job (.github/workflows/demo-apps.yml): hosted runners render the apps, not the mini."; exit 1; fi
+	bun scripts/demo-apps.ts --destination '$(SIM_DEST)' --derived-data '$(DD)' $(if $(XCB_RETRY),--retry '$(XCB_RETRY)') $(ARGS)
+
+demo-apple: demo-apple-build ## The real iPhone and Mac apps against the demo server, pictures in .artifacts/demo-apps (CI only)
+	@$(MAKE) --no-print-directory demo-apple-walk
 
 # The Apple targets and variables live in apple/Makefile.mk: apple.yml filters on that file, so a web or server Makefile edit does not run the Apple jobs.
 include apple/Makefile.mk

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IOS_RUNS, MAC_PICTURES } from "./demo-apps";
+import { IOS_RUNS, MAC_PICTURES, mergeParts } from "./demo-apps";
 import { startDemoServer, type DemoServer } from "./demo";
 import {
   describeStep,
@@ -101,6 +101,66 @@ describe("the pictures the apps took", () => {
     expect(page).toContain(Buffer.from("AAAA").toString("base64"));
     expect(page).not.toMatch(/<script/i);
     expect(page).not.toMatch(/(?:src|href)=["']https?:/i);
+  });
+});
+
+describe("the parts of the matrix jobs", () => {
+  let dir = "";
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "iris-demo-parts-test-"));
+  });
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const shot = (device: "iPhone" | "Mac", config: string, file: string) => ({
+    device,
+    config,
+    step: "agents-open",
+    title: "t",
+    exhibit: "A" as const,
+    file,
+  });
+
+  async function part(name: string, manifest: AppsManifest | null, files: string[]) {
+    const root = join(dir, `demo-apps-${name}`);
+    await mkdir(join(root, "logs"), { recursive: true });
+    await writeFile(join(root, "logs", "x.log"), name);
+    for (const file of files) {
+      await mkdir(join(root, file, ".."), { recursive: true });
+      await writeFile(join(root, file), name);
+    }
+    if (manifest) await writeFile(join(root, "manifest.json"), JSON.stringify(manifest));
+    return root;
+  }
+
+  test("pictures and problems of every part land in one manifest, a missing part is named", async () => {
+    const light = await part(
+      "de-light",
+      { shots: [shot("iPhone", "de-light", "iphone/de-light/a.png")], problems: [] },
+      ["iphone/de-light/a.png"],
+    );
+    const dark = await part(
+      "de-dark",
+      { shots: [], problems: ["iPhone de-dark (testWalk): no end after 12 min, stopped"] },
+      [],
+    );
+    const out = join(dir, "merged");
+    const merged = await mergeParts({
+      out,
+      parts: [light, dark, join(dir, "demo-apps-nothing")],
+      expect: ["de-light", "de-dark", "de-large", "mac"],
+    });
+    expect(merged.shots.map((s) => s.file)).toEqual(["iphone/de-light/a.png"]);
+    expect(merged.problems).toEqual([
+      "iPhone de-dark (testWalk): no end after 12 min, stopped",
+      "nothing: its job left no manifest",
+      "de-large: no pictures, its job did not come back",
+      "mac: no pictures, its job did not come back",
+    ]);
+    const apps = await readAppShots(out);
+    expect(apps.shots).toHaveLength(1);
+    expect(apps.problems).toHaveLength(4);
   });
 });
 

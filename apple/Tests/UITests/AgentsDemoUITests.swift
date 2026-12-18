@@ -33,15 +33,16 @@ final class AgentsDemoUITests: IrisUITestCase {
     openAgents(app)
     let card = element("ask.card", in: app)
     XCTAssertTrue(waitForPresence(card, timeout: 30), "the open question is on the Agents tab")
-    XCTAssertTrue(waitForPresence(element("pin.header.usage", in: app), timeout: 30), "the pin is there")
     shot("agents-open")
 
-    // Down to the pins and back: the first pin at the top, then the end of the screen with both.
+    // Down to the pins and back. The list builds its rows as they scroll in: at an accessibility text size the pins are far below
+    // the first screen and do not exist for the test until they have been scrolled to.
     let list = element("agents.view", in: app)
-    element("pin.header.usage", in: app).scrollIntoClearBand(of: list, app: app)
+    let pin = element("pin.header.usage", in: app)
+    XCTAssertTrue(reveal(pin, in: list), "the pin is there")
+    pin.scrollIntoClearBand(of: list, app: app)
     shot("pins")
-    list.swipeDown()
-    list.swipeDown()
+    scrollToTop(list)
 
     // The answer by tap: the card folds into Done, the next question stands in its place.
     let count = element("agents.openCount", in: app)
@@ -49,10 +50,14 @@ final class AgentsDemoUITests: IrisUITestCase {
     element("ask.option.deploy", in: app).tap()
     let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == '1'"), object: count)
     XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 20), .completed, "one question is left after the answer")
+    // The answered card stays where it is until the tab is left: coming back folds it into Done, and the next question takes its place.
+    app.tabBars.buttons.element(boundBy: 0).tap()
+    openAgents(app)
     shot("answered")
 
     // The sender reports what came of it; the answered card shows it under Done.
     let done = element("agents.done", in: app)
+    XCTAssertTrue(reveal(done, in: list), "the answered question has its Done section")
     done.scrollIntoClearBand(of: list, app: app)
     done.tap()
     let outcome = element("ask.outcome", in: app)
@@ -71,8 +76,8 @@ final class AgentsDemoUITests: IrisUITestCase {
     open.scrollIntoClearBand(of: list, app: app)
     open.tap()
     XCTAssertTrue(waitForPresence(element("artifact.viewer.close", in: app), timeout: 30), "the report opens")
-    // The document renders in a web view that loads after the viewer is up.
-    sleep(3)
+    // The document renders in a web view that loads after the viewer is up; on a loaded runner that takes longer than a few seconds.
+    sleep(12)
     shot("report")
   }
 
@@ -86,11 +91,16 @@ final class AgentsDemoUITests: IrisUITestCase {
     row.tap()
     let pictures = element("thread.turn.pictures", in: app)
     XCTAssertTrue(waitForPresence(pictures, timeout: 30), "the turn shows its pictures")
-    XCTAssertTrue(
-      waitForPresence(element("thread.turn.picture", in: app), timeout: 30),
-      "the first picture has loaded")
+    // The thread opens at its end and builds its cells as they scroll in: the pictures sit at the top, so the test scrolls up to them.
+    let picture = element("thread.turn.picture", in: app)
+    var scrolls = 0
+    while scrolls < 10, presence(of: picture, within: 3) != true {
+      app.swipeDown()
+      scrolls += 1
+    }
+    XCTAssertTrue(waitForPresence(picture, timeout: 30), "the first picture is there")
     // The three downloads finish one after the other.
-    sleep(3)
+    sleep(5)
     shot("pictures")
   }
 
@@ -104,6 +114,21 @@ final class AgentsDemoUITests: IrisUITestCase {
   }
 
   // MARK: Steps
+
+  /// Scrolls `list` down until `element` exists (a lazily built row is not in the hierarchy before that); `false` when it never does.
+  @MainActor
+  private func reveal(_ element: XCUIElement, in list: XCUIElement) -> Bool {
+    for _ in 0..<12 {
+      if presence(of: element, within: 4) == true { return true }
+      list.swipeUp()
+    }
+    return presence(of: element, within: 10) == true
+  }
+
+  @MainActor
+  private func scrollToTop(_ list: XCUIElement) {
+    for _ in 0..<4 { list.swipeDown() }
+  }
 
   @MainActor
   private func launch() throws -> XCUIApplication {

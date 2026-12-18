@@ -7,6 +7,8 @@
  *   - master's last `check.yml` run is red or still running (`--allow-red` is for the one change that fixes a red master),
  *   - the head has no finished green `check.yml` run (the full gate runs in CI, `project.yaml` `checks.ci`), or touches a path
  *     `apple.yml` is filtered on (read from the workflow itself) and has no finished green `apple.yml` run.
+ * It also warns, without refusing, when the last two finished `demo-apps.yml` runs on master are both red: that workflow is no required check
+ * and the hosted simulator is slow, so two reds in a row is how a broken demo stays visible, not a reason to stop every merge.
  * `--wait` polls while the head's runs are still running (up to 45 min); without it a running run is a refusal.
  * `--no-fetch` skips the `git fetch`. Exit 0 when clear, 1 on a refusal (the reasons on stderr), 2 on a usage error.
  */
@@ -24,6 +26,8 @@ export interface GuardPorts {
   git(args: string[]): string | null;
   /** master's `check.yml` runs, newest first; null when they cannot be read */
   ciRuns(): CiRun[] | null;
+  /** master's `demo-apps.yml` runs, newest first; null when they cannot be read (the demo is advisory: unreadable is clear) */
+  demoRuns(): CiRun[] | null;
   /** the runs of a workflow file on the head commit, newest first; null when they cannot be read */
   headRuns(workflow: string): CiRun[] | null;
   /** the files the branch changes against origin/master; null when git cannot say */
@@ -33,6 +37,8 @@ export interface GuardPorts {
 }
 
 export interface Verdict {
+  /** shown, never a refusal: the demo's red streak */
+  warnings: string[];
   /** final: waiting does not help */
   refusals: string[];
   /** a run of the head is still going or not yet visible: `--wait` polls these */
@@ -86,13 +92,25 @@ export function masterRed(runs: CiRun[] | null): string | null {
   return null;
 }
 
+/** The demo's red streak: its two newest finished master runs both failed. Cancelled runs (a replaced one) and a run still going are skipped. */
+export function demoStreak(runs: CiRun[] | null): string | null {
+  const finished = (runs ?? []).filter(
+    (r) => r.status === "completed" && r.conclusion !== "cancelled",
+  );
+  const [last, before] = finished;
+  if (!last || !before) return null;
+  if (last.conclusion === "success" || before.conclusion === "success") return null;
+  return `demo-apps.yml failed twice in a row on master (${last.url}, ${before.url}): the apps no longer render (the demo is no required check: this is a warning, not a refusal)`;
+}
+
 export function evaluate(ports: GuardPorts, options: { allowRed?: boolean } = {}): Verdict {
   const refusals: string[] = [];
   const pending: string[] = [];
+  const warnings: string[] = [];
 
   if (ports.git(["rev-parse", "--verify", "-q", "origin/master"]) === null) {
     refusals.push("origin/master is unknown: git fetch origin master");
-    return { refusals, pending };
+    return { warnings, refusals, pending };
   }
   if (ports.git(["merge-base", "--is-ancestor", "origin/master", "HEAD"]) === null) {
     refusals.push(
@@ -108,6 +126,8 @@ export function evaluate(ports: GuardPorts, options: { allowRed?: boolean } = {}
     const waiting = runs === null || (last !== undefined && last.status !== "completed");
     if (red) (waiting ? pending : refusals).push(red);
   }
+  const streak = demoStreak(ports.demoRuns());
+  if (streak) warnings.push(streak);
 
   // The full gate is CI's (project.yaml `checks.ci`): the exact head needs its own finished green run, apple.yml too when its filter matches.
   const required = [["check.yml", true]] as [string, boolean][];
@@ -126,7 +146,7 @@ export function evaluate(ports: GuardPorts, options: { allowRed?: boolean } = {}
     if (state.kind === "pending" || state.kind === "none") pending.push(state.reason);
     else if (state.kind === "red") refusals.push(state.reason);
   }
-  return { refusals, pending };
+  return { warnings, refusals, pending };
 }
 
 const APPLE_WORKFLOW = ".github/workflows/apple.yml";
@@ -154,6 +174,20 @@ function realPorts(): GuardPorts {
         "master",
         "--workflow",
         "check.yml",
+        "--limit",
+        "10",
+        "--json",
+        "status,conclusion,url",
+      ]);
+    },
+    demoRuns() {
+      return gh([
+        "run",
+        "list",
+        "--branch",
+        "master",
+        "--workflow",
+        "demo-apps.yml",
         "--limit",
         "10",
         "--json",
@@ -219,6 +253,7 @@ if (import.meta.main) {
     Bun.sleepSync(POLL_MS);
     verdict = evaluateNow();
   }
+  for (const warning of verdict.warnings) console.error(`merge-guard: warning: ${warning}`);
   const reasons = [...verdict.refusals, ...verdict.pending];
   if (reasons.length > 0) {
     for (const reason of reasons) console.error(`merge-guard: refused: ${reason}`);

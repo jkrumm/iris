@@ -98,13 +98,20 @@ export async function readAppShots(dir: string): Promise<AppsReport> {
   } catch {
     return { shots: [], problems: ["no pictures of the apps: the run did not write its manifest"] };
   }
-  const shots = await Promise.all(
-    manifest.shots.map(async (shot) => ({
-      ...shot,
-      png: (await readFile(join(dir, shot.file))).toString("base64"),
-    })),
+  const problems = [...manifest.problems];
+  const loaded = await Promise.all(
+    manifest.shots.map(async (shot) => {
+      try {
+        return { ...shot, png: (await readFile(join(dir, shot.file))).toString("base64") };
+      } catch {
+        problems.push(
+          `${shot.device} ${shot.config} ${shot.step}: the picture ${shot.file} is missing`,
+        );
+        return undefined;
+      }
+    }),
   );
-  return { shots, problems: manifest.problems };
+  return { shots: loaded.filter((shot) => shot !== undefined), problems };
 }
 
 // --- what the apps are shown ----------------------------------------------------------------------------------------------

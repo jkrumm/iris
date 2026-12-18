@@ -6,17 +6,24 @@
  *   iPhone  de light (the walk), de dark (the walk), de at an accessibility text size (the walk), de light (the empty tab)
  *   Mac     de light and dark (the three columns on a conversation with a question, a table and a report)
  *
+ * Every scene has its own time limit and the manifest is rewritten after each one, so a scene that hangs costs its picture and a runner that
+ * stops the script (the step's time limit) still leaves the manifest, with the scene it stopped in and the scenes it never reached named
+ * as problems. Each scene logs how long it took.
+ *
  * The iPhone walk is the XCUITest class `AgentsDemoUITests` (it taps, this script is the sender: it seeds the questions and pins and
  * reports the outcome of the answered one); the Mac draws its own windows (`-IrisMacDemo`, MacSnapshotRun). Each iPhone run gets a fresh
  * server, so every configuration starts from the same state. The pictures and a manifest go to `--out`; `bun scripts/demo.ts --apps <dir>`
  * adds them to the demo page. The script exits non-zero when any run or step broke, after writing what it has (a failed run leaves the
  * picture of where it stopped).
  *
+ * In CI the walk runs as one matrix job per part (`--scene de-light`, `--scene de-dark`, `--scene de-large`, `--only mac`), each on its own
+ * runner, and `merge` puts the parts together for the page.
+ *
  * Hosted CI renders, not the mini: the app builds are the Makefile target's (`make demo-apple` builds first), and it refuses outside CI.
  */
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile, copyFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile, copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { startDemoServer } from "./demo";
 import {
@@ -33,6 +40,20 @@ import {
 
 const ROOT = dirname(import.meta.dir);
 const MAC_DEADLINE_MS = 240_000;
+/** One iPhone scene: the whole xcodebuild, simulator boot, the walk and the one retry of a stalled runner. */
+const IOS_DEADLINE_MS = 20 * 60_000;
+/** After the stop signal a scene's process gets this long to leave, then it is killed. */
+const KILL_GRACE_MS = 20_000;
+/** After a process has exited, a child that kept its pipes open is not waited for longer than this. */
+const PIPE_GRACE_MS = 5_000;
+/** A booted simulator keeps the hosted runner's few cores busy for a while: the server's start then takes far longer than the 20 s of a quiet host. */
+const SERVER_HEALTH_DEADLINE_MS = 300_000;
+/** The simulator's first boot on a hosted runner took about 6 min; it is booted once, up front, and every scene reuses it. */
+const BOOT_DEADLINE_MS = 12 * 60_000;
+/** Reading the pictures out of a result bundle: a bundle that a stopped run left half written must not hold the scene. */
+const EXPORT_DEADLINE_MS = 3 * 60_000;
+/** An iPhone scene whose xcodebuild has not started its test after this long is stuck in the runner (boot, runner install): it is started again. */
+const START_STALL_MS = 8 * 60_000;
 const TAIL_LINES = 40;
 
 interface IosRun {
@@ -68,27 +89,118 @@ interface Options {
   derivedData: string;
   retry?: string;
   only?: "ios" | "mac";
+  /** Run only the iPhone scenes whose label contains this (`testEmpty`, `de-dark`); with it the Mac does not run. */
+  scene?: string;
+  /** Set once the simulator is booted: the destination that points at it. */
+  booted?: string;
 }
 
 interface Collected {
   shots: AppShot[];
   problems: string[];
+  /** The scene that is running, for a stop that comes from outside. */
+  current?: string | undefined;
+  /** The scenes not started yet. */
+  waiting: string[];
 }
 
 const tail = (text: string) => text.split("\n").slice(-TAIL_LINES).join("\n");
 
-async function run(command: string[], env: Record<string, string>) {
+const sceneLabel = (iosRun: IosRun) => `iPhone ${iosRun.config} (${iosRun.test})`;
+const MAC_LABEL = "Mac";
+
+async function drain(stream: ReadableStream<Uint8Array>, sink: { text: string }) {
+  const decoder = new TextDecoder();
+  try {
+    for await (const chunk of stream) sink.text += decoder.decode(chunk, { stream: true });
+  } catch {
+    // The stream ended with its process.
+  }
+}
+
+/**
+ * Runs a command to its end, or to `deadlineMs`: then it gets SIGINT (xcodebuild closes its result bundle on it), and SIGKILL after
+ * `KILL_GRACE_MS`. A child that keeps the pipes open after the command is gone does not hold the script.
+ */
+async function run(
+  command: string[],
+  env: Record<string, string>,
+  deadlineMs?: number,
+  stall?: { afterMs: number; marker: RegExp },
+) {
   const proc = Bun.spawn(command, {
     cwd: ROOT,
     env: { ...process.env, ...env },
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [stdout, stderr] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-  ]);
-  return { code: await proc.exited, output: `${stdout}${stderr}` };
+  const out = { text: "" };
+  const err = { text: "" };
+  const reading = Promise.all([drain(proc.stdout, out), drain(proc.stderr, err)]);
+  let timedOut = false;
+  let stalled = false;
+  let hardKill: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    proc.kill("SIGINT");
+    hardKill = setTimeout(() => proc.kill("SIGKILL"), KILL_GRACE_MS);
+  };
+  const limit =
+    deadlineMs === undefined
+      ? undefined
+      : setTimeout(() => {
+          timedOut = true;
+          stop();
+        }, deadlineMs);
+  // A run that has not got as far as its marker (the test started) after `afterMs` is stuck in the runner, not in the walk.
+  const watchdog =
+    stall === undefined
+      ? undefined
+      : setTimeout(() => {
+          if (stall.marker.test(out.text) || timedOut) return;
+          stalled = true;
+          timedOut = true;
+          stop();
+        }, stall.afterMs);
+  // A process in an uninterruptible state survives SIGKILL; after the grace it is given up on, not waited for.
+  const gaveUp = new Promise<number>((resolve) => {
+    if (deadlineMs !== undefined)
+      setTimeout(() => resolve(-1), deadlineMs + KILL_GRACE_MS + PIPE_GRACE_MS).unref();
+  });
+  const code = await Promise.race([proc.exited, gaveUp]);
+  clearTimeout(limit);
+  clearTimeout(watchdog);
+  clearTimeout(hardKill);
+  await Promise.race([reading, Bun.sleep(PIPE_GRACE_MS)]);
+  return { code, output: `${out.text}${err.text}`, timedOut, stalled };
+}
+
+const took = (started: number) => `${Math.round((performance.now() - started) / 1000)} s`;
+
+async function writeManifest(out: string, collected: Collected) {
+  const manifest: AppsManifest = { shots: collected.shots, problems: collected.problems };
+  await mkdir(out, { recursive: true });
+  await writeFile(join(out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+/** Every scene is run through here: its time, its manifest, and the problem a throw becomes. */
+async function scene(
+  label: string,
+  options: Options,
+  collected: Collected,
+  body: () => Promise<void>,
+) {
+  const started = performance.now();
+  collected.current = label;
+  collected.waiting = collected.waiting.filter((waiting) => waiting !== label);
+  try {
+    await body();
+  } catch (err) {
+    collected.problems.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    collected.current = undefined;
+    process.stdout.write(`demo-apps: ${label} took ${took(started)}\n`);
+    await writeManifest(options.out, collected);
+  }
 }
 
 /** The attachments of a result bundle named `demo-<step>-<config>`, as files under `<out>/iphone/<config>`. */
@@ -98,6 +210,7 @@ async function exportShots(bundle: string, iosRun: IosRun, out: string): Promise
     const exported = await run(
       ["xcrun", "xcresulttool", "export", "attachments", "--path", bundle, "--output-path", raw],
       {},
+      EXPORT_DEADLINE_MS,
     );
     if (exported.code !== 0) throw new Error(`xcresulttool failed: ${tail(exported.output)}`);
     const manifest = JSON.parse(await readFile(join(raw, "manifest.json"), "utf8")) as {
@@ -132,183 +245,369 @@ async function exportShots(bundle: string, iosRun: IosRun, out: string): Promise
   }
 }
 
+/**
+ * Boots the simulator the destination names, once, and returns a destination that points at it. Every scene that boots its own would pay
+ * the boot again (6 min each on the hosted runner, measured), so a booted one is reused. A boot that fails is a problem, not the end: the
+ * scenes then run on the destination as given.
+ */
+async function bootSimulator(options: Options, collected: Collected): Promise<string> {
+  const started = performance.now();
+  const name = /name=([^,]+)/.exec(options.destination)?.[1];
+  const os = /OS=([^,]+)/.exec(options.destination)?.[1];
+  const listed = await run(["xcrun", "simctl", "list", "devices", "available", "-j"], {}, 60_000);
+  let udid: string | undefined;
+  try {
+    const devices = (
+      JSON.parse(listed.output) as { devices: Record<string, { name: string; udid: string }[]> }
+    ).devices;
+    const runtime = Object.keys(devices).find((key) =>
+      key.endsWith(`iOS-${os?.replaceAll(".", "-")}`),
+    );
+    udid = runtime ? devices[runtime]?.find((device) => device.name === name)?.udid : undefined;
+  } catch {
+    // Handled below: no udid.
+  }
+  if (!udid) {
+    collected.problems.push(
+      `iPhone simulator: no ${name} on iOS ${os} to boot, the scenes boot their own`,
+    );
+    return options.destination;
+  }
+  await run(["xcrun", "simctl", "boot", udid], {}, 60_000);
+  const status = await run(["xcrun", "simctl", "bootstatus", udid, "-b"], {}, BOOT_DEADLINE_MS);
+  process.stdout.write(
+    `demo-apps: simulator ${name} iOS ${os} ${status.code === 0 ? "booted" : "NOT booted"} in ${took(started)}\n`,
+  );
+  if (status.code !== 0) {
+    collected.problems.push(
+      `iPhone simulator: boot ended with ${status.code}${status.timedOut ? " (time limit)" : ""}`,
+    );
+    return options.destination;
+  }
+  return `platform=iOS Simulator,id=${udid}`;
+}
+
+/** What a stopped scene leaves behind (the test runner, its app) would load the next one, and a hung xcodebuild keeps its pipes. CI only: the runner is ours. */
+async function killStragglers() {
+  if (!process.env["CI"]) return;
+  for (const name of ["xcodebuild", "xctest", "IrisUITests-Runner", "IrisMac"])
+    await run(["pkill", "-KILL", "-x", name], {}, 10_000);
+}
+
 async function stopResponders(responders: Responder[]) {
   for (const responder of responders) responder.stop();
   await Promise.race([Promise.all(responders.map((r) => r.done)), Bun.sleep(8_000)]);
 }
 
-async function runIos(iosRun: IosRun, options: Options, collected: Collected) {
-  const label = `iPhone ${iosRun.config} (${iosRun.test})`;
-  const demo = await startDemoServer();
-  const responders: Responder[] = [];
-  try {
-    if (iosRun.seed === "agents") {
-      const { deployAskId } = await seedAgents(demo.clients);
-      responders.push(
-        reportWhenAnswered(demo.clients.builder, deployAskId, {
-          text: "Ausgerollt; der Rollout war nach vier Minuten fertig.",
-          tone: "success",
-        }),
-      );
-    }
-    if (iosRun.seed === "pictures") await seedPictures(demo.clients);
-    const name = `${iosRun.test}-${iosRun.config}`;
-    const bundle = join(options.out, "xcresult", `${name}.xcresult`);
-    await rm(bundle, { recursive: true, force: true });
-    // A retry runs the same command: xcodebuild refuses a result bundle that exists, so the command removes it first.
-    const command = [
-      ...(options.retry
-        ? [options.retry, "sh", "-c", 'rm -rf "$1"; shift; exec "$@"', "sh", bundle]
-        : []),
-      "xcodebuild",
-      "-project",
-      "apple/Iris.xcodeproj",
-      "-scheme",
-      "Iris",
-      "-destination",
-      options.destination,
-      "-derivedDataPath",
-      options.derivedData,
-      "CODE_SIGNING_ALLOWED=NO",
-      "-parallel-testing-enabled",
-      "NO",
-      "-maximum-parallel-testing-workers",
-      "1",
-      "-resultBundlePath",
-      bundle,
-      `-only-testing:IrisUITests/AgentsDemoUITests/${iosRun.test}`,
-      "test-without-building",
-    ];
-    process.stdout.write(`demo-apps: ${label} against ${demo.base}\n`);
-    const result = await run(command, {
-      TEST_RUNNER_IRIS_DEMO_SERVER: demo.base,
-      TEST_RUNNER_IRIS_DEMO_TOKEN: demo.tokens.phone,
-      TEST_RUNNER_IRIS_DEMO_CONFIG: iosRun.config,
-    });
-    await mkdir(join(options.out, "logs"), { recursive: true });
-    await writeFile(join(options.out, "logs", `${name}.log`), result.output);
-
-    let shots: AppShot[] = [];
+/** One start of a scene's xcodebuild. `true`: it never got as far as its test (stuck in the runner), and the caller may start it again. */
+async function startScene(
+  iosRun: IosRun,
+  options: Options,
+  collected: Collected,
+  last: boolean,
+): Promise<boolean> {
+  const label = sceneLabel(iosRun);
+  {
+    const serverStarted = performance.now();
+    const demo = await startDemoServer({ healthDeadlineMs: SERVER_HEALTH_DEADLINE_MS });
+    process.stdout.write(`demo-apps: ${label} server up in ${took(serverStarted)}\n`);
+    const responders: Responder[] = [];
     try {
-      shots = await exportShots(bundle, iosRun, options.out);
+      if (iosRun.seed === "agents") {
+        const { deployAskId } = await seedAgents(demo.clients);
+        responders.push(
+          reportWhenAnswered(demo.clients.builder, deployAskId, {
+            text: "Ausgerollt; der Rollout war nach vier Minuten fertig.",
+            tone: "success",
+          }),
+        );
+      }
+      if (iosRun.seed === "pictures") await seedPictures(demo.clients);
+      const name = `${iosRun.test}-${iosRun.config}`;
+      const bundle = join(options.out, "xcresult", `${name}.xcresult`);
+      await rm(bundle, { recursive: true, force: true });
+      // A retry runs the same command: xcodebuild refuses a result bundle that exists, so the command removes it first.
+      const command = [
+        ...(options.retry
+          ? [options.retry, "sh", "-c", 'rm -rf "$1"; shift; exec "$@"', "sh", bundle]
+          : []),
+        "xcodebuild",
+        "-project",
+        "apple/Iris.xcodeproj",
+        "-scheme",
+        "Iris",
+        "-destination",
+        options.booted ?? options.destination,
+        "-derivedDataPath",
+        options.derivedData,
+        "CODE_SIGNING_ALLOWED=NO",
+        "-parallel-testing-enabled",
+        "NO",
+        "-maximum-parallel-testing-workers",
+        "1",
+        "-resultBundlePath",
+        bundle,
+        `-only-testing:IrisUITests/AgentsDemoUITests/${iosRun.test}`,
+        "test-without-building",
+      ];
+      process.stdout.write(`demo-apps: ${label} against ${demo.base}\n`);
+      const result = await run(
+        command,
+        {
+          TEST_RUNNER_IRIS_DEMO_SERVER: demo.base,
+          TEST_RUNNER_IRIS_DEMO_TOKEN: demo.tokens.phone,
+          TEST_RUNNER_IRIS_DEMO_CONFIG: iosRun.config,
+        },
+        IOS_DEADLINE_MS,
+        { afterMs: START_STALL_MS, marker: /Test [Cc]ase '.*' started/ },
+      );
+      await mkdir(join(options.out, "logs"), { recursive: true });
+      await writeFile(join(options.out, "logs", `${name}.log`), result.output);
+      if (result.stalled && !last) return true;
+
+      let shots: AppShot[] = [];
+      try {
+        shots = await exportShots(bundle, iosRun, options.out);
+      } catch (err) {
+        // A stopped run leaves a bundle without its Info.plist: the timeout below says it, one line is enough.
+        if (!result.timedOut)
+          collected.problems.push(
+            `${label}: no pictures could be read from the result bundle: ${String(err).split("\n")[0]}`,
+          );
+      }
+      collected.shots.push(...shots);
+      if (result.timedOut) {
+        // Whatever the stopped run left on the simulator must not hold the next scene: start it over.
+        await killStragglers();
+        await run(["xcrun", "simctl", "shutdown", "all"], {}, KILL_GRACE_MS);
+        options.booted = await bootSimulator(options, collected);
+        collected.problems.push(
+          result.stalled
+            ? `${label}: its test did not start in ${START_STALL_MS / 60_000} min, twice (logs/${name}.log)`
+            : `${label}: no end after ${IOS_DEADLINE_MS / 60_000} min, stopped (logs/${name}.log)`,
+        );
+        process.stderr.write(
+          `demo-apps: ${label} timed out; the end of its log:\n${tail(result.output)}\n`,
+        );
+        return false;
+      }
+      if (result.code !== 0) {
+        collected.problems.push(`${label}: xcodebuild exited ${result.code}`);
+        process.stderr.write(
+          `demo-apps: ${label} failed; the end of its log:\n${tail(result.output)}\n`,
+        );
+        return false;
+      }
+      for (const step of iosRun.steps) {
+        if (!shots.some((shot) => shot.step === step))
+          collected.problems.push(`${label}: no picture for step "${step}"`);
+      }
     } catch (err) {
-      collected.problems.push(
-        `${label}: no pictures could be read from the result bundle: ${String(err)}`,
-      );
+      process.stderr.write(`demo-apps: server output:\n${demo.tail()}\n`);
+      throw err;
+    } finally {
+      await stopResponders(responders);
+      await demo.stop();
     }
-    collected.shots.push(...shots);
-    if (result.code !== 0) {
-      collected.problems.push(`${label}: xcodebuild exited ${result.code}`);
-      process.stderr.write(
-        `demo-apps: ${label} failed; the end of its log:\n${tail(result.output)}\n`,
-      );
-      return;
-    }
-    for (const step of iosRun.steps) {
-      if (!shots.some((shot) => shot.step === step))
-        collected.problems.push(`${label}: no picture for step "${step}"`);
-    }
-  } catch (err) {
-    collected.problems.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
-    process.stderr.write(`demo-apps: server output:\n${demo.tail()}\n`);
-  } finally {
-    await stopResponders(responders);
-    await demo.stop();
   }
+  return false;
+}
+
+async function runIos(iosRun: IosRun, options: Options, collected: Collected) {
+  const label = sceneLabel(iosRun);
+  await scene(label, options, collected, async () => {
+    if (!(await startScene(iosRun, options, collected, false))) return;
+    process.stdout.write(`demo-apps: ${label} did not start its test, starting it again\n`);
+    await killStragglers();
+    await run(["xcrun", "simctl", "shutdown", "all"], {}, KILL_GRACE_MS);
+    options.booted = await bootSimulator(options, collected);
+    await startScene(iosRun, options, collected, true);
+  });
 }
 
 async function runMac(options: Options, collected: Collected) {
-  const label = "Mac";
-  const binary = join(
-    options.derivedData,
-    "Build/Products/Debug/IrisMac.app/Contents/MacOS/IrisMac",
-  );
-  if (!(await Bun.file(binary).exists())) {
-    collected.problems.push(`${label}: no build at ${binary}`);
-    return;
-  }
-  const demo = await startDemoServer();
-  const raw = join(options.out, "mac-raw");
-  await rm(raw, { recursive: true, force: true });
-  await mkdir(raw, { recursive: true });
-  try {
-    const memoId = await seedMemo(demo.clients);
-    await seedPins(demo.clients);
-    process.stdout.write(`demo-apps: ${label} against ${demo.base}\n`);
-    const proc = Bun.spawn(
-      [
-        binary,
-        "-IrisDemoServer",
-        demo.base,
-        "-IrisDemoToken",
-        demo.tokens.phone,
-        "-IrisDemoMemo",
-        memoId,
-        "-IrisMacDemo",
-        raw,
-        "-AppleLanguages",
-        "(de)",
-        "-AppleLocale",
-        "de_DE",
-      ],
-      { cwd: ROOT, stdout: "pipe", stderr: "pipe" },
+  const label = MAC_LABEL;
+  await scene(label, options, collected, async () => {
+    const binary = join(
+      options.derivedData,
+      "Build/Products/Debug/IrisMac.app/Contents/MacOS/IrisMac",
     );
-    const killer = setTimeout(() => proc.kill(), MAC_DEADLINE_MS);
-    const [stdout, stderr] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-    ]);
-    const code = await proc.exited;
-    clearTimeout(killer);
-    await mkdir(join(options.out, "logs"), { recursive: true });
-    await writeFile(join(options.out, "logs", "mac.log"), `${stdout}${stderr}`);
-
-    const written = new Set(await readdir(raw));
-    if (written.has("FAILED.txt")) {
-      collected.problems.push(
-        `${label}: ${(await readFile(join(raw, "FAILED.txt"), "utf8")).trim()}`,
+    if (!(await Bun.file(binary).exists())) {
+      collected.problems.push(`${label}: no build at ${binary}`);
+      return;
+    }
+    const demo = await startDemoServer({ healthDeadlineMs: SERVER_HEALTH_DEADLINE_MS });
+    const raw = join(options.out, "mac-raw");
+    await rm(raw, { recursive: true, force: true });
+    await mkdir(raw, { recursive: true });
+    try {
+      const memoId = await seedMemo(demo.clients);
+      await seedPins(demo.clients);
+      process.stdout.write(`demo-apps: ${label} against ${demo.base}\n`);
+      const result = await run(
+        [
+          binary,
+          "-IrisDemoServer",
+          demo.base,
+          "-IrisDemoToken",
+          demo.tokens.phone,
+          "-IrisDemoMemo",
+          memoId,
+          "-IrisMacDemo",
+          raw,
+          "-AppleLanguages",
+          "(de)",
+          "-AppleLocale",
+          "de_DE",
+        ],
+        {},
+        MAC_DEADLINE_MS,
       );
-    }
-    for (const picture of MAC_PICTURES) {
-      const info = describeStep(picture.step);
-      const file = `${picture.name}.png`;
-      if (!written.has(file)) {
-        collected.problems.push(`${label}: no ${file} (the app exited ${code})`);
-        continue;
+      await mkdir(join(options.out, "logs"), { recursive: true });
+      await writeFile(join(options.out, "logs", "mac.log"), result.output);
+
+      const written = new Set(await readdir(raw));
+      if (written.has("FAILED.txt")) {
+        collected.problems.push(
+          `${label}: ${(await readFile(join(raw, "FAILED.txt"), "utf8")).trim()}`,
+        );
       }
-      const shotFile = join("mac", `${picture.step}-${picture.config}.png`);
-      const target = join(options.out, shotFile);
-      await mkdir(dirname(target), { recursive: true });
-      await copyFile(join(raw, file), target);
-      collected.shots.push({
-        device: "Mac",
-        config: picture.config,
-        step: picture.step,
-        title: info.title,
-        exhibit: info.exhibit,
-        file: shotFile,
-      });
+      if (result.timedOut)
+        collected.problems.push(`${label}: no end after ${MAC_DEADLINE_MS / 60_000} min, stopped`);
+      for (const picture of MAC_PICTURES) {
+        const info = describeStep(picture.step);
+        const file = `${picture.name}.png`;
+        if (!written.has(file)) {
+          collected.problems.push(`${label}: no ${file} (the app exited ${result.code})`);
+          continue;
+        }
+        const shotFile = join("mac", `${picture.step}-${picture.config}.png`);
+        const target = join(options.out, shotFile);
+        await mkdir(dirname(target), { recursive: true });
+        await copyFile(join(raw, file), target);
+        collected.shots.push({
+          device: "Mac",
+          config: picture.config,
+          step: picture.step,
+          title: info.title,
+          exhibit: info.exhibit,
+          file: shotFile,
+        });
+      }
+    } catch (err) {
+      process.stderr.write(`demo-apps: server output:\n${demo.tail()}\n`);
+      throw err;
+    } finally {
+      await demo.stop();
     }
-  } catch (err) {
-    collected.problems.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
-    process.stderr.write(`demo-apps: server output:\n${demo.tail()}\n`);
-  } finally {
-    await demo.stop();
-  }
+  });
 }
 
-async function demoApps(options: Options): Promise<Collected> {
+/** The runner stops the script (the step's time limit, a cancel): the manifest says in which scene and which ones never started. */
+function writeOnStop(options: Options, collected: Collected) {
+  const stop = (signal: string) => {
+    const where = collected.current ? `while it ran ${collected.current}` : "between two scenes";
+    collected.problems.push(`stopped by the runner (${signal}) ${where}`);
+    for (const waiting of collected.waiting) collected.problems.push(`${waiting}: not run`);
+    void writeManifest(options.out, collected).finally(() => process.exit(1));
+  };
+  process.once("SIGTERM", () => stop("SIGTERM"));
+  process.once("SIGINT", () => stop("SIGINT"));
+}
+
+export async function demoApps(options: Options): Promise<Collected> {
   await rm(options.out, { recursive: true, force: true });
   await mkdir(options.out, { recursive: true });
-  const collected: Collected = { shots: [], problems: [] };
-  if (options.only !== "mac") {
-    for (const iosRun of IOS_RUNS) await runIos(iosRun, options, collected);
-    await run(["xcrun", "simctl", "shutdown", "all"], {});
-  }
-  if (options.only !== "ios") await runMac(options, collected);
-  const manifest: AppsManifest = { shots: collected.shots, problems: collected.problems };
-  await writeFile(join(options.out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  const { scene: wanted } = options;
+  const iosRuns =
+    options.only === "mac"
+      ? []
+      : IOS_RUNS.filter((iosRun) => !wanted || sceneLabel(iosRun).includes(wanted));
+  const withMac = options.only !== "ios" && !wanted;
+  const collected: Collected = {
+    shots: [],
+    problems: [],
+    waiting: [...iosRuns.map(sceneLabel), ...(withMac ? [MAC_LABEL] : [])],
+  };
+  await writeManifest(options.out, collected);
+  writeOnStop(options, collected);
+  // The hosted runner is slow and shares its disk with the simulator's runtime image: when it wedges the job's log is lost, so what it
+  // was doing is printed every minute while the log still streams.
+  setInterval(() => {
+    const ps = Bun.spawn(
+      [
+        "sh",
+        "-c",
+        "date -u +%T; memory_pressure -Q | tail -1; ps -Ao pid,pcpu,rss,etime,stat,comm -r | head -4 | cut -c1-120",
+      ],
+      { stdout: "inherit", stderr: "inherit" },
+    );
+    ps.exited.catch(() => undefined);
+  }, 60_000).unref();
+  if (iosRuns.length > 0) options.booted = await bootSimulator(options, collected);
+  for (const iosRun of iosRuns) await runIos(iosRun, options, collected);
+  if (iosRuns.length > 0) await run(["xcrun", "simctl", "shutdown", "all"], {}, KILL_GRACE_MS);
+  if (withMac) await runMac(options, collected);
+  await writeManifest(options.out, collected);
   return collected;
+}
+
+/**
+ * `bun scripts/demo-apps.ts merge --out <dir> [--expect a,b] <part dir>...`: the parts of the matrix jobs (each the `--out` of one
+ * `make demo-apple-walk`, named `demo-apps-<part>`) become one directory with one manifest. A part in `expect` with no directory is a
+ * problem of its own: its job never produced anything.
+ */
+export async function mergeParts(options: { out: string; parts: string[]; expect: string[] }) {
+  await rm(options.out, { recursive: true, force: true });
+  await mkdir(options.out, { recursive: true });
+  const merged: AppsManifest = { shots: [], problems: [] };
+  const seen = new Set<string>();
+  for (const dir of options.parts) {
+    const part = basename(dir).replace(/^demo-apps-/, "");
+    let manifest: AppsManifest;
+    try {
+      manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as AppsManifest;
+    } catch {
+      merged.problems.push(`${part}: its job left no manifest`);
+      continue;
+    }
+    seen.add(part);
+    for (const shot of manifest.shots) {
+      await mkdir(dirname(join(options.out, shot.file)), { recursive: true });
+      await copyFile(join(dir, shot.file), join(options.out, shot.file)).catch(() => {
+        merged.problems.push(`${part}: the picture ${shot.file} is missing`);
+      });
+      merged.shots.push(shot);
+    }
+    merged.problems.push(...manifest.problems);
+    await cp(join(dir, "logs"), join(options.out, "logs", part), { recursive: true }).catch(
+      () => undefined,
+    );
+  }
+  for (const part of options.expect) {
+    if (!seen.has(part) && !merged.problems.some((problem) => problem.startsWith(`${part}: `)))
+      merged.problems.push(`${part}: no pictures, its job did not come back`);
+  }
+  await writeManifest(options.out, { ...merged, waiting: [] });
+  return merged;
+}
+
+if (import.meta.main && process.argv[2] === "merge") {
+  const { values, positionals } = parseArgs({
+    args: process.argv.slice(3),
+    options: { out: { type: "string" }, expect: { type: "string" } },
+    allowPositionals: true,
+  });
+  const merged = await mergeParts({
+    out: values.out ?? join(ROOT, ".artifacts", "demo-apps"),
+    parts: positionals,
+    expect: (values.expect ?? "").split(",").filter(Boolean),
+  });
+  for (const problem of merged.problems) process.stderr.write(`demo-apps: ${problem}\n`);
+  process.stdout.write(
+    `demo-apps: ${merged.shots.length} pictures from ${positionals.length} parts, ${merged.problems.length} problems\n`,
+  );
+  process.exit(0);
 }
 
 if (import.meta.main) {
@@ -319,6 +618,7 @@ if (import.meta.main) {
       "derived-data": { type: "string" },
       retry: { type: "string" },
       only: { type: "string" },
+      scene: { type: "string" },
     },
   });
   if (values.only !== undefined && values.only !== "ios" && values.only !== "mac") {
@@ -333,6 +633,7 @@ if (import.meta.main) {
     derivedData: values["derived-data"] ?? join(ROOT, "apple", ".dd.noindex"),
     ...(values.retry ? { retry: values.retry } : {}),
     ...(values.only ? { only: values.only } : {}),
+    ...(values.scene ? { scene: values.scene } : {}),
   });
   for (const problem of collected.problems) process.stderr.write(`demo-apps: ${problem}\n`);
   process.stdout.write(
