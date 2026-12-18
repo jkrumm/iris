@@ -86,7 +86,8 @@ struct AgentsView: View {
           withAnimation(.snappy) { showsDone.toggle() }
         } label: {
           HStack {
-            DetailSectionLabel(String(localized: "Done", comment: "Agents tab section: answered questions, folded"))
+            DetailSectionLabel(
+              String(localized: "Done", comment: "Agents tab section: answered questions, folded"), isUppercase: false)
             Spacer(minLength: Theme.Spacing.sm)
             Image(systemName: showsDone ? "chevron.up" : "chevron.down")
               .themeFont(.caption, weight: .semibold)
@@ -137,10 +138,10 @@ struct AgentsView: View {
   private func section(_ title: String, count: Int? = nil, @ViewBuilder content: () -> some View) -> some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
       HStack {
-        DetailSectionLabel(title)
+        DetailSectionLabel(title, isUppercase: false)
         Spacer(minLength: Theme.Spacing.sm)
         if let count, count > 0 {
-          DetailSectionLabel(count.formatted())
+          DetailSectionLabel(count.formatted(), isUppercase: false)
             .fixedSize()
             .accessibilityIdentifier("agents.openCount")
         }

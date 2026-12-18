@@ -25,14 +25,17 @@ extension View {
   }
 }
 
-/// A small uppercase section label with an optional trailing note ("STEPS", "TRANSCRIPT · de").
+/// A small uppercase section label with an optional trailing note ("STEPS", "TRANSCRIPT · de"). `isUppercase: false` keeps the
+/// title as written, which is how the Agents tab and the Mac window read ("Braucht dich", "Angeheftet").
 public struct DetailSectionLabel: View {
   private let title: String
   private let trailing: String?
+  private let isUppercase: Bool
 
-  public init(_ title: String, trailing: String? = nil) {
+  public init(_ title: String, trailing: String? = nil, isUppercase: Bool = true) {
     self.title = title
     self.trailing = trailing
+    self.isUppercase = isUppercase
   }
 
   public var body: some View {
@@ -42,7 +45,7 @@ public struct DetailSectionLabel: View {
       if let trailing { Text(verbatim: trailing) }
     }
     .themeFont(.caption, weight: .semibold)
-    .textCase(.uppercase)
+    .textCase(isUppercase ? .uppercase : nil)
     .foregroundStyle(Theme.Ink.muted)
     .accessibilityAddTraits(.isHeader)
   }

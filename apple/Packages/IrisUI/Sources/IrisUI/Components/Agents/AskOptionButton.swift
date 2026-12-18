@@ -93,14 +93,11 @@ public struct AskOptionButton: View {
           .themeFont(.footnote)
           .foregroundStyle(foreground.opacity(0.85))
       } else {
-        if option.recommended {
-          recommendedWord
-            .themeFont(.caption, weight: .semibold)
-            .textCase(.uppercase)
-            .foregroundStyle(isFilled ? foreground : foreground.opacity(0.8))
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+          Text(verbatim: option.label)
+            .themeFont(.callout, weight: .semibold)
+          if option.recommended { recommendedChip }
         }
-        Text(verbatim: option.label)
-          .themeFont(.callout, weight: .semibold)
         if let detail = option.detail {
           Text(verbatim: detail)
             .themeFont(.footnote)
@@ -145,6 +142,18 @@ public struct AskOptionButton: View {
       }
       .accessibilityHidden(true)
       .accessibilityIdentifier("ask.option.\(option.id).key")
+  }
+
+  /// "Empfohlen" as a chip right of the title (plan exhibits A and E): a capsule in the row's ink at low strength.
+  private var recommendedChip: some View {
+    recommendedWord
+      .themeFont(.caption, weight: .semibold)
+      .foregroundStyle(foreground)
+      .padding(.horizontal, Theme.Spacing.sm)
+      .padding(.vertical, Theme.Spacing.xs)
+      .background(foreground.opacity(isFilled ? 0.22 : 0.12), in: .capsule)
+      .fixedSize()
+      .accessibilityHidden(true)
   }
 
   private var recommendedWord: Text {

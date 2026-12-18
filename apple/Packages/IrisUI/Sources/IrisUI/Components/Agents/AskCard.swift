@@ -204,15 +204,15 @@ public struct AskCardContent: View {
     }
   }
 
-  /// "Own answer" with the keyboard and the microphone: quiet, one line.
+  /// "Own answer" with the keyboard and the microphone: one line in the brand colour (plan exhibits A and E).
   private var ownAnswerLine: some View {
     HStack(spacing: Theme.Spacing.sm) {
       Text(
         "Own answer", bundle: #bundle,
         comment: "A quiet line under a question's options: type or dictate an answer of your own"
       )
-      .themeFont(.footnote)
-      .foregroundStyle(Theme.Ink.muted)
+      .themeFont(.footnote, weight: .semibold)
+      .foregroundStyle(Theme.Accent.tint)
       Spacer(minLength: 0)
       Button {
         if let onOwnAnswer {
@@ -224,7 +224,7 @@ public struct AskCardContent: View {
       } label: {
         Image(systemName: "keyboard")
           .themeFont(.body)
-          .foregroundStyle(Theme.Ink.secondary)
+          .foregroundStyle(Theme.Accent.tint)
           .frame(minWidth: Theme.Spacing.tapTarget, minHeight: Theme.Spacing.tapTarget)
           .contentShape(.rect)
       }
@@ -237,7 +237,7 @@ public struct AskCardContent: View {
         Button(action: onDictate) {
           Image(systemName: "mic")
             .themeFont(.body)
-            .foregroundStyle(Theme.Ink.secondary)
+            .foregroundStyle(Theme.Accent.tint)
             .frame(minWidth: Theme.Spacing.tapTarget, minHeight: Theme.Spacing.tapTarget)
             .contentShape(.rect)
         }
