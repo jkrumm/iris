@@ -209,7 +209,7 @@ public struct AskCardContent: View {
     HStack(spacing: Theme.Spacing.sm) {
       Text(
         "Own answer", bundle: #bundle,
-        comment: "A quiet line under a question's options: type or dictate an answer of your own"
+        comment: "A line under a question's options: type or dictate an answer of your own"
       )
       .themeFont(.footnote, weight: .semibold)
       .foregroundStyle(Theme.Accent.tint)
