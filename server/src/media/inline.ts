@@ -6,9 +6,9 @@ export type DocFormat = "markdown" | "html";
 
 const REF = "iris-image:";
 const ID = "[0-9a-f]{32}";
-/** `![alt](iris-image:<id>)`, with an optional title. */
+/** `![alt](iris-image:<id>)`, with an optional title that is kept as written. */
 const MARKDOWN = new RegExp(
-  `!\\[([^\\]\\n]*)\\]\\(\\s*${REF}(${ID})(?:\\s+(?:"[^"\\n]*"|'[^'\\n]*'))?\\s*\\)`,
+  `!\\[([^\\]\\n]*)\\]\\(\\s*${REF}(${ID})((?:\\s+(?:"[^"\\n]*"|'[^'\\n]*'))?)\\s*\\)`,
   "g",
 );
 /** An img tag; a quoted attribute value may hold a `>`. */
@@ -42,7 +42,7 @@ function find(text: string, format: DocFormat): Found[] {
       end: m.index + m[0].length,
       id: m[2] as string,
       alt: m[1] as string,
-      show: (url) => `![${m[1]}](${url})`,
+      show: (url) => `![${m[1]}](${url}${m[3]})`,
     }));
   }
   const found: Found[] = [];

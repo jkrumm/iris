@@ -26,13 +26,30 @@ describe("inlineImages", () => {
     });
   });
 
-  it("takes a markdown image with a title and spaces", async () => {
+  it("keeps the title of a markdown image, so a picture's caption survives inlining", async () => {
     const out = await inlineImages({
       text: `![x]( iris-image:${B} "A title" )`,
       format: "markdown",
       load,
     });
-    expect(out.text).toBe("![x](data:image/png;base64,bbbb)");
+    expect(out.text).toBe('![x](data:image/png;base64,bbbb "A title")');
+  });
+
+  it("keeps a markdown title with a quote inside it, in either quote style", async () => {
+    const text = `![Barista](iris-image:${A} 'Links "Tampen" rechts') and ![Kaffee](iris-image:${B} "Say 'hi'")`;
+    const out = await inlineImages({ text, format: "markdown", load });
+    expect(out.text).toBe(
+      "![Barista](data:image/png;base64,aaaa 'Links \"Tampen\" rechts') and ![Kaffee](data:image/png;base64,bbbb \"Say 'hi'\")",
+    );
+  });
+
+  it("inlines an untitled markdown image without adding a title", async () => {
+    const out = await inlineImages({
+      text: `![Chart](iris-image:${A})`,
+      format: "markdown",
+      load,
+    });
+    expect(out.text).toBe("![Chart](data:image/png;base64,aaaa)");
   });
 
   it("replaces the src of an img tag and keeps its other attributes, in either quote", async () => {
