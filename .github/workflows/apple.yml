@@ -104,7 +104,7 @@ jobs:
   uitest:
     needs: uitest-select
     runs-on: xcode-27
-    # A shard takes about 30 minutes: 75 leaves a stalled run room for xcb-retry's one rerun. The 120 that sized one serial job of every class is gone with it.
+    # A shard takes about 30 minutes. The job's 75 minutes cover setup, its UI-test step (stops at 60, below) and the log upload after it. The 120 that sized one serial job of every class is gone with it.
     timeout-minutes: 75
     strategy:
       fail-fast: false
@@ -118,20 +118,26 @@ jobs:
       - uses: ./.github/actions/apple
         with: { step: setup, name: uitest }
       - name: UI tests
+        id: uitests
+        # A stalled shard is cut off by the job limit, and a cancelled job uploads no log. 60 minutes ends this step first, so its log is kept.
+        timeout-minutes: 60
         env:
           # Not ONLY or UNIT: make reads those names from the environment as its own filters.
           CLASSES: ${{ matrix.only }}
           WITH_UNIT: ${{ matrix.unit }}
         run: |
+          set -o pipefail
           echo "UI tests: ${WITH_UNIT:+IrisTests + }$CLASSES"
-          make uitest ONLY="$CLASSES" UNIT="$WITH_UNIT"
+          make uitest ONLY="$CLASSES" UNIT="$WITH_UNIT" 2>&1 | tee "$RUNNER_TEMP/uitest.log"
       - uses: ./.github/actions/apple
         if: github.event_name != 'pull_request' && matrix.name == '1'
         with: { step: save, name: uitest }
       - name: Upload results on failure
-        if: failure()
+        if: always() && steps.uitests.outcome != 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: uitest-diagnostics-${{ matrix.name }}
-          path: apple/.dd.noindex/Logs/Test
+          path: |
+            ${{ runner.temp }}/uitest.log
+            apple/.dd.noindex/Logs/Test
           if-no-files-found: warn
