@@ -132,6 +132,7 @@ struct ThreadModelTests {
   func titleRepeats() {
     #expect(Memo.title("Plan für Freitag", repeats: "Plan für Freitag"))
     #expect(Memo.title("Plan für", repeats: "Plan für Freitag, Rechnung"), "ends where a word ends")
+    #expect(Memo.title("Plan für Freitag", repeats: "Plan für Freitag, Rechnung"), "punctuation ends a word too")
     #expect(Memo.title("Planung für Frei…", repeats: "Planung für Freitag, Rechnung"), "a clip may cut a word")
     #expect(!Memo.title("Plan", repeats: "Planung für Freitag"), "a fragment of a word is a title of its own")
     #expect(!Memo.title("Rechnung", repeats: "Plan für Freitag, Rechnung"))

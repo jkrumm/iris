@@ -26,7 +26,8 @@ extension Memo {
     // A clipped headline ends anywhere (the clip falls on a word boundary, a long word is cut inside it); any other title must
     // end where a word of the text ends, so "Plan" is not a repeat of "Planung für Freitag".
     guard !clipped, body.count > head.count else { return true }
-    return body[body.index(body.startIndex, offsetBy: head.count)].isWhitespace
+    let next = body[body.index(body.startIndex, offsetBy: head.count)]
+    return !next.isLetter && !next.isNumber
   }
 
   /// The longest a transcript reads as a headline: the server's own clip for an alert (`transcriptSummary`).
