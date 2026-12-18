@@ -92,8 +92,12 @@ if ! grep -Fq "xcb-retry: ran past" "$log" && grep -Eq "$infra" "$log" && ! grep
   echo "xcb-retry: shutting the simulators down and running the command once more" >&2
   xcrun simctl shutdown all >/dev/null 2>&1 || true
   sleep "${XCB_RETRY_PAUSE:-20}"
+  # Only CI's UI-test step resumes (it sets XCB_STALL_SECONDS): the demo walk and the package runs rerun whole, as before. A run whose
+  # UI-test bundle already finished has nothing to resume, and a rerun that skipped every test would select none.
   skips=()
-  while IFS= read -r skip; do skips+=("$skip"); done < <(passed_skips)
+  if [[ -n ${XCB_STALL_SECONDS:-} ]] && ! grep -Fq "Test Suite 'IrisUITests.xctest' passed" "$log"; then
+    while IFS= read -r skip; do skips+=("$skip"); done < <(passed_skips)
+  fi
   echo "xcb-retry: the second run skips ${#skips[@]} UI tests that passed in the first" >&2
   run_watched "$@" ${skips[@]+"${skips[@]}"}
   exit $?

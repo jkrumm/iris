@@ -140,7 +140,7 @@ exit 0
       { mode: 0o755 },
     );
     const proc = Bun.spawn(["bash", script, path], {
-      env: { ...Bun.env, XCB_RETRY_PAUSE: "0" } as Record<string, string>,
+      env: { ...Bun.env, XCB_RETRY_PAUSE: "0", XCB_STALL_SECONDS: "600", XCB_STALL_POLL: "1" } as Record<string, string>,
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -150,6 +150,39 @@ exit 0
       "-skip-testing:IrisUITests/DeepLinkUITests/testA",
       "-skip-testing:IrisUITests/DeepLinkUITests/testB",
     ]);
+  });
+
+  it("reruns whole without XCB_STALL_SECONDS or when the UI-test bundle already finished", async () => {
+    const rerun = async (env: Record<string, string>, extra: string) => {
+      const path = join(dir, "whole");
+      rmSync(join(dir, "runs"), { force: true });
+      writeFileSync(
+        path,
+        `#!/usr/bin/env bash
+n=$(cat "${dir}/runs" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "${dir}/runs"
+if [ "$n" = 1 ]; then
+  echo "Test Case '-[IrisUITests.DeepLinkUITests testA]' passed (28.2 seconds)."
+  ${extra}
+  echo "operation never finished bootstrapping"
+  exit 65
+fi
+echo "args:$#" > "${dir}/args"
+exit 0
+`,
+        { mode: 0o755 },
+      );
+      const proc = Bun.spawn(["bash", script, path], {
+        env: { ...Bun.env, XCB_RETRY_PAUSE: "0", XCB_STALL_POLL: "1", ...env } as Record<string, string>,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(await proc.exited).toBe(0);
+      return readFileSync(join(dir, "args"), "utf8").trim();
+    };
+    expect(await rerun({}, "")).toBe("args:0");
+    expect(
+      await rerun({ XCB_STALL_SECONDS: "600" }, "echo \"Test Suite 'IrisUITests.xctest' passed at x.\""),
+    ).toBe("args:0");
   });
 
   it("never runs a red test twice", async () => {
