@@ -125,7 +125,11 @@ struct MacSidebar: View {
   private func row(
     _ scope: MacLibraryScope, _ title: String, _ systemImage: String, help: String, badge: String? = nil
   ) -> some View {
-    Label {
+    // The selected row is filled with the brand token and its ink is the on-fill colour in both schemes: the system's emphasized
+    // selection depends on the window's key state, which a picture of the window does not have.
+    let selected = root.scope == scope
+    let fill: Color? = selected ? Theme.Accent.fill : nil
+    return Label {
       HStack {
         Text(verbatim: title).macFont(.body).macRowInk(Theme.Ink.primary)
         if let badge {
@@ -140,6 +144,8 @@ struct MacSidebar: View {
     } icon: {
       Image(systemName: systemImage).macRowInk(Theme.Ink.secondary)
     }
+    .environment(\.backgroundProminence, selected ? BackgroundProminence.increased : .standard)
+    .listRowBackground(fill)
     .tag(scope)
     .macTip(MacTip(title, help))
     .accessibilityIdentifier("mac.sidebar.\(String(describing: scope))")
