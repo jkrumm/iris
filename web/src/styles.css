@@ -189,7 +189,7 @@ html[data-bare] .card:not(.show-callout) {
 .table-wrap[data-layout="records"] .table {
   display: block;
   overflow-wrap: anywhere;
-  hyphens: auto;
+  hyphens: manual;
 }
 
 .table-wrap[data-layout="records"] .table thead {
@@ -295,7 +295,7 @@ html[data-bare] .card:not(.show-callout) {
   gap: 2px;
   min-width: 0;
   overflow-wrap: anywhere;
-  hyphens: auto;
+  hyphens: manual;
 }
 
 .stat-value {
@@ -528,7 +528,7 @@ html[data-bare] .card:not(.show-callout) {
   flex-direction: column;
   min-width: 0;
   overflow-wrap: anywhere;
-  hyphens: auto;
+  hyphens: manual;
 }
 
 .list-text {
@@ -635,7 +635,7 @@ html[data-bare] .card:not(.show-callout) {
   margin-top: var(--iris-space-xs, 4px);
   font-size: var(--iris-text-md, 15px);
   overflow-wrap: anywhere;
-  hyphens: auto;
+  hyphens: manual;
   white-space: pre-wrap;
 }
 

@@ -22,7 +22,7 @@
   font-size: calc(17px * var(--iris-doc-scale, 1));
   line-height: 1.5;
   overflow-wrap: break-word;
-  hyphens: auto;
+  hyphens: manual;
 }
 
 /* Text */

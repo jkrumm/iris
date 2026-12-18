@@ -13,7 +13,7 @@
   font-size: calc(17px * var(--iris-doc-scale, 1));
   line-height: 1.5;
   overflow-wrap: break-word;
-  hyphens: auto;
+  hyphens: manual;
 }
 
 :where(h1, h2, h3, h4, h5, h6) {

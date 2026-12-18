@@ -1,0 +1,3 @@
+kind: Fixed
+body: Words in documents, lists and tables wrap whole at a line end instead of splitting with a hyphen.
+time: 2026-12-18T19:52:20.466496+01:00
