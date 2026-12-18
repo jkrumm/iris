@@ -122,6 +122,36 @@ echo started; echo "Test Case '-[IrisUITests.DeepLinkUITests testA]' exceeded ex
     expect(out).toContain("ran past 2 seconds");
   }, 30000);
 
+  it("resumes the retry: the tests that passed are skipped, the one that stalled runs again", async () => {
+    const path = join(dir, "resume");
+    writeFileSync(
+      path,
+      `#!/usr/bin/env bash
+n=$(cat "${dir}/runs" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "${dir}/runs"
+if [ "$n" = 1 ]; then
+  echo "Test Case '-[IrisUITests.DeepLinkUITests testA]' passed (28.2 seconds)."
+  echo "Test Case '-[IrisUITests.DeepLinkUITests testB]' passed (38.3 seconds)."
+  echo "Test Case '-[IrisUITests.HistoryScopeUITests testC]' exceeded execution time allowance of 4 minutes."
+  exit 65
+fi
+echo "$@" > "${dir}/args"
+exit 0
+`,
+      { mode: 0o755 },
+    );
+    const proc = Bun.spawn(["bash", script, path], {
+      env: { ...Bun.env, XCB_RETRY_PAUSE: "0" } as Record<string, string>,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(await proc.exited).toBe(0);
+    const args = readFileSync(join(dir, "args"), "utf8").trim().split(" ");
+    expect(args).toEqual([
+      "-skip-testing:IrisUITests/DeepLinkUITests/testA",
+      "-skip-testing:IrisUITests/DeepLinkUITests/testB",
+    ]);
+  });
+
   it("never runs a red test twice", async () => {
     const swiftTesting =
       'a stall\nunable to connect to "com.apple.instruments.deviceservice.lockdown"\n✘ Test "x" recorded an issue at A.swift:1:1: boom';
