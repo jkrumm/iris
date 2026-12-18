@@ -189,7 +189,7 @@ public struct OutboxItem: Sendable, Equatable, Codable {
   /// finished; `create` sends it, and `complete` sends the last one.
   public var preset: String?
   /// The topic the memo's conversation is filed in when `create` runs (a topic id of the server); `nil` files nothing. A topic that the
-  /// server no longer has makes the create a 404, which stalls the item for the user to discard.
+  /// server no longer has (a 404) is dropped by the uploader: the memo is created unfiled instead of stalling.
   public var topicID: String?
   /// The references of the memo's uploaded pictures, in order. Not part of the queue: the outbox fills it in on the copy it hands to
   /// `SegmentUploader/create(_:)`, once every picture is up.
