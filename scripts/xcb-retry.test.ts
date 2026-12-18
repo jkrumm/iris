@@ -60,6 +60,8 @@ describe("xcb-retry", () => {
     const timedOut =
       "Test Case '-[IrisUITests.DeepLinkUITests testAConversationLinkOpensTheThread]' exceeded execution time allowance of 4 minutes. The test may have hung;";
     expect(await run(timedOut, 65, "ok", 0)).toMatchObject({ code: 0, runs: 2 });
+    const launch = `${timedOut}\n/a/B.swift:52: error: -[IrisUITests.AgentsUITests testX] : Failed to get launch progress for <XCUIApplicationImpl>`;
+    expect(await run(launch, 65, "ok", 0)).toMatchObject({ code: 0, runs: 2 });
     const failed = `${timedOut}\n/a/B.swift:70: error: -[IrisUITests.CaptureUITests testX] : XCTAssertTrue failed`;
     expect(await run(failed, 65, "ok", 0)).toMatchObject({ code: 65, runs: 1 });
   });
