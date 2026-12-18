@@ -261,6 +261,8 @@ html[data-bare] .card:not(.show-callout) {
   position: relative;
   width: 100%;
   height: 220px;
+  /* A vertical drag that starts on a chart scrolls the page: it never opens a point's tooltip. */
+  touch-action: pan-y;
 }
 
 /* A time axis chart is a line under its meter rows, not a page of its own */

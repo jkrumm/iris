@@ -22,7 +22,7 @@ struct AskContextText: View {
       if isExpanded {
         MarkdownBlockView(text: markdown, textRole: .callout)
       } else {
-        Text(Self.inline(markdown))
+        Text(Self.inline(Self.folded(markdown)))
           .themeFont(.callout)
           .foregroundStyle(Theme.Ink.primary)
           .lineLimit(Self.lineLimit)
@@ -56,17 +56,23 @@ struct AskContextText: View {
   /// The text at full height and clamped to four lines, both at the width the card gives it.
   private var measures: some View {
     ZStack {
-      Text(Self.inline(markdown))
+      Text(Self.inline(Self.folded(markdown)))
         .themeFont(.callout)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { fullHeight = $0 }
-      Text(Self.inline(markdown))
+      Text(Self.inline(Self.folded(markdown)))
         .themeFont(.callout)
         .lineLimit(Self.lineLimit)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { clampedHeight = $0 }
     }
     .hidden()
+  }
+
+  /// The folded preview has no blank lines: a paragraph break would spend one of the four lines on nothing and leave a gap
+  /// above "More".
+  static func folded(_ markdown: String) -> String {
+    markdown.split(separator: "\n", omittingEmptySubsequences: true).joined(separator: "\n")
   }
 
   static func inline(_ markdown: String) -> AttributedString {

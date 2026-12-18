@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { messages, wordsFor } from "../messages";
 import { splitStatus, type Cell, type TableSpec } from "../spec";
-import { Time, ToneMark, toneClass, useFormat } from "./format";
+import { formatNumber, Time, ToneMark, toneClass, useFormat } from "./format";
 
 /** A column narrower than this reads as a squeezed one: below it the rows become records. */
 const MIN_COLUMN_PX = 96;
@@ -33,7 +33,15 @@ function useFit(columns: number) {
   return wrap;
 }
 
-function Value({ cell, kind }: { cell: Cell; kind: string | undefined }) {
+function Value({
+  cell,
+  kind,
+  numeric,
+}: {
+  cell: Cell;
+  kind: string | undefined;
+  numeric: boolean;
+}) {
   const { locale } = useFormat();
   if (cell === null) return messages.emptyCell;
   if (kind === "status") {
@@ -49,6 +57,10 @@ function Value({ cell, kind }: { cell: Cell; kind: string | undefined }) {
   }
   if (kind === "time" && typeof cell === "string") return <Time instant={cell} />;
   if (typeof cell === "boolean") return cell ? wordsFor(locale).yes : wordsFor(locale).no;
+  // A number reads in the reader's language (1.840,5 in German, not 1840.5); "min2" leaves a four-digit figure such as a year alone.
+  if (numeric && typeof cell === "number") {
+    return formatNumber(cell, locale);
+  }
   return String(cell);
 }
 
@@ -84,7 +96,7 @@ export function TableView({ spec }: { spec: TableSpec }) {
                 >
                   <span className="cell-label">{spec.columns[index]}</span>
                   <span className="cell-value">
-                    <Value cell={cell} kind={kinds?.[index]} />
+                    <Value cell={cell} kind={kinds?.[index]} numeric={numeric[index] === true} />
                   </span>
                 </td>
               ))}

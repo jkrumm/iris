@@ -21,7 +21,8 @@ final class AgentsDemoUITests: IrisUITestCase {
     // is the only reader of it, so the unchecked capture is safe. A capture of self is otherwise a region-isolation error.
     nonisolated(unsafe) let test = self
     MainActor.assumeIsolated {
-      if test.testRun?.hasSucceeded == false { test.shot("FAILED") }
+      // hasSucceeded is false while the run is still open, which it is in tearDown: every passing test left a "FAILED" picture.
+      if (test.testRun?.totalFailureCount ?? 0) > 0 { test.shot("FAILED") }
     }
     super.tearDown()
     MainActor.assumeIsolated { XCUIDevice.shared.appearance = .light }
@@ -30,6 +31,8 @@ final class AgentsDemoUITests: IrisUITestCase {
   @MainActor
   func testWalk() throws {
     let app = try launch()
+    // The flow the owner walks: the Agents tab (tap 1), the option (tap 2). Timed from the app up to the answer in the log.
+    let flowStart = Date()
     openAgents(app)
     let card = element("ask.card", in: app)
     XCTAssertTrue(waitForPresence(card, timeout: 30), "the open question is on the Agents tab")
@@ -41,6 +44,7 @@ final class AgentsDemoUITests: IrisUITestCase {
     let pin = element("pin.header.usage", in: app)
     XCTAssertTrue(reveal(pin, in: list), "the pin is there")
     pin.scrollIntoClearBand(of: list, app: app)
+    waitForPinContent(app)
     shot("pins")
     scrollToTop(list)
 
@@ -50,6 +54,9 @@ final class AgentsDemoUITests: IrisUITestCase {
     element("ask.option.deploy", in: app).tap()
     let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == '1'"), object: count)
     XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 20), .completed, "one question is left after the answer")
+    let seconds = Date().timeIntervalSince(flowStart)
+    let flow = String(format: "%.1f", seconds)
+    XCTContext.runActivity(named: "DEMO-FLOW: 2 taps (Agents tab, option), app up to answered: \(flow) s") { _ in }
     // The answered card stays where it is until the tab is left: coming back folds it into Done, and the next question takes its place.
     app.tabBars.buttons.element(boundBy: 0).tap()
     openAgents(app)
@@ -88,6 +95,9 @@ final class AgentsDemoUITests: IrisUITestCase {
     app.tabBars.buttons.element(boundBy: 0).tap()
     let row = element("history.row", in: app)
     XCTAssertTrue(waitForPresence(row, timeout: 30), "the memo is in History")
+    // Verlauf as the owner opens it: the conversation's row with what Hermes made of it.
+    sleep(2)
+    shot("verlauf")
     row.tap()
     let pictures = element("thread.turn.pictures", in: app)
     XCTAssertTrue(waitForPresence(pictures, timeout: 30), "the turn shows its pictures")
@@ -102,6 +112,15 @@ final class AgentsDemoUITests: IrisUITestCase {
     // The three downloads finish one after the other.
     sleep(5)
     shot("pictures")
+
+    // The memo's details (the model and the steps): the toolbar's info button, then the steps unfolded.
+    element("thread.details", in: app).tap()
+    let steps = element("detail.steps.toggle", in: app)
+    XCTAssertTrue(waitForPresence(steps, timeout: 30), "the details list the steps")
+    shot("details")
+    steps.tap()
+    sleep(1)
+    shot("steps")
   }
 
   /// Verlauf with topics: the chip row under the switch, then a topic opened with the chats filed in it.
@@ -144,6 +163,14 @@ final class AgentsDemoUITests: IrisUITestCase {
     return presence(of: element, within: 10) == true
   }
 
+  /// The pins' pages render in their own process after they load: a picture taken at once shows an empty card. Waits for a word of
+  /// the usage pin (a sender's name in a meter row), then a moment for the chart under it.
+  @MainActor
+  private func waitForPinContent(_ app: XCUIApplication) {
+    _ = presence(of: app.webViews.staticTexts["digest"].firstMatch, within: 30)
+    sleep(4)
+  }
+
   @MainActor
   private func scrollToTop(_ list: XCUIElement) {
     for _ in 0..<4 { list.swipeDown() }
@@ -157,7 +184,10 @@ final class AgentsDemoUITests: IrisUITestCase {
     let token = try XCTUnwrap(environment["IRIS_DEMO_TOKEN"], "no demo token")
     XCUIDevice.shared.appearance = config.hasSuffix("dark") ? .dark : .light
     let app = XCUIApplication()
-    app.launchArguments = ["-IrisDemoServer", server, "-IrisDemoToken", token]
+    app.launchArguments = [
+      "-IrisDemoServer", server, "-IrisDemoToken", token,
+      "-IrisDemoAppearance", config.hasSuffix("dark") ? "dark" : "light",
+    ]
     if config.hasSuffix("large") {
       app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
     }

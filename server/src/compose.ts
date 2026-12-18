@@ -88,12 +88,15 @@ const fakePorts = () => ({
       sessionPerMemo: true,
       // Spaced wider than the 150 ms delta coalescing, so `make e2e` sees separate `memo.delta` events.
       stream: {
-        chunks: ["Noted. ", "Two things ", "are done.", `\n\n${FAKE_ARTIFACTS}`],
+        chunks: ["Notiert. ", "Zwei Dinge ", "sind erledigt.", `\n\n${FAKE_ARTIFACTS}`],
         gapMs: 200,
       },
     }),
   ),
-  summarizer: fakeSummarizer(),
+  // German like the fake Hermes above: `make demo-apple` shows these words to the owner's German interface.
+  summarizer: fakeSummarizer({
+    result: { summary: { headline: "Notiz", detail: "Details", spoken: "Gesprochen." } },
+  }),
   factory: fakeFactoryArtifacts(),
   notifier: fakeNotifier(),
   speaker: fakeSpeaker({ result: { bytes: MP3_FRAME } }),

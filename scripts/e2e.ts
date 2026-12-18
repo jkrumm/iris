@@ -15,7 +15,7 @@ const HEALTH_DEADLINE_MS = 20_000;
 const TAIL_LINES = 60;
 
 // What the fake Hermes (compose.ts fakePorts) streams and then delivers.
-const FAKE_REPLY = `Noted. Two things are done.\n\n${FAKE_ARTIFACTS}`;
+const FAKE_REPLY = `Notiert. Zwei Dinge sind erledigt.\n\n${FAKE_ARTIFACTS}`;
 
 const TOKEN = `e2e-${crypto.randomUUID()}`;
 const output: string[] = [];
@@ -314,7 +314,7 @@ type HermesMemo = TypedMemo;
 function assertHermesResult(memo: HermesMemo) {
   assert(memo.kind === "note", `the memo carries Hermes's kind (got ${memo.kind})`);
   assert(
-    memo.summary?.headline === "Headline" && memo.summary.detail === "Detail",
+    memo.summary?.headline === "Notiz" && memo.summary.detail === "Details",
     `the summary is the summarizer's, not Hermes's headline (got ${JSON.stringify(memo.summary)})`,
   );
   assert(
@@ -390,8 +390,7 @@ async function probeTranscribe(base: string) {
   assert(memo.route === null, `transcribe memo has no route (got ${memo.route})`);
   assert(memo.replyText === null, "transcribe memo has no reply");
   assert(
-    memo.summary?.headline === "Headline" &&
-      memo.summary.headline !== memo.transcript?.slice(0, 60),
+    memo.summary?.headline === "Notiz" && memo.summary.headline !== memo.transcript?.slice(0, 60),
     `transcribe memo is titled by the summarizer, not its first words (got ${JSON.stringify(memo.summary)})`,
   );
   assert(

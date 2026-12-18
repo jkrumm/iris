@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Synchronization
 
 /// `-IrisDemoServer <url> -IrisDemoToken <token>` (Debug builds only): the app runs its production composition against the server
@@ -15,6 +16,20 @@ nonisolated enum DemoConnection {
       guard let url = value(of: serverArgument, in: arguments), let token = value(of: tokenArgument, in: arguments)
       else { return nil }
       return ConnectionCredentials(urlText: url, token: token)
+    #else
+      return nil
+    #endif
+  }
+
+  /// `-IrisDemoAppearance light|dark` (Debug only): the colour scheme the app is drawn in, whatever the simulator's setting says (the
+  /// device appearance a UI test sets did not hold on every hosted runner, so the "dark" pictures came out light).
+  static func colorScheme(arguments: [String] = ProcessInfo.processInfo.arguments) -> ColorScheme? {
+    #if DEBUG
+      switch value(of: "-IrisDemoAppearance", in: arguments) {
+      case "dark": .dark
+      case "light": .light
+      default: nil
+      }
     #else
       return nil
     #endif

@@ -12,6 +12,12 @@
   /// `-IrisMacPanelWindow` for the screenshot proof of a PR: the popover, the main window (a memo with a reply, one that needs a
   /// route, a thread), the Settings tabs, the onboarding window and the recording panel.
   @MainActor
+  /// A window of ours that can be the key window, so the demo's pictures show a selection as the owner sees it (in a window that is
+  /// not key the sidebar's selected row is the system's inactive grey: black with dim ink on the runner).
+  private final class KeyableWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+  }
+
   struct MacSnapshotRun {
     static let argument = "-IrisMacSnapshot"
     /// `-IrisMacDemo <directory>` with `-IrisDemoServer`/`-IrisDemoToken`/`-IrisDemoMemo`: the same pictures on the real client of the demo
@@ -392,6 +398,7 @@
         window.appearance = NSAppearance(named: appearance)
         window.contentView = host
         window.orderFrontRegardless()
+        if isDemo { window.makeKey() }
         try? await Task.sleep(for: .seconds(2))
         await write(window, as: "window-shell\(suffix)", chrome: false)
         window.close()
@@ -621,6 +628,7 @@
         window.appearance = NSAppearance(named: appearance)
         window.contentView = host
         window.orderFrontRegardless()
+        if isDemo { window.makeKey() }
         // The pins sit in a scroll view, which reports nothing is on screen in a window the host does not show, and reports it again
         // on every layout change: a pin with no place in the budget stays an empty frame. They are held on screen, their pages load
         // and render in their own process, and `write` snapshots them.
@@ -815,7 +823,7 @@
     private static func standaloneWindow(
       contentRect: NSRect, styleMask: NSWindow.StyleMask, backing: NSWindow.BackingStoreType, defer flag: Bool
     ) -> NSWindow {
-      let window = NSWindow(contentRect: contentRect, styleMask: styleMask, backing: backing, defer: flag)
+      let window = KeyableWindow(contentRect: contentRect, styleMask: styleMask, backing: backing, defer: flag)
       window.isReleasedWhenClosed = false
       return window
     }

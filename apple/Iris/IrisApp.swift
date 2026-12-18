@@ -28,7 +28,7 @@ struct IrisApp: App {
         } else if let sample = ArtifactSample.requested() {
           ArtifactSampleScreen(sample: sample)
         } else {
-          rootView
+          rootView.preferredColorScheme(DemoConnection.colorScheme())
         }
       #else
         rootView

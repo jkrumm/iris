@@ -65,6 +65,13 @@ export function formatDistance(instant: string, { locale, now }: Clock): string 
   }).format(parts.unit === "second" ? 0 : parts.value);
 }
 
+/** A table figure in the reader's language: 1.840,5 in German, 1,840.5 in English. A four-digit figure (a year, an id) gets no group mark. */
+export function formatNumber(value: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 20, useGrouping: "min2" }).format(
+    value,
+  );
+}
+
 export const toneClass = (tone: Tone | undefined): string => (tone ? `tone-${tone}` : "");
 
 /** A time worded relative to now, the full time as title text; `label` ("resets") goes in front, unless the time has passed: a past time is never an event to come. */

@@ -67,14 +67,15 @@ interface IosRun {
 }
 
 const WALK = ["agents-open", "pins", "answered", "outcome", "report"];
+const PICTURE_STEPS = ["verlauf", "pictures", "details", "steps"];
 
 export const IOS_RUNS: IosRun[] = [
   { test: "testWalk", config: "de-light", seed: "agents", steps: WALK },
   { test: "testWalk", config: "de-dark", seed: "agents", steps: WALK },
   { test: "testWalk", config: "de-large", seed: "agents", steps: WALK },
   { test: "testEmpty", config: "de-light", seed: "none", steps: ["empty"] },
-  { test: "testPictures", config: "de-light", seed: "pictures", steps: ["pictures"] },
-  { test: "testPictures", config: "de-dark", seed: "pictures", steps: ["pictures"] },
+  { test: "testPictures", config: "de-light", seed: "pictures", steps: PICTURE_STEPS },
+  { test: "testPictures", config: "de-dark", seed: "pictures", steps: PICTURE_STEPS },
   { test: "testTopics", config: "de-light", seed: "topics", steps: ["topics-chips", "topic-open"] },
   { test: "testTopics", config: "de-dark", seed: "topics", steps: ["topics-chips", "topic-open"] },
 ];

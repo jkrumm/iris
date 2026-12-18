@@ -1,9 +1,23 @@
 import { describe, expect, test } from "bun:test";
-import { formatDistance, formatInstant, relativeParts } from "./format";
+import { formatDistance, formatInstant, formatNumber, relativeParts } from "./format";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
+
+describe("formatNumber", () => {
+  test("reads in the reader's language", () => {
+    expect(formatNumber(1840.5, "de")).toBe("1840,5");
+    expect(formatNumber(412.25, "de")).toBe("412,25");
+    expect(formatNumber(12345.5, "de")).toBe("12.345,5");
+    expect(formatNumber(12345.5, "en")).toBe("12,345.5");
+  });
+
+  test("leaves a four-digit figure without a group mark", () => {
+    expect(formatNumber(2026, "de")).toBe("2026");
+    expect(formatNumber(2026, "en")).toBe("2026");
+  });
+});
 
 describe("relativeParts", () => {
   test.each([

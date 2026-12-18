@@ -102,6 +102,8 @@
       for _ in 0..<100 where webViews.contains(where: { $0.isLoading }) {
         try? await Task.sleep(for: .milliseconds(100))
       }
+      // A page that has loaded has not drawn its chart yet: the demo's pictures wait for it (an early one shows an empty card).
+      if isDemo { try? await Task.sleep(for: .seconds(4)) }
       var overlays: [NSImageView] = []
       Self.artifactLogger.notice("web views in \(window.title, privacy: .public): \(webViews.count, privacy: .public)")
       for web in webViews {

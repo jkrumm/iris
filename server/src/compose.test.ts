@@ -121,7 +121,7 @@ describe("compose with IRIS_FAKES", () => {
     expect(await detail.json()).toMatchObject({
       kind: "note",
       actions: ["fake_search", "fake_write"],
-      summary: { headline: "Headline", detail: "Detail", spoken: "Spoken." },
+      summary: { headline: "Notiz", detail: "Details", spoken: "Gesprochen." },
     });
 
     expect((await call(app, { path: "/v1/herd" })).status).toBe(404);

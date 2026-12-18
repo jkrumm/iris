@@ -66,19 +66,18 @@ const PALETTE: Rgb[] = [
 export function timelinePng(): Uint8Array {
   const width = 960;
   const height = 420;
+  // The four stages of the report's table, one after the other (20 px a minute, six minutes spent waiting for a runner first).
   const bars = [
-    [40, 520],
-    [180, 700],
-    [120, 640],
-    [420, 900],
-    [300, 560],
-    [600, 920],
+    [160, 200],
+    [200, 420],
+    [420, 700],
+    [700, 920],
   ] as const;
   return png(width, height, (x, y) => {
     const row = Math.floor((y - 30) / 60);
     const bar = bars[row];
     const inRow = y >= 30 + row * 60 + 14 && y < 30 + row * 60 + 46;
-    const color = PALETTE[row % PALETTE.length];
+    const color = PALETTE[0];
     if (bar && color && inRow && x >= bar[0] && x < bar[1]) return color;
     if (x % 80 === 0 || y % 60 === 30) return [214, 218, 226];
     const shade = 246 - Math.floor((y / height) * 10);
