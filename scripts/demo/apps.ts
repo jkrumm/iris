@@ -217,7 +217,7 @@ export async function seedAgents({
     "",
     `![Build-Zeitleiste: vier Stufen nacheinander, die längste ist Testen](${ref})`,
     "",
-    "*Eine Zeile je Stufe, von oben nach unten: Installieren, Kompilieren, Testen, Paketieren. Ein längerer Balken heißt eine längere Stufe.*",
+    "*Eine Zeile je Stufe, in der Reihenfolge der Tabelle. Ein längerer Balken heißt eine längere Stufe.*",
     "",
     "| Stufe | Minuten | Zustand |",
     "|-|-|-|",

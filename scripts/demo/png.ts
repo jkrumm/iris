@@ -23,23 +23,28 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
 }
 
 export type Rgb = readonly [number, number, number];
+export type Rgba = readonly [number, number, number, number];
 
-/** An RGB PNG of `width` x `height`, each pixel from `paint(x, y)`: the demo needs a real picture without a binary in the repo. */
+/**
+ * A PNG of `width` x `height`, each pixel from `paint(x, y)`: the demo needs a real picture without a binary in the repo. A pixel of
+ * four values carries an alpha (every pixel of one picture has the same count).
+ */
 export function png(
   width: number,
   height: number,
-  paint: (x: number, y: number) => Rgb,
+  paint: (x: number, y: number) => Rgb | Rgba,
 ): Uint8Array {
-  const raw = new Uint8Array(height * (1 + width * 3));
+  const channels = paint(0, 0).length;
+  const raw = new Uint8Array(height * (1 + width * channels));
   for (let y = 0; y < height; y++) {
-    const row = y * (1 + width * 3);
-    for (let x = 0; x < width; x++) raw.set(paint(x, y), row + 1 + x * 3);
+    const row = y * (1 + width * channels);
+    for (let x = 0; x < width; x++) raw.set(paint(x, y), row + 1 + x * channels);
   }
   const header = new Uint8Array(13);
   const view = new DataView(header.buffer);
   view.setUint32(0, width);
   view.setUint32(4, height);
-  header.set([8, 2, 0, 0, 0], 8);
+  header.set([8, channels === 4 ? 6 : 2, 0, 0, 0], 8);
   const parts = [
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
@@ -78,9 +83,9 @@ export function timelinePng(): Uint8Array {
     const bar = bars[row];
     const inRow = y >= 30 + row * 60 + 14 && y < 30 + row * 60 + 46;
     const color = PALETTE[0];
-    if (bar && color && inRow && x >= bar[0] && x < bar[1]) return color;
-    if (x % 80 === 0 || y % 60 === 30) return [214, 218, 226];
-    const shade = 246 - Math.floor((y / height) * 10);
-    return [shade, shade, shade + 4];
+    if (bar && color && inRow && x >= bar[0] && x < bar[1]) return [...color, 255];
+    // No background of its own: the page's card shows through in light and dark, the grid is a faint grey on either.
+    if (x % 80 === 0 || y % 60 === 30) return [128, 134, 146, 70];
+    return [0, 0, 0, 0];
   });
 }

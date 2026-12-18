@@ -398,7 +398,12 @@
         window.appearance = NSAppearance(named: appearance)
         window.contentView = host
         window.orderFrontRegardless()
-        if isDemo { window.makeKey() }
+        // A sidebar row selected in a window of an inactive app is drawn as the unemphasized selection (a black pill in the headless
+        // window, with the row's own ink on it): the demo's pictures show the app as the owner sees it, active.
+        if isDemo {
+          NSApp.activate()
+          window.makeKeyAndOrderFront(nil)
+        }
         try? await Task.sleep(for: .seconds(2))
         await write(window, as: "window-shell\(suffix)", chrome: false)
         window.close()
@@ -628,7 +633,12 @@
         window.appearance = NSAppearance(named: appearance)
         window.contentView = host
         window.orderFrontRegardless()
-        if isDemo { window.makeKey() }
+        // A sidebar row selected in a window of an inactive app is drawn as the unemphasized selection (a black pill in the headless
+        // window, with the row's own ink on it): the demo's pictures show the app as the owner sees it, active.
+        if isDemo {
+          NSApp.activate()
+          window.makeKeyAndOrderFront(nil)
+        }
         // The pins sit in a scroll view, which reports nothing is on screen in a window the host does not show, and reports it again
         // on every layout change: a pin with no place in the budget stays an empty frame. They are held on screen, their pages load
         // and render in their own process, and `write` snapshots them.

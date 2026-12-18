@@ -44,14 +44,17 @@ export const FAKE_ARTIFACTS = [
     type: "table",
     title: "Aufgaben",
     columns: ["Aufgabe", "Erledigt"],
-    rows: [["Ausliefern", true]],
+    rows: [
+      ["Notieren", true],
+      ["Ausliefern", true],
+    ],
   }),
   ...(["bar", "line", "area", "pie"] as const).map((kind) =>
     fakeShow({
       type: "chart",
       kind,
       x: ["Mo", "Di"],
-      series: [{ name: "Notizen", values: [1, 2] }],
+      series: [{ name: "Notizen", values: [2, 1] }],
     }),
   ),
   fakeShow({ type: "stat", items: [{ label: "Memos", value: 3, delta: 1 }] }),
