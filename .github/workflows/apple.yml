@@ -69,9 +69,13 @@ jobs:
           path: apple/.dd.noindex/Logs/Test
           if-no-files-found: warn
 
-  uitest:
-    runs-on: xcode-27
-    timeout-minutes: 120
+  # The subset (or the full suite) is split into balanced shards, one hosted job each: a runner is 3 cores and 7 GB at load 400+ and stalls
+  # now and then, so 36 UI tests in a row (about 60 minutes with the build and IrisTests) left no room for one stall in 75.
+  uitest-select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -80,8 +84,6 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
-      - uses: ./.github/actions/apple
-        with: { step: setup, name: uitest }
       # A push or PR runs IrisTests plus the XCUITest classes whose screens changed (scripts/uitest-map.json; the smoke class when nothing
       # maps, everything when a shared file changed). The nightly and workflow_dispatch run the full suite.
       - name: Select UI tests
@@ -90,31 +92,44 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [ "${{ github.event_name }}" = push ] || [ "${{ github.event_name }}" = pull_request ]; then
-            only=$(bun scripts/uitest-select.ts --base "$BASE")
+            matrix=$(bun scripts/uitest-select.ts --base "$BASE" --matrix)
           else
             echo "uitest subset: ${{ github.event_name }} runs the full suite" >&2
-            only=ALL
+            matrix=$(bun scripts/uitest-select.ts --all --matrix)
           fi
-          echo "only=$only" >> "$GITHUB_OUTPUT"
-          echo "UI tests: ${only/ALL/the full suite}" >> "$GITHUB_STEP_SUMMARY"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "UI test shards: $matrix" >> "$GITHUB_STEP_SUMMARY"
+
+  uitest:
+    needs: uitest-select
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.uitest-select.outputs.matrix) }}
+    name: uitest (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - uses: ./.github/actions/apple
+        with: { step: setup, name: uitest }
       - name: UI tests
         env:
-          # Not ONLY: make reads that name from the environment as its own filter.
-          SELECTED: ${{ steps.select.outputs.only }}
+          # Not ONLY or UNIT: make reads those names from the environment as its own filters.
+          CLASSES: ${{ matrix.only }}
+          WITH_UNIT: ${{ matrix.unit }}
         run: |
-          if [ "$SELECTED" = ALL ]; then
-            make uitest
-          else
-            echo "UI tests: IrisTests + $SELECTED"
-            make uitest ONLY="$SELECTED" UNIT=1
-          fi
+          echo "UI tests: ${WITH_UNIT:+IrisTests + }$CLASSES"
+          make uitest ONLY="$CLASSES" UNIT="$WITH_UNIT"
       - uses: ./.github/actions/apple
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && matrix.name == '1'
         with: { step: save, name: uitest }
       - name: Upload results on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: uitest-diagnostics
+          name: uitest-diagnostics-${{ matrix.name }}
           path: apple/.dd.noindex/Logs/Test
           if-no-files-found: warn

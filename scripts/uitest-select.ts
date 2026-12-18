@@ -2,11 +2,16 @@
 // files belong to (scripts/uitest-map.json), the smoke class when nothing maps, `ALL` when a file the whole suite sits on changed.
 // The full suite runs nightly and on workflow_dispatch. stdout is the answer (`ALL` or space-separated class names), stderr the reasons.
 //
-//   bun scripts/uitest-select.ts --base <sha|ref> [--map scripts/uitest-map.json]
+//   bun scripts/uitest-select.ts (--base <sha|ref> | --all) [--map scripts/uitest-map.json] [--matrix]
+//
+// `--matrix` prints the answer as a GitHub Actions matrix instead: the classes (`ALL` is every class in apple/Tests/UITests) split into
+// balanced shards, one hosted job each, with `IrisTests` in the lightest one. A hosted runner is 3 cores and 7 GB and stalls now and
+// then, so a job that runs 36 tests in a row (about 60 minutes) has no room left for one stall.
 //
 // A base that cannot be diffed (a rewritten history, a missing object) falls back to the last commit, then to ALL: an unknown change
 // never runs less than a known one.
 import { Glob } from "bun";
+import { readdirSync, readFileSync } from "node:fs";
 
 export interface UiTestRule {
   name: string;
@@ -53,6 +58,63 @@ export function select(files: string[], map: UiTestMap): Selection {
   return { classes: [...map.default].toSorted(), reasons };
 }
 
+export interface Shard {
+  name: string;
+  /** Space-separated class names, `make uitest ONLY=`. */
+  only: string;
+  /** "1" when the shard also runs `IrisTests` (`make uitest UNIT=`), else empty. */
+  unit: "1" | "";
+}
+
+/** Tests one hosted job takes on: about 15 minutes of UI tests next to the build and the unit phase. */
+const TESTS_PER_SHARD = 18;
+const MAX_SHARDS = 3;
+
+/** `class -> test count` of every UI test class in the directory (the weight of a class when a suite is split). */
+export function uiTestClasses(dir: string): Map<string, number> {
+  const classes = new Map<string, number>();
+  for (const name of readdirSync(dir).filter((entry) => entry.endsWith(".swift"))) {
+    let current: string | null = null;
+    for (const line of readFileSync(`${dir}/${name}`, "utf8").split("\n")) {
+      const declared = line.match(/^(?:final )?class (\w+UITests)\b/);
+      if (declared?.[1]) {
+        current = declared[1];
+        classes.set(current, 0);
+      } else if (current && /^\s+func test\w*\(/.test(line)) {
+        classes.set(current, (classes.get(current) ?? 0) + 1);
+      }
+    }
+  }
+  return classes;
+}
+
+/** Splits `classes` into at most `MAX_SHARDS` shards of about `TESTS_PER_SHARD` tests, heaviest class first onto the lightest shard. */
+export function shard(classes: string[], weights: Map<string, number>): Shard[] {
+  const weight = (name: string) => Math.max(weights.get(name) ?? 1, 1);
+  const total = classes.reduce((sum, name) => sum + weight(name), 0);
+  const count = Math.min(
+    Math.max(Math.ceil(total / TESTS_PER_SHARD), 1),
+    MAX_SHARDS,
+    classes.length,
+  );
+  const shards = Array.from({ length: Math.max(count, 1) }, () => ({
+    names: [] as string[],
+    load: 0,
+  }));
+  const lightest = () => shards.reduce((best, next) => (next.load < best.load ? next : best));
+  for (const name of classes.toSorted((a, b) => weight(b) - weight(a) || a.localeCompare(b))) {
+    const target = lightest();
+    target.names.push(name);
+    target.load += weight(name);
+  }
+  const unitShard = lightest();
+  return shards.map((entry, index) => ({
+    name: String(index + 1),
+    only: entry.names.toSorted().join(" "),
+    unit: entry === unitShard ? "1" : "",
+  }));
+}
+
 function git(args: string[]): string | null {
   const run = Bun.spawnSync(["git", ...args], { stdout: "pipe", stderr: "pipe" });
   return run.exitCode === 0 ? run.stdout.toString() : null;
@@ -76,17 +138,27 @@ if (import.meta.main) {
   };
   const mapPath = value("--map") ?? new URL("./uitest-map.json", import.meta.url).pathname;
   const map = (await Bun.file(mapPath).json()) as UiTestMap;
-  const files = changedFiles(value("--base") ?? "");
+  const files = args.includes("--all") ? null : changedFiles(value("--base") ?? "");
+  const weights = uiTestClasses(new URL("../apple/Tests/UITests", import.meta.url).pathname);
+
+  const print = (classes: Selection["classes"]) => {
+    if (!args.includes("--matrix"))
+      return console.log(classes === "ALL" ? "ALL" : classes.join(" "));
+    const names = classes === "ALL" ? [...weights.keys()].toSorted() : classes;
+    console.log(JSON.stringify({ include: shard(names, weights) }));
+  };
 
   if (files === null) {
-    console.error("uitest subset: cannot diff against the base -> ALL");
-    console.log("ALL");
+    console.error(
+      `uitest subset: ${args.includes("--all") ? "asked for" : "cannot diff against the base ->"} ALL`,
+    );
+    print("ALL");
   } else {
     const { classes, reasons } = select(files, map);
     for (const reason of reasons) console.error(`uitest subset: ${reason}`);
     console.error(
       `uitest subset: ${classes === "ALL" ? "the full suite" : classes.join(", ")} (${files.length} changed files)`,
     );
-    console.log(classes === "ALL" ? "ALL" : classes.join(" "));
+    print(classes);
   }
 }

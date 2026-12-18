@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { Glob } from "bun";
 import { readdirSync } from "node:fs";
 import map from "./uitest-map.json";
-import { select } from "./uitest-select";
+import { select, shard, uiTestClasses } from "./uitest-select";
 
 const uiTestMap = map;
 const root = new URL("..", import.meta.url).pathname;
@@ -85,5 +85,40 @@ describe("uitest-map.json", () => {
         pattern,
       ).toBe(true);
     }
+  });
+});
+
+describe("shard", () => {
+  const weights = uiTestClasses(`${root}apple/Tests/UITests`);
+
+  it("counts the tests of every declared class", () => {
+    expect([...weights.keys()].toSorted((a, b) => a.localeCompare(b))).toEqual(
+      [...declaredClasses].toSorted((a, b) => a.localeCompare(b)),
+    );
+    expect(weights.get("MemoDetailUITests")).toBeGreaterThan(1);
+  });
+
+  it("keeps a small selection in one job", () => {
+    expect(shard(["SmokeUITests"], weights)).toEqual([
+      { name: "1", only: "SmokeUITests", unit: "1" },
+    ]);
+  });
+
+  it("splits a large selection, every class once, IrisTests in exactly one shard", () => {
+    const all = [...weights.keys()].toSorted();
+    const shards = shard(all, weights);
+    expect(shards.length).toBeGreaterThan(1);
+    expect(shards.length).toBeLessThanOrEqual(3);
+    expect(shards.flatMap((entry) => entry.only.split(" ")).toSorted()).toEqual(all);
+    expect(shards.filter((entry) => entry.unit === "1")).toHaveLength(1);
+  });
+
+  it("balances the shards by test count", () => {
+    const load = (only: string) =>
+      only.split(" ").reduce((sum, name) => sum + (weights.get(name) ?? 1), 0);
+    const loads = shard([...weights.keys()], weights).map((entry) => load(entry.only));
+    expect(Math.max(...loads) - Math.min(...loads)).toBeLessThanOrEqual(
+      Math.max(...weights.values()),
+    );
   });
 });

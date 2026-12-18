@@ -22,6 +22,9 @@ XCB        := $(XCB_NICE) xcodebuild -project $(APPLE_DIR)/Iris.xcodeproj -deriv
 APPLE      := scripts/apple-slot
 APPLE_SIM  := scripts/apple-slot --sim
 XCB_TEST   := -parallel-testing-enabled NO -maximum-parallel-testing-workers 1
+# UI tests in CI: a test that has not finished in 4 minutes is stopped and named (the healthy ones take 20 to 130 s on a runner), instead of holding
+# the job until its limit. xcb-retry runs a run whose only failures are such timeouts once more.
+XCB_UITEST := $(XCB_TEST) $(if $(CI),-test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240)
 # In CI only: an xcodebuild test run that died of the hosted runner (no simulator found, the UI-test runner never bootstrapped) runs once more;
 # a run with a failed test of its own never does (scripts/xcb-retry, Issue 1650).
 XCB_RETRY  := $(if $(CI),$(CURDIR)/scripts/xcb-retry)
@@ -83,7 +86,7 @@ uitest: generate ## XCUITest flows on the pinned simulator (-IrisFakeCapture); O
 	@if [ -z "$(ONLY)" ] && [ -z "$$CI" ] && [ -z "$$IRIS_FULL_UITEST" ]; then \
 		echo "  make uitest without ONLY=<Class>[/<test>] is CI's job (.github/workflows/apple.yml runs the full suite); locally run one class."; \
 		echo "  Explicit owner request only: IRIS_FULL_UITEST=1 make uitest"; exit 1; fi
-	@$(APPLE_SIM) $(XCB_RETRY) $(XCB) -scheme Iris -destination '$(SIM_DEST)' $(XCB_TEST) $(foreach c,$(ONLY),-only-testing:IrisUITests/$(c)) $(if $(and $(ONLY),$(UNIT)),-only-testing:IrisTests) test
+	@$(APPLE_SIM) $(XCB_RETRY) $(XCB) -scheme Iris -destination '$(SIM_DEST)' $(XCB_UITEST) $(foreach c,$(ONLY),-only-testing:IrisUITests/$(c)) $(if $(and $(ONLY),$(UNIT)),-only-testing:IrisTests) test
 
 # --- Agent verification (TDD §9/§10, D17): boot the pinned simulator, run the app, look at it. Output lands in .artifacts/ (gitignored). ---
 # The pinned device's UDID, resolved lazily from SIM_NAME/SIM_OS; empty when that device does not exist.
