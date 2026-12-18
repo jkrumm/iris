@@ -56,6 +56,7 @@
       "kind": "line",
       "xKind": "time",
       "unit": "%",
+      "legend": false,
       "x": [
         "2026-12-09T18:00:00Z",
         "2026-12-10T00:00:00Z",

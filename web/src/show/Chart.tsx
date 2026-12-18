@@ -13,12 +13,14 @@ import {
   PointElement,
   Tooltip,
   type ChartConfiguration,
+  type Plugin,
 } from "chart.js";
 import { useEffect, useRef } from "react";
 import type { Scheme } from "../payload";
 import type { ChartSpec } from "../spec";
 import { cssVar } from "../theme";
 import { seriesColors, toneColor, withAlpha } from "./colors";
+import { dashFor, fitLabel, spreadLabels } from "./directLabels";
 import { useFormat } from "./format";
 import { showsLegend } from "./legend";
 import { timeAxis } from "./timeAxis";
@@ -45,6 +47,11 @@ const MAX_TICKS = 5;
 const TAP_RADIUS = 4;
 const TAP_HIT = 16;
 
+/** A hidden legend leaves the series named at the end of each line: the label's width and gap. */
+const END_LABEL_MAX = 88;
+const END_LABEL_GAP = 9;
+const END_LABEL_LINE = 14;
+
 function buildConfig(spec: ChartSpec, locale: string): ChartConfiguration {
   const colors = seriesColors();
   const muted = cssVar("--iris-muted", "#525255");
@@ -61,6 +68,16 @@ function buildConfig(spec: ChartSpec, locale: string): ChartConfiguration {
   const timed = spec.xKind === "time";
   const times = timed ? spec.x.map((x) => Date.parse(String(x))) : [];
   const axisLabels = new Map<number, string>();
+
+  // Without a legend a line is told apart by its dash and by its name at its last point, not by colour.
+  const direct = !showsLegend(spec) && !pie && spec.kind !== "bar" && spec.series.length > 1;
+  const measureCtx = direct ? document.createElement("canvas").getContext("2d") : null;
+  if (measureCtx) measureCtx.font = `${font.size}px ${font.family}`;
+  const measure = (text: string) => measureCtx?.measureText(text).width ?? text.length * 7;
+  const endNames = spec.series.map((series) =>
+    fitLabel({ text: series.name, width: END_LABEL_MAX, measure }),
+  );
+  const endWidth = direct ? Math.ceil(Math.max(0, ...endNames.map(measure))) : 0;
 
   const datasets = spec.series.map((series, index) => {
     const color = series.tone ? toneColor(series.tone) : (colors[index % colors.length] ?? muted);
@@ -87,6 +104,7 @@ function buildConfig(spec: ChartSpec, locale: string): ChartConfiguration {
         pointHoverRadius: TAP_RADIUS,
         pointHitRadius: TAP_HIT,
         borderWidth: 2,
+        borderDash: direct ? dashFor(index) : [],
         tension: 0,
         spanGaps: false,
         fill: spec.kind === "area" ? "origin" : false,
@@ -100,20 +118,68 @@ function buildConfig(spec: ChartSpec, locale: string): ChartConfiguration {
       pointBackgroundColor: color,
       pointRadius: 2.5,
       borderWidth: 2,
+      borderDash: direct ? dashFor(index) : [],
       tension: 0.25,
       spanGaps: false,
       fill: spec.kind === "area" ? "origin" : false,
     };
   });
 
+  // The name of each series at its last point, in the muted text colour of the axes (never the line colour).
+  const endLabels: Plugin = {
+    id: "endLabels",
+    afterDatasetsDraw(chart) {
+      if (!direct) return;
+      const { ctx, chartArea } = chart;
+      const ends: { name: string; y: number }[] = [];
+      chart.data.datasets.forEach((_, index) => {
+        const meta = chart.getDatasetMeta(index);
+        const values = spec.series[index]?.values ?? [];
+        const last = values.findLastIndex((value) => value !== null);
+        const point = meta.data[last];
+        const name = endNames[index];
+        if (point && name !== undefined) ends.push({ name, y: point.y });
+      });
+      const half = END_LABEL_LINE / 2;
+      const placed = spreadLabels({
+        ys: ends.map((end) => end.y),
+        gap: END_LABEL_LINE,
+        top: chartArea.top - half,
+        bottom: chartArea.bottom + half,
+      });
+      ctx.save();
+      ctx.font = `${font.size}px ${font.family}`;
+      ctx.fillStyle = muted;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.strokeStyle = muted;
+      ctx.lineWidth = 1;
+      ends.forEach((end, i) => {
+        const y = placed[i] ?? end.y;
+        // A label moved off its line's end keeps a short leader to it.
+        if (Math.abs(y - end.y) > 1) {
+          ctx.beginPath();
+          ctx.moveTo(chartArea.right + 1, end.y);
+          ctx.lineTo(chartArea.right + END_LABEL_GAP - 2, y);
+          ctx.stroke();
+        }
+        ctx.fillText(end.name, chartArea.right + END_LABEL_GAP, y);
+      });
+      ctx.restore();
+    },
+  };
+
   return {
+    plugins: [endLabels],
     type: pie ? "pie" : spec.kind === "bar" ? "bar" : "line",
     data: { labels, datasets: datasets },
     options: {
       animation: false,
       responsive: true,
       maintainAspectRatio: false,
-      layout: { padding: 2 },
+      layout: {
+        padding: direct ? { top: 2, bottom: 2, left: 2, right: endWidth + END_LABEL_GAP + 2 } : 2,
+      },
       interaction: timed ? { mode: "index", intersect: false } : undefined,
       plugins: {
         legend: {
