@@ -49,7 +49,7 @@ const KILL_GRACE_MS = 20_000;
 const PIPE_GRACE_MS = 5_000;
 /** A booted simulator keeps the hosted runner's few cores busy for a while: the server's start then takes far longer than the 20 s of a quiet host. */
 const SERVER_HEALTH_DEADLINE_MS = 300_000;
-/** The simulator's first boot on a hosted runner took about 6 min; it is booted once, up front, and every scene reuses it. */
+/** The simulator's first boot on a hosted runner took 1.5 to 11 min (it is slimmed on that boot); every scene after the first restarts it. */
 const BOOT_DEADLINE_MS = 12 * 60_000;
 /**
  * The simulator's first boot with scripts/sim-slim: it boots the device, disables the services no scene touches and shuts it down, so the
