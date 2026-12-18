@@ -8,6 +8,7 @@
 # Run by scripts/apple-slot --sim before the job; `make sim-slim` forces it (FORCE=1). Measure: `scripts/sim-slim --measure`.
 #
 #   sim-slim [--measure]   SIM_NAME (default "iPhone 17") and SIM_OS (default 27.0) pick the device, as in the Makefile.
+#                          SIM_SLIM_WAIT (seconds, default 120) is how long a first boot may take before the device answers launchctl.
 set -u
 
 # It shuts every simulator down: only ever inside the Apple slot, where no other job has one booted.
@@ -91,7 +92,7 @@ fi
 echo "  sim-slim: disabling ${#labels[@]} services on $name iOS $os ($udid)"
 xcrun simctl shutdown all >/dev/null 2>&1
 xcrun simctl boot "$udid" || exit 1
-for _ in $(seq 1 120); do
+for _ in $(seq 1 "${SIM_SLIM_WAIT:-120}"); do
   xcrun simctl spawn "$udid" launchctl print-disabled system >/dev/null 2>&1 && break
   sleep 1
 done

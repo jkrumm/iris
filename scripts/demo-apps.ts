@@ -51,6 +51,12 @@ const PIPE_GRACE_MS = 5_000;
 const SERVER_HEALTH_DEADLINE_MS = 300_000;
 /** The simulator's first boot on a hosted runner took about 6 min; it is booted once, up front, and every scene reuses it. */
 const BOOT_DEADLINE_MS = 12 * 60_000;
+/**
+ * The simulator's first boot with scripts/sim-slim: it boots the device, disables the services no scene touches and shuts it down, so the
+ * boot after it starts a fraction of the ~200 processes. On the 3-core, 7 GB hosted runner the stock simulator kept every core busy for the
+ * whole job: an accessibility query took 6 min, the iris-server of a scene needed 300 s to answer and a second xcodebuild never started its test.
+ */
+const SLIM_DEADLINE_MS = 15 * 60_000;
 /** Reading the pictures out of a result bundle: a bundle that a stopped run left half written must not hold the scene. */
 const EXPORT_DEADLINE_MS = 3 * 60_000;
 /** An iPhone scene whose xcodebuild has not started its test after this long is stuck in the runner (boot, runner install): it is started again. */
@@ -97,6 +103,12 @@ interface Options {
   scene?: string;
   /** Set once the simulator is booted: the destination that points at it. */
   booted?: string;
+  /** The simulator's id, looked up once: a wedged CoreSimulator no longer lists its devices. */
+  udid?: string;
+  /** True from a boot until a scene starts on it: the next scene then needs no restart. */
+  fresh?: boolean;
+  /** The services of the simulator are disabled already (scripts/sim-slim ran). */
+  slimmed?: boolean;
 }
 
 interface Collected {
@@ -249,17 +261,8 @@ async function exportShots(bundle: string, iosRun: IosRun, out: string): Promise
   }
 }
 
-/**
- * Boots the simulator the destination names, once, and returns a destination that points at it. Every scene that boots its own would pay
- * the boot again (6 min each on the hosted runner, measured), so a booted one is reused. A boot that fails is a problem, not the end: the
- * scenes then run on the destination as given.
- */
-async function bootSimulator(options: Options, collected: Collected): Promise<string> {
-  const started = performance.now();
-  const name = /name=([^,]+)/.exec(options.destination)?.[1];
-  const os = /OS=([^,]+)/.exec(options.destination)?.[1];
+async function findSimulator(name: string | undefined, os: string | undefined) {
   const listed = await run(["xcrun", "simctl", "list", "devices", "available", "-j"], {}, 60_000);
-  let udid: string | undefined;
   try {
     const devices = (
       JSON.parse(listed.output) as { devices: Record<string, { name: string; udid: string }[]> }
@@ -267,16 +270,46 @@ async function bootSimulator(options: Options, collected: Collected): Promise<st
     const runtime = Object.keys(devices).find((key) =>
       key.endsWith(`iOS-${os?.replaceAll(".", "-")}`),
     );
-    udid = runtime ? devices[runtime]?.find((device) => device.name === name)?.udid : undefined;
+    return runtime ? devices[runtime]?.find((device) => device.name === name)?.udid : undefined;
   } catch {
-    // Handled below: no udid.
+    return undefined;
   }
+}
+
+/** CI only (the mini slims through apple-slot): a slim that fails is a line in the log, the simulator then boots stock. */
+async function slimSimulator(options: Options, name: string | undefined, os: string | undefined) {
+  if (options.slimmed || !process.env["CI"] || !name || !os) return;
+  options.slimmed = true;
+  const started = performance.now();
+  const slim = await run(
+    ["scripts/sim-slim"],
+    { SIM_NAME: name, SIM_OS: os, SIM_SLIM_WAIT: "600" },
+    SLIM_DEADLINE_MS,
+  );
+  process.stdout.write(
+    `demo-apps: simulator slimmed (exit ${slim.code}${slim.timedOut ? ", time limit" : ""}) in ${took(started)}\n${slim.code === 0 ? "" : `${tail(slim.output)}\n`}`,
+  );
+  if (slim.code !== 0) await run(["xcrun", "simctl", "shutdown", "all"], {}, KILL_GRACE_MS);
+}
+
+/**
+ * Boots the simulator the destination names and returns a destination that points at it. The first boot slims it (CI) and pays the
+ * 1.5 to 11 min of a first boot once; every later boot is a restart (`freshSimulator`). A boot that fails is a problem, not the end: the
+ * scenes then run on the destination as given.
+ */
+async function bootSimulator(options: Options, collected: Collected): Promise<string> {
+  const started = performance.now();
+  const name = /name=([^,]+)/.exec(options.destination)?.[1];
+  const os = /OS=([^,]+)/.exec(options.destination)?.[1];
+  const udid = options.udid ?? (await findSimulator(name, os));
   if (!udid) {
     collected.problems.push(
       `iPhone simulator: no ${name} on iOS ${os} to boot, the scenes boot their own`,
     );
     return options.destination;
   }
+  options.udid = udid;
+  await slimSimulator(options, name, os);
   await run(["xcrun", "simctl", "boot", udid], {}, 60_000);
   const status = await run(["xcrun", "simctl", "bootstatus", udid, "-b"], {}, BOOT_DEADLINE_MS);
   process.stdout.write(
@@ -288,7 +321,18 @@ async function bootSimulator(options: Options, collected: Collected): Promise<st
     );
     return options.destination;
   }
+  options.fresh = true;
   return `platform=iOS Simulator,id=${udid}`;
+}
+
+/**
+ * Stops whatever a scene left (its runner, its app, a hung xcodebuild), shuts the simulator down and boots it again: the next scene starts
+ * on a quiet device, not on the leftovers of the one before (a second xcodebuild on the same booted simulator never started its test).
+ */
+async function freshSimulator(options: Options, collected: Collected) {
+  await killStragglers();
+  await run(["xcrun", "simctl", "shutdown", "all"], {}, KILL_GRACE_MS);
+  options.booted = await bootSimulator(options, collected);
 }
 
 /** What a stopped scene leaves behind (the test runner, its app) would load the next one, and a hung xcodebuild keeps its pipes. CI only: the runner is ours. */
@@ -312,6 +356,7 @@ async function startScene(
 ): Promise<boolean> {
   const label = sceneLabel(iosRun);
   {
+    options.fresh = false;
     const serverStarted = performance.now();
     const demo = await startDemoServer({ healthDeadlineMs: SERVER_HEALTH_DEADLINE_MS });
     process.stdout.write(`demo-apps: ${label} server up in ${took(serverStarted)}\n`);
@@ -383,9 +428,7 @@ async function startScene(
       collected.shots.push(...shots);
       if (result.timedOut) {
         // Whatever the stopped run left on the simulator must not hold the next scene: start it over.
-        await killStragglers();
-        await run(["xcrun", "simctl", "shutdown", "all"], {}, KILL_GRACE_MS);
-        options.booted = await bootSimulator(options, collected);
+        await freshSimulator(options, collected);
         collected.problems.push(
           result.stalled
             ? `${label}: its test did not start in ${START_STALL_MS / 60_000} min, twice (logs/${name}.log)`
@@ -423,9 +466,7 @@ async function runIos(iosRun: IosRun, options: Options, collected: Collected) {
   await scene(label, options, collected, async () => {
     if (!(await startScene(iosRun, options, collected, false))) return;
     process.stdout.write(`demo-apps: ${label} did not start its test, starting it again\n`);
-    await killStragglers();
-    await run(["xcrun", "simctl", "shutdown", "all"], {}, KILL_GRACE_MS);
-    options.booted = await bootSimulator(options, collected);
+    await freshSimulator(options, collected);
     await startScene(iosRun, options, collected, true);
   });
 }
@@ -543,14 +584,18 @@ export async function demoApps(options: Options): Promise<Collected> {
       [
         "sh",
         "-c",
-        "date -u +%T; memory_pressure -Q | tail -1; ps -Ao pid,pcpu,rss,etime,stat,comm -r | head -4 | cut -c1-120",
+        "date -u +%T; sysctl -n vm.loadavg; memory_pressure -Q | tail -1; ps -Ao pid,pcpu,rss,etime,stat,comm -r | head -6 | awk '{n = split($6, p, \"/\"); print $1, $2, $3, $4, $5, p[n]}'",
       ],
       { stdout: "inherit", stderr: "inherit" },
     );
     ps.exited.catch(() => undefined);
   }, 60_000).unref();
   if (iosRuns.length > 0) options.booted = await bootSimulator(options, collected);
-  for (const iosRun of iosRuns) await runIos(iosRun, options, collected);
+  for (const iosRun of iosRuns) {
+    // Every scene starts on a device that has only been booted, not on the one the scene before walked.
+    if (options.booted && !options.fresh) await freshSimulator(options, collected);
+    await runIos(iosRun, options, collected);
+  }
   if (iosRuns.length > 0) await run(["xcrun", "simctl", "shutdown", "all"], {}, KILL_GRACE_MS);
   if (withMac) await runMac(options, collected);
   await writeManifest(options.out, collected);

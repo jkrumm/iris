@@ -38,8 +38,9 @@ jobs:
   render:
     name: render (${{ matrix.part }})
     runs-on: xcode-27
-    # Build 20 + walk 55 + the rest; each step has its own limit, so a stuck one still leaves the upload.
-    timeout-minutes: 90
+    # Build 20 + walk 45 + the rest; each step has its own limit, so a stuck one still leaves the upload. A part that wedges frees its runner
+    # after 70 minutes, not 90: the other parts and the Apple jobs wait for the same few runners.
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
@@ -69,7 +70,7 @@ jobs:
       # Each scene has its own limit in scripts/demo-apps.ts; this one is the part as a whole. When it fires the script writes its manifest
       # with the scene it stopped in and the scenes it never reached, and the step is red.
       - name: The app against the demo server
-        timeout-minutes: 55
+        timeout-minutes: 45
         run: make demo-apple-walk ARGS="${{ matrix.args }}"
       # A scene that hung leaves its simulator and runner behind; the next job on this machine would meet them.
       - name: Stop the simulators
