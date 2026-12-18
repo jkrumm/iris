@@ -64,6 +64,34 @@ describe("xcb-retry", () => {
     expect(await run(failed, 65, "ok", 0)).toMatchObject({ code: 65, runs: 1 });
   });
 
+  it("stops a run that prints nothing for the stall limit and runs it once more", async () => {
+    const path = join(dir, "hang");
+    writeFileSync(
+      path,
+      `#!/usr/bin/env bash
+n=$(cat "${dir}/runs" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "${dir}/runs"
+if [ "$n" = 1 ]; then echo started; trap '' TERM; exec sleep 60; fi
+echo ok
+`,
+      { mode: 0o755 },
+    );
+    const proc = Bun.spawn(["bash", script, path], {
+      env: {
+        ...Bun.env,
+        XCB_RETRY_PAUSE: "0",
+        XCB_STALL_SECONDS: "2",
+        XCB_STALL_POLL: "1",
+      } as Record<string, string>,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const code = await proc.exited;
+    const out = await new Response(proc.stdout).text();
+    const runs = Number(readFileSync(join(dir, "runs"), "utf8").trim());
+    expect({ code, runs }).toEqual({ code: 0, runs: 2 });
+    expect(out).toContain("no output for 2 seconds");
+  }, 30000);
+
   it("never runs a red test twice", async () => {
     const swiftTesting =
       'a stall\nunable to connect to "com.apple.instruments.deviceservice.lockdown"\n✘ Test "x" recorded an issue at A.swift:1:1: boom';

@@ -11,19 +11,58 @@
 #
 # The rule is narrow on purpose: a retry happens only when the log carries one of those signatures AND no test recorded a failure of its
 # own (`✘ Test … recorded an issue`, an XCTest `error: -[…]`). A real red test is never run twice; it stays red. One retry, never more.
+# A silent stall (no output for XCB_STALL_SECONDS, set by CI's UI tests) is stopped and retried the same way.
 # Used by the Makefile only when CI is set (`XCB_RETRY`); on the mini a stall is for a human to see. The exit code is the command's.
 set -u
 
 [[ $# -gt 0 ]] || { echo "usage: xcb-retry <cmd…>" >&2; exit 2; }
 
-infra='Unable to find a device matching the provided destination specifier|operation never finished bootstrapping|unable to connect to "com\.apple\.instruments\.deviceservice\.lockdown"|exceeded execution time allowance'
+infra='Unable to find a device matching the provided destination specifier|operation never finished bootstrapping|unable to connect to "com\.apple\.instruments\.deviceservice\.lockdown"|exceeded execution time allowance|no output for [0-9]+ seconds; stopping the run'
 own='✘ Test .* recorded an issue|: error: -\[[A-Za-z0-9_.]+ [A-Za-z0-9_]+\]'
 
 log=$(mktemp "${TMPDIR:-/tmp}/xcb-retry.XXXXXX")
 trap 'rm -f "$log"' EXIT
 
-"$@" 2>&1 | tee "$log"
-rc=${PIPESTATUS[0]}
+# CI's UI tests set XCB_STALL_SECONDS: a run that prints nothing for that long is stopped and counts as a stall (the XCTest allowance
+# does not bound a wait inside an accessibility query). Without it the run goes straight through tee, as before.
+run_watched() {
+  if [[ -z ${XCB_STALL_SECONDS:-} ]]; then
+    "$@" 2>&1 | tee "$log"
+    return "${PIPESTATUS[0]}"
+  fi
+  local offset
+  offset=$(wc -c < "$log")
+  tail -c +$((offset + 1)) -f "$log" &
+  local mirror=$!
+  "$@" >>"$log" 2>&1 &
+  local runner=$!
+  watch_idle "$runner" "$log"
+  local rc=0
+  wait "$runner" || rc=$?
+  sleep 1
+  kill "$mirror" 2>/dev/null
+  wait "$mirror" 2>/dev/null || true
+  return "$rc"
+}
+
+watch_idle() {
+  local runner=$1 file=$2 poll=${XCB_STALL_POLL:-30} idle=0 last=-1 size
+  while kill -0 "$runner" 2>/dev/null; do
+    sleep "$poll"
+    size=$(wc -c < "$file")
+    if [[ $size == "$last" ]]; then idle=$((idle + poll)); else idle=0; last=$size; fi
+    if (( idle >= XCB_STALL_SECONDS )); then
+      echo "xcb-retry: no output for $XCB_STALL_SECONDS seconds; stopping the run" >> "$file"
+      kill "$runner" 2>/dev/null
+      sleep 5
+      kill -KILL "$runner" 2>/dev/null
+      return 0
+    fi
+  done
+}
+
+run_watched "$@"
+rc=$?
 (( rc == 0 )) && exit 0
 
 if grep -Eq "$infra" "$log" && ! grep -Eq "$own" "$log"; then
@@ -31,7 +70,7 @@ if grep -Eq "$infra" "$log" && ! grep -Eq "$own" "$log"; then
   echo "xcb-retry: shutting the simulators down and running the command once more" >&2
   xcrun simctl shutdown all >/dev/null 2>&1 || true
   sleep "${XCB_RETRY_PAUSE:-20}"
-  "$@"
+  run_watched "$@"
   exit $?
 fi
 exit "$rc"
