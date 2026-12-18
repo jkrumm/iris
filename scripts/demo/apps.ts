@@ -160,7 +160,7 @@ export async function seedAgents({
       from: "builder",
       question: "Build 1742 jetzt produktiv nehmen oder bis zum Wartungsfenster halten?",
       context: [
-        "Alle **412 Prüfungen** sind auf dem Release-Zweig bestanden. Der Build ändert den *Upload-Retry* und fügt zwei Texte hinzu.",
+        "Alle **412 Prüfungen** sind auf dem Release-Zweig bestanden. Der Build ändert den *Neuversuch beim Hochladen* und fügt zwei Texte hinzu.",
         "",
         "- Die Migration `2026_12_add_run_state` ist additiv",
         "- Der Rollout dauert etwa vier Minuten, ohne Ausfall",
@@ -235,7 +235,7 @@ export async function seedAgents({
         "Der Bericht fasst den nächtlichen Build zusammen. Im Team-Kanal sehen ihn alle, ein Senden lässt sich nicht zurückholen.",
       attachment: { format: "markdown", title: "Build-Bericht", content: report },
       options: [
-        { id: "publish", label: "Senden", recommended: true },
+        { id: "publish", label: "Senden", detail: "Geht an das ganze Team.", recommended: true },
         { id: "later", label: "Später", detail: "Der Bericht bleibt hier liegen." },
       ],
       fallback: { option: "later", at: inSeconds(150 * 60) },
