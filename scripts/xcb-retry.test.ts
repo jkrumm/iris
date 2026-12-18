@@ -94,6 +94,34 @@ echo ok
     expect(out).toContain("no output for 2 seconds");
   }, 30000);
 
+  it("stops a run past its total cap and does not retry it", async () => {
+    const path = join(dir, "hang");
+    writeFileSync(
+      path,
+      `#!/usr/bin/env bash
+n=$(cat "${dir}/runs" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "${dir}/runs"
+echo started; echo "Test Case '-[IrisUITests.DeepLinkUITests testA]' exceeded execution time allowance of 4 minutes."; trap '' TERM; exec sleep 60
+`,
+      { mode: 0o755 },
+    );
+    const proc = Bun.spawn(["bash", script, path], {
+      env: {
+        ...Bun.env,
+        XCB_RETRY_PAUSE: "0",
+        XCB_STALL_SECONDS: "600",
+        XCB_STALL_POLL: "1",
+        XCB_MAX_SECONDS: "2",
+      } as Record<string, string>,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const code = await proc.exited;
+    const out = await new Response(proc.stdout).text();
+    const runs = Number(readFileSync(join(dir, "runs"), "utf8").trim());
+    expect({ runs, capped: code !== 0 }).toEqual({ runs: 1, capped: true });
+    expect(out).toContain("ran past 2 seconds");
+  }, 30000);
+
   it("never runs a red test twice", async () => {
     const swiftTesting =
       'a stall\nunable to connect to "com.apple.instruments.deviceservice.lockdown"\n✘ Test "x" recorded an issue at A.swift:1:1: boom';

@@ -34,8 +34,10 @@ run_watched() {
   offset=$(wc -c < "$log")
   tail -c +$((offset + 1)) -f "$log" &
   local mirror=$!
+  set -m
   "$@" >>"$log" 2>&1 &
   local runner=$!
+  set +m
   watch_idle "$runner" "$log"
   local rc=0
   wait "$runner" || rc=$?
@@ -45,17 +47,29 @@ run_watched() {
   return "$rc"
 }
 
+# The run is its own process group (set -m), so the group takes xcodebuild's test runner and simulator children with it.
+stop_run() {
+  kill -TERM -- -"$1" 2>/dev/null
+  sleep 5
+  kill -KILL -- -"$1" 2>/dev/null
+}
+
+# XCB_MAX_SECONDS caps the whole invocation from the script's start, retries included, so the step ends and uploads its log
+# before its own limit. A run past the cap is not retried.
 watch_idle() {
   local runner=$1 file=$2 poll=${XCB_STALL_POLL:-30} idle=0 last=-1 size
   while kill -0 "$runner" 2>/dev/null; do
     sleep "$poll"
+    if (( ${XCB_MAX_SECONDS:-0} > 0 && SECONDS >= ${XCB_MAX_SECONDS:-0} )); then
+      echo "xcb-retry: ran past ${XCB_MAX_SECONDS:-0} seconds; stopping the run" >> "$file"
+      stop_run "$runner"
+      return 0
+    fi
     size=$(wc -c < "$file")
     if [[ $size == "$last" ]]; then idle=$((idle + poll)); else idle=0; last=$size; fi
     if (( idle >= XCB_STALL_SECONDS )); then
       echo "xcb-retry: no output for $XCB_STALL_SECONDS seconds; stopping the run" >> "$file"
-      kill "$runner" 2>/dev/null
-      sleep 5
-      kill -KILL "$runner" 2>/dev/null
+      stop_run "$runner"
       return 0
     fi
   done
@@ -66,7 +80,7 @@ rc=$?
 (( rc == 0 )) && exit 0
 
 # A launch that never got its progress is what a timed-out test prints when the runner stalls: it is not the test's own failure.
-if grep -Eq "$infra" "$log" && ! grep -vF "Failed to get launch progress" "$log" | grep -Eq "$own"; then
+if ! grep -Fq "xcb-retry: ran past" "$log" && grep -Eq "$infra" "$log" && ! grep -vF "Failed to get launch progress" "$log" | grep -Eq "$own"; then
   echo "xcb-retry: exit $rc with a runner signature and no failed test of its own: $(grep -Eo "$infra" "$log" | sort -u | paste -sd ';' -)" >&2
   echo "xcb-retry: shutting the simulators down and running the command once more" >&2
   xcrun simctl shutdown all >/dev/null 2>&1 || true

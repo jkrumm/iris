@@ -127,6 +127,8 @@ jobs:
           WITH_UNIT: ${{ matrix.unit }}
           # A run silent for 5 minutes is stopped and retried once (scripts/xcb-retry). A stall before the first test has no per-test limit.
           XCB_STALL_SECONDS: 300
+          # The whole run, retry included, stops at 55 minutes so the step can upload its log (scripts/xcb-retry).
+          XCB_MAX_SECONDS: 3300
         run: |
           set -o pipefail
           echo "UI tests: ${WITH_UNIT:+IrisTests + }$CLASSES"
