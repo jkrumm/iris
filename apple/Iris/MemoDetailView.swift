@@ -2,22 +2,19 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// The detail of a memo that is a document (Transcribe mode, or a deleted memo), top to bottom: headline with the kind chip and one
-/// meta line (day, time, cost) and a prominent Copy transcript button, what was said as a bubble with the compact recording player inside it (a pending bubble while the
-/// transcript is on its way), then the icon-only retry at the bottom. Details (step waterfall, copy rows, ids) open as a sheet from
-/// the toolbar button; a failed memo shows its error in the header and its retry at the bottom without opening anything. A Hermes memo opens the conversation screen instead. It reloads when `refreshToken` changes (History bumps
-/// it on a `memo.updated` event).
+/// The detail of a memo that is a document (Transcribe mode, or a deleted memo), top to bottom: the whole title, one quiet line
+/// (kind, day, time, length), the recording player, then what was said as a document in reading size (a pending line while the
+/// transcript is on its way). Copy transcript is the toolbar's top right button, Continue recording the one button at the
+/// bottom, the icon-only retry above it. Details (step waterfall, cost, copy rows, ids) open as a sheet from the toolbar; a failed
+/// memo shows its error in the header. A Hermes memo opens the conversation screen instead. It reloads when `refreshToken`
+/// changes (History bumps it on a `memo.updated` event).
 struct MemoDetailView: View {
   @State private var model: MemoDetailModel
   @State private var playback: MemoPlayback
   @State private var isRecordingExpanded = false
   @State private var showsDetails = false
-  /// The headline shows two lines; a tap on it opens the whole text.
-  @State private var isHeadlineExpanded = false
   @Environment(TakeModel.self) private var take: TakeModel?
   private let refreshToken: () -> Int
-  /// The transcript is copied, not reread: the bubble shows this many lines, then Show full message.
-  private static let transcriptLineLimit = 8
 
   init(model: MemoDetailModel, refreshToken: @escaping () -> Int = { 0 }) {
     _model = State(initialValue: model)
@@ -29,9 +26,9 @@ struct MemoDetailView: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+      VStack(alignment: .leading, spacing: Theme.Spacing.sectionTop) {
         header
-        conversation
+        document
       }
       .padding(.horizontal, Theme.Spacing.screenMargin)
       .padding(.top, Theme.Spacing.xs)
@@ -45,6 +42,10 @@ struct MemoDetailView: View {
       VStack(spacing: Theme.Spacing.sm) {
         MemoDetailFailureToast(model: model)
         MemoDetailActions(model: model)
+        if let target = model.continuationTarget {
+          continueRecordingButton(thread: target)
+            .padding(.horizontal, Theme.Spacing.screenMargin)
+        }
       }
       .floatingBarBackdrop(edge: .bottom)
     }
@@ -53,6 +54,9 @@ struct MemoDetailView: View {
     .navigationBarTitleDisplayMode(.inline)
     .toolbarVisibility(.hidden, for: .tabBar)
     .toolbar {
+      if model.wholeTranscript != nil {
+        ToolbarItem(placement: .topBarTrailing) { copyTranscriptButton }
+      }
       ToolbarItem(placement: .topBarTrailing) {
         Button(
           String(localized: "Details", comment: "Toolbar button that opens a memo's details"),
@@ -79,32 +83,23 @@ struct MemoDetailView: View {
   private var header: some View {
     let memo = model.memo
     return VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
-      Text(verbatim: memo.rowHeadline)
-        .themeFont(.title3, weight: .semibold)
-        .foregroundStyle(Theme.Ink.primary)
-        .lineLimit(isHeadlineExpanded ? nil : 2)
-        .fixedSize(horizontal: false, vertical: true)
-        .contentShape(.rect)
-        .onTapGesture { isHeadlineExpanded.toggle() }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("memo.headline")
-      HStack(spacing: Theme.Spacing.sm) {
-        KindChip(label: memo.kindLabel, systemImage: memo.kindIcon)
-        Text(verbatim: model.metaLine)
-          .themeFont(.footnote)
-          .foregroundStyle(Theme.Ink.muted)
+      // A memo with no title of its own has its text clipped as the headline: the document below says it, so the title is left out.
+      if !Memo.title(memo.rowHeadline, repeats: memo.plainTranscript ?? "") {
+        Text(verbatim: memo.rowHeadline)
+          .themeFont(.title3, weight: .semibold)
+          .foregroundStyle(Theme.Ink.primary)
+          .fixedSize(horizontal: false, vertical: true)
+          .accessibilityAddTraits(.isHeader)
+          .accessibilityIdentifier("memo.headline")
       }
+      Text(verbatim: model.readingLine)
+        .themeFont(.footnote)
+        .foregroundStyle(Theme.Ink.muted)
+        .accessibilityIdentifier("memo.reading.line")
       if memo.state == .failed, let error = memo.error {
         Text(verbatim: error)
           .themeFont(.callout)
           .foregroundStyle(Theme.Status.bad)
-      }
-      if model.wholeTranscript != nil {
-        copyTranscriptButton
-          .padding(.top, Theme.Spacing.xs)
-      }
-      if let target = model.continuationTarget {
-        continueRecordingButton(thread: target)
       }
     }
   }
@@ -121,8 +116,7 @@ struct MemoDetailView: View {
       )
       .frame(maxWidth: .infinity)
     }
-    .buttonStyle(.bordered)
-    .tint(Theme.Accent.tint)
+    .buttonStyle(.primary)
     .controlSize(.large)
     .disabled(take?.canStart != true)
     .accessibilityHint(
@@ -131,7 +125,7 @@ struct MemoDetailView: View {
     .accessibilityIdentifier("detail.continue")
   }
 
-  /// The reason most people open a transcript: one prominent button that copies it, confirms in place and taps the haptic.
+  /// The reason most people open a transcript: one icon at the top right that copies it, confirms in place and taps the haptic.
   private var copyTranscriptButton: some View {
     let isCopied = model.copied == .transcript
     return Button {
@@ -144,20 +138,17 @@ struct MemoDetailView: View {
         systemImage: isCopied ? "checkmark" : "doc.on.doc"
       )
       .contentTransition(.symbolEffect(.replace))
-      .frame(maxWidth: .infinity)
     }
-    .buttonStyle(.primary)
-    .controlSize(.large)
     .animation(.snappy(duration: 0.25), value: isCopied)
     .sensoryFeedback(.success, trigger: model.copyCount)
     .accessibilityIdentifier("detail.copy")
   }
 
-  // MARK: Conversation
+  // MARK: Document
 
-  /// What was said: one bubble per part of the transcript, oldest first (the open recording's player in its own), or the pending
-  /// bubble while the pipeline works. A failed memo has the error in the header, a failed later part under its bubble.
-  @ViewBuilder private var conversation: some View {
+  /// What was said, one part after another, oldest first (the open recording's player above its own text), or the pending line
+  /// while the pipeline works. A failed memo has the error in the header, a failed later part under its text.
+  @ViewBuilder private var document: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.sectionTop) {
       ForEach(model.parts) { part in
         partView(part)
@@ -168,18 +159,27 @@ struct MemoDetailView: View {
   @ViewBuilder private func partView(_ part: Memo) -> some View {
     let isOpen = part.id == model.memo.id
     VStack(alignment: .leading, spacing: Theme.Spacing.sectionTop) {
+      if isOpen, model.audioRequest != nil { player }
       if let text = part.plainTranscript {
-        let showsPlayer = isOpen && model.audioRequest != nil
-        UserTurnView(
-          text: text, time: part.timeText, identifier: isOpen ? "detail.transcript" : "detail.transcript.part",
-          onCopy: { model.copyPart(part) }, hasFooter: showsPlayer, gist: part.transcriptGist,
-          collapsedLineLimit: Self.transcriptLineLimit, pictures: MemoPictures(part)
-        ) {
-          if showsPlayer { player }
+        VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
+          // The parts of a continued transcript tell when each was said; a single one has the time in the line above.
+          if model.parts.count > 1 {
+            Text(verbatim: part.timeText)
+              .themeFont(.footnote)
+              .foregroundStyle(Theme.Ink.muted)
+          }
+          if let pictures = MemoPictures(part) { MemoPicturesView(pictures) }
+          Text(verbatim: text)
+            .themeFont(.body)
+            .lineSpacing(Theme.Spacing.snug)
+            .foregroundStyle(Theme.Ink.primary)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier(isOpen ? "detail.transcript" : "detail.transcript.part")
         }
-      } else if isOpen, model.audioRequest != nil {
-        // Failed or still transcribing: there is a recording to replay but nothing to put in a bubble.
-        player
+        .contextMenu {
+          Button(String(localized: "Copy", comment: "Copies one part of a transcript")) { model.copyPart(part) }
+        }
       }
       if part.state == .failed, !isOpen, let error = part.error {
         Text(verbatim: error)

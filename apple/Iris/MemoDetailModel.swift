@@ -93,7 +93,15 @@ final class MemoDetailModel {
   /// Reply speech exists once the memo is done and has something to say.
   var canPlayReply: Bool { memo.state == .notified && speechRequest != nil }
 
-  /// Day · time · what the run cost, for the header of a detail screen and of the Details sheet.
+  /// "Transcript · Today 07:44 · 13 s": the one quiet line of the transcript screen. What the run cost is in Details.
+  var readingLine: String {
+    [
+      memo.kindLabel, "\(HistoryDaySection.title(of: memo.createdAt)) \(memo.timeText)",
+      memo.audioSeconds.map(DurationText.string(seconds:)),
+    ].compactMap { $0 }.joined(separator: " · ")
+  }
+
+  /// Day · time · what the run cost, for the header of the Details sheet.
   var metaLine: String {
     [HistoryDaySection.title(of: memo.createdAt), memo.timeText, totalCostUsd.map { StepText.dollars($0) }]
       .compactMap { $0 }.joined(separator: " · ")

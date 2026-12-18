@@ -206,29 +206,31 @@ struct ThreadView: View {
 
   // MARK: Sections
 
-  private var header: some View {
-    VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
-      Text(verbatim: model.title)
-        .themeFont(.title3, weight: .semibold)
-        .foregroundStyle(Theme.Ink.primary)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityAddTraits(.isHeader)
-      HStack(spacing: Theme.Spacing.sm) {
-        KindChip(
-          label: String(localized: "Thread", comment: "Kind chip of a conversation screen"),
-          systemImage: "bubble.left.and.bubble.right")
-        if model.turnCount > 0 {
-          Text(verbatim: ThreadCopy.turnCount(model.turnCount))
-            .themeFont(.footnote)
-            .foregroundStyle(Theme.Ink.muted)
-        }
-        if let first = model.turns.first?.date {
-          Text(verbatim: "· \(HistoryDaySection.title(of: first))")
+  /// The title once, with one quiet line under it (rounds and day). No chip: the bar above already says it is a conversation. A
+  /// title that repeats the first message is left out.
+  @ViewBuilder private var header: some View {
+    if model.showsTitle {
+      VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
+        Text(verbatim: model.title)
+          .themeFont(.title3, weight: .semibold)
+          .foregroundStyle(Theme.Ink.primary)
+          .fixedSize(horizontal: false, vertical: true)
+          .accessibilityAddTraits(.isHeader)
+        if let line = metaLine {
+          Text(verbatim: line)
             .themeFont(.footnote)
             .foregroundStyle(Theme.Ink.muted)
         }
       }
     }
+  }
+
+  private var metaLine: String? {
+    let parts = [
+      model.turnCount > 0 ? ThreadCopy.turnCount(model.turnCount) : nil,
+      model.turns.first?.date.map { HistoryDaySection.title(of: $0) },
+    ].compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
   /// Only when there is nothing to show: the anchor's own turns stand in for a thread that has not loaded.

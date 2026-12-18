@@ -15,6 +15,14 @@ extension Memo {
     return String(localized: "Processing…", comment: "Row headline while the memo has no transcript yet")
   }
 
+  /// Whether `title` only repeats `text`: it is the text, or its start clipped to a headline ("…"). A screen with both shows the
+  /// text and leaves the title out.
+  static func title(_ title: String, repeats text: String) -> Bool {
+    func words(_ value: String) -> String { value.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+    let head = words(title).trimmingCharacters(in: CharacterSet(charactersIn: "…. "))
+    return !head.isEmpty && words(text).localizedLowercase.hasPrefix(head.localizedLowercase)
+  }
+
   /// The longest a transcript reads as a headline: the server's own clip for an alert (`transcriptSummary`).
   static let headlineLimit = 60
 

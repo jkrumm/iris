@@ -1,12 +1,12 @@
 import IrisCore
 import SwiftUI
 
-/// The bottom bar of a conversation, one row. Idle: a text field for a typed reply, then hold to talk (reply by voice) and a
-/// locked recording (mic with a lock) that keeps recording without a finger on the screen; once the field holds text, a send
-/// button takes the place of both. Holding past the first touch starts a take, and the hold control grows to the full width
-/// (the field and the lock leave); releasing sends it, sliding up before releasing cancels it. The locked recording starts with
-/// a tap and ends with the send button, or the cross to discard it. Both voice takes go through the same `onHoldBegan` /
-/// `onHoldEnded`. VoiceOver gets a plain toggle instead of a hold (the hint says so).
+/// The bottom bar of a conversation, one row. Idle: the plus, a text field for a typed reply that takes the width, and one
+/// microphone. Hold it to talk (reply by voice): the control grows to the full width (the field leaves), releasing sends the
+/// take, sliding up before releasing cancels it. Tap it for a recording that keeps running without a finger on the screen: it
+/// ends with the send button, or the cross to discard it. Once the field holds text, a send button takes the microphone's place.
+/// Both voice takes go through the same `onHoldBegan` / `onHoldEnded`: a touch starts the take at once, and a release within
+/// `tapLimit` turns it into the running one. VoiceOver gets a plain toggle instead of a hold (the hint says so).
 public struct ThreadReplyBar: View {
   @Binding private var text: String
   private let holdStartedAt: Date?
@@ -23,12 +23,15 @@ public struct ThreadReplyBar: View {
 
   @State private var began = false
   @State private var isCancelling = false
+  @State private var pressStart: Date?
   @State private var lock = VoiceTakeLock()
   @FocusState private var fieldFocused: Bool
   /// A focus request the field could not take yet (the thread has not loaded, so the field is disabled).
   @State private var wantsFocus = false
 
   private static let cancelDistance: CGFloat = 70
+  /// A touch shorter than this is a tap: the take it started keeps running, locked.
+  private static let tapLimit: TimeInterval = 0.35
   private static let buttonSize: CGFloat = 56
 
   /// - Parameters:
@@ -67,7 +70,7 @@ public struct ThreadReplyBar: View {
   private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
   private var hasPictures: Bool { (tray?.count ?? 0) > 0 }
   private var canAttach: Bool { tray != nil && onAttach != nil }
-  /// Text takes the mic and the lock's place; a take in progress wins, so the hold control never changes its place mid-gesture.
+  /// Text takes the mic's place; a take in progress wins, so the hold control never changes its place mid-gesture.
   /// Pictures alone add the send button and keep the mic: they can go with a spoken reply too.
   private var showsSend: Bool { (hasText || hasPictures) && !isRecording }
 
@@ -109,7 +112,6 @@ public struct ThreadReplyBar: View {
             if !(hasText && !isRecording) {
               // One view in idle and while recording (only its width changes), so the running DragGesture is never torn down.
               holdPill
-              if !isRecording && !hasPictures { lockButton }
             }
           }
         }
@@ -191,30 +193,7 @@ public struct ThreadReplyBar: View {
     .accessibilityIdentifier("thread.reply.send")
   }
 
-  private var lockButton: some View {
-    Button {
-      lock.request()
-      onHoldBegan()
-    } label: {
-      LockedMicIcon()
-        .frame(width: Self.buttonSize, height: Self.buttonSize)
-    }
-    .buttonStyle(.plain)
-    .glassEffect(.regular.tint(Theme.Accent.tint.opacity(0.18)).interactive(), in: .circle)
-    .foregroundStyle(Theme.Accent.tint)
-    .disabled(!isVoiceAvailable)
-    .opacity(isVoiceAvailable ? 1 : 0.45)
-    .accessibilityLabel(
-      Text("Record continuously", bundle: #bundle, comment: "VoiceOver label of the locked-recording button")
-    )
-    .accessibilityHint(
-      Text(
-        "Tap to start, tap send when done", bundle: #bundle, comment: "VoiceOver hint of the locked-recording button")
-    )
-    .accessibilityIdentifier("thread.reply.lock")
-  }
-
-  /// Hold to talk: the mic as an icon on a circle-sized capsule while idle; the full width with the timer and the release hint
+  /// Hold to talk, tap to record on: the mic as an icon on a circle-sized capsule while idle; the full width with the timer and the release hint
   /// while the finger is down.
   private var holdPill: some View {
     HStack(spacing: Theme.Spacing.cozy) {
@@ -331,6 +310,7 @@ public struct ThreadReplyBar: View {
       .onChanged { value in
         if !began {
           began = true
+          pressStart = value.time
           lock.beginUnlocked()
           onHoldBegan()
         }
@@ -338,25 +318,16 @@ public struct ThreadReplyBar: View {
       }
       .onEnded { value in
         let cancelled = value.translation.height < -Self.cancelDistance
+        let isTap = !cancelled && value.time.timeIntervalSince(pressStart ?? value.time) < Self.tapLimit
         began = false
         isCancelling = false
+        pressStart = nil
+        // A tap: the take the touch started goes on, locked, until the send button or the cross ends it.
+        if isTap {
+          lock.lockRunning(isRunning: isRecording)
+          return
+        }
         onHoldEnded(cancelled)
       }
-  }
-}
-
-/// "Recording, locked": the mic with a lock badge. No single SF Symbol says it, so two are composed.
-struct LockedMicIcon: View {
-  var body: some View {
-    Image(systemName: "mic.fill")
-      .font(.system(size: 22, weight: .semibold))
-      .overlay(alignment: .bottomTrailing) {
-        Image(systemName: "lock.fill")
-          .font(.system(size: 11, weight: .bold))
-          .padding(Theme.Spacing.tick)
-          .background(.background, in: .circle)
-          .offset(x: 9, y: 7)
-      }
-      .accessibilityHidden(true)
   }
 }

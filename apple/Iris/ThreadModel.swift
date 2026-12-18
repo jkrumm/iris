@@ -128,6 +128,13 @@ final class ThreadModel {
   }
 
   var title: String { detail?.thread.title ?? anchor.rowHeadline }
+
+  /// The head shows the title unless it only repeats the first message: a title that is the first message, or its clipped start,
+  /// says what the first bubble below already says.
+  var showsTitle: Bool {
+    guard let first = memos.first?.plainTranscript else { return true }
+    return !Memo.title(title, repeats: first)
+  }
   var memoIDs: [String] { detail?.memos.map(\.id) ?? [anchor.id] }
   var threadID: String? { detail?.thread.id ?? anchor.threadId }
   /// The first memo is still on its way to `act`: a reply typed now is held.

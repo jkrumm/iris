@@ -173,9 +173,10 @@ final class ModesUITests: IrisUITestCase {
   func testATranscriptMemoReadsAsTranscript() {
     let app = launch()
     openRow(containing: "Nur ein Gedanke", in: app)
-    let chip = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Kind: Transcript"))
+    // The one quiet line under the title says what it is; the cost is in Details.
+    let line = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Transcript ·"))
       .firstMatch
-    XCTAssertTrue(waitForPresence(chip, timeout: 10))
+    XCTAssertTrue(waitForPresence(line, timeout: 10))
     // Details are a sheet from the toolbar, not a section of the screen; a transcript memo used no tool.
     XCTAssertTrue(waitForAbsence(element(app, "detail.ids"), timeout: 1), "the screen carries no inline Details")
     tap(app.buttons["memo.details.open"], until: element(app, "memo.details"))

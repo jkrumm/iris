@@ -1008,23 +1008,6 @@
         }
       }
     },
-    "Record continuously" : {
-      "comment" : "VoiceOver label of the locked-recording button",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Durchgehend aufnehmen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Record continuously"
-          }
-        }
-      }
-    },
     "Recording" : {
       "comment" : "VoiceOver label of a locked recording",
       "localizations" : {
@@ -1286,23 +1269,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stop reply"
-          }
-        }
-      }
-    },
-    "Tap to start, tap send when done" : {
-      "comment" : "VoiceOver hint of the locked-recording button",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tippen zum Starten, am Ende auf Senden tippen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tap to start, tap send when done"
           }
         }
       }

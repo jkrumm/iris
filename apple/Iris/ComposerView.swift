@@ -2,7 +2,7 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// The typed-memo composer as a sheet: the text field and two send targets, Hermes and Transcribe. `onSent` gets the created memo before the
+/// The typed-memo composer as a sheet: the text fills it, one bar above the keyboard sends it to Hermes or saves the text only. `onSent` gets the created memo before the
 /// sheet closes, so History can show it at once; `onQueued` says the memo waits in the outbox instead.
 struct ComposerView: View {
   @State private var model: ComposerModel
@@ -20,23 +20,19 @@ struct ComposerView: View {
 
   var body: some View {
     NavigationStack {
-      VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+      VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
         ComposerField(
           text: $model.text,
-          placeholder: String(localized: "What should Iris do?", comment: "Composer placeholder"),
-          counter: counter, isOverLimit: model.isOverLimit)
-        attachments
-        hint
-        presetRow
+          placeholder: String(localized: "What should Iris do?", comment: "Composer placeholder"))
         if let failure = model.failure {
           Text(verbatim: failure)
             .themeFont(.footnote)
             .foregroundStyle(Theme.Status.bad)
             .accessibilityIdentifier("composer.error")
         }
-        Spacer(minLength: 0)
       }
-      .padding(Theme.Spacing.lg)
+      .padding(.horizontal, Theme.Spacing.screenMargin)
+      .padding(.top, Theme.Spacing.sm)
       .background(Theme.Surface.background)
       .reportsScreen("sheet.composer")
       .navigationTitle(
@@ -52,64 +48,101 @@ struct ComposerView: View {
             .accessibilityIdentifier("composer.cancel")
         }
       }
-      .safeAreaInset(edge: .bottom) { sendBar }
+      .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
       .attachmentSources(tray: model.tray, request: $attachmentRequest)
       .interactiveDismissDisabled(model.isSending)
       .task { await model.refreshPresets() }
     }
   }
 
-  /// Hermes is the primary send; Transcribe is the second one and is not offered to a reply in a thread.
-  private var sendBar: some View {
-    HStack(spacing: Theme.Spacing.barGap) {
-      Button {
-        Task { await send(as: .hermes) }
-      } label: {
-        Label("Send to Hermes", systemImage: "arrow.up")
-          .frame(maxWidth: .infinity)
-          .foregroundStyle(model.canSend ? Theme.Accent.onFill : Theme.Ink.muted)
-      }
-      // The disabled button swaps to a quiet panel with a muted label, like the toolbar Send it replaces.
-      .buttonStyle(.borderedProminent)
-      .tint(model.canSend ? Theme.Accent.fill : Theme.Surface.elevated)
-      .disabled(!model.canSend)
-      .accessibilityIdentifier("composer.send")
-
-      if model.offersTranscribe {
-        Button {
-          Task { await send(as: .transcribe) }
-        } label: {
-          Label("Transcribe", systemImage: "text.alignleft")
+  /// One bar directly above the keyboard: the pictures as a strip, then plus, the model chip, Save text only and the round send
+  /// button. When the row does not fit (a large text size, the narrowest phone), the text-only button takes a row of its own.
+  private var bottomBar: some View {
+    VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+      attachmentNotice
+      AttachmentStrip(
+        pictures: model.tray.pictures, preparing: model.tray.preparing,
+        onRemove: { id in Task { await model.tray.remove(id) } })
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: Theme.Spacing.sm) {
+          plusAndChip
+          Spacer(minLength: 0)
+          if model.offersTranscribe { textOnlyButton }
+          sendButton
         }
-        .buttonStyle(.bordered)
-        .tint(Theme.Accent.tint)
-        .disabled(!model.canTranscribe)
-        .accessibilityHint("Sends the text as a memo that is only transcribed.")
-        .accessibilityIdentifier("composer.send.transcribe")
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+          HStack(spacing: Theme.Spacing.barGap) {
+            plusAndChip
+            Spacer(minLength: 0)
+            sendButton
+          }
+          if model.offersTranscribe { textOnlyButton }
+        }
       }
     }
-    .controlSize(.large)
-    .padding(.horizontal, Theme.Spacing.lg)
+    .padding(.horizontal, Theme.Spacing.barInset)
     .padding(.vertical, Theme.Spacing.barGap)
     .background(Theme.Surface.background)
   }
 
-  /// The pictures of the memo: the plus button and what was picked, with a note when one did not make it in.
-  private var attachments: some View {
-    VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-      HStack(spacing: Theme.Spacing.sm) {
-        AttachmentMenu(isEnabled: !model.isSending) { attachmentRequest = $0 }
-        AttachmentStrip(
-          pictures: model.tray.pictures, preparing: model.tray.preparing,
-          onRemove: { id in Task { await model.tray.remove(id) } })
-        Spacer(minLength: 0)
-      }
-      if let notice = model.tray.notice {
-        Text(verbatim: noticeText(notice))
-          .themeFont(.footnote)
-          .foregroundStyle(Theme.Status.bad)
-          .accessibilityIdentifier("composer.attachments.notice")
-      }
+  private var plusAndChip: some View {
+    HStack(spacing: Theme.Spacing.sm) {
+      AttachmentMenu(isEnabled: !model.isSending) { attachmentRequest = $0 }
+      presetRow
+    }
+  }
+
+  /// Hermes is the primary send; it is the round button. Save text only is not offered to a reply in a thread.
+  private var sendButton: some View {
+    Button {
+      Task { await send(as: .hermes) }
+    } label: {
+      Image(systemName: "arrow.up")
+        .font(.system(size: 20, weight: .bold))
+        .foregroundStyle(model.canSend ? Theme.Accent.onFill : Theme.Ink.muted)
+        .frame(width: Theme.Spacing.tapTarget, height: Theme.Spacing.tapTarget)
+        .background(model.canSend ? Theme.Accent.fill : Theme.Surface.elevated, in: .circle)
+    }
+    .buttonStyle(.plain)
+    .disabled(!model.canSend)
+    .accessibilityLabel(Text("Send to Hermes"))
+    .accessibilityIdentifier("composer.send")
+  }
+
+  /// The second send target: the words only, no model runs.
+  private var textOnlyButton: some View {
+    Button {
+      Task { await send(as: .transcribe) }
+    } label: {
+      Text("Save text only", comment: "Composer: sends the typed text as a memo that is only stored, no model runs")
+        .themeFont(.subheadline, weight: .semibold)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.horizontal, Theme.Spacing.cozy)
+        .frame(minHeight: Theme.Spacing.tapTarget)
+        .background(Theme.Surface.elevated, in: .capsule)
+    }
+    .buttonStyle(.plain)
+    .foregroundStyle(model.canTranscribe ? Theme.Ink.primary : Theme.Ink.muted)
+    .disabled(!model.canTranscribe)
+    .accessibilityHint("Sends the text as a memo that is only transcribed.")
+    .accessibilityIdentifier("composer.send.transcribe")
+  }
+
+  /// A note when a picture did not make it in, and the limit when the text is past it (send is off then).
+  @ViewBuilder private var attachmentNotice: some View {
+    if let notice = model.tray.notice {
+      Text(verbatim: noticeText(notice))
+        .themeFont(.footnote)
+        .foregroundStyle(Theme.Status.bad)
+        .accessibilityIdentifier("composer.attachments.notice")
+    }
+    if model.isOverLimit {
+      Text(verbatim: overLimitText)
+        .themeFont(.footnote)
+        .foregroundStyle(Theme.Status.bad)
+        .monospacedDigit()
+        .accessibilityIdentifier("composer.limit")
     }
   }
 
@@ -126,35 +159,16 @@ struct ComposerView: View {
   /// The model of the memo, as in the take screen. It applies to Hermes only: Transcribe runs no model.
   @ViewBuilder private var presetRow: some View {
     if model.offersPreset, let current = model.shownPreset {
-      HStack {
-        PresetChip(
-          current: current, options: model.presetOptions, isAboveDefault: model.isPresetAboveDefault,
-          identifier: "composer.preset", onSelect: { model.chosenPreset = $0 })
-        Spacer(minLength: 0)
-      }
+      PresetChip(
+        current: current, options: model.presetOptions, isAboveDefault: model.isPresetAboveDefault,
+        identifier: "composer.preset", onSelect: { model.chosenPreset = $0 })
     }
   }
 
-  private var counter: String {
+  private var overLimitText: String {
     let count = model.characterCount
-    guard model.isOverLimit else { return String(localized: "\(count) characters", comment: "Composer counter") }
     let limit = CreateTextMemoRequest.maxTextCharacters
     return String(localized: "\(count) of \(limit) characters", comment: "Composer counter past the limit")
-  }
-
-  private var hint: some View {
-    Label {
-      Text(
-        model.threadId == nil
-          ? "Typed memos land in the same history as spoken ones."
-          : "Continues this conversation.", comment: "Composer hint")
-    } icon: {
-      Image(systemName: model.threadId == nil ? "mic" : "bubble.left.and.bubble.right")
-        .foregroundStyle(Theme.Accent.tint)
-    }
-    .themeFont(.footnote)
-    .foregroundStyle(Theme.Ink.secondary)
-    .detailCard()
   }
 
   private func send(as mode: MemoMode) async {

@@ -310,46 +310,6 @@
         }
       }
     },
-    "%lld characters" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld character"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld characters"
-                }
-              }
-            }
-          }
-        },
-        "de" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld Zeichen"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld Zeichen"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%lld earlier memos are still sending" : {
       "localizations" : {
         "de" : {
@@ -772,16 +732,6 @@
         }
       }
     },
-    "Continues this conversation." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Setzt diese Unterhaltung fort."
-          }
-        }
-      }
-    },
     "Conversation" : {
       "localizations" : {
         "de" : {
@@ -984,6 +934,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Läuft"
+          }
+        }
+      }
+    },
+    "Save text only" : {
+      "comment" : "Composer: sends the typed text as a memo that is only stored, no model runs",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Text ablegen"
           }
         }
       }
@@ -2811,16 +2772,6 @@
         }
       }
     },
-    "Typed memos land in the same history as spoken ones." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Getippte Memos landen im selben Verlauf wie gesprochene."
-          }
-        }
-      }
-    },
     "Unarchive" : {
       "localizations" : {
         "de" : {
@@ -3057,16 +3008,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Art"
-          }
-        }
-      }
-    },
-    "Thread" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unterhaltung"
           }
         }
       }

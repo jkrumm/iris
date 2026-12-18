@@ -108,14 +108,15 @@ final class ReplyFlowReviewUITests: IrisUITestCase {
     shot(name, "5-voice-answer")
   }
 
-  /// The locked recording: a tap starts a take bound to the thread, it keeps recording without a finger, the send button ends it.
+  /// The recording that keeps running: a tap on the microphone starts a take bound to the thread, it goes on without a finger, the
+  /// send button ends it.
   @MainActor
   private func lockedRecording(appearance: XCUIDevice.Appearance, name: String) {
     let app = openThread(appearance: appearance, name: name)
 
-    let lock = app.buttons["thread.reply.lock"]
-    XCTAssertTrue(waitForPresence(lock, timeout: 10))
-    lock.tap()
+    let mic = app.descendants(matching: .any)["thread.reply.voice"]
+    XCTAssertTrue(waitForPresence(mic, timeout: 10))
+    mic.tap()
     let send = app.buttons["thread.reply.lock.send"]
     XCTAssertTrue(waitForPresence(send, timeout: 5))
     XCTAssertTrue(waitForPresence(app.buttons["thread.reply.lock.cancel"], timeout: 2))
@@ -128,7 +129,7 @@ final class ReplyFlowReviewUITests: IrisUITestCase {
     let answer = app.descendants(matching: .any)
       .matching(NSPredicate(format: "label CONTAINS %@", "fake answer to your voice memo")).firstMatch
     XCTAssertTrue(waitForPresence(answer, timeout: 30))
-    XCTAssertTrue(waitForPresence(app.buttons["thread.reply.lock"], timeout: 5))
+    XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["thread.reply.voice"], timeout: 5))
   }
 
   /// Waits for the pending turn, which the slowed fake keeps up for several seconds, or for the answer when it replaced it

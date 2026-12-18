@@ -128,6 +128,23 @@ struct ThreadModelTests {
     #expect(thread.turns.allSatisfy { $0.memoID == "a" })
   }
 
+  @Test("the head is dropped when the title is the first message or its clipped start")
+  func headOnlyForADifferentTitle() async {
+    let first = memo("a", age: 100, reply: "Hi")
+    let thread = await openedOn([first])
+    #expect(thread.title == first.rowHeadline && !thread.showsTitle, "the title is the message")
+
+    await thread.load()
+    #expect(thread.title == "Title" && thread.showsTitle, "the server's own title says something else")
+
+    let long = Memo(
+      id: "b", mode: .hermes, device: "iphone", startedAt: MemoFactory.now, state: .notified,
+      transcript: String(repeating: "word ", count: 30), threadId: nil, isTyped: true, createdAt: MemoFactory.now,
+      updatedAt: MemoFactory.now)
+    let clipped = model(anchor: long)
+    #expect(clipped.title.hasSuffix("…") && !clipped.showsTitle, "a clipped start of the message repeats it too")
+  }
+
   @Test(
     "a memo with a thread id loads its thread; one without refreshes the memo first and loads the thread once it has one"
   )

@@ -49,6 +49,23 @@ final class CaptureUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["settings.outbox.empty"], timeout: 10))
   }
 
+  /// One microphone: a tap starts a recording that keeps running, and the send button ends it and sends it.
+  @MainActor
+  func testATapOnTheMicrophoneRecordsUntilSendThenTheAnswerComes() {
+    let app = launch()
+    openChatThread(app)
+
+    let mic = app.descendants(matching: .any)["thread.reply.voice"]
+    XCTAssertTrue(waitForPresence(mic, timeout: 10))
+    XCTAssertTrue(waitForAbsence(app.buttons["thread.reply.lock"], timeout: 1), "there is no second recording button")
+    mic.tap()
+    let send = app.buttons["thread.reply.lock.send"]
+    XCTAssertTrue(waitForPresence(send, timeout: 10), "the take goes on without a finger")
+    XCTAssertTrue(waitForPresence(app.buttons["thread.reply.lock.cancel"], timeout: 2))
+    send.tap()
+    XCTAssertTrue(waitForPresence(label(app, containing: "fake answer to your voice memo"), timeout: 30))
+  }
+
   @MainActor
   func testAMemoTypedOfflineIsQueuedThenSentWithRetryNow() {
     let app = launch(offline: true)
