@@ -11,7 +11,7 @@ sensitive:   [server/src/adapters/sqlite-migrations.ts, server/src/memo/memo.ts,
               apple/Packages/IrisCapture/Sources/IrisCapture/CaptureSession.swift,
               "apple/*/*.entitlements", scripts/public-guard.ts, scripts/launch.sh, scripts/mini-deploy.sh,
               launchd/**, .github/**]
-nits: 3
+nits: 1
 ---
 # REVIEW.md — iris
 
