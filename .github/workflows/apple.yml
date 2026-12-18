@@ -104,7 +104,8 @@ jobs:
   uitest:
     needs: uitest-select
     runs-on: xcode-27
-    timeout-minutes: 60
+    # A shard takes about 30 minutes; the limit is the old one (not raised), which leaves a stalled run room for xcb-retry's one rerun.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.uitest-select.outputs.matrix) }}

@@ -56,7 +56,7 @@ describe("xcb-retry", () => {
   });
 
   it("runs once more when a UI test only exceeded its time allowance, never when a test also failed", async () => {
-    // The line xcodebuild printed on a hosted runner (run 50214551197, DeepLinkUITests).
+    // The line xcodebuild printed on a hosted runner (run 50214551197, DeepLinkUITests); the same log has no `error: -[` line for that test.
     const timedOut =
       "Test Case '-[IrisUITests.DeepLinkUITests testAConversationLinkOpensTheThread]' exceeded execution time allowance of 4 minutes. The test may have hung;";
     expect(await run(timedOut, 65, "ok", 0)).toMatchObject({ code: 0, runs: 2 });
