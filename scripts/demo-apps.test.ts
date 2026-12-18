@@ -11,6 +11,7 @@ import {
   seedAgents,
   seedMemo,
   seedPictures,
+  seedTopics,
   STEP_INFO,
   type AppsManifest,
 } from "./demo/apps";
@@ -36,6 +37,10 @@ describe("what the apps are walked through", () => {
     ]);
     expect(IOS_RUNS.filter((run) => run.test === "testEmpty")).toHaveLength(1);
     expect(IOS_RUNS.filter((run) => run.test === "testPictures").map((run) => run.config)).toEqual([
+      "de-light",
+      "de-dark",
+    ]);
+    expect(IOS_RUNS.filter((run) => run.test === "testTopics").map((run) => run.config)).toEqual([
       "de-light",
       "de-dark",
     ]);
@@ -213,6 +218,22 @@ describe("what the demo server holds for the apps", () => {
       expect((await demo.clients.phone.get(`/memos/${id}/images/${index}`)).status).toBe(200);
     }
   }, 40_000);
+
+  test("the topics: two chats in Japan, one in Haus, the topic list counts them", async () => {
+    const topics = await seedTopics(demo.clients);
+    const list = (await demo.clients.phone.get("/topics")).json<{
+      items: { id: string; name: string; count: number }[];
+    }>();
+    expect(Object.fromEntries(list.items.map((topic) => [topic.name, topic.count]))).toEqual({
+      Japan: 2,
+      Haus: 1,
+      Garten: 0,
+    });
+    const filed = (await demo.clients.phone.get(`/memos?topic=${topics["Japan"]}`)).json<{
+      items: unknown[];
+    }>();
+    expect(filed.items).toHaveLength(2);
+  }, 60_000);
 
   test("the Mac: one notified conversation whose reply carries a question and a report", async () => {
     const id = await seedMemo(demo.clients);

@@ -33,6 +33,7 @@ import {
   seedMemo,
   seedPins,
   seedPictures,
+  seedTopics,
   type AppShot,
   type AppsManifest,
   type Responder,
@@ -57,10 +58,10 @@ const START_STALL_MS = 8 * 60_000;
 const TAIL_LINES = 40;
 
 interface IosRun {
-  test: "testWalk" | "testEmpty" | "testPictures";
+  test: "testWalk" | "testEmpty" | "testPictures" | "testTopics";
   config: "de-light" | "de-dark" | "de-large";
   /** What the server holds before the app starts. */
-  seed: "agents" | "pictures" | "none";
+  seed: "agents" | "pictures" | "topics" | "none";
   /** The steps the test attaches when it passes. */
   steps: string[];
 }
@@ -74,6 +75,8 @@ export const IOS_RUNS: IosRun[] = [
   { test: "testEmpty", config: "de-light", seed: "none", steps: ["empty"] },
   { test: "testPictures", config: "de-light", seed: "pictures", steps: ["pictures"] },
   { test: "testPictures", config: "de-dark", seed: "pictures", steps: ["pictures"] },
+  { test: "testTopics", config: "de-light", seed: "topics", steps: ["topics-chips", "topic-open"] },
+  { test: "testTopics", config: "de-dark", seed: "topics", steps: ["topics-chips", "topic-open"] },
 ];
 
 export const MAC_PICTURES = [
@@ -323,6 +326,7 @@ async function startScene(
         );
       }
       if (iosRun.seed === "pictures") await seedPictures(demo.clients);
+      if (iosRun.seed === "topics") await seedTopics(demo.clients);
       const name = `${iosRun.test}-${iosRun.config}`;
       const bundle = join(options.out, "xcresult", `${name}.xcresult`);
       await rm(bundle, { recursive: true, force: true });

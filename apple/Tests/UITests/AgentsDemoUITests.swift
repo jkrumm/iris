@@ -104,6 +104,25 @@ final class AgentsDemoUITests: IrisUITestCase {
     shot("pictures")
   }
 
+  /// Verlauf with topics: the chip row under the switch, then a topic opened with the chats filed in it.
+  @MainActor
+  func testTopics() throws {
+    let app = try launch()
+    app.tabBars.buttons.element(boundBy: 0).tap()
+    let chips = element("history.topics", in: app)
+    XCTAssertTrue(waitForPresence(chips, timeout: 30), "the topics are under the switch")
+    XCTAssertTrue(
+      waitForPresence(element("history.row", in: app), timeout: 30), "the chats are listed under the chips")
+    shot("topics-chips")
+
+    let japan = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Japan'")).firstMatch
+    XCTAssertTrue(waitForPresence(japan, timeout: 30), "the Japan chip is there")
+    japan.tap()
+    XCTAssertTrue(waitForPresence(element("topic.title", in: app), timeout: 30), "the topic opens")
+    XCTAssertTrue(waitForPresence(element("history.row", in: app), timeout: 30), "its chats are listed")
+    shot("topic-open")
+  }
+
   @MainActor
   func testEmpty() throws {
     let app = try launch()

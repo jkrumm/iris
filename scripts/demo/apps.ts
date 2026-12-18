@@ -15,14 +15,14 @@ export interface DemoClients {
   phone: Client;
 }
 
-/** One picture of one app in one configuration. `exhibit` is the plan page's exhibit it follows (A the Agents tab, B the cards, D a report, E the Mac window, F a memo with pictures). */
+/** One picture of one app in one configuration. `exhibit` is the plan page's exhibit it follows (A the Agents tab, B the cards, D a report, E the Mac window, F a memo with pictures, G Verlauf with topics). */
 export interface AppShot {
   device: "iPhone" | "Mac";
   /** `de-light`, `de-dark` or `de-large` (light at an accessibility text size). */
   config: string;
   step: string;
   title: string;
-  exhibit: "A" | "B" | "D" | "E" | "F" | "-";
+  exhibit: "A" | "B" | "D" | "E" | "F" | "G" | "-";
   /** Relative to the manifest. */
   file: string;
   /** The step where the run stopped: the picture of a broken run. */
@@ -78,6 +78,16 @@ export const STEP_INFO: Record<
     title: "A conversation with pictures: the question sent with three pictures above it",
     exhibit: "F",
     order: 8,
+  },
+  "topics-chips": {
+    title: "Verlauf with topics: the chips under the switch, by last activity",
+    exhibit: "G",
+    order: 9,
+  },
+  "topic-open": {
+    title: "A topic opened: its name and the chats filed in it",
+    exhibit: "G",
+    order: 10,
   },
   FAILED: { title: "Where the run stopped", exhibit: "-", order: 99 },
 };
@@ -467,6 +477,44 @@ export async function seedPictures({ phone }: DemoClients): Promise<string> {
   if (memo.state !== "notified") throw new Error(`the demo memo is ${memo.state}, not notified`);
   if (memo.images?.length !== 3) throw new Error("the demo memo does not list its three pictures");
   return id;
+}
+
+/**
+ * The topics' content: three topics, two chats filed in "Japan" and one in "Haus" (each created into its topic, as the app's record buttons
+ * do), notified by the fake Hermes. Resolves to the topics' ids by name.
+ */
+export async function seedTopics({ phone }: DemoClients): Promise<Record<string, string>> {
+  const topics: Record<string, string> = {};
+  for (const [name, emoji] of [
+    ["Japan", "🗾"],
+    ["Haus", "🏠"],
+    ["Garten", "🌱"],
+  ] as const) {
+    const reply = await must(phone.post("/topics", { name, emoji }), 201, "POST /topics");
+    topics[name] = reply.json<{ id: string }>().id;
+  }
+  for (const [topic, text] of [
+    ["Japan", "Welche Route durch Japan passt für zwei Wochen im April?"],
+    ["Japan", "Wie weit im Voraus sollte ich Hotels in Kyoto buchen?"],
+    ["Haus", "Was kostet ein neues Dach für ein Haus mit hundert Quadratmetern?"],
+  ] as const) {
+    const id = crypto.randomUUID();
+    await must(
+      phone.post("/memos/text", {
+        id,
+        mode: "hermes",
+        startedAt: new Date().toISOString(),
+        text,
+        topicId: topics[topic],
+      }),
+      202,
+      "POST /memos/text",
+    );
+    await must(phone.get(`/memos/${id}/result?wait=30`), 200, "GET /memos/:id/result");
+    const state = (await phone.get(`/memos/${id}`)).json<{ state: string }>().state;
+    if (state !== "notified") throw new Error(`the demo memo is ${state}, not notified`);
+  }
+  return topics;
 }
 
 /** What the sender does once a question is answered: reports what came of it, shortly after (the phone shows it on the answered card). */
