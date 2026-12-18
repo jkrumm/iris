@@ -116,7 +116,8 @@ struct MacMemoDetailPane: View {
       reply: MacReplyControls.make(player: player, source: { root.mediaSource }, memo: { model.memo(id: $0) }),
       asks: AskControls(
         slot: { id in model.memo(id: id).flatMap { model.asks.slot(for: $0) } },
-        onOwnAnswer: { ownAnswerRequest += 1 })
+        onOwnAnswer: { ownAnswerRequest += 1 }),
+      suggestion: suggestionControls
     )
     .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: model.turns)
     // Only a conversation of several memos is worth a warning; a memo alone in its session has its own turns to show.
@@ -129,6 +130,24 @@ struct MacMemoDetailPane: View {
       .foregroundStyle(Theme.Status.warn)
       .accessibilityIdentifier("mac.detail.conversation-error")
     }
+  }
+
+  /// The "Add to <topic>?" line of the chat: under its first answer, and only while the server suggests a topic.
+  private var suggestionControls: TopicSuggestionControls {
+    let history = root.windowHistory
+    return TopicSuggestionControls(
+      slot: { id in
+        guard let row = listRow, id == row.rowID, let topic = history.suggestion(for: row) else { return nil }
+        return TopicSuggestionItem(emoji: topic.emoji, name: topic.name)
+      },
+      onAccept: { _ in
+        guard let row = listRow else { return }
+        Task { await history.acceptSuggestion(for: row) }
+      },
+      onDismiss: { _ in
+        guard let row = listRow else { return }
+        Task { await history.dismissSuggestion(for: row) }
+      })
   }
 
   /// The composer of the memo's conversation, pinned to the foot of the pane.

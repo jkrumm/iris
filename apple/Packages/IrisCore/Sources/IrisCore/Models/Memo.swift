@@ -154,6 +154,10 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
   public var conversation: MemoConversation?
   /// What the memo is (Hermes decides, e.g. "task", "note"); omitted (never `null`) when not classified.
   public var kind: String?
+  /// The topic the memo's conversation is filed in (`GET /v1/topics`); omitted (never `null`) when it is in none.
+  public var topicId: String?
+  /// The topic the server suggests for the conversation, while it is in none: confirmed by filing it, turned down by taking it out; omitted when there is none.
+  public var suggestedTopic: String?
   /// The pictures sent with the memo, in order; empty when there are none, omitted then.
   public var images: [MemoImage]
   /// The tools Hermes ran for the memo; empty when none, never `null` on the wire, omitted then.
@@ -201,6 +205,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     preset: String? = nil,
     conversation: MemoConversation? = nil,
     kind: String? = nil,
+    topicId: String? = nil,
+    suggestedTopic: String? = nil,
     images: [MemoImage] = [],
     actions: [String] = [],
     activity: [AgentStep] = [],
@@ -235,6 +241,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     self.preset = preset
     self.conversation = conversation
     self.kind = kind
+    self.topicId = topicId
+    self.suggestedTopic = suggestedTopic
     self.images = images
     self.actions = actions
     self.activity = activity
@@ -252,7 +260,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     case id, mode, device, startedAt, state, failedStep, error, segmentCount, audioSeconds, transcript, route
     case destinationRef, replyText, replyBlocks, replyArtifacts, replyAsk, summary, transcriptGist, threadId, createdAt,
       updatedAt, preset
-    case done, favorite, archived, deletedAt, purgeAt, kind, actions, activity, conversation, images
+    case done, favorite, archived, deletedAt, purgeAt, kind, actions, activity, conversation, images, topicId,
+      suggestedTopic
     case isTyped = "typed"
   }
 
@@ -280,6 +289,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     preset = try container.decodeIfPresent(String.self, forKey: .preset)
     conversation = try container.decodeIfPresent(MemoConversation.self, forKey: .conversation)
     kind = try container.decodeIfPresent(String.self, forKey: .kind)
+    topicId = try container.decodeIfPresent(String.self, forKey: .topicId)
+    suggestedTopic = try container.decodeIfPresent(String.self, forKey: .suggestedTopic)
     images = try container.decodeIfPresent([MemoImage].self, forKey: .images) ?? []
     actions = try container.decodeIfPresent([String].self, forKey: .actions) ?? []
     activity = try container.decodeIfPresent([AgentStep].self, forKey: .activity) ?? []
@@ -326,6 +337,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     try container.encode(createdAt, forKey: .createdAt)
     try container.encode(updatedAt, forKey: .updatedAt)
     try container.encodeIfPresent(kind, forKey: .kind)
+    try container.encodeIfPresent(topicId, forKey: .topicId)
+    try container.encodeIfPresent(suggestedTopic, forKey: .suggestedTopic)
     if !images.isEmpty { try container.encode(images, forKey: .images) }
     if !actions.isEmpty { try container.encode(actions, forKey: .actions) }
     if !activity.isEmpty { try container.encode(activity, forKey: .activity) }

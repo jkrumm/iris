@@ -56,12 +56,14 @@ final class TakeController {
   /// first one started, and so does a start that finds a take already running.
   @discardableResult
   func start(
-    mode: MemoMode, threadID: String? = nil, source: String = "app", activityFirst: Bool = false
+    mode: MemoMode, threadID: String? = nil, topicID: String? = nil, source: String = "app", activityFirst: Bool = false
   ) async throws -> MemoID {
     DeviceLog.shared.commandSource = source
     if let starting { return try await starting.value }
     let claim = claimCapture()
-    let task = Task { try await beginOrJoinRunning(mode: mode, threadID: threadID, activityFirst: activityFirst) }
+    let task = Task {
+      try await beginOrJoinRunning(mode: mode, threadID: threadID, topicID: topicID, activityFirst: activityFirst)
+    }
     starting = task
     defer { starting = nil }
     do {
@@ -109,9 +111,11 @@ final class TakeController {
   }
 
   /// The shared start: callers that joined it get the same answer, the recovery included.
-  private func beginOrJoinRunning(mode: MemoMode, threadID: String?, activityFirst: Bool) async throws -> MemoID {
+  private func beginOrJoinRunning(
+    mode: MemoMode, threadID: String?, topicID: String?, activityFirst: Bool
+  ) async throws -> MemoID {
     do {
-      return try await begin(mode: mode, threadID: threadID, activityFirst: activityFirst)
+      return try await begin(mode: mode, threadID: threadID, topicID: topicID, activityFirst: activityFirst)
     } catch CaptureError.alreadyRecording {
       // A take that was already running (started by something that is not in flight any more): that is the take.
       guard let session = try? await stack.session(), let running = await runningMemoID(of: session) else {
@@ -131,7 +135,7 @@ final class TakeController {
     }
   }
 
-  private func begin(mode: MemoMode, threadID: String?, activityFirst: Bool) async throws -> MemoID {
+  private func begin(mode: MemoMode, threadID: String?, topicID: String?, activityFirst: Bool) async throws -> MemoID {
     guard isConfigured() else { throw StartMemoError.notConfigured }
     guard canRecord else { throw StartMemoError.queueUnavailable }
     guard await requestPermission() else { throw StartMemoError.microphoneDenied }
@@ -140,7 +144,9 @@ final class TakeController {
       mode: mode.rawValue, threadID: threadID,
       title: threadID == nil
         ? String(localized: "Voice memo", comment: "Outbox row of a recorded memo")
-        : String(localized: "Voice reply", comment: "Outbox row of a recorded reply"))
+        : String(localized: "Voice reply", comment: "Outbox row of a recorded reply"),
+      // A continuation joins the topic its thread is in; a new memo is filed where the take was started.
+      topicID: threadID == nil ? topicID : nil)
     if activityFirst { return try await beginActivityFirst(request, mode: mode, session: session) }
     let id = try await session.start(request)
     microphone?.start()

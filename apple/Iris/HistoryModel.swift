@@ -54,6 +54,9 @@ final class HistoryModel {
   private(set) var listSections: [HistoryListSection] = []
   /// The ids of ``listSections`` in the order they are drawn: a memo moving between sections animates on this.
   private(set) var rowOrder: [String] = []
+  /// The server's topics (`GET /v1/topics`), read by `loadTopics()` and kept by the topic actions of `HistoryModel+Topics`: the chips,
+  /// the picker, a row's emoji and the Mac sidebar read it. Empty on a server without topics.
+  var topics = TopicIndex()
 
   /// What the lists show, newest first: one row per conversation. The server collapses a thread to its newest memo (`collapse=thread`),
   /// so the rows are ``memos`` as they are; a search finds a conversation by any of its turns.
@@ -67,13 +70,13 @@ final class HistoryModel {
     rowOrder = listSections.flatMap { $0.memos.map(\.id) }
   }
 
-  private let client: any APIClient
+  let client: any APIClient
   /// The key of the server `client` talks to now. A response is merged only when it is still the same server it was asked of:
   /// after a connection switch an answer from the old one belongs to a list that is gone.
-  private let serverKey: () -> String?
+  let serverKey: () -> String?
   /// The server the rows and `nextCursor` came from.
   private var loadedServer: String?
-  private let logger = Logger(subsystem: "com.jkrumm.iris", category: "history")
+  let logger = Logger(subsystem: "com.jkrumm.iris", category: "history")
   @ObservationIgnored private var liveContinuations: [UUID: AsyncStream<ServerEvent>.Continuation] = [:]
   /// How many live streams are open.
   var liveStreamCount: Int { liveContinuations.count }
@@ -428,6 +431,7 @@ final class HistoryModel {
       publish(event)
       onStreamReady?()
       await load()
+      await loadTopics()
     case .memoUpdated(let update):
       onMemoUpdated?(update.id)
       revisions[update.id, default: 0] += 1
@@ -435,6 +439,8 @@ final class HistoryModel {
     case .memoDone(let done):
       // Always follows a `memo.updated` for the same state, which has already refreshed the list.
       onMemoDone?(done.id)
+      // No event announces a topic change: a finished turn moves its topic's count and last activity, so they are read again.
+      await loadTopics()
     case .askUpdated, .pinUpdated:
       // Asks and pins live on the Agents screens, which take them from the published stream.
       publish(event)
@@ -718,8 +724,13 @@ final class HistoryModel {
     }
   }
 
-  private func show(error message: String, cause: any Error) {
+  func show(error message: String, cause: any Error) {
     logger.error("history action failed: \(String(describing: cause), privacy: .public)")
+    toast = HistoryToast(kind: .error, message: message)
+  }
+
+  /// A refusal the screen knows without asking the server (a name already taken): said as the error toast.
+  func showError(_ message: String) {
     toast = HistoryToast(kind: .error, message: message)
   }
 
@@ -747,7 +758,7 @@ final class HistoryModel {
   /// A row is its conversation's newest memo, so a memo of a thread the list already holds a row of takes that row's place: an update of
   /// the row's own memo keeps its conversation, a newer turn replaces the row (the title stays, the turn count and the time move, the
   /// row re-sorts), an older turn changes nothing.
-  private func place(_ memo: Memo, force: Bool = false) {
+  func place(_ memo: Memo, force: Bool = false) {
     if let index = items.firstIndex(where: { $0.id == memo.id }) {
       var row = memo
       if row.conversation == nil { row.conversation = items[index].conversation }

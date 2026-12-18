@@ -17,13 +17,15 @@ struct MacConversationView: View {
   var reply: ReplyControls?
   /// The cards of the replies' questions.
   var asks: AskControls?
+  /// The "Add to <topic>?" line under the first answer while the server suggests a topic.
+  var suggestion: TopicSuggestionControls?
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.macTurnGap) {
       ConversationTurnList(
         turns: turns, style: .mac, dayTitle: { HistoryDaySection.title(of: $0) },
         plainText: { PlainMarkdown.text(from: $0) }, onCopy: onCopy, onOpenImage: onOpenImage, reply: reply,
-        asks: asks)
+        asks: asks, suggestion: suggestion)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain)

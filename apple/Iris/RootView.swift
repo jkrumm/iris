@@ -92,8 +92,8 @@ struct RootView: View {
       Tab(String(localized: "History", comment: "Tab title"), systemImage: "clock", value: Section.history) {
         HistoryView(
           model: history, path: $historyPath, isConfigured: isConfigured, onConnect: { selection = .settings },
-          onCompose: openComposer, makeDetail: makeDetail, makeThread: makeThread,
-          opensFilters: launchScreen == .filters)
+          onCompose: openComposer, onComposeInTopic: { composer = ComposerRequest(topicId: $0) },
+          makeDetail: makeDetail, makeThread: makeThread, opensFilters: launchScreen == .filters)
       }
       Tab(String(localized: "Agents", comment: "Tab title"), systemImage: "bubble.left.fill", value: Section.agents) {
         AgentsView(

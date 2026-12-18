@@ -25,6 +25,19 @@ struct ComposerModelTests {
 
   private let firstID = "00000000-0000-0000-0000-000000000001"
 
+  @Test("a memo composed from a topic's screen is created in that topic; a reply joins its thread's topic instead")
+  func inATopic() async throws {
+    let japan = try await client.createTopic(CreateTopicRequest(name: "Japan"))
+    let (composer, _) = model(ComposerRequest(topicId: japan.id))
+    composer.text = "Flüge vergleichen"
+    guard case .sent(let memo)? = await composer.send() else {
+      Issue.record("expected the memo")
+      return
+    }
+    #expect(memo.topicId == japan.id)
+    #expect(try await client.topics().items.first?.count == 1)
+  }
+
   @Test("an empty or blank text cannot be sent")
   func blank() async {
     let (composer, _) = model()

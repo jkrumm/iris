@@ -69,6 +69,20 @@ public protocol APIClient: Sendable {
   func pin(key: String) async throws -> Pin
   /// `GET /v1/artifacts`: one page of the reply artifacts of the live memos, newest memo first.
   func artifacts(_ query: ListArtifactsQuery) async throws -> ArtifactList
+  /// `GET /v1/topics`: every topic by its order, with the count and last activity of its conversations.
+  func topics() async throws -> TopicList
+  /// `POST /v1/topics`: 409 for a name another topic has (case-insensitive) and for a 41st topic.
+  func createTopic(_ request: CreateTopicRequest) async throws -> Topic
+  /// `PATCH /v1/topics/:id`: rename, change the emoji or the order; 409 for a taken name, 404 unknown.
+  func updateTopic(id: String, request: UpdateTopicRequest) async throws -> Topic
+  /// `DELETE /v1/topics/:id`: its conversations are freed, none is deleted.
+  func deleteTopic(id: String) async throws
+  /// `PUT /v1/topics/:id/items/:memoId`: files the memo's whole conversation in the topic (replacing another one and answering a
+  /// suggestion); 404 for an unknown topic or memo.
+  func fileMemo(id: String, inTopic topicID: String) async throws
+  /// `DELETE /v1/topics/:id/items/:memoId`: takes the conversation out of the topic, or, when the topic is only the suggestion
+  /// for it, turns the suggestion down for good.
+  func unfileMemo(id: String, fromTopic topicID: String) async throws
   /// `GET /v1/events`: opens the SSE stream. It ends when the consumer stops iterating or the connection
   /// drops (the stream then throws); there is no replay, so a consumer refetches the list on reconnect.
   func events() -> AsyncThrowingStream<ServerEvent, any Error>

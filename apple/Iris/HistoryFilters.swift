@@ -52,12 +52,15 @@ struct HistoryFilters: Hashable {
   private(set) var state: MemoState?
   /// Narrows to the memos in a thread besides the Threads filter: the Mac sidebar's Threads. Never set on the iPhone.
   private(set) var thread = false
+  /// Narrows to the conversations filed in this topic (a topic id). Not a filter of the sheet: it is the topic's own screen (the
+  /// iPhone) or the sidebar's topic (the Mac), so it is not counted in `activeFilterCount`. A topic lists chats and transcripts alike.
+  private(set) var topic: String?
   var searchText = ""
   /// Which kind of memo the list shows. Not a filter of the sheet: it is History's switch, so it is not counted in `activeFilterCount`.
   var scope = HistoryScope.all
 
   /// The scope the list reads: a search always covers everything.
-  var effectiveScope: HistoryScope { isSearching ? .all : scope }
+  var effectiveScope: HistoryScope { isSearching || topic != nil ? .all : scope }
 
   /// How many filters of the sheet are on (quick filter, kind, state), for the badge on the filter button.
   var activeFilterCount: Int { (quick == nil ? 0 : 1) + (kind == nil ? 0 : 1) + (state == nil ? 0 : 1) }
@@ -81,6 +84,11 @@ struct HistoryFilters: Hashable {
 
   mutating func setThread(_ narrowed: Bool) {
     thread = narrowed
+  }
+
+  /// Opens a topic (`nil` closes it): the list holds only what is filed there.
+  mutating func setTopic(_ id: String?) {
+    topic = id
   }
 
   mutating func toggleKind(_ newKind: String) {
@@ -110,13 +118,14 @@ struct HistoryFilters: Hashable {
     ListMemosQuery(
       limit: Self.pageSize, cursor: cursor, q: trimmedSearch, state: state,
       favorite: quick == .favorites, archived: quick == .archived, kind: kind, thread: quick == .threads || thread,
-      collapse: true, transcripts: effectiveScope.transcripts)
+      collapse: true, transcripts: effectiveScope.transcripts, topic: topic)
   }
 
   /// The flag, kind and state half of the filter, for a memo the client already holds (an SSE update, an
   /// optimistic flag change). It cannot tell `q` or a thread; see `needsServerMatching`.
   func matches(_ memo: Memo) -> Bool {
     guard !memo.isDeleted, memo.archived == (quick == .archived), effectiveScope.includes(memo) else { return false }
+    if let topic, memo.topicId != topic { return false }
     if quick == .favorites, !memo.favorite { return false }
     if let kind, memo.kind.map(KindPalette.normalized) != KindPalette.normalized(kind) { return false }
     if let state, memo.state != state { return false }

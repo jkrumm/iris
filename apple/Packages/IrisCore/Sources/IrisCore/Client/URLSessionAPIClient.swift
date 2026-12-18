@@ -151,6 +151,33 @@ public struct URLSessionAPIClient: APIClient {
     try await decode(ArtifactList.self, from: makeRequest("GET", ["v1", "artifacts"], query: query.queryItems))
   }
 
+  public func topics() async throws -> TopicList {
+    try await decode(TopicList.self, from: makeRequest("GET", ["v1", "topics"]))
+  }
+
+  public func createTopic(_ body: CreateTopicRequest) async throws -> Topic {
+    try await decode(Topic.self, from: makeJSONRequest("POST", ["v1", "topics"], body: body))
+  }
+
+  public func updateTopic(id: String, request body: UpdateTopicRequest) async throws -> Topic {
+    try await decode(Topic.self, from: makeJSONRequest("PATCH", ["v1", "topics", id], body: body))
+  }
+
+  public func deleteTopic(id: String) async throws {
+    let request = try makeRequest("DELETE", ["v1", "topics", id])
+    _ = try await perform { try await session.data(for: request) }
+  }
+
+  public func fileMemo(id: String, inTopic topicID: String) async throws {
+    let request = try makeRequest("PUT", ["v1", "topics", topicID, "items", id])
+    _ = try await perform { try await session.data(for: request) }
+  }
+
+  public func unfileMemo(id: String, fromTopic topicID: String) async throws {
+    let request = try makeRequest("DELETE", ["v1", "topics", topicID, "items", id])
+    _ = try await perform { try await session.data(for: request) }
+  }
+
   public func events() -> AsyncThrowingStream<ServerEvent, any Error> {
     let session = session
     let request: URLRequest

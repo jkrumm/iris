@@ -31,12 +31,14 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
         case .voice:
           try await client.createMemo(
             CreateMemoRequest(
-              id: id, mode: mode, startedAt: item.startedAt, threadId: item.threadID, preset: item.preset))
+              id: id, mode: mode, startedAt: item.startedAt, threadId: item.threadID, preset: item.preset,
+              topicId: item.topicID))
         case .text(let text):
           try await client.createTextMemo(
             CreateTextMemoRequest(
               id: id, mode: mode, startedAt: item.startedAt, text: text, threadId: item.threadID, preset: item.preset,
-              images: item.imageRefs.isEmpty ? nil : item.imageRefs, language: item.imageRefs.isEmpty ? nil : language))
+              images: item.imageRefs.isEmpty ? nil : item.imageRefs, language: item.imageRefs.isEmpty ? nil : language,
+              topicId: item.topicID))
         }
       await created.record(memo, serverKey: item.serverKey)
     } catch let APIError.unknownImages(message, unknown) {

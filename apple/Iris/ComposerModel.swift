@@ -7,6 +7,8 @@ import Observation
 struct ComposerRequest: Identifiable, Equatable {
   let id = UUID()
   var threadId: String?
+  /// The topic a new memo is filed in (the composer opened from a topic's screen); a reply joins its thread's topic instead.
+  var topicId: String?
 
   /// A reply into a thread screen: it continues through Hermes.
   static func reply(toThread id: String) -> ComposerRequest {
@@ -24,6 +26,8 @@ final class ComposerModel {
   /// The pictures that go with the text (at most six). Hermes memos only: Transcribe runs no model that could see them.
   let tray = AttachmentTray()
   let threadId: String?
+  /// The topic a new memo is filed in; `nil` files nothing.
+  let topicId: String?
   /// The preset the user picked, a preset id; `nil` leaves it to the server (the default for a new memo, the conversation's for a
   /// reply). A composer is one send, so the next one starts at the default again.
   var chosenPreset: String?
@@ -46,6 +50,7 @@ final class ComposerModel {
     makeID: @escaping () -> MemoID = { MemoID() }
   ) {
     threadId = request.threadId
+    topicId = request.topicId
     self.outbox = outbox
     self.presets = presets
     self.now = now
@@ -108,7 +113,7 @@ final class ComposerModel {
     let pictures = tray.take()
     let submission = TextSubmission(
       id: makeID(), mode: mode, text: trimmedText, threadId: threadId, startedAt: now(),
-      preset: mode == .transcribe ? nil : wirePreset, pictures: pictures)
+      preset: mode == .transcribe ? nil : wirePreset, topicId: threadId == nil ? topicId : nil, pictures: pictures)
     let outcome = await outbox.submitText(submission)
     switch outcome {
     case .refused:

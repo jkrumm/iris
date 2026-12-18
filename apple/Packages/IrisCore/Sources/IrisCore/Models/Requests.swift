@@ -10,13 +10,18 @@ public struct CreateMemoRequest: Codable, Hashable, Sendable {
   /// The model preset of the memo's turn (`GET /v1/presets`); omitted when `nil`: a new memo runs on the default, a continuation
   /// keeps its conversation's. The last value sent wins until `complete`.
   public var preset: String?
+  /// Files the new memo's conversation in this topic at creation (404 for an unknown topic); omitted when `nil`.
+  public var topicId: String?
 
-  public init(id: String, mode: MemoMode, startedAt: Date, threadId: String? = nil, preset: String? = nil) {
+  public init(
+    id: String, mode: MemoMode, startedAt: Date, threadId: String? = nil, preset: String? = nil, topicId: String? = nil
+  ) {
     self.id = id
     self.mode = mode
     self.startedAt = startedAt
     self.threadId = threadId
     self.preset = preset
+    self.topicId = topicId
   }
 }
 
@@ -41,10 +46,12 @@ public struct CreateTextMemoRequest: Codable, Hashable, Sendable {
   public var images: [String]?
   /// The app's language (a BCP 47 tag), which words the line the server sends Hermes for a memo of pictures alone; omitted when `nil`.
   public var language: String?
+  /// As on `CreateMemoRequest`.
+  public var topicId: String?
 
   public init(
     id: String, mode: MemoMode, startedAt: Date, text: String, threadId: String? = nil, preset: String? = nil,
-    images: [String]? = nil, language: String? = nil
+    images: [String]? = nil, language: String? = nil, topicId: String? = nil
   ) {
     self.id = id
     self.mode = mode
@@ -54,6 +61,7 @@ public struct CreateTextMemoRequest: Codable, Hashable, Sendable {
     self.preset = preset
     self.images = images
     self.language = language
+    self.topicId = topicId
   }
 }
 
@@ -153,11 +161,13 @@ public struct ListMemosQuery: Hashable, Sendable {
   public var collapse: Bool
   /// Keeps only the transcripts, or everything but them; nil keeps both.
   public var transcripts: Transcripts?
+  /// Keeps the memos filed in this topic (an unknown id lists nothing); the wire's `topic`.
+  public var topic: String?
 
   public init(
     limit: Int? = nil, cursor: String? = nil, q: String? = nil,
     state: MemoState? = nil, favorite: Bool = false, archived: Bool = false, kind: String? = nil,
-    thread: Bool = false, collapse: Bool = false, transcripts: Transcripts? = nil
+    thread: Bool = false, collapse: Bool = false, transcripts: Transcripts? = nil, topic: String? = nil
   ) {
     self.limit = limit
     self.cursor = cursor
@@ -169,6 +179,7 @@ public struct ListMemosQuery: Hashable, Sendable {
     self.thread = thread
     self.collapse = collapse
     self.transcripts = transcripts
+    self.topic = topic
   }
 
   public var queryItems: [URLQueryItem] {
@@ -183,6 +194,7 @@ public struct ListMemosQuery: Hashable, Sendable {
     if thread { items.append(URLQueryItem(name: "thread", value: "true")) }
     if collapse { items.append(URLQueryItem(name: "collapse", value: "thread")) }
     if let transcripts { items.append(URLQueryItem(name: "transcripts", value: transcripts.rawValue)) }
+    if let topic { items.append(URLQueryItem(name: "topic", value: topic)) }
     return items
   }
 }
@@ -190,7 +202,7 @@ public struct ListMemosQuery: Hashable, Sendable {
 /// The query as the contract fixtures spell it: the values of the query string, so a flag is the string `"true"`.
 extension ListMemosQuery: Codable {
   private enum CodingKeys: String, CodingKey {
-    case limit, cursor, q, state, favorite, archived, kind, thread, collapse, transcripts
+    case limit, cursor, q, state, favorite, archived, kind, thread, collapse, transcripts, topic
   }
 
   public init(from decoder: any Decoder) throws {
@@ -205,7 +217,8 @@ extension ListMemosQuery: Codable {
       kind: try container.decodeIfPresent(String.self, forKey: .kind),
       thread: try Self.decodeFlag(container, .thread),
       collapse: try Self.decodeFlag(container, .collapse, value: "thread"),
-      transcripts: try container.decodeIfPresent(Transcripts.self, forKey: .transcripts))
+      transcripts: try container.decodeIfPresent(Transcripts.self, forKey: .transcripts),
+      topic: try container.decodeIfPresent(String.self, forKey: .topic))
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -220,6 +233,7 @@ extension ListMemosQuery: Codable {
     if thread { try container.encode("true", forKey: .thread) }
     if collapse { try container.encode("thread", forKey: .collapse) }
     try container.encodeIfPresent(transcripts, forKey: .transcripts)
+    try container.encodeIfPresent(topic, forKey: .topic)
   }
 
   private static func decodeFlag(

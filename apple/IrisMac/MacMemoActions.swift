@@ -16,6 +16,14 @@ struct MacMemoActions {
   func toggleFavorite(_ memo: Memo) { act(memo) { await $0.toggleFavorite($1) } }
   func toggleArchived(_ memo: Memo) { act(memo) { await $0.toggleArchived($1) } }
 
+  /// Files the chat in a topic (replacing another), takes it out, or asks for the name of a new topic and files it there.
+  func file(_ memo: Memo, in topic: Topic) { act(memo) { await $0.file($1, in: topic) } }
+  func unfile(_ memo: Memo) { act(memo) { await $0.unfile($1) } }
+  func requestNewTopic(for memo: Memo) { root.newTopicRequest = memo }
+  func createTopic(named name: String, filing memo: Memo) {
+    act(memo) { await $0.createTopic(name: name, emoji: nil, filing: $1) }
+  }
+
   /// The Delete of the toolbar, the context menu and the Delete key: it asks first (a dialog with Delete, Archive instead and Cancel,
   /// MacDeleteConfirmation) and does nothing while the memo's earlier delete is still queued. Nothing is deleted until
   /// answer(_:_:) is called with .delete.
@@ -99,6 +107,13 @@ struct MacMemoContextMenu: View {
       systemImage: memo.archived ? "tray.and.arrow.up" : "archivebox"
     ) { actions.toggleArchived(memo) }
     .help((memo.archived ? MacMemoControl.unarchive : .archive).help)
+    if actions.model === actions.root.windowHistory {
+      Divider()
+      Menu(String(localized: "Topic", comment: "Context menu: files the chat in a topic"), systemImage: "folder") {
+        MacTopicMenuItems(actions: actions, memo: memo)
+      }
+      .help(MacMemoControl.topicMenu.help)
+    }
     if memo.state.isDeletable {
       Divider()
       Button("Delete", systemImage: "trash", role: .destructive) { actions.requestDelete(memo) }

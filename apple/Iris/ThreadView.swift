@@ -22,6 +22,7 @@ struct ThreadView: View {
   private let makeDetail: (Memo) -> MemoDetailModel
   private let memoRevision: (String) -> Int
   private let liveEvents: () -> AsyncStream<ServerEvent>
+  private let topicSuggestion: TopicSuggestionControls?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.scenePhase) private var scenePhase
   @Environment(ConversationRouter.self) private var router: ConversationRouter?
@@ -53,12 +54,15 @@ struct ThreadView: View {
   ///   - memoRevision: History's revision of one memo, which the Details sheet reloads on.
   ///   - liveEvents: A stream of the live events (`ready`, `memo.delta`, `memo.activity`) while the screen is up; the default ends at once.
   ///   - onSent: Told of every memo this screen creates (History lists it at once).
+  ///   - topicSuggestion: The "Add to <topic>?" line under the first answer, while the server suggests a topic.
   init(
     model: ThreadModel, refreshToken: @escaping (_ threadID: String?, _ memoIDs: [String]) -> Int = { _, _ in 0 },
     makeDetail: @escaping (Memo) -> MemoDetailModel, memoRevision: @escaping (String) -> Int = { _ in 0 },
     onSent: @escaping (Memo) -> Void = { _ in },
-    liveEvents: @escaping () -> AsyncStream<ServerEvent> = { AsyncStream { $0.finish() } }
+    liveEvents: @escaping () -> AsyncStream<ServerEvent> = { AsyncStream { $0.finish() } },
+    topicSuggestion: TopicSuggestionControls? = nil
   ) {
+    self.topicSuggestion = topicSuggestion
     model.onSent = onSent
     _model = State(initialValue: model)
     self.refreshToken = refreshToken
@@ -80,7 +84,7 @@ struct ThreadView: View {
               guard let memo = model.memo(id: id) else { return }
               Task { await model.retry(makeDetail(memo)) }
             },
-            reply: replyControls, asks: askControls)
+            reply: replyControls, asks: askControls, suggestion: topicSuggestion)
           Color.clear.frame(height: 1).id(Self.bottom)
         }
         .environment(\.artifactIslandBudget, artifactBudget)

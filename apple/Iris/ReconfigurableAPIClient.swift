@@ -95,6 +95,18 @@ nonisolated final class ReconfigurableAPIClient: APIClient {
   func artifacts(_ query: ListArtifactsQuery) async throws -> ArtifactList { try await current().artifacts(query) }
   func pin(key: String) async throws -> Pin { try await current().pin(key: key) }
   func presets() async throws -> PresetList { try await current().presets() }
+  func topics() async throws -> TopicList { try await current().topics() }
+  func createTopic(_ request: CreateTopicRequest) async throws -> Topic { try await current().createTopic(request) }
+  func updateTopic(id: String, request: UpdateTopicRequest) async throws -> Topic {
+    try await current().updateTopic(id: id, request: request)
+  }
+  func deleteTopic(id: String) async throws { try await current().deleteTopic(id: id) }
+  func fileMemo(id: String, inTopic topicID: String) async throws {
+    try await current().fileMemo(id: id, inTopic: topicID)
+  }
+  func unfileMemo(id: String, fromTopic topicID: String) async throws {
+    try await current().unfileMemo(id: id, fromTopic: topicID)
+  }
 
   func events() -> AsyncThrowingStream<ServerEvent, any Error> {
     do {

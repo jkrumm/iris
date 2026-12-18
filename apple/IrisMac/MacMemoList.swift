@@ -17,6 +17,8 @@ struct MacMemoList: View {
           ForEach(section.memos) { memo in
             MacMemoListRow(root: root, memo: memo)
               .tag(memo.rowID)
+              // Dropped on a sidebar topic, the row's id files the chat there (`MacTopicDrop`); nothing leaves the app as a file.
+              .draggable(memo.rowID)
               .contextMenu { MacMemoContextMenu(actions: actions, memo: memo) }
               .task { await model.loadMoreIfNeeded(current: memo) }
           }

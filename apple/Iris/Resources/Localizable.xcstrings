@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A topic with this name already exists." : {
+      "comment" : "Topic name error",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Thema mit diesem Namen gibt es schon."
+          }
+        }
+      }
+    },
     "Agents" : {
       "localizations" : {
         "de" : {
@@ -107,6 +118,28 @@
         }
       }
     },
+    "Change" : {
+      "comment" : "Confirms the new topic emoji",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ändern"
+          }
+        }
+      }
+    },
+    "Change emoji" : {
+      "comment" : "Alert title",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji ändern"
+          }
+        }
+      }
+    },
     "Charts, tables and documents from replies" : {
       "localizations" : {
         "de" : {
@@ -139,6 +172,50 @@
         }
       }
     },
+    "Could not change the topic" : {
+      "comment" : "Toast when renaming a topic failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Thema konnte nicht geändert werden"
+          }
+        }
+      }
+    },
+    "Could not create the topic" : {
+      "comment" : "Toast when creating a topic failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Thema konnte nicht angelegt werden"
+          }
+        }
+      }
+    },
+    "Could not delete the topic" : {
+      "comment" : "Toast when deleting a topic failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Thema konnte nicht gelöscht werden"
+          }
+        }
+      }
+    },
+    "Could not file the chat" : {
+      "comment" : "Toast when filing a chat in a topic failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Chat konnte nicht abgelegt werden"
+          }
+        }
+      }
+    },
     "Could not load artifacts" : {
       "localizations" : {
         "de" : {
@@ -159,12 +236,122 @@
         }
       }
     },
+    "Could not reorder the topics" : {
+      "comment" : "Toast when moving a topic failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Themen konnten nicht umsortiert werden"
+          }
+        }
+      }
+    },
+    "Could not take the chat out" : {
+      "comment" : "Toast when taking a chat out of a topic failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Chat konnte nicht herausgenommen werden"
+          }
+        }
+      }
+    },
+    "Could not turn the suggestion down" : {
+      "comment" : "Toast when dismissing a topic suggestion failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Vorschlag konnte nicht abgelehnt werden"
+          }
+        }
+      }
+    },
+    "Create" : {
+      "comment" : "Creates the new topic",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anlegen"
+          }
+        }
+      }
+    },
+    "Create and file" : {
+      "comment" : "Creates the new topic and files the chat in it",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anlegen und ablegen"
+          }
+        }
+      }
+    },
+    "Delete %@?" : {
+      "comment" : "Confirmation title for deleting a topic",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ löschen?"
+          }
+        }
+      }
+    },
+    "Delete topic" : {
+      "comment" : "Deletes the topic, not its chats",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema löschen"
+          }
+        }
+      }
+    },
     "Earlier answer" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frühere Antwort"
+          }
+        }
+      }
+    },
+    "Emoji" : {
+      "comment" : "Emoji field of a new topic",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji"
+          }
+        }
+      }
+    },
+    "File a chat here, or record with the buttons below." : {
+      "comment" : "Empty topic description",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lege einen Chat hier ab oder nimm unten etwas auf."
+          }
+        }
+      }
+    },
+    "Give the topic a name." : {
+      "comment" : "Topic name error",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib dem Thema einen Namen."
           }
         }
       }
@@ -905,6 +1092,28 @@
         }
       }
     },
+    "Name" : {
+      "comment" : "Name field of a new topic",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        }
+      }
+    },
+    "New topic" : {
+      "comment" : "Title of the new topic form",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Thema"
+          }
+        }
+      }
+    },
     "New transcript" : {
       "comment" : "Toast when a transcript finished while Chats is shown",
       "localizations" : {
@@ -916,6 +1125,17 @@
         }
       }
     },
+    "Nothing here yet" : {
+      "comment" : "Empty topic title",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier ist noch nichts"
+          }
+        }
+      }
+    },
     "Notifying" : {
       "comment" : "History row status while the push goes out",
       "localizations" : {
@@ -923,6 +1143,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wird gemeldet"
+          }
+        }
+      }
+    },
+    "Rename" : {
+      "comment" : "Confirms the new topic name",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umbenennen"
+          }
+        }
+      }
+    },
+    "Rename topic" : {
+      "comment" : "Alert title",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema umbenennen"
           }
         }
       }
@@ -949,6 +1191,17 @@
         }
       }
     },
+    "Search topics" : {
+      "comment" : "Search field of the topic picker",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Themen suchen"
+          }
+        }
+      }
+    },
     "Show" : {
       "comment" : "Toast action: opens the Transcripts list",
       "localizations" : {
@@ -971,6 +1224,28 @@
         }
       }
     },
+    "Take out of %@" : {
+      "comment" : "Topic picker: takes the chat out of its topic",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus „%@“ nehmen"
+          }
+        }
+      }
+    },
+    "Take out of topic" : {
+      "comment" : "Context action: a chat leaves its topic",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus dem Thema nehmen"
+          }
+        }
+      }
+    },
     "Tap to answer in the app." : {
       "comment" : "Body of the notice: the server refused the answer",
       "localizations" : {
@@ -978,6 +1253,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tippen, um in der App zu antworten."
+          }
+        }
+      }
+    },
+    "That name is too long." : {
+      "comment" : "Topic name error",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Name ist zu lang."
+          }
+        }
+      }
+    },
+    "The chats stay; they are just no longer in a topic." : {
+      "comment" : "Message of the delete topic confirmation",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Chats bleiben, sie liegen nur in keinem Thema mehr."
           }
         }
       }
@@ -1000,6 +1297,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Frage ließ sich nicht laden. Sende erneut, um zu schreiben, ohne sie zu beantworten."
+          }
+        }
+      }
+    },
+    "There are already 40 topics." : {
+      "comment" : "Topic name error",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es gibt schon 40 Themen."
+          }
+        }
+      }
+    },
+    "Topic" : {
+      "comment" : "Title of the topic picker",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema"
+          }
+        }
+      }
+    },
+    "Topic …" : {
+      "comment" : "Swipe and context action: files a chat in a topic",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema …"
+          }
+        }
+      }
+    },
+    "Topic options" : {
+      "comment" : "VoiceOver label of the topic menu",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Themenoptionen"
           }
         }
       }

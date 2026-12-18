@@ -33,6 +33,17 @@ struct MacDetailToolbar {
 
   @ViewBuilder var flags: some View {
     let actions = MacMemoActions(root: root, model: root.windowHistory)
+    Menu {
+      MacTopicMenuItems(actions: actions, memo: flagged)
+    } label: {
+      Label(
+        String(localized: "Topic", comment: "Detail toolbar: files the chat in a topic"),
+        systemImage: flagged.topicId == nil ? "folder" : "folder.fill")
+    }
+    .menuIndicator(.hidden)
+    .macToolbarInk()
+    .macTip(MacMemoControl.topicMenu.tip())
+    .accessibilityIdentifier("mac.detail.topic")
     Button(
       flagged.favorite
         ? String(localized: "Unfavorite", comment: "Context menu")

@@ -12,6 +12,7 @@ enum MacMemoControl: CaseIterable {
   case retryMenu, details
   case favorite, unfavorite, archive, unarchive, delete
   case done, notDone
+  case topicMenu, takeOutOfTopic
 
   var help: String {
     switch self {
@@ -68,6 +69,12 @@ enum MacMemoControl: CaseIterable {
       String(localized: "Mark this memo as done", comment: "Tooltip of Done")
     case .notDone:
       String(localized: "Mark this memo as not done", comment: "Tooltip of Not done")
+    case .topicMenu:
+      String(
+        localized: "File this chat in a topic, or start a new one", comment: "Tooltip of the Topic menu of a chat")
+    case .takeOutOfTopic:
+      String(
+        localized: "Take this chat out of its topic; the chat stays", comment: "Tooltip of Take out of topic")
     }
   }
 
@@ -108,6 +115,10 @@ enum MacMemoControl: CaseIterable {
       String(localized: "Done", comment: "Tooltip title of Done")
     case .notDone:
       String(localized: "Not done", comment: "Tooltip title of Not done")
+    case .topicMenu:
+      String(localized: "Topic", comment: "Tooltip title of the Topic menu of a chat")
+    case .takeOutOfTopic:
+      String(localized: "Take out of topic", comment: "Tooltip title of Take out of topic")
     }
   }
 

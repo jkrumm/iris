@@ -227,11 +227,12 @@ final class TakeModel {
   // MARK: Actions
 
   /// `threadID` binds the take to a thread: a Transcribe take continues that transcript (the first part's id).
-  func start(mode: MemoMode = .hermes, threadID: String? = nil) async {
+  /// `topicID` files the new memo's conversation in that topic: the record buttons of a topic's screen.
+  func start(mode: MemoMode = .hermes, threadID: String? = nil, topicID: String? = nil) async {
     guard canStart else { return }
     failure = nil
     do {
-      try await controller.start(mode: mode, threadID: threadID)
+      try await controller.start(mode: mode, threadID: threadID, topicID: topicID)
     } catch {
       reportStartFailure(error)
     }

@@ -8,6 +8,8 @@ import SwiftUI
 struct MemoSwipeActions: ViewModifier {
   let memo: Memo
   let model: HistoryModel
+  /// Opens the topic picker for the memo's conversation.
+  let onTopic: (Memo) -> Void
 
   func body(content: Content) -> some View {
     content
@@ -32,6 +34,7 @@ struct MemoSwipeActions: ViewModifier {
         }
         .tint(Theme.Status.neutral)
         .accessibilityIdentifier("history.swipe.archive")
+        topicButton.tint(Theme.Accent.tint)
         if memo.state.isDeletable {
           Button(String(localized: "Delete", comment: "Swipe action"), systemImage: "trash", role: .destructive) {
             Task { await model.delete(memo) }
@@ -43,7 +46,27 @@ struct MemoSwipeActions: ViewModifier {
         if hasTranscript {
           copyButton.accessibilityIdentifier("history.menu.copy")
         }
+        topicButton.accessibilityIdentifier("history.menu.topic")
+        if memo.topicId != nil {
+          Button(
+            String(localized: "Take out of topic", comment: "Context action: a chat leaves its topic"),
+            systemImage: "folder.badge.minus"
+          ) {
+            Task { await model.unfile(memo) }
+          }
+          .accessibilityIdentifier("history.menu.untopic")
+        }
       }
+  }
+
+  /// "Topic …": opens the picker, which also starts a new topic.
+  private var topicButton: some View {
+    Button(
+      String(localized: "Topic …", comment: "Swipe and context action: files a chat in a topic"), systemImage: "folder"
+    ) {
+      onTopic(memo)
+    }
+    .accessibilityIdentifier("history.swipe.topic")
   }
 
   private var hasTranscript: Bool { memo.plainTranscript != nil }

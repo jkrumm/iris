@@ -38,6 +38,34 @@ public struct AskControls {
   }
 }
 
+/// The topic the server suggests for a conversation, as its answer's line shows it.
+public struct TopicSuggestionItem: Equatable, Sendable {
+  public var emoji: String
+  public var name: String
+
+  public init(emoji: String, name: String) {
+    self.emoji = emoji
+    self.name = name
+  }
+}
+
+/// The suggested topic of a conversation: which answer carries the line (`slot` is non-nil for that answer's memo only) and what Yes and
+/// the cross do, each told the memo id.
+public struct TopicSuggestionControls {
+  public var slot: (String) -> TopicSuggestionItem?
+  public var onAccept: (String) -> Void
+  public var onDismiss: (String) -> Void
+
+  public init(
+    slot: @escaping (String) -> TopicSuggestionItem?, onAccept: @escaping (String) -> Void,
+    onDismiss: @escaping (String) -> Void
+  ) {
+    self.slot = slot
+    self.onAccept = onAccept
+    self.onDismiss = onDismiss
+  }
+}
+
 /// The footer of an answer: reads the memo's playback here, so only this view redraws while the reply plays.
 private struct ReplyFooter: View {
   let controls: ReplyControls
@@ -111,6 +139,7 @@ public struct ConversationTurnList: View {
   private let onRetry: ((String) -> Void)?
   private let reply: ReplyControls?
   private let asks: AskControls?
+  private let suggestion: TopicSuggestionControls?
   /// What VoiceOver was last told about the steps: shared by the working and the streaming bubble of a turn.
   @State private var announcer = StepAnnouncer()
 
@@ -122,13 +151,16 @@ public struct ConversationTurnList: View {
   ///   - onRetry: Called with a memo's id; non-nil shows Retry under a failed turn.
   ///   - reply: Non-nil puts the play control (summary or full) under every finished answer that can speak.
   ///   - asks: Non-nil shows an answer's question as its card; without it the question's fence shows as code.
+  ///   - suggestion: Non-nil puts the "Add to <topic>?" line under the answer whose memo it names.
   public init(
     turns: [ConversationTurn], style: Style, dayTitle: @escaping (Date) -> String,
     plainText: @escaping (String) -> String = { $0 }, onCopy: ((String) -> Void)? = nil,
     onOpenImage: @escaping (CGImage) -> Void = { _ in }, onDetails: ((String) -> Void)? = nil,
-    onRetry: ((String) -> Void)? = nil, reply: ReplyControls? = nil, asks: AskControls? = nil
+    onRetry: ((String) -> Void)? = nil, reply: ReplyControls? = nil, asks: AskControls? = nil,
+    suggestion: TopicSuggestionControls? = nil
   ) {
     self.asks = asks
+    self.suggestion = suggestion
     self.turns = turns
     self.style = style
     self.dayTitle = dayTitle
@@ -166,6 +198,11 @@ public struct ConversationTurnList: View {
         // A question after an answer opens a new exchange; the line names its day the first time that day shows.
         if let titled = lines[turn.id] { ExchangeDivider(title: titled ? turn.date.map(dayTitle) : nil) }
         view(for: turn)
+        if case .assistant = turn.content, let memoID = turn.memoID, let item = suggestion?.slot(memoID) {
+          TopicSuggestionLine(
+            emoji: item.emoji, name: item.name, onAccept: { suggestion?.onAccept(memoID) },
+            onDismiss: { suggestion?.onDismiss(memoID) })
+        }
       }
       .id(turn.id)
       .transition(.opacity)

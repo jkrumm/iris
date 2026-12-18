@@ -280,6 +280,24 @@ enum SampleData {
     await client.setStats(stats(now: now))
   }
 
+  /// The topics of a fake server started with `-IrisTopics`: Japan and Haus with a chat each, a third chat with a suggestion
+  /// for Japan, and (`extra`) more empty topics so the chip row scrolls. Off otherwise: no screen changes for a test that does not ask.
+  static func seedTopics(_ client: FakeAPIClient, now: Date = Date(), extra: Int = 0) async {
+    let chats = details(now: now).map(\.memo).filter { (memo: Memo) -> Bool in
+      memo.mode == .hermes && memo.state == .notified && memo.replyText != nil
+    }
+    guard let japan = try? await client.createTopic(CreateTopicRequest(name: "Japan", emoji: "🗾")),
+      let house = try? await client.createTopic(CreateTopicRequest(name: "Haus", emoji: "🏠"))
+    else { return }
+    if chats.count > 0 { try? await client.fileMemo(id: chats[0].id, inTopic: japan.id) }
+    if chats.count > 1 { try? await client.fileMemo(id: chats[1].id, inTopic: house.id) }
+    if chats.count > 2 { await client.suggest(topic: japan.id, forMemo: chats[2].id) }
+    let names = [
+      "Garten", "Steuer", "Lissabon", "Auto", "Rezepte", "Lesen", "Sport", "Geschenke", "Musik", "Arbeit",
+    ]
+    for name in names.prefix(extra) { _ = try? await client.createTopic(CreateTopicRequest(name: name)) }
+  }
+
   /// The launch argument that pins the sample clock (`-IrisSampleNow 2027-01-15T12:00:00Z`), so UI tests see the same
   /// History whatever time of day they run: the sample memos are relative to it, and a memo from 90 minutes ago is
   /// on another day for the first hour and a half after midnight.

@@ -192,6 +192,7 @@ targets:
     sources:
       - IrisMac
       - Iris/HistoryModel.swift
+      - Iris/HistoryModel+Topics.swift
       - Iris/HiddenMemoStore.swift
       - Iris/HistoryPreferences.swift
       - Iris/HistoryFilters.swift

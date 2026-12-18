@@ -11,6 +11,8 @@ import SwiftUI
 struct RecordRow: View {
   let model: TakeModel
   let onCompose: () -> Void
+  /// The topic a take started here is filed in (a topic's screen); `nil` files nothing.
+  var topicID: String?
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
@@ -26,7 +28,7 @@ struct RecordRow: View {
   private func buttons(showsSecondaryTitles: Bool) -> some View {
     HStack(spacing: Theme.Spacing.barGap) {
       Button {
-        Task { await model.start(mode: .hermes) }
+        Task { await model.start(mode: .hermes, topicID: topicID) }
       } label: {
         Label(MemoMode.hermes.recordTitle, systemImage: MemoMode.hermes.recordIcon)
           .labelStyle(RecordLabelStyle(showsTitle: true))
@@ -38,7 +40,7 @@ struct RecordRow: View {
       .accessibilityIdentifier("record.start")
 
       Button {
-        Task { await model.start(mode: .transcribe) }
+        Task { await model.start(mode: .transcribe, topicID: topicID) }
       } label: {
         Label(MemoMode.transcribe.recordShortTitle, systemImage: MemoMode.transcribe.recordIcon)
           .labelStyle(RecordLabelStyle(showsTitle: showsSecondaryTitles))
@@ -110,8 +112,10 @@ extension View {
   /// of a tab's navigation stack, so a pushed screen (which has its own bottom bar and no tab bar) never carries them.
   /// `fadesContent`: the screen's background fades in behind the buttons and down behind the tab bar, so the content that scrolls
   /// under them does not show between the buttons and the tab bar (the Agents tab, whose cards hold text there).
-  func recordBar(isHidden: Bool = false, fadesContent: Bool = false, onCompose: @escaping () -> Void) -> some View {
-    modifier(RecordBarModifier(isHidden: isHidden, fadesContent: fadesContent, onCompose: onCompose))
+  func recordBar(
+    isHidden: Bool = false, fadesContent: Bool = false, topicID: String? = nil, onCompose: @escaping () -> Void
+  ) -> some View {
+    modifier(RecordBarModifier(isHidden: isHidden, fadesContent: fadesContent, topicID: topicID, onCompose: onCompose))
   }
 }
 
@@ -119,12 +123,13 @@ private struct RecordBarModifier: ViewModifier {
   @Environment(TakeModel.self) private var take: TakeModel?
   let isHidden: Bool
   let fadesContent: Bool
+  let topicID: String?
   let onCompose: () -> Void
 
   func body(content: Content) -> some View {
     content.safeAreaBar(edge: .bottom, spacing: 0) {
       if let take, !take.isActive, !isHidden {
-        RecordRow(model: take, onCompose: onCompose)
+        RecordRow(model: take, onCompose: onCompose, topicID: topicID)
           .padding(.horizontal, Theme.Spacing.barInset)
           .padding(.top, Theme.Spacing.snug)
           .padding(.bottom, Theme.Spacing.barGap)

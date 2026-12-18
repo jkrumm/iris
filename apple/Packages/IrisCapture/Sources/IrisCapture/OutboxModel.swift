@@ -188,13 +188,16 @@ public struct OutboxItem: Sendable, Equatable, Codable {
   /// The model preset the memo asks for, a preset id of the server; `nil` leaves it to the server. A take can change it until it is
   /// finished; `create` sends it, and `complete` sends the last one.
   public var preset: String?
+  /// The topic the memo's conversation is filed in when `create` runs (a topic id of the server); `nil` files nothing. A topic that the
+  /// server no longer has makes the create a 404, which stalls the item for the user to discard.
+  public var topicID: String?
   /// The references of the memo's uploaded pictures, in order. Not part of the queue: the outbox fills it in on the copy it hands to
   /// `SegmentUploader/create(_:)`, once every picture is up.
   public var imageRefs: [String] = []
 
   public init(
     memoID: MemoID, kind: OutboxItemKind, mode: String, threadID: String? = nil, startedAt: Date, queuedAt: Date,
-    title: String, serverKey: String? = nil, preset: String? = nil
+    title: String, serverKey: String? = nil, preset: String? = nil, topicID: String? = nil
   ) {
     self.memoID = memoID
     self.kind = kind
@@ -205,6 +208,7 @@ public struct OutboxItem: Sendable, Equatable, Codable {
     self.title = title
     self.serverKey = serverKey
     self.preset = preset
+    self.topicID = topicID
     create = .pending
     attempts = 0
     lastError = nil
@@ -227,6 +231,7 @@ public struct OutboxItem: Sendable, Equatable, Codable {
     lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
     serverKey = try container.decodeIfPresent(String.self, forKey: .serverKey)
     preset = try container.decodeIfPresent(String.self, forKey: .preset)
+    topicID = try container.decodeIfPresent(String.self, forKey: .topicID)
     imageRefs = try container.decodeIfPresent([String].self, forKey: .imageRefs) ?? []
     // Only a create that was never handed out is known not to have landed: a stalled one may have been refused or may have
     // run out of attempts after the server made the memo, and a pending one with failures behind it was sent before.

@@ -50,10 +50,17 @@ struct MacMainWindow: View {
       // colour reaches the top edge instead of being cut by a strip in another colour.
       .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
       .macDeleteConfirmation(root: root, inWindow: true)
+      .macNewTopicAlert(root: root)
       .macClearsTextSelection()
       .environment(\.replyImageStore, root.replyImages)
       .environment(\.artifactStore, root.artifacts)
       .macToast(root: root, model: root.windowHistory)
+      // The sidebar's topics: read when the window first opens and again for a new connection (the model also reads them on each
+      // stream `ready` and `memo.done`).
+      .task(id: root.connectionRevision) {
+        guard root.isConfigured else { return }
+        await root.windowHistory.loadTopics()
+      }
       // The global key continues the conversation open here while this is the key window.
       .onChange(of: activeState, initial: true) { root.isMainWindowFront = activeState == .key }
       .onAppear {
@@ -117,6 +124,7 @@ struct MacMainWindow: View {
     case .favorites: String(localized: "Favorites", comment: "Sidebar item")
     case .archive: String(localized: "Archive", comment: "Sidebar item")
     case .threads: String(localized: "Threads", comment: "Sidebar item")
+    case .topic(let id): root.windowHistory.topics.topic(id: id)?.name ?? ""
     }
   }
 }

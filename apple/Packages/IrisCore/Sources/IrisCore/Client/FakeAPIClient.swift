@@ -37,6 +37,12 @@ public actor FakeAPIClient: APIClient {
     case pin(key: String)
     case presets
     case artifacts(ListArtifactsQuery)
+    case topics
+    case createTopic(CreateTopicRequest)
+    case updateTopic(id: String, request: UpdateTopicRequest)
+    case deleteTopic(id: String)
+    case fileMemo(id: String, topicID: String)
+    case unfileMemo(id: String, topicID: String)
   }
 
   /// The endpoints a failure can be scripted for.
@@ -46,6 +52,7 @@ public actor FakeAPIClient: APIClient {
     case listMemos, memo, listThreads, thread, result
     case registerDevice, setActivityToken, setPresence, stats
     case listAsks, ask, answerAsk, listPins, pin, artifacts, presets
+    case listTopics, createTopic, updateTopic, deleteTopic, fileMemo, unfileMemo
   }
 
   /// A response a test holds back. The call runs against the fake's state at once; only its answer waits.
@@ -92,6 +99,11 @@ public actor FakeAPIClient: APIClient {
   public var statsResponse = Stats(days: 30, from: "1970-01-01", to: "1970-01-30")
   /// What `presets()` answers; empty is a server without presets.
   public private(set) var presetItems: [ModelPreset] = []
+  /// The topics the fake holds, by id; `topics()` answers them with a count and a last activity worked out from the memos.
+  public private(set) var topicRecords: [String: Topic] = [:]
+  /// The suggestions the owner turned down, as memo ids' topic ids: a turned-down topic is never suggested for that conversation again.
+  private var turnedDown: Set<String> = []
+  private var topicSerial = 0
 
   private let now: @Sendable () -> Date
   private var failures: [Endpoint: [APIError]] = [:]
@@ -131,6 +143,17 @@ public actor FakeAPIClient: APIClient {
   /// Sets the presets `presets()` answers; an empty list is a server without presets.
   public func setPresets(_ items: [ModelPreset]) {
     presetItems = items
+  }
+
+  /// Stores a topic as if the server already had it.
+  public func seed(_ topic: Topic) {
+    topicRecords[topic.id] = topic
+  }
+
+  /// Stores a suggestion as if the summary call had made it: the memo's conversation is offered the topic.
+  public func suggest(topic topicID: String, forMemo memoID: String) {
+    guard let memo = memos[memoID]?.memo else { return }
+    for id in conversationIDs(of: memo) { memos[id]?.memo.suggestedTopic = topicID }
   }
 
   /// Stores a memo as if the server already had it.
@@ -245,10 +268,11 @@ public actor FakeAPIClient: APIClient {
       return existing
     }
     try requireThread(request.threadId, mode: request.mode)
+    let topicID = try inheritedTopic(request.topicId, thread: request.threadId)
     let timestamp = now()
     let memo = Memo(
       id: request.id, mode: request.mode, device: deviceID, startedAt: request.startedAt, state: .receiving,
-      threadId: request.threadId, preset: request.preset, createdAt: timestamp, updatedAt: timestamp)
+      threadId: request.threadId, preset: request.preset, topicId: topicID, createdAt: timestamp, updatedAt: timestamp)
     memos[request.id] = MemoDetail(memo: memo, steps: [])
     attach(memo)
     return memo
@@ -279,11 +303,12 @@ public actor FakeAPIClient: APIClient {
     }
     try requireThread(request.threadId, mode: request.mode)
     let images = try storedImages(request.images, mode: request.mode)
+    let topicID = try inheritedTopic(request.topicId, thread: request.threadId)
     let timestamp = now()
     let memo = Memo(
       id: request.id, mode: request.mode, device: deviceID, startedAt: request.startedAt, state: .transcribed,
       transcript: text.isEmpty ? Self.picturesOnlyText : text, threadId: request.threadId, preset: request.preset,
-      images: images, isTyped: true, createdAt: timestamp, updatedAt: timestamp)
+      topicId: topicID, images: images, isTyped: true, createdAt: timestamp, updatedAt: timestamp)
     memos[request.id] = MemoDetail(memo: memo, steps: [])
     attach(memo)
     return memo
@@ -457,6 +482,7 @@ public actor FakeAPIClient: APIClient {
           && (query.kind.map { Self.normalized($0) == memo.kind.map(Self.normalized) } ?? true)
           && (!query.thread || turns.count >= 2) && found
           && (query.transcripts.map { ($0 == .only) == (memo.mode == .transcribe) } ?? true)
+          && (query.topic.map { memo.topicId == $0 } ?? true)
       }
       .map { memo -> Memo in
         guard query.collapse, let threadId = memo.threadId, let turns = byThread[threadId], turns.count >= 2,
@@ -692,8 +718,139 @@ public actor FakeAPIClient: APIClient {
     }
   }
 
+  public func topics() async throws -> TopicList {
+    calls.append(.topics)
+    return try await respond(.listTopics) { TopicList(items: orderedTopics()) }
+  }
+
+  public func createTopic(_ request: CreateTopicRequest) async throws -> Topic {
+    calls.append(.createTopic(request))
+    return try await respond(.createTopic) {
+      let name = request.name.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard (1...Topic.maxNameLength).contains(name.count) else {
+        throw APIError.server(
+          status: 400, body: ErrorBody(error: .badRequest, message: "name must be 1-\(Topic.maxNameLength) characters"))
+      }
+      if let emoji = request.emoji, !TopicEmoji.isSingleEmoji(emoji) {
+        throw APIError.server(status: 400, body: ErrorBody(error: .badRequest, message: "emoji must be a single emoji"))
+      }
+      guard topicRecords.count < Topic.maxCount, !holdsTopic(named: name) else {
+        throw APIError.server(
+          status: 409, body: ErrorBody(error: .conflict, message: "topic name taken or too many topics"))
+      }
+      topicSerial += 1
+      let topic = Topic(
+        id: "topic-\(topicSerial)", name: name, emoji: request.emoji ?? Topic.defaultEmoji,
+        order: request.order ?? ((topicRecords.values.map(\.order).max() ?? -1) + 1))
+      topicRecords[topic.id] = topic
+      return withActivity(topic)
+    }
+  }
+
+  public func updateTopic(id: String, request: UpdateTopicRequest) async throws -> Topic {
+    calls.append(.updateTopic(id: id, request: request))
+    return try await respond(.updateTopic) {
+      guard var topic = topicRecords[id] else { throw notFound("topic not found") }
+      guard request.name != nil || request.emoji != nil || request.order != nil else {
+        throw APIError.server(status: 400, body: ErrorBody(error: .badRequest, message: "nothing to change"))
+      }
+      if let name = request.name?.trimmingCharacters(in: .whitespacesAndNewlines) {
+        guard (1...Topic.maxNameLength).contains(name.count) else {
+          throw APIError.server(status: 400, body: ErrorBody(error: .badRequest, message: "bad name"))
+        }
+        guard !holdsTopic(named: name, except: id) else {
+          throw APIError.server(status: 409, body: ErrorBody(error: .conflict, message: "topic name taken"))
+        }
+        topic.name = name
+      }
+      if let emoji = request.emoji {
+        guard TopicEmoji.isSingleEmoji(emoji) else {
+          throw APIError.server(
+            status: 400, body: ErrorBody(error: .badRequest, message: "emoji must be a single emoji"))
+        }
+        topic.emoji = emoji
+      }
+      if let order = request.order { topic.order = order }
+      topicRecords[id] = topic
+      return withActivity(topic)
+    }
+  }
+
+  public func deleteTopic(id: String) async throws {
+    calls.append(.deleteTopic(id: id))
+    try await respond(.deleteTopic) {
+      guard topicRecords.removeValue(forKey: id) != nil else { throw notFound("topic not found") }
+      for (memoID, detail) in memos {
+        if detail.memo.topicId == id { memos[memoID]?.memo.topicId = nil }
+        if detail.memo.suggestedTopic == id { memos[memoID]?.memo.suggestedTopic = nil }
+      }
+    }
+  }
+
+  public func fileMemo(id: String, inTopic topicID: String) async throws {
+    calls.append(.fileMemo(id: id, topicID: topicID))
+    try await respond(.fileMemo) {
+      guard topicRecords[topicID] != nil else { throw notFound("topic not found") }
+      guard let memo = memos[id]?.memo, !memo.isDeleted else { throw notFound("memo not found") }
+      for memoID in conversationIDs(of: memo) {
+        memos[memoID]?.memo.topicId = topicID
+        memos[memoID]?.memo.suggestedTopic = nil
+      }
+    }
+  }
+
+  public func unfileMemo(id: String, fromTopic topicID: String) async throws {
+    calls.append(.unfileMemo(id: id, topicID: topicID))
+    try await respond(.unfileMemo) {
+      guard topicRecords[topicID] != nil else { throw notFound("topic not found") }
+      guard let memo = memos[id]?.memo, !memo.isDeleted else { throw notFound("memo not found") }
+      for memoID in conversationIDs(of: memo) {
+        if memo.topicId == topicID {
+          memos[memoID]?.memo.topicId = nil
+        } else if memo.suggestedTopic == topicID {
+          memos[memoID]?.memo.suggestedTopic = nil
+        }
+      }
+    }
+  }
+
   public nonisolated func events() -> AsyncThrowingStream<ServerEvent, any Error> {
     eventStream
+  }
+
+  // MARK: Topics
+
+  private func holdsTopic(named name: String, except id: String? = nil) -> Bool {
+    topicRecords.values.contains { $0.id != id && $0.name.compare(name, options: .caseInsensitive) == .orderedSame }
+  }
+
+  private func orderedTopics() -> [Topic] {
+    topicRecords.values.sorted { ($0.order, $0.id) < ($1.order, $1.id) }.map(withActivity)
+  }
+
+  /// `count` the conversations with a live memo in the topic, `lastActivityAt` the newest of those memos.
+  private func withActivity(_ topic: Topic) -> Topic {
+    let inTopic = memos.values.map(\.memo).filter { !$0.isDeleted && $0.topicId == topic.id }
+    var topic = topic
+    topic.count = Set(inTopic.map { $0.threadId ?? $0.id }).count
+    topic.lastActivityAt = inTopic.map(\.createdAt).max()
+    return topic
+  }
+
+  /// The memos of the conversation `memo` is in, deleted turns too, as the server files the whole thread.
+  private func conversationIDs(of memo: Memo) -> [String] {
+    guard let threadId = memo.threadId else { return [memo.id] }
+    return memos.values.map(\.memo).filter { $0.threadId == threadId }.map(\.id)
+  }
+
+  /// A new memo's topic: the one it asks for (404 when unknown), else the one its thread is filed in.
+  private func inheritedTopic(_ requested: String?, thread threadId: String?) throws -> String? {
+    if let requested {
+      guard topicRecords[requested] != nil else { throw notFound("topic not found") }
+      return requested
+    }
+    guard let threadId else { return nil }
+    return memos.values.map(\.memo).first { $0.threadId == threadId && $0.topicId != nil }?.topicId
   }
 
   // MARK: Helpers

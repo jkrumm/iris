@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A topic with this name already exists." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Thema mit diesem Namen gibt es schon."
+          }
+        }
+      }
+    },
+    "Add a topic to file chats in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Thema anlegen, um Chats darin abzulegen"
+          }
+        }
+      }
+    },
     "All" : {
       "comment" : "History switch: every memo",
       "localizations" : {
@@ -12,6 +32,16 @@
         }
       }
     },
+    "Change emoji" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji ändern"
+          }
+        }
+      }
+    },
     "Chats" : {
       "comment" : "History switch: the conversations",
       "localizations" : {
@@ -19,6 +49,166 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chats"
+          }
+        }
+      }
+    },
+    "Could not change the topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Thema ließ sich nicht ändern"
+          }
+        }
+      }
+    },
+    "Could not create the topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Thema ließ sich nicht anlegen"
+          }
+        }
+      }
+    },
+    "Could not delete the topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Thema ließ sich nicht löschen"
+          }
+        }
+      }
+    },
+    "Could not file the chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Chat ließ sich nicht ablegen"
+          }
+        }
+      }
+    },
+    "Could not reorder the topics" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Themen ließen sich nicht umsortieren"
+          }
+        }
+      }
+    },
+    "Could not take the chat out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Chat ließ sich nicht aus dem Thema nehmen"
+          }
+        }
+      }
+    },
+    "Could not turn the suggestion down" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Vorschlag ließ sich nicht ablehnen"
+          }
+        }
+      }
+    },
+    "Create a topic and file this chat in it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Thema anlegen und diesen Chat darin ablegen"
+          }
+        }
+      }
+    },
+    "Create and file" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anlegen und ablegen"
+          }
+        }
+      }
+    },
+    "Delete this topic?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Thema löschen?"
+          }
+        }
+      }
+    },
+    "Emoji" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji"
+          }
+        }
+      }
+    },
+    "File this chat in a topic, or start a new one" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Chat in einem Thema ablegen oder ein neues beginnen"
+          }
+        }
+      }
+    },
+    "Give the topic a name." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dem Thema einen Namen geben."
+          }
+        }
+      }
+    },
+    "Name" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        }
+      }
+    },
+    "New topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Thema"
+          }
+        }
+      }
+    },
+    "New topic…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Thema …"
           }
         }
       }
@@ -67,6 +257,16 @@
         }
       }
     },
+    "Rename" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umbenennen"
+          }
+        }
+      }
+    },
     "Running" : {
       "comment" : "History section of the conversations that are still running",
       "localizations" : {
@@ -111,6 +311,16 @@
         }
       }
     },
+    "Show the chats and transcripts in this topic; drop a chat here to file it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Chats und Transkripte in diesem Thema zeigen; einen Chat hierher ziehen, um ihn abzulegen"
+          }
+        }
+      }
+    },
     "Summarizing" : {
       "comment" : "History row status while the headline is written",
       "localizations" : {
@@ -118,6 +328,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wird zusammengefasst"
+          }
+        }
+      }
+    },
+    "Take out of topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus dem Thema nehmen"
+          }
+        }
+      }
+    },
+    "Take this chat out of its topic; the chat stays" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Chat aus seinem Thema nehmen; der Chat bleibt erhalten"
+          }
+        }
+      }
+    },
+    "That name is too long." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Name ist zu lang."
+          }
+        }
+      }
+    },
+    "The chat is filed in the new topic." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Chat wird im neuen Thema abgelegt."
+          }
+        }
+      }
+    },
+    "The chats in it stay; they are only taken out of the topic." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Chats darin bleiben erhalten; sie werden nur aus dem Thema genommen."
+          }
+        }
+      }
+    },
+    "There are already 40 topics." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es gibt schon 40 Themen."
+          }
+        }
+      }
+    },
+    "Topic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema"
+          }
+        }
+      }
+    },
+    "Topics" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Themen"
           }
         }
       }
@@ -140,6 +430,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transkripte"
+          }
+        }
+      }
+    },
+    "Type one emoji and press Return" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Emoji eingeben und Return drücken"
           }
         }
       }

@@ -34,12 +34,14 @@ public struct HistoryRow: View {
   private let kindBadge: String?
   private let isUnread: Bool
   private let layout: HistoryRowLayout
+  private let topicEmoji: String?
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   /// - Parameters:
   ///   - kindBadge: Names the kind of a search hit ("Chat", "Transcript"), because a search covers both.
   ///   - isUnread: A finished answer nobody has opened: the one dot a settled row can carry.
   ///   - layout: `.transcript` applies to a settled row only; a running or failed one keeps its status line.
+  ///   - topicEmoji: The emoji of the topic the chat is filed in, shown before its title; `nil` for a chat in none.
   public init(
     status: HistoryRowStatus,
     headline: String,
@@ -51,9 +53,11 @@ public struct HistoryRow: View {
     hasPictures: Bool = false,
     kindBadge: String? = nil,
     isUnread: Bool = false,
-    layout: HistoryRowLayout = .standard
+    layout: HistoryRowLayout = .standard,
+    topicEmoji: String? = nil
   ) {
     self.layout = layout
+    self.topicEmoji = topicEmoji
     self.hasPictures = hasPictures
     self.status = status
     self.headline = headline
@@ -80,6 +84,12 @@ public struct HistoryRow: View {
     .accessibilityValue(accessibilityValue)
   }
 
+  /// The title, behind the emoji of its topic.
+  private var title: String {
+    guard let topicEmoji else { return headline }
+    return "\(topicEmoji) \(headline)"
+  }
+
   private var isSettled: Bool {
     if case .settled = status { true } else { false }
   }
@@ -91,7 +101,7 @@ public struct HistoryRow: View {
         Dot(color: Theme.Accent.tint)
           .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
       }
-      Text(verbatim: headline)
+      Text(verbatim: title)
         .themeFont(.callout, weight: .semibold)
         .foregroundStyle(Theme.Ink.primary)
         .lineLimit(2)
@@ -114,7 +124,7 @@ public struct HistoryRow: View {
       }
     }
     .themeFont(.caption)
-    Text(verbatim: headline)
+    Text(verbatim: title)
       .themeFont(.callout, weight: .semibold)
       .foregroundStyle(Theme.Ink.primary)
       .lineLimit(2)
@@ -130,7 +140,7 @@ public struct HistoryRow: View {
           .foregroundStyle(Theme.Ink.muted)
           .accessibilityHidden(true)
       }
-      Text(verbatim: headline)
+      Text(verbatim: title)
         .themeFont(.callout, weight: .semibold)
         .foregroundStyle(Theme.Ink.primary)
         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
