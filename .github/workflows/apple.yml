@@ -19,8 +19,9 @@ concurrency:
   group: apple-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Three jobs start together, each on its own hosted runner (public repo: parallel jobs cost nothing). Each restores its SPM/DerivedData cache
-# (a PR also reads master's); runs that are not a PR save one, so the first run on a new manifest is cold and the next is warm.
+# check-apple, snapshots and the uitest shards (uitest-select picks them, one to three) start together, each on its own hosted runner (public repo:
+# parallel jobs cost nothing). Each restores its SPM/DerivedData cache (a PR also reads master's); runs that are not a PR save one, so the first run
+# on a new manifest is cold and the next is warm.
 jobs:
   check-apple:
     # Public repo: the hosted Xcode 27 image (TDD D14), same Xcode major as the mini.

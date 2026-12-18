@@ -55,6 +55,15 @@ describe("xcb-retry", () => {
     expect(await run(boot, 65, "ok", 0)).toMatchObject({ code: 0, runs: 2 });
   });
 
+  it("runs once more when a UI test only exceeded its time allowance, never when a test also failed", async () => {
+    // The line xcodebuild printed on a hosted runner (run 50214551197, DeepLinkUITests).
+    const timedOut =
+      "Test Case '-[IrisUITests.DeepLinkUITests testAConversationLinkOpensTheThread]' exceeded execution time allowance of 4 minutes. The test may have hung;";
+    expect(await run(timedOut, 65, "ok", 0)).toMatchObject({ code: 0, runs: 2 });
+    const failed = `${timedOut}\n/a/B.swift:70: error: -[IrisUITests.CaptureUITests testX] : XCTAssertTrue failed`;
+    expect(await run(failed, 65, "ok", 0)).toMatchObject({ code: 65, runs: 1 });
+  });
+
   it("never runs a red test twice", async () => {
     const swiftTesting =
       'a stall\nunable to connect to "com.apple.instruments.deviceservice.lockdown"\n✘ Test "x" recorded an issue at A.swift:1:1: boom';
