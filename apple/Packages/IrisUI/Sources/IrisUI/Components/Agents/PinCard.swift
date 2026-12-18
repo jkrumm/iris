@@ -93,11 +93,22 @@ public struct PinCard: View {
 
   /// "vor 4 Min.", or in amber "vor 2 Std. · veraltet".
   private var age: some View {
-    Text(verbatim: pin.stale ? staleText : ageText)
-      .themeFont(.caption)
-      .foregroundStyle(pin.stale ? Theme.Status.warn : Theme.Ink.muted)
+    Group {
+      if pin.stale {
+        Text(
+          "\(ageText) · stale", bundle: #bundle,
+          comment:
+            "Age of a pin whose sender has not confirmed it for longer than it said it would, e.g. '2 hr. ago · stale'"
+        )
+        .foregroundStyle(Theme.Status.warn)
+      } else {
+        Text(verbatim: ageText).foregroundStyle(Theme.Ink.muted)
+      }
+    }
+    .themeFont(.caption)
   }
 
+  /// The same text as a String for VoiceOver, in the system language (a `Text` follows the view's locale instead).
   private var staleText: String {
     String(
       localized: "\(ageText) · stale", bundle: #bundle,
