@@ -128,6 +128,15 @@ struct ThreadModelTests {
     #expect(thread.turns.allSatisfy { $0.memoID == "a" })
   }
 
+  @Test("a title repeats the text only as a whole word or a clipped start")
+  func titleRepeats() {
+    #expect(Memo.title("Plan für Freitag", repeats: "Plan für Freitag"))
+    #expect(Memo.title("Plan für", repeats: "Plan für Freitag, Rechnung"), "ends where a word ends")
+    #expect(Memo.title("Planung für Frei…", repeats: "Planung für Freitag, Rechnung"), "a clip may cut a word")
+    #expect(!Memo.title("Plan", repeats: "Planung für Freitag"), "a fragment of a word is a title of its own")
+    #expect(!Memo.title("Rechnung", repeats: "Plan für Freitag, Rechnung"))
+  }
+
   @Test("the head is dropped when the title is the first message or its clipped start")
   func headOnlyForADifferentTitle() async {
     let first = memo("a", age: 100, reply: "Hi")

@@ -19,8 +19,14 @@ extension Memo {
   /// text and leaves the title out.
   static func title(_ title: String, repeats text: String) -> Bool {
     func words(_ value: String) -> String { value.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
-    let head = words(title).trimmingCharacters(in: CharacterSet(charactersIn: "…. "))
-    return !head.isEmpty && words(text).localizedLowercase.hasPrefix(head.localizedLowercase)
+    let clipped = words(title).hasSuffix("…")
+    let head = words(title).trimmingCharacters(in: CharacterSet(charactersIn: "…. ")).localizedLowercase
+    let body = words(text).localizedLowercase
+    guard !head.isEmpty, body.hasPrefix(head) else { return false }
+    // A clipped headline ends anywhere (the clip falls on a word boundary, a long word is cut inside it); any other title must
+    // end where a word of the text ends, so "Plan" is not a repeat of "Planung für Freitag".
+    guard !clipped, body.count > head.count else { return true }
+    return body[body.index(body.startIndex, offsetBy: head.count)].isWhitespace
   }
 
   /// The longest a transcript reads as a headline: the server's own clip for an alert (`transcriptSummary`).
