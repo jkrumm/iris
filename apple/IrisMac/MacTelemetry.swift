@@ -1,6 +1,7 @@
 import Foundation
 import IrisCapture
 import IrisTelemetry
+import IrisUI
 
 /// The Mac app's device log: the iPhone's `DeviceLog` (compiled in as it is) built for `service.name=iris-macos`.
 ///
@@ -86,6 +87,19 @@ struct MacEvents {
     var attributes: [String: AttributeValue] = ["window": .string(name), "action": .string(action)]
     if let source { attributes["source"] = .string(source) }
     log.event("mac.window", attributes)
+  }
+
+  /// `mac.artifact`: an island (a pin's or a reply's chart, table or document) was not working 12 s after it was made: what is wrong
+  /// (`no_height_report`, `height_zero`, `not_ready`, `not_rendered`, `failed`) and the numbers that tell them apart. No content,
+  /// no id of the island.
+  func artifactIsland(_ status: ArtifactIslandStatus, problem: ArtifactIslandStatus.Problem) {
+    log.event(
+      "mac.artifact", severity: .warn,
+      [
+        "problem": .string(problem.rawValue), "height": .int(Int(status.height)),
+        "height_reports": .int(status.heightReports),
+        "ready": .bool(status.isReady), "renders": .int(status.renderCount), "refused": .bool(status.isRefused),
+      ])
   }
 
   /// `app.lifecycle`: launch and quit of the menu-bar app (it has no scene phases).

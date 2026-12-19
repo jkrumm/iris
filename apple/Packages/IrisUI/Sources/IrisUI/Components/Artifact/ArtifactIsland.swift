@@ -15,6 +15,95 @@ enum ArtifactHeightCache {
   static func removeAll() { heights.removeAll() }
 }
 
+/// What one island reports about itself: the numbers a host reads to tell an island that is up from one that stayed empty.
+public struct ArtifactIslandStatus: Sendable, Equatable {
+  public let id: String
+  public let height: Double
+  public let isReady: Bool
+  public let renderCount: Int
+  public let isRefused: Bool
+  public let failure: String?
+  /// Seconds since the island was made.
+  public let age: Double
+  /// How many height reports reached the host.
+  public let heightReports: Int
+
+  /// Why an island is not a working one.
+  public enum Problem: String, Sendable {
+    case failed
+    case noHeightReport = "no_height_report"
+    case heightZero = "height_zero"
+    case notReady = "not_ready"
+    case notRendered = "not_rendered"
+  }
+
+  /// Why this island is not a working one, or `nil` when it is: it never reported, reported nothing taller than a pixel, never
+  /// became ready, never rendered its payload (a bundled page), or failed. An island younger than `grace` seconds is not judged yet.
+  public func problem(grace: Double = 10, needsRender: Bool = true) -> Problem? {
+    if failure != nil { return .failed }
+    guard age >= grace else { return nil }
+    if heightReports == 0 { return .noHeightReport }
+    if height < 1 { return .heightZero }
+    if !isReady { return .notReady }
+    if needsRender, renderCount == 0 { return .notRendered }
+    return nil
+  }
+}
+
+/// Every island alive in this process, weakly: a Debug run and the Mac's telemetry ask it which of them are empty.
+@MainActor
+public enum ArtifactIslandLedger {
+  private final class Box {
+    weak var island: ArtifactIsland?
+    init(_ island: ArtifactIsland) { self.island = island }
+  }
+
+  private static var boxes: [Box] = []
+  private static var budgets: [WeakBudget] = []
+
+  private struct WeakBudget {
+    weak var budget: ArtifactIslandBudget?
+  }
+
+  static func register(_ budget: ArtifactIslandBudget) {
+    budgets.removeAll { $0.budget == nil }
+    budgets.append(WeakBudget(budget: budget))
+  }
+
+  /// One line per live budget: which islands it counts as on screen and which it lets hold a web view.
+  public static func budgetSummaries() -> [String] {
+    budgets.removeAll { $0.budget == nil }
+    return budgets.compactMap { $0.budget?.summary }
+  }
+
+  static func register(_ island: ArtifactIsland) {
+    boxes.removeAll { $0.island == nil }
+    boxes.append(Box(island))
+  }
+
+  /// Called once for an island that is not working `watchdogDelay` after it was made (the Mac sends it to its device log).
+  public static var onProblem: (@MainActor (ArtifactIslandStatus, ArtifactIslandStatus.Problem) -> Void)?
+  static let watchdogDelay: Duration = .seconds(12)
+
+  public static func statuses() -> [ArtifactIslandStatus] {
+    boxes.removeAll { $0.island == nil }
+    return boxes.compactMap { $0.island?.status }
+  }
+
+  #if DEBUG
+    /// What each live page holds, for a run that has to say why an island is empty: the document's height, its canvases and their
+    /// size, whether the renderer is defined, how much text it shows.
+    public static func probe() async -> [String] {
+      var lines: [String] = []
+      for box in boxes {
+        guard let island = box.island else { continue }
+        lines.append("\(island.status) \(await island.probe())")
+      }
+      return lines
+    }
+  #endif
+}
+
 /// Decides every navigation of the island's page through `ArtifactNavigationPolicy`.
 /// A navigation without a target frame is a new window (`target=_blank`): it counts as the main frame, so a link opens externally.
 struct ArtifactNavigationDecider: WebPage.NavigationDeciding {
@@ -99,8 +188,10 @@ final class ArtifactIsland {
   @ObservationIgnored private let controller: WKUserContentController
   @ObservationIgnored private let handler = ArtifactBridgeHandler()
   @ObservationIgnored private var loadTask: Task<Void, Never>?
+  @ObservationIgnored private var watchdog: Task<Void, Never>?
   @ObservationIgnored private let start = ContinuousClock.now
   @ObservationIgnored private var isTornDown = false
+  @ObservationIgnored private var heightReports = 0
 
   /// - Parameters:
   ///   - scrollable: The document may scroll (the full-screen island, which also has no frame and no side padding of its own: the
@@ -156,6 +247,22 @@ final class ArtifactIsland {
       failure = failure ?? "no URL for \(entry)"
     }
     self.failure = failure
+    ArtifactIslandLedger.register(self)
+    watchdog = Task { [weak self] in
+      try? await Task.sleep(for: ArtifactIslandLedger.watchdogDelay)
+      guard !Task.isCancelled, let self, !self.isTornDown else { return }
+      let status = self.status
+      let rendersPayload: Bool = if case .bundled = self.entry { true } else { false }
+      if let problem = status.problem(grace: 0, needsRender: rendersPayload) {
+        ArtifactIslandLedger.onProblem?(status, problem)
+      }
+    }
+  }
+
+  var status: ArtifactIslandStatus {
+    ArtifactIslandStatus(
+      id: id ?? "-", height: Double(height), isReady: isReady, renderCount: renderCount, isRefused: isRefused,
+      failure: failure, age: (ContinuousClock.now - start) / .seconds(1), heightReports: heightReports)
   }
 
   isolated deinit {
@@ -167,6 +274,7 @@ final class ArtifactIsland {
     guard !isTornDown else { return }
     isTornDown = true
     loadTask?.cancel()
+    watchdog?.cancel()
     controller.removeScriptMessageHandler(forName: ArtifactBridgeHandler.name, contentWorld: Self.bridgeWorld)
     controller.removeAllUserScripts()
     handler.island = nil
@@ -238,6 +346,7 @@ final class ArtifactIsland {
 
   fileprivate func bridgeReportedHeight(_ value: CGFloat) {
     Self.logger.notice("height \(value, privacy: .public) at \(self.elapsed, privacy: .public)")
+    heightReports += 1
     guard value >= 1, abs(value - height) >= 1 else { return }
     height = value
     if let id { ArtifactHeightCache.store(value, for: id) }
@@ -290,6 +399,23 @@ final class ArtifactIsland {
       self.renderCount += 1
     }
   }
+
+  #if DEBUG
+    /// What the page holds right now, as one JSON line: the sizes its layout gives, its canvases, whether the renderer is defined.
+    func probe() async -> String {
+      let answer = try? await page.callJavaScript(
+        """
+        const root = document.documentElement.getBoundingClientRect();
+        const canvases = [...document.querySelectorAll("canvas")].map(
+          (c) => c.width + "x" + c.height + " css " + Math.round(c.getBoundingClientRect().width) + "x" + Math.round(c.getBoundingClientRect().height));
+        return JSON.stringify({
+          viewport: innerWidth + "x" + innerHeight, document: Math.round(root.height), canvases,
+          renderer: typeof window.iris, text: document.body ? document.body.innerText.length : -1,
+          visibility: document.visibilityState });
+        """, contentWorld: .page)
+      return (answer as? String) ?? "no answer"
+    }
+  #endif
 
   /// The island's content as an image, for the snapshot that stands in for it once its web view is gone; `nil` when the page
   /// cannot be captured.

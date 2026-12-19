@@ -101,6 +101,53 @@ struct ArtifactContentTests {
     #expect(budget.isLive("a") && budget.liveCount == 3)
   }
 
+  @Test(
+    "A card built again keeps its island: the old view's disappearance after the new one's appearance changes nothing")
+  func budgetSurvivesARebuiltCard() {
+    let budget = ArtifactIslandBudget()
+    let old = UUID()
+    let new = UUID()
+    budget.setVisible("pin", true, viewer: old)
+    // The layout changed: the new card appears first, the old one disappears after it.
+    budget.setVisible("pin", true, viewer: new)
+    budget.setVisible("pin", false, viewer: old)
+    #expect(budget.isLive("pin"))
+    // The new card's own report still takes it off screen.
+    budget.setVisible("pin", false, viewer: new)
+    #expect(!budget.isLive("pin"))
+  }
+
+  @Test("A held island stays on screen whatever its views report")
+  func budgetHold() {
+    let budget = ArtifactIslandBudget()
+    budget.hold("pin")
+    budget.setVisible("pin", false, viewer: UUID())
+    #expect(budget.isLive("pin"))
+  }
+
+  private func status(
+    height: Double = 120, ready: Bool = true, renders: Int = 1, reports: Int = 3, failure: String? = nil,
+    age: Double = 30
+  ) -> ArtifactIslandStatus {
+    ArtifactIslandStatus(
+      id: "i", height: height, isReady: ready, renderCount: renders, isRefused: false, failure: failure, age: age,
+      heightReports: reports)
+  }
+
+  @Test(
+    "An island is judged by what it reported: none, height 0, not ready, not rendered, failed; a young one is not judged"
+  )
+  func islandProblems() {
+    #expect(status().problem() == nil)
+    #expect(status(reports: 0, ready: false, renders: 0).problem() == .noHeightReport)
+    #expect(status(height: 0).problem() == .heightZero)
+    #expect(status(ready: false).problem() == .notReady)
+    #expect(status(renders: 0).problem() == .notRendered)
+    #expect(status(renders: 0).problem(needsRender: false) == nil)
+    #expect(status(failure: "load").problem() == .failed)
+    #expect(status(height: 0, age: 2).problem() == nil)
+  }
+
   private struct ScriptedLoader: ReplyAssetLoader {
     struct Failure: Error {}
     let calls: Calls

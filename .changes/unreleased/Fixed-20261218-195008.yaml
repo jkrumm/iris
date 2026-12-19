@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Markdown picture captions in documents survive: a picture''s title is kept when its uploaded image is inlined, so the caption shows.'
-time: 2026-12-18T19:50:08.18642+01:00

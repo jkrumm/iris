@@ -35,6 +35,8 @@ struct IslandArtifactCard: View {
   @Environment(\.artifactIslandBudget) private var budget
   @Environment(\.colorScheme) private var colorScheme
   @State private var isRefused = false
+  /// This view's own reports to the budget (a rebuilt card is a new view with a new one).
+  @State private var viewer = UUID()
 
   private var islandID: String { "\(asset.ref.memoID)/\(asset.ref.assetID)" }
   private var snapshotID: String { "\(islandID)/\(colorScheme == .dark ? "dark" : "light")" }
@@ -61,8 +63,10 @@ struct IslandArtifactCard: View {
     }
   }
 
+  /// The shown/not-shown tracking sits on a container that stays when the island and its stand-in trade places, never on the
+  /// view the swap replaces.
   private func island(_ artifact: ArtifactContent) -> some View {
-    Group {
+    ZStack(alignment: .top) {
       if budget?.isLive(islandID) ?? true {
         ArtifactWebView(
           entry: artifact.entry, payloadJSON: artifact.payloadJSON ?? "null", id: islandID, allowsFullscreen: false,
@@ -76,9 +80,9 @@ struct IslandArtifactCard: View {
       if isFramed { ArtifactOpenButton(request: ArtifactViewerRequest(asset: asset, source: source)) }
     }
     // Appearing counts as shown (a host without a scroll view never reports scroll visibility); the scroll view corrects it.
-    .onAppear { budget?.setVisible(islandID, true) }
-    .onScrollVisibilityChange(threshold: 0.01) { budget?.setVisible(islandID, $0) }
-    .onDisappear { budget?.setVisible(islandID, false) }
+    .onAppear { budget?.setVisible(islandID, true, viewer: viewer, from: "appear:") }
+    .onScrollVisibilityChange(threshold: 0.01) { budget?.setVisible(islandID, $0, viewer: viewer, from: "scroll:") }
+    .onDisappear { budget?.setVisible(islandID, false, viewer: viewer, from: "disappear:") }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("artifact.card.show")
   }

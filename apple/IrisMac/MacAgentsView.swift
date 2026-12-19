@@ -105,20 +105,21 @@ struct MacAgentsView: View {
 
   // MARK: Columns
 
-  @ViewBuilder private func columns(now: Date) -> some View {
-    if isWide {
-      HStack(alignment: .top, spacing: Theme.Spacing.gutter) {
-        needsYou(now: now)
-          .frame(maxWidth: Theme.Spacing.macAgentsColumn, alignment: .topLeading)
-          .layoutPriority(1)
-        pinned(now: now)
-          .frame(minWidth: Theme.Spacing.macPinsMin, maxWidth: Theme.Spacing.macPinsMax, alignment: .topLeading)
-      }
-    } else {
-      VStack(alignment: .leading, spacing: Theme.Spacing.gutter) {
-        needsYou(now: now).frame(maxWidth: Theme.Spacing.macAgentsColumn, alignment: .leading)
-        pinned(now: now).frame(maxWidth: Theme.Spacing.macAgentsColumn, alignment: .leading)
-      }
+  /// One layout that turns from rows into columns, never two branches: a branch switch builds the pins again (a new web page each),
+  /// and the pane starts narrow and widens once its width is measured, so every pin was built twice.
+  private func columns(now: Date) -> some View {
+    let layout =
+      isWide
+      ? AnyLayout(HStackLayout(alignment: .top, spacing: Theme.Spacing.gutter))
+      : AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.gutter))
+    return layout {
+      needsYou(now: now)
+        .frame(maxWidth: Theme.Spacing.macAgentsColumn, alignment: .topLeading)
+        .layoutPriority(1)
+      pinned(now: now)
+        .frame(
+          minWidth: isWide ? Theme.Spacing.macPinsMin : nil,
+          maxWidth: isWide ? Theme.Spacing.macPinsMax : Theme.Spacing.macAgentsColumn, alignment: .topLeading)
     }
   }
 

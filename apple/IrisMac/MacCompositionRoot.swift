@@ -202,6 +202,8 @@ final class MacCompositionRoot {
     let store = credentials ?? demoStore ?? (isFakeLaunch ? InMemoryCredentialStore() : KeychainCredentialStore())
     log = deviceLog ?? MacTelemetry.makeDeviceLog(fake: isFakeLaunch, credentials: store)
     events = MacEvents(log: log)
+    // An island that is empty or never reported is a device event, so the next report of "nothing shows" has a record.
+    ArtifactIslandLedger.onProblem = { [events] status, problem in events.artifactIsland(status, problem: problem) }
     let serverBox = ServerKeyBox(store.load()?.serverKey)
     self.serverBox = serverBox
     if isFakeLaunch {
