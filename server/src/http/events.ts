@@ -1,6 +1,7 @@
 import { Elysia } from "elysia";
 import type { AskService } from "../ask/service.js";
 import type { PinService } from "../pin/service.js";
+import type { PostService } from "../post/service.js";
 import { isResultReady } from "../memo/memo.js";
 import type { ReplyProgress } from "../memo/progress.js";
 import type { MemoService } from "../memo/service.js";
@@ -17,6 +18,7 @@ const noop = (_reason?: string) => {};
  * state is result-ready, plus a keepalive comment. While `act` runs, the progress bus adds `memo.delta`
  * (the reply text so far, in coalesced pieces with `attempt` and `seq`) and `memo.activity` (a tool Hermes started). `ask.updated`
  * `{id, state}` says an ask was created, closed or got an outcome; `pin.updated` `{key}` that a pin was created, replaced or deleted.
+ * `thread.updated` `{id, unread}` says a post landed in a conversation or its read mark moved.
  * There is no replay: a reconnecting client refetches the list (and a memo's `partialReply`). Unsubscribe and timer cleanup run exactly
  * once, whether the client cancels the stream or the request aborts.
  *
@@ -30,11 +32,21 @@ export function eventRoutes(params: {
   progress?: ReplyProgress | undefined;
   asks?: AskService | undefined;
   pins?: PinService | undefined;
+  posts?: PostService | undefined;
   keepaliveMs?: number | undefined;
   /** Aborted when the server drains: every open stream ends and the client reconnects. */
   closing?: AbortSignal | undefined;
 }) {
-  const { memos, auth, progress, asks, pins, closing, keepaliveMs = DEFAULT_KEEPALIVE_MS } = params;
+  const {
+    memos,
+    auth,
+    progress,
+    asks,
+    pins,
+    posts,
+    closing,
+    keepaliveMs = DEFAULT_KEEPALIVE_MS,
+  } = params;
   const encoder = new TextEncoder();
   let openStreams = 0;
   const devicesSeen = new Set<string>();
@@ -81,6 +93,9 @@ export function eventRoutes(params: {
         const unsubscribePins = pins?.subscribe((event) => {
           send(`event: pin.updated\ndata: ${JSON.stringify({ key: event.key })}\n\n`);
         });
+        const unsubscribePosts = posts?.subscribe(({ threadId, unread }) => {
+          send(`event: thread.updated\ndata: ${JSON.stringify({ id: threadId, unread })}\n\n`);
+        });
         const timer = setInterval(() => send(": keepalive\n\n"), keepaliveMs);
         const onAbort = () => cleanup("abort");
         const onClosing = () => cleanup("shutdown");
@@ -93,6 +108,7 @@ export function eventRoutes(params: {
           unsubscribeProgress?.();
           unsubscribeAsks?.();
           unsubscribePins?.();
+          unsubscribePosts?.();
           clearInterval(timer);
           request.signal.removeEventListener("abort", onAbort);
           closing?.removeEventListener("abort", onClosing);

@@ -106,3 +106,15 @@ public struct PartialReply: Codable, Hashable, Sendable {
     self.text = text
   }
 }
+
+/// Payload of `thread.updated`: a post landed in a conversation or its read mark moved; refetch it.
+public struct ThreadEvent: Codable, Hashable, Sendable {
+  public var id: String
+  /// The posts after the read mark.
+  public var unread: Int
+
+  public init(id: String, unread: Int) {
+    self.id = id
+    self.unread = unread
+  }
+}

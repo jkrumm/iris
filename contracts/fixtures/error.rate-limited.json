@@ -1,0 +1,4 @@
+{
+  "error": "rate_limited",
+  "message": "at most 60 posts an hour per token: send later or fewer"
+}

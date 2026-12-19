@@ -45,6 +45,7 @@ let fixtureTypes: [String: RoundTrip] = [
   "events.memo-updated": roundTrip(MemoEvent.self),
   "events.pin-updated": roundTrip(PinEvent.self),
   "events.ready": roundTrip(ReadyEvent.self),
+  "events.thread-updated": roundTrip(ThreadEvent.self),
   "health.response": roundTrip(Health.self),
   "liveactivity.content-state": roundTrip(LiveActivityContentState.self),
   "memos.activity-token.request": roundTrip(ActivityTokenRequest.self),
@@ -79,6 +80,7 @@ let fixtureTypes: [String: RoundTrip] = [
   "threads.detail.response": roundTrip(ThreadDetail.self),
   "threads.list.query": roundTrip(ListThreadsQuery.self),
   "threads.list.response": roundTrip(ThreadPage.self),
+  "threads.read.response": roundTrip(MemoThread.self),
   "topics.create.request": roundTrip(CreateTopicRequest.self),
   "topics.create.response": roundTrip(Topic.self),
   "topics.list.response": roundTrip(TopicList.self),
@@ -96,7 +98,9 @@ let fixtureTypes: [String: RoundTrip] = [
 /// - `notify.*` (`POST /v1/notify`): server-only, sent by agents, never by an app.
 /// - `asks.create.request`, `asks.outcome.request` and `pins.put.request` (`POST /v1/asks`, `POST /v1/asks/:id/outcome`, `PUT /v1/pins/:key`):
 ///   sent by agents, never by an app. `asks.detail.query` is the agents' long poll; the app learns of an answer from `ask.updated`.
+/// - `posts.create.*` (`POST /v1/posts`): sent by agents, never by an app; the app reads a post through the thread and memo routes.
 let decodedElsewhere: Set<String> = [
+  "posts.create.request", "posts.create.response",
   "telemetry.request", "telemetry.response", "notify.request", "notify.response",
   "asks.create.request", "asks.detail.query", "asks.outcome.request", "pins.put.request",
 ]

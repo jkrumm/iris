@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "body": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "conversation": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+    },
+    "from": {
+      "maxLength": 40,
+      "minLength": 1,
+      "type": "string"
+    },
+    "key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+    },
+    "notify": {
+      "enum": [
+        "push",
+        "quiet"
+      ],
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "from",
+    "body"
+  ],
+  "title": "posts.create.request",
+  "type": "object"
+}

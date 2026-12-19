@@ -665,6 +665,53 @@ async function probeThreads(base: string, threadId: string) {
   out("e2e: threads ok");
 }
 
+/** An agent posts a table, the owner answers it by text: the fake Hermes echoes what the first turn's message carried. */
+async function probePosts(base: string) {
+  const call = (path: string, init?: RequestInit) =>
+    fetch(`${base}/v1${path}`, {
+      ...init,
+      headers: {
+        authorization: `Bearer ${TOKEN}`,
+        ...(init?.body ? { "content-type": "application/json" } : {}),
+      },
+    });
+  const table = "| project | cost |\n| --- | --- |\n| server | 3 |\n| app | 4 |";
+  const res = await call("/posts", {
+    method: "POST",
+    body: JSON.stringify({
+      from: "e2e",
+      title: "Usage",
+      body: `The week is in.\n\n${table}`,
+      conversation: "e2e-usage",
+    }),
+  });
+  assert(res.status === 201, `POST /posts 201 (got ${res.status})`);
+  const { conversationId } = (await res.json()) as { conversationId: string };
+  const unread = async () => {
+    const detail = await call(`/threads/${conversationId}`);
+    return ((await detail.json()) as { thread: { unread: number } }).thread.unread;
+  };
+  assert((await unread()) === 1, "the posted conversation has one unread post");
+
+  const answered = await sendTyped(base, "Why is the app higher?", "hermes", conversationId);
+  assert(answered.state === "notified", `the answer is notified (got ${answered.state})`);
+  const detail = (await (await call(`/threads/${conversationId}`)).json()) as {
+    messages: { role: string; content: string }[];
+  };
+  const roles = detail.messages.map((m) => m.role).join(",");
+  assert(roles === "agent,user,assistant", `post, answer and reply in order (got ${roles})`);
+  const told = detail.messages[2]?.content ?? "";
+  assert(
+    told.startsWith("## Posts in this conversation") && told.includes(table),
+    `the first turn's message carries the post (got ${JSON.stringify(told)})`,
+  );
+
+  const read = await call(`/threads/${conversationId}/read`, { method: "POST" });
+  assert(read.status === 200, `POST /threads/:id/read 200 (got ${read.status})`);
+  assert((await unread()) === 0, "the read mark clears the unread count");
+  out("e2e: posts ok");
+}
+
 async function main() {
   dataDir = await mkdtemp(join(tmpdir(), "iris-e2e-"));
   const port = freePort();
@@ -708,6 +755,7 @@ async function main() {
   await probeHermesThread(base);
   await probeTranscribe(base);
   await probeGist(base);
+  await probePosts(base);
 }
 
 async function cleanup() {

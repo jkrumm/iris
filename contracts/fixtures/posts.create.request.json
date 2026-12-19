@@ -1,0 +1,8 @@
+{
+  "from": "Berichte",
+  "title": "Verbrauch, Woche 11",
+  "body": "Die Woche ist ausgewertet.\n\n| Projekt | Kosten |\n| --- | --- |\n| Server | 3,10 € |\n| App | 4,25 € |",
+  "conversation": "usage-weekly",
+  "notify": "push",
+  "key": "usage-2026-11"
+}

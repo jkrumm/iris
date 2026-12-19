@@ -402,4 +402,24 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE memos ADD COLUMN topic_dismissed INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX memos_topic ON memos (topic_id) WHERE topic_id IS NOT NULL;
   `,
+  // Posts (`src/post/`): a message an agent put into a conversation. It is a memo row (its body the reply) plus this row with
+  // the sender; `(caller, key)` makes a create idempotent per token. A standing conversation is the thread of a sender's
+  // `(sender, conversation)`; `read_seq` is the shared read mark, the newest memo `seq` read.
+  `
+  CREATE TABLE posts (
+    memo_id TEXT PRIMARY KEY REFERENCES memos (id) ON DELETE CASCADE,
+    caller TEXT NOT NULL,
+    key TEXT,
+    hash TEXT NOT NULL,
+    sender TEXT NOT NULL,
+    quiet INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX posts_key ON posts (caller, key) WHERE key IS NOT NULL;
+  CREATE INDEX posts_caller_at ON posts (caller, created_at);
+  ALTER TABLE threads ADD COLUMN sender TEXT;
+  ALTER TABLE threads ADD COLUMN conversation TEXT;
+  ALTER TABLE threads ADD COLUMN read_seq INTEGER NOT NULL DEFAULT 0;
+  CREATE UNIQUE INDEX threads_conversation ON threads (sender, conversation) WHERE conversation IS NOT NULL;
+  `,
 ];

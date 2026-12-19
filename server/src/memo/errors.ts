@@ -9,6 +9,7 @@ export const MEMO_ERROR_CODES = [
   "unavailable",
   "destination_unavailable",
   "forbidden",
+  "rate_limited",
 ] as const;
 export type MemoErrorCode = (typeof MEMO_ERROR_CODES)[number];
 

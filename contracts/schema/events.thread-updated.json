@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "unread": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "unread"
+  ],
+  "title": "events.thread-updated",
+  "type": "object"
+}

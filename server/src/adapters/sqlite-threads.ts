@@ -17,6 +17,7 @@ interface ThreadRow {
   created_at: string;
   updated_at: string;
   last_memo_id: string | null;
+  unread: number;
 }
 
 /**
@@ -27,7 +28,9 @@ const THREAD_SELECT = `threads.id, threads.kind, threads.title, threads.preset, 
   CASE WHEN EXISTS (SELECT 1 FROM memos m WHERE m.id = threads.last_memo_id AND m.deleted_at IS NOT NULL)
     THEN (SELECT m.id FROM memos m WHERE m.thread_id = threads.id AND m.deleted_at IS NULL ORDER BY m.seq DESC LIMIT 1)
     ELSE threads.last_memo_id
-  END AS last_memo_id`;
+  END AS last_memo_id,
+  (SELECT count(*) FROM posts p JOIN memos m ON m.id = p.memo_id
+    WHERE m.thread_id = threads.id AND m.deleted_at IS NULL AND m.seq > threads.read_seq) AS unread`;
 
 /** A thread whose memos are all soft-deleted is hidden from the list until one is restored. */
 const NOT_ALL_DELETED = `(EXISTS (SELECT 1 FROM memos m WHERE m.thread_id = threads.id AND m.deleted_at IS NULL)
@@ -37,15 +40,17 @@ interface ConversationRow {
   thread_id: string;
   turns: number;
   favorite: number;
+  posts: number;
+  unread: number;
   first_id: string;
   summary_json: string | null;
   transcript: string | null;
   title: string | null;
 }
 
-/** The first turn's headline, else the thread's title, else the start of the first transcript. */
+/** The first turn's headline, else the thread's title, else the start of the first transcript. A posted conversation keeps its own title. */
 function conversationTitle(row: ConversationRow): string {
-  if (row.summary_json !== null) {
+  if (row.posts === 0 && row.summary_json !== null) {
     try {
       const headline: unknown = (JSON.parse(row.summary_json) as { headline?: unknown }).headline;
       if (typeof headline === "string" && headline.trim() !== "") return headline;
@@ -65,6 +70,7 @@ const toThread = (row: ThreadRow): Thread => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   lastMemoId: row.last_memo_id,
+  unread: row.unread,
 });
 
 const encodeCursor = (row: ThreadRow) =>
@@ -137,9 +143,12 @@ export function createSqliteThreadStore(params: {
       const marks = threadIds.map(() => "?").join(", ");
       const rows = db
         .query<ConversationRow, string[]>(
-          `SELECT g.thread_id, g.turns, g.favorite, first.id AS first_id, first.summary_json, first.transcript, t.title
-           FROM (SELECT thread_id, count(*) AS turns, max(favorite) AS favorite, min(seq) AS first_seq FROM memos
-                 WHERE thread_id IN (${marks}) AND deleted_at IS NULL GROUP BY thread_id HAVING count(*) >= 2) g
+          `SELECT g.thread_id, g.turns, g.favorite, g.posts, first.id AS first_id, first.summary_json, first.transcript, t.title,
+             (SELECT count(*) FROM posts p JOIN memos m ON m.id = p.memo_id
+               WHERE m.thread_id = g.thread_id AND m.deleted_at IS NULL AND m.seq > t.read_seq) AS unread
+           FROM (SELECT thread_id, count(*) AS turns, max(favorite) AS favorite, min(seq) AS first_seq, count(posts.memo_id) AS posts
+                 FROM memos LEFT JOIN posts ON posts.memo_id = memos.id
+                 WHERE thread_id IN (${marks}) AND deleted_at IS NULL GROUP BY thread_id HAVING count(*) >= 2 OR count(posts.memo_id) > 0) g
            JOIN memos first ON first.seq = g.first_seq
            LEFT JOIN threads t ON t.id = g.thread_id`,
         )
@@ -150,6 +159,7 @@ export function createSqliteThreadStore(params: {
           title: conversationTitle(row),
           turns: row.turns,
           favorite: row.favorite === 1,
+          unread: row.unread,
         });
       }
       return found;

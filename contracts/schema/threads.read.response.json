@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "createdAt": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "chat",
+        "hermes",
+        "transcript"
+      ],
+      "type": "string"
+    },
+    "lastMemoId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "preset": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "unread": {
+      "type": "integer"
+    },
+    "updatedAt": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "title",
+    "createdAt",
+    "updatedAt",
+    "lastMemoId",
+    "unread"
+  ],
+  "title": "threads.read.response",
+  "type": "object"
+}

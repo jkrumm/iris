@@ -42,6 +42,9 @@ const OPTIONAL_KEYS = [
   "typed",
   "threadId",
   "conversation",
+  // A memo or a message carries `from` only when it is a post; where `from` is required (an ask, a pin) the schema holds it.
+  "from",
+  "quiet",
   "deletedAt",
   "purgeAt",
   "replyBlocks",
@@ -557,6 +560,25 @@ describe("flows: threads conform", () => {
   });
 });
 
+describe("flows: posts conform", () => {
+  it("accepts every request fixture, and a post, its replay and the read mark conform", async () => {
+    const { app } = testApp();
+    for (const f of fixturesOf("posts.create.request")) {
+      const res = await call(app, { method: "POST", path: "/v1/posts", json: f.value });
+      expect([f.stem, res.status]).toEqual([f.stem, 201]);
+    }
+    const json = { from: "Reports", body: "Done.", key: "one" };
+    const post = () => call(app, { method: "POST", path: "/v1/posts", json });
+    const created = await conformingBody({ route: "POST /v1/posts", res: await post() });
+    await conformingBody({ route: "POST /v1/posts", res: await post() });
+    const read = await call(app, {
+      method: "POST",
+      path: `/v1/threads/${String(created["conversationId"])}/read`,
+    });
+    await conformingBody({ route: "POST /v1/threads/:id/read", res: read });
+  });
+});
+
 describe("flows: every error shape conforms", () => {
   it("a reply with a Mermaid block carries replyBlocks on the detail and the list, and the assets route serves them", async () => {
     const assets = fakeAssetStore();
@@ -950,11 +972,16 @@ describe("GET /v1/events", () => {
       json: fixture("pins.put.request").value,
     });
     await record(app);
+    await call(app, {
+      method: "POST",
+      path: "/v1/posts",
+      json: fixture("posts.create.request").value,
+    });
 
     const decoder = new TextDecoder();
     let text = "";
     const deadline = Date.now() + 3000;
-    while (!text.includes("event: memo.done") && Date.now() < deadline) {
+    while (!text.includes("event: thread.updated") && Date.now() < deadline) {
       const part = await Promise.race([reader.read(), Bun.sleep(100).then(() => null)]);
       if (part?.value) text += decoder.decode(part.value, { stream: true });
     }

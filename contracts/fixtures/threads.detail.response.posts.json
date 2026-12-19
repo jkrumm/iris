@@ -1,0 +1,127 @@
+{
+  "thread": {
+    "id": "7c2e9a14-5d38-4f61-b0a7-3e8f1c6d9b42",
+    "kind": "hermes",
+    "title": "Verbrauch, Woche 11",
+    "createdAt": "2026-03-14T07:00:00.000Z",
+    "updatedAt": "2026-03-14T09:30:00.000Z",
+    "lastMemoId": "2b8d5f03-6c41-4e97-9d1a-8a4f0c7e5b26",
+    "unread": 1
+  },
+  "memos": [
+    {
+      "id": "7c2e9a14-5d38-4f61-b0a7-3e8f1c6d9b42",
+      "mode": "hermes",
+      "device": "agent",
+      "startedAt": "2026-03-14T07:00:00.000Z",
+      "state": "notified",
+      "segmentCount": null,
+      "transcript": null,
+      "destinationRef": null,
+      "replyText": "Die Woche ist ausgewertet.\n\n| Projekt | Kosten |\n| --- | --- |\n| Server | 3,10 € |\n| App | 4,25 € |",
+      "from": "Berichte",
+      "summary": {
+        "headline": "Verbrauch, Woche 11",
+        "detail": "Die Woche ist ausgewertet.",
+        "spoken": ""
+      },
+      "typed": true,
+      "createdAt": "2026-03-14T07:00:00.000Z",
+      "updatedAt": "2026-03-14T07:00:00.000Z",
+      "failedStep": null,
+      "error": null,
+      "audioSeconds": null,
+      "route": null,
+      "transcriptGist": null,
+      "threadId": "7c2e9a14-5d38-4f61-b0a7-3e8f1c6d9b42",
+      "done": false,
+      "favorite": false,
+      "archived": false
+    },
+    {
+      "id": "e4a1c7f2-9b36-4d85-a2c0-5f7e8d1b3a69",
+      "mode": "hermes",
+      "device": "iphone",
+      "startedAt": "2026-03-14T08:12:00.000Z",
+      "state": "notified",
+      "segmentCount": null,
+      "transcript": "Warum ist die App teurer?",
+      "destinationRef": "7c2e9a14-5d38-4f61-b0a7-3e8f1c6d9b42",
+      "replyText": "Die App ist teurer, weil dort zwei Läufe mehr liefen.",
+      "summary": {
+        "headline": "Kosten der App erklärt",
+        "detail": "Die App ist teurer, weil dort zwei Läufe mehr liefen.",
+        "spoken": "Die App ist teurer, weil dort zwei Läufe mehr liefen."
+      },
+      "typed": true,
+      "createdAt": "2026-03-14T08:12:00.000Z",
+      "updatedAt": "2026-03-14T08:12:21.000Z",
+      "failedStep": null,
+      "error": null,
+      "audioSeconds": null,
+      "route": null,
+      "transcriptGist": null,
+      "threadId": "7c2e9a14-5d38-4f61-b0a7-3e8f1c6d9b42",
+      "done": false,
+      "favorite": false,
+      "archived": false
+    },
+    {
+      "id": "2b8d5f03-6c41-4e97-9d1a-8a4f0c7e5b26",
+      "mode": "hermes",
+      "device": "agent",
+      "startedAt": "2026-03-14T09:30:00.000Z",
+      "state": "notified",
+      "segmentCount": null,
+      "transcript": null,
+      "destinationRef": null,
+      "replyText": "Ein Nachtrag: der zweite Lauf ist auch durch.",
+      "from": "Berichte",
+      "summary": {
+        "headline": "Ein Nachtrag: der zweite Lauf ist auch durch.",
+        "detail": "Ein Nachtrag: der zweite Lauf ist auch durch.",
+        "spoken": ""
+      },
+      "typed": true,
+      "createdAt": "2026-03-14T09:30:00.000Z",
+      "updatedAt": "2026-03-14T09:30:00.000Z",
+      "failedStep": null,
+      "error": null,
+      "audioSeconds": null,
+      "route": null,
+      "transcriptGist": null,
+      "threadId": "7c2e9a14-5d38-4f61-b0a7-3e8f1c6d9b42",
+      "done": false,
+      "favorite": false,
+      "archived": false
+    }
+  ],
+  "messages": [
+    {
+      "memoId": "7c2e9a14-5d38-4f61-b0a7-3e8f1c6d9b42",
+      "role": "agent",
+      "from": "Berichte",
+      "content": "Die Woche ist ausgewertet.\n\n| Projekt | Kosten |\n| --- | --- |\n| Server | 3,10 € |\n| App | 4,25 € |",
+      "createdAt": "2026-03-14T07:00:00.000Z"
+    },
+    {
+      "memoId": "e4a1c7f2-9b36-4d85-a2c0-5f7e8d1b3a69",
+      "role": "user",
+      "content": "Warum ist die App teurer?",
+      "createdAt": "2026-03-14T08:12:00.000Z"
+    },
+    {
+      "memoId": "e4a1c7f2-9b36-4d85-a2c0-5f7e8d1b3a69",
+      "role": "assistant",
+      "content": "Die App ist teurer, weil dort zwei Läufe mehr liefen.",
+      "createdAt": "2026-03-14T08:12:21.000Z"
+    },
+    {
+      "memoId": "2b8d5f03-6c41-4e97-9d1a-8a4f0c7e5b26",
+      "role": "agent",
+      "from": "Berichte",
+      "content": "Ein Nachtrag: der zweite Lauf ist auch durch.",
+      "createdAt": "2026-03-14T09:30:00.000Z"
+    }
+  ]
+}

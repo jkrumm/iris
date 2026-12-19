@@ -22,6 +22,16 @@ export interface Notifier {
    */
   announce(params: { title: string; body: string; key?: string }): Promise<{ delivered: number }>;
   /**
+   * One alert for a post to every device with an APNs token, collapsed per conversation; a tap opens the conversation. While a
+   * Mac is in use it is held from the phone: the Mac banners the post itself. Never throws; `delivered` counts the accepted sends.
+   */
+  post(params: {
+    postId: string;
+    threadId: string;
+    title: string;
+    body: string;
+  }): Promise<{ delivered: number }>;
+  /**
    * A new open ask, or its one reminder: an alert to every device with an APNs token. The reminder shares the ask's collapse id, so it
    * replaces the banner. Never throws; `delivered` counts the accepted sends.
    */

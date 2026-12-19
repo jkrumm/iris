@@ -14,6 +14,7 @@ import {
   buildLiveActivityEnd,
   buildLiveActivityUpdate,
   buildNotice,
+  buildPostAlert,
 } from "../notify/payloads.js";
 import type { ApnsMessage, ApnsResult, ApnsTransport } from "../ports/apns.js";
 import type { Clock } from "../ports/clock.js";
@@ -27,6 +28,7 @@ type Failure = ApnsFailure;
 type Kind =
   | "alert"
   | "notice"
+  | "post"
   | "ask_alert"
   | "ask_reminder"
   | "ask_closed"
@@ -257,6 +259,15 @@ export function createApnsNotifier(deps: {
       }
       logger("notify.held_for_mac", { kind: "notice" });
       return { delivered: await toEveryDevice("notice", message, reachable) };
+    },
+
+    async post(params) {
+      const message = buildPostAlert({ topic, ...params });
+      // A Mac in use banners a post itself, from the event stream, so it needs no token to keep the phone quiet.
+      const active = activeMacs();
+      if (active.length === 0) return { delivered: await toEveryDevice("post", message) };
+      logger("notify.held_for_mac", { kind: "post" });
+      return { delivered: await toEveryDevice("post", message, active) };
     },
 
     async askAlert({ ask, badge, reminder }) {

@@ -135,6 +135,12 @@ export function scriptedDestination(inner: Destination): Destination {
   const scripted = new Set<string>();
   return {
     async deliver(params) {
+      // An answer to posts is echoed with what it carried, so a driver (`make e2e`) can read what the turn was told.
+      if (params.preface !== undefined) {
+        const { onProgress: _, ...answer } = params;
+        const echoed = await inner.deliver(answer);
+        return { ...echoed, replyText: `${params.preface}\n\n${params.transcript}` };
+      }
       const opens = params.transcript.trimStart().startsWith(SCRIPTED_ASK_FENCE);
       const continues = params.threadId !== undefined && scripted.has(params.threadId);
       if (!opens && !continues) return inner.deliver(params);
@@ -184,18 +190,21 @@ export function fakeNotifier(options: { failWith?: Error } = {}): Notifier &
   Calls<Parameters<Notifier["notify"]>[0]> & {
     phaseCalls: Parameters<Notifier["phase"]>[0][];
     announceCalls: Parameters<Notifier["announce"]>[0][];
+    postCalls: Parameters<Notifier["post"]>[0][];
     askAlerts: Parameters<Notifier["askAlert"]>[0][];
     askClosings: Parameters<Notifier["askClosed"]>[0][];
   } {
   const calls: Parameters<Notifier["notify"]>[0][] = [];
   const phaseCalls: Parameters<Notifier["phase"]>[0][] = [];
   const announceCalls: Parameters<Notifier["announce"]>[0][] = [];
+  const postCalls: Parameters<Notifier["post"]>[0][] = [];
   const askAlerts: Parameters<Notifier["askAlert"]>[0][] = [];
   const askClosings: Parameters<Notifier["askClosed"]>[0][] = [];
   return {
     calls,
     phaseCalls,
     announceCalls,
+    postCalls,
     askAlerts,
     askClosings,
     async notify(params) {
@@ -207,6 +216,10 @@ export function fakeNotifier(options: { failWith?: Error } = {}): Notifier &
     },
     async announce(params) {
       announceCalls.push(params);
+      return { delivered: 0 };
+    },
+    async post(params) {
+      postCalls.push(params);
       return { delivered: 0 };
     },
     async askAlert(params) {

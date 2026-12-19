@@ -21,6 +21,7 @@ import type { AudioStore } from "../ports/audio.js";
 import type { DeliveryProgress, Destination } from "../ports/destination.js";
 import type { StoredImage } from "../ports/images.js";
 import type { Notifier } from "../ports/notifier.js";
+import { postsPreface, turnContext } from "../post/post.js";
 import type { Images } from "../media/images.js";
 import type { Summarizer } from "../ports/summarizer.js";
 import type { TopicService } from "../topic/service.js";
@@ -141,6 +142,9 @@ export function createStepHandlers(deps: {
       const transcript = required(memo.transcript, "transcript", "act");
       // A reply into a thread goes to the Hermes session that holds it.
       const threadId = continuedThread(memo);
+      // Read inside the thread's queue (below), so an answer queued behind another does not repeat what that one carried.
+      const conversation = () =>
+        threadId ? turnContext({ memoId: memo.id, turns: store.listThreadMemos(threadId) }) : null;
       // The turn starts when delivery does (not while queued behind the thread) and ends with the handler, so a client
       // connecting during asset rendering still sees the partial.
       let turn: ReturnType<ReplyProgress["begin"]> | undefined;
@@ -161,12 +165,17 @@ export function createStepHandlers(deps: {
         // A stored id the configuration dropped names no known model, so it always locks.
         const stored = threadId ? store.getThread(threadId)?.preset : undefined;
         const running = stored == null ? presets?.default : presets?.get(stored);
-        const switchModel = Boolean(threadId && asked) && running?.id !== asked?.id;
+        const context = conversation();
+        // A session still to be opened runs on whatever this turn names: there is nothing to switch.
+        const switchModel =
+          !context?.openSession && Boolean(threadId && asked) && running?.id !== asked?.id;
         const delivered = await destination.deliver({
           memoId: memo.id,
           transcript,
           mode: memo.mode,
           ...(threadId && { threadId }),
+          ...(context?.openSession && { openSession: true }),
+          ...(context && context.posts.length > 0 && { preface: postsPreface(context.posts) }),
           ...(asked && { model: requestOf(asked) }),
           ...(switchModel && { switchModel: true }),
           ...(pictures.length > 0 && { images: pictures }),

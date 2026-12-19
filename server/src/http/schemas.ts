@@ -1,3 +1,4 @@
+import { POST_NOTIFY } from "../post/post.js";
 import { t } from "elysia";
 import {
   ASK_ORIGINS,
@@ -125,7 +126,13 @@ export const Summary = t.Object({ headline: t.String(), detail: t.String(), spok
  * row's identity when a reply makes another memo the newest. `title` is the first turn's headline, else the thread's title. `turns` counts
  * the live memos. On such an item `favorite` is true when any turn is a favorite.
  */
-export const Conversation = t.Object({ id: t.String(), title: t.String(), turns: Int });
+// `unread` counts the posts after the read mark; omitted when there is none.
+export const Conversation = t.Object({
+  id: t.String(),
+  title: t.String(),
+  turns: Int,
+  unread: t.Optional(Int),
+});
 
 const memoFields = {
   id: t.String(),
@@ -142,6 +149,10 @@ const memoFields = {
   route: Nullable(t.String()),
   destinationRef: Nullable(t.String()),
   replyText: Nullable(t.String()),
+  // The sender's shown name, on a post only (`POST /posts`): an agent's message, whose body is `replyText`.
+  from: t.Optional(t.String()),
+  // Only `true`, on a post sent quiet: a client that banners memos itself shows none for it.
+  quiet: t.Optional(t.Literal(true)),
   // Present only when the reply has Mermaid blocks that rendered; omitted, never empty or null, otherwise.
   replyBlocks: t.Optional(t.Array(ReplyBlock)),
   // Present only when the reply has valid `iris-show` / `iris-doc` fences; omitted, never empty or null, otherwise.
@@ -227,14 +238,20 @@ export const Thread = t.Object({
   createdAt: t.String(),
   updatedAt: t.String(),
   lastMemoId: Nullable(t.String()),
+  // Posts after the read mark (`POST /threads/:id/read`), which every device shares.
+  unread: Int,
 });
 
 export const ThreadList = t.Object({ items: t.Array(Thread), nextCursor: Nullable(t.String()) });
 
-/** One turn of the conversation, from the thread's own memos: a memo's transcript (`user`) or its reply (`assistant`, markdown). */
+/**
+ * One turn of the conversation, from the thread's own memos: a memo's transcript (`user`), its reply (`assistant`, markdown) or a
+ * post an agent put there (`agent`, markdown, with the sender's name in `from`).
+ */
 export const ThreadMessage = t.Object({
   memoId: t.String(),
-  role: t.UnionEnum(["user", "assistant"]),
+  role: t.UnionEnum(["user", "assistant", "agent"]),
+  from: t.Optional(t.String()),
   content: t.String(),
   createdAt: t.String(),
 });
@@ -794,3 +811,33 @@ export const Topic = t.Object({
 });
 /** In `order`, then creation order. */
 export const TopicList = t.Object({ items: t.Array(Topic) });
+
+// ── Posts ────────────────────────────────────────────────────────────────────
+
+/**
+ * `POST /v1/posts`: a message an agent puts into a conversation. `body` is Markdown of at most 64 KiB and may carry the fences
+ * of a reply (`iris-show`, `iris-doc`).
+ */
+export const CreatePostBody = t.Object({
+  /** The sender's shown name. */
+  from: t.String({ minLength: 1, maxLength: 40 }),
+  /** Titles a new conversation and the push; without it the body's first line does. */
+  title: t.Optional(t.String({ minLength: 1, maxLength: 100 })),
+  body: t.String({ minLength: 1 }),
+  /** The sender's key of a standing conversation, per token; without it the post opens a conversation of its own. */
+  conversation: t.Optional(t.String({ minLength: 1, maxLength: 64 })),
+  /** `push` (the default) alerts the owner's devices once; `quiet` sends nothing. */
+  notify: t.Optional(t.UnionEnum([...POST_NOTIFY], { default: undefined })),
+  /** Idempotent per token: the same key and body answer the stored post (200), another body 409. */
+  key: t.Optional(t.String({ minLength: 1, maxLength: 128 })),
+});
+
+/** A stored post: `id` is the message's id (a memo's), `conversationId` the thread it is in (`GET /threads/:id`). */
+export const Post = t.Object({
+  id: t.String(),
+  conversationId: t.String(),
+  createdAt: t.String(),
+});
+
+/** `thread.updated` on `GET /events`: a post landed in a conversation or its read mark moved; clients refetch it. */
+export const ThreadEventPayload = t.Object({ id: t.String(), unread: Int });

@@ -416,15 +416,19 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
       model,
       switchModel,
       images = [],
+      openSession = false,
+      preface,
       onProgress,
     }): Promise<Delivery> {
-      // A continuation talks into its thread's session, which already exists; a fresh memo gets a session named after it.
+      // A continuation talks into its thread's session; a fresh memo gets a session named after it, and so does a
+      // conversation that began with posts, under its thread id.
       const sessionId = threadId ?? memoId;
       const attrs = { memo_id: memoId, downstream: "hermes" };
 
       // A session this call created has no earlier turns, so its totals at the end are this turn's.
       let created = false;
-      if (threadId === undefined) {
+      const first = threadId === undefined || openSession;
+      if (first) {
         created = await withSpan("hermes.create_session", attrs, async (span) => {
           const timeout = AbortSignal.timeout(SESSION_TIMEOUT_MS);
           const res = await doFetch(new URL("/api/sessions", opts.baseUrl).toString(), {
@@ -499,9 +503,12 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
           method: "POST",
           headers,
           body: JSON.stringify({
-            message: chatMessage({ transcript, images }),
+            message: chatMessage({
+              transcript: preface === undefined ? transcript : `${preface}\n\n${transcript}`,
+              images,
+            }),
             system_message: systemMessage(mode),
-            ...modelFields(model, threadId === undefined),
+            ...modelFields(model, first),
           }),
           signal: controller.signal,
         }).catch((err: unknown) => {

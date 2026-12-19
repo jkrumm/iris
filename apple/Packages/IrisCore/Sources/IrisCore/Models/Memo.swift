@@ -87,11 +87,14 @@ public struct MemoConversation: Codable, Hashable, Sendable {
   public var id: String
   public var title: String
   public var turns: Int
+  /// The posts after the read mark; omitted (never `0`) when there is none.
+  public var unread: Int?
 
-  public init(id: String, title: String, turns: Int) {
+  public init(id: String, title: String, turns: Int, unread: Int? = nil) {
     self.id = id
     self.title = title
     self.turns = turns
+    self.unread = unread
   }
 }
 
@@ -135,6 +138,10 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
   public var route: String?
   public var destinationRef: String?
   public var replyText: String?
+  /// The sender's shown name, on a post only (`POST /v1/posts`): an agent's message, whose body is `replyText`.
+  public var from: String?
+  /// `true` only on a post sent quiet: no banner is shown for it.
+  public var quiet: Bool?
   /// The reply's Mermaid blocks that the server rendered (SVG and PNG, light and dark); empty when there are none, never
   /// `null` on the wire, omitted then. A block that failed to render is absent and stays a code block in `replyText`.
   public var replyBlocks: [ReplyBlock]
@@ -196,6 +203,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     route: String? = nil,
     destinationRef: String? = nil,
     replyText: String? = nil,
+    from: String? = nil,
+    quiet: Bool? = nil,
     replyBlocks: [ReplyBlock] = [],
     replyArtifacts: [ReplyArtifact] = [],
     replyAsk: ReplyAskRef? = nil,
@@ -232,6 +241,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     self.route = route
     self.destinationRef = destinationRef
     self.replyText = replyText
+    self.from = from
+    self.quiet = quiet
     self.replyBlocks = replyBlocks
     self.replyArtifacts = replyArtifacts
     self.replyAsk = replyAsk
@@ -261,7 +272,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     case destinationRef, replyText, replyBlocks, replyArtifacts, replyAsk, summary, transcriptGist, threadId, createdAt,
       updatedAt, preset
     case done, favorite, archived, deletedAt, purgeAt, kind, actions, activity, conversation, images, topicId,
-      suggestedTopic
+      suggestedTopic, from, quiet
     case isTyped = "typed"
   }
 
@@ -280,6 +291,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     route = try container.decode(String?.self, forKey: .route)
     destinationRef = try container.decode(String?.self, forKey: .destinationRef)
     replyText = try container.decode(String?.self, forKey: .replyText)
+    from = try container.decodeIfPresent(String.self, forKey: .from)
+    quiet = try container.decodeIfPresent(Bool.self, forKey: .quiet)
     replyBlocks = try container.decodeIfPresent([ReplyBlock].self, forKey: .replyBlocks) ?? []
     replyArtifacts = try container.decodeIfPresent([ReplyArtifact].self, forKey: .replyArtifacts) ?? []
     replyAsk = try container.decodeIfPresent(ReplyAskRef.self, forKey: .replyAsk)
@@ -320,6 +333,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     try container.encode(route, forKey: .route)
     try container.encode(destinationRef, forKey: .destinationRef)
     try container.encode(replyText, forKey: .replyText)
+    try container.encodeIfPresent(from, forKey: .from)
+    try container.encodeIfPresent(quiet, forKey: .quiet)
     if !replyBlocks.isEmpty { try container.encode(replyBlocks, forKey: .replyBlocks) }
     if !replyArtifacts.isEmpty { try container.encode(replyArtifacts, forKey: .replyArtifacts) }
     try container.encodeIfPresent(replyAsk, forKey: .replyAsk)

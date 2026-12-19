@@ -33,6 +33,8 @@ export const memoJson = (memo: Memo) => ({
   route: memo.route,
   destinationRef: memo.destinationRef,
   replyText: memo.replyText,
+  ...(memo.from !== null && { from: memo.from }),
+  ...(memo.quiet && { quiet: true as const }),
   ...(memo.replyBlocks.length > 0 && { replyBlocks: memo.replyBlocks }),
   ...(memo.replyArtifacts.length > 0 && {
     replyArtifacts: memo.replyArtifacts.map((a) => ({
@@ -77,7 +79,12 @@ export const collapsedMemoJson = (memo: Memo, conversation: Conversation | undef
   ...memoJson(memo),
   ...(conversation && {
     favorite: conversation.favorite,
-    conversation: { id: conversation.id, title: conversation.title, turns: conversation.turns },
+    conversation: {
+      id: conversation.id,
+      title: conversation.title,
+      turns: conversation.turns,
+      ...(conversation.unread > 0 && { unread: conversation.unread }),
+    },
   }),
 });
 
@@ -111,11 +118,13 @@ export const threadJson = (thread: Thread) => ({
   createdAt: thread.createdAt,
   updatedAt: thread.updatedAt,
   lastMemoId: thread.lastMemoId,
+  unread: thread.unread,
 });
 
 const messageJson = (message: ThreadMessage) => ({
   memoId: message.memoId,
   role: message.role,
+  ...(message.from !== undefined && { from: message.from }),
   content: message.content,
   createdAt: message.createdAt,
 });

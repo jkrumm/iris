@@ -269,7 +269,8 @@ export function createMemoService(deps: {
     const inherited =
       threadId === undefined
         ? undefined
-        : (store.listThreadMemos(threadId).at(-1)?.preset ?? store.getThread(threadId)?.preset);
+        : (store.listThreadMemos(threadId).findLast((turn) => turn.from === null)?.preset ??
+          store.getThread(threadId)?.preset);
     return presets.resolve(inherited).preset.id;
   };
 

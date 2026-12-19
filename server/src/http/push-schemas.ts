@@ -18,7 +18,7 @@ export const ContentState = t.Object({
 
 /**
  * The whole alert body: Apple's `aps` dict plus the custom `memo` key (the memo id) the app routes on.
- * `MEMO_DONE` announces a finished memo.
+ * `MEMO_DONE` announces a finished memo or a post; a post's alert also names its conversation in `thread`.
  */
 export const AlertPayload = t.Object({
   aps: t.Object({
@@ -29,6 +29,7 @@ export const AlertPayload = t.Object({
     sound: t.Literal("default"),
   }),
   memo: t.String(),
+  thread: t.Optional(t.String()),
 });
 
 /**

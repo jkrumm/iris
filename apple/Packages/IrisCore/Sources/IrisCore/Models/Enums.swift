@@ -100,4 +100,5 @@ public enum APIErrorCode: String, Codable, Hashable, Sendable, CaseIterable {
   case badRequest = "bad_request"
   case unavailable
   case destinationUnavailable = "destination_unavailable"
+  case rateLimited = "rate_limited"
 }

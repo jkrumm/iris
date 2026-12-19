@@ -149,6 +149,13 @@ export interface Memo {
   route: string | null;
   destinationRef: string | null;
   replyText: string | null;
+  /**
+   * The sender's shown name when the memo is a post (`src/post/`): a message an agent put into the conversation, whose body is
+   * `replyText` and which has no transcript; null for a turn of the owner.
+   */
+  from: string | null;
+  /** A post sent with `notify: "quiet"`: no banner anywhere. False for every other memo. */
+  quiet: boolean;
   /** The reply's Mermaid blocks that rendered, by block index; blocks that did not render stay code blocks and are absent. */
   replyBlocks: ReplyBlock[];
   /** The reply's valid artifacts, kind then index (`show` before `doc`); invalid fences stay code blocks and are absent. */
@@ -317,17 +324,21 @@ export interface Thread {
   createdAt: string;
   updatedAt: string;
   lastMemoId: string | null;
+  /** The posts after the read mark, which every device shares. */
+  unread: number;
 }
 /**
- * What a collapsed history row says about the conversation it stands for (a thread with at least two live memos): `id` is the
+ * What a collapsed history row says about the conversation it stands for (a thread with at least two live memos, or one with a post): `id` is the
  * first live memo (opening it shows the whole conversation, as any memo of the thread does), `title` the first turn's
- * headline, else the thread's title, `turns` the live memos, `favorite` whether any of them is a favorite.
+ * headline, else the thread's title (always the thread's with a post), `turns` the live memos, `favorite` whether any of them
+ * is a favorite, `unread` the posts after the read mark.
  */
 export interface Conversation {
   id: string;
   title: string;
   turns: number;
   favorite: boolean;
+  unread: number;
 }
 
 /** First characters of a thread's first transcript. */
@@ -341,11 +352,13 @@ export function threadTitle(transcript: string): string {
     : text;
 }
 
-/** One turn of a thread as Iris recorded it: what was said (the memo's transcript) or answered (its reply). */
+/** One turn of a thread as Iris recorded it: what was said (the memo's transcript), answered (its reply) or posted. */
 export interface ThreadMessage {
   memoId: string;
-  role: "user" | "assistant";
-  /** Markdown for an assistant message. */
+  role: "user" | "assistant" | "agent";
+  /** The sender's shown name, on a post (role `agent`) only. */
+  from?: string;
+  /** Markdown for an assistant or agent message. */
   content: string;
   createdAt: string;
 }
@@ -354,10 +367,27 @@ export interface ThreadMessage {
  * A thread's messages from its memos, in the memos' order: each memo contributes its transcript as a `user` message and, once
  * `act` returned one, its reply as an `assistant` message. A memo that has no transcript yet, or whose reply is empty (the
  * destination did not answer, or the memo failed before `act`), contributes only what it has. `repliedAt` is when `act` finished
- * (the reply's time); the memo's last update stands in when it is unknown.
+ * (the reply's time); the memo's last update stands in when it is unknown. A post is one `agent` message, dated when it landed.
  */
 export function threadMessages(turns: { memo: Memo; repliedAt: string | null }[]): ThreadMessage[] {
-  return turns.flatMap(({ memo, repliedAt }): ThreadMessage[] => [
+  return turns.flatMap(({ memo, repliedAt }): ThreadMessage[] => {
+    if (memo.from !== null) {
+      return [
+        {
+          memoId: memo.id,
+          role: "agent",
+          from: memo.from,
+          content: memo.replyText ?? "",
+          createdAt: memo.createdAt,
+        },
+      ];
+    }
+    return spokenMessages(memo, repliedAt);
+  });
+}
+
+function spokenMessages(memo: Memo, repliedAt: string | null): ThreadMessage[] {
+  return [
     ...(memo.transcript && memo.transcript.trim() !== ""
       ? [
           {
@@ -378,7 +408,7 @@ export function threadMessages(turns: { memo: Memo; repliedAt: string | null }[]
           },
         ]
       : []),
-  ]);
+  ];
 }
 
 /**

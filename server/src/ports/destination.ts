@@ -47,6 +47,8 @@ export interface Destination {
    * `switchModel` says the conversation runs on another model than `model`, which the destination then switches before the turn.
    * `images` are the pictures of this memo alone (a later turn does not repeat the earlier ones: the session keeps its history),
    * sent after the text in their order; none: the message is the plain `transcript`.
+   * `openSession` says the session of `threadId` may not exist yet (a conversation that began with posts): it is created, an
+   * existing one is fine, and the turn names the model like a first turn. `preface` goes in front of the message's text.
    */
   deliver(params: {
     memoId: string;
@@ -56,6 +58,8 @@ export interface Destination {
     model?: PresetRequest;
     switchModel?: boolean;
     images?: StoredImage[];
+    openSession?: boolean;
+    preface?: string;
     onProgress?: (progress: DeliveryProgress) => void;
   }): Promise<Delivery>;
 }

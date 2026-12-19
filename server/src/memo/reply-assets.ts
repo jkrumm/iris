@@ -6,7 +6,7 @@ import { extractFences } from "./fences.js";
 import { createKeyedQueue } from "./keyed-queue.js";
 import type { ReplyArtifact, ReplyAsset } from "./memo.js";
 import { MAX_FACTORY_DOC_BYTES, extractReplyArtifacts } from "./reply-artifacts.js";
-import type { MemoStore } from "./store.js";
+import type { MemoStore, StagedReplyAssets } from "./store.js";
 
 export { extractFences } from "./fences.js";
 
@@ -38,6 +38,11 @@ export interface ReplyAssets {
    * (`reply.assets_failed`, its new files removed) leaves the reply as plain markdown.
    */
   sync(params: { memoId: string; replyText: string }): Promise<void>;
+  /**
+   * The files of a reply whose memo row does not exist yet (a post): the caller writes the rows of the returned attempt with
+   * the memo and then calls its `onSettled`. Never throws.
+   */
+  prepare(params: { memoId: string; replyText: string }): Promise<StagedReplyAssets>;
   /**
    * Renders the assets of older, committed replies that contain a Mermaid fence and have none: Mermaid only, artifacts
    * are never backfilled (a reply from before them keeps its fences as code blocks). At most `limit` memos,
@@ -272,39 +277,51 @@ export function createReplyAssets(deps: {
     };
   }
 
-  async function run(memoId: string, replyText: string) {
+  /**
+   * Renders and stores a reply's files, held against the boot sweep until the returned attempt is settled: by the store
+   * (`stageReplyAssets`) or by a caller that writes the rows itself. Never throws; on a failure nothing is left behind.
+   */
+  async function attempt(memoId: string, replyText: string): Promise<StagedReplyAssets> {
     let stored: ReplyAsset[] = [];
     let artifacts: ReplyArtifact[] = [];
-    // Once the store holds them it settles them (committed or discarded): from then on they are not ours to delete.
-    let staged = false;
-    let held: ReadonlySet<string> | undefined;
     try {
       const rendered = await renderReply(memoId, replyText);
       stored = rendered.stored;
       artifacts = await storeArtifacts(memoId, replyText);
       // Marked only when the renderer refused every block: a failed store (a full disk) is worth another try at boot.
       const failed = rendered.blocks > 0 && rendered.rejected === rendered.blocks;
-      // Held for as long as the store tracks the files: the boot sweep must not take them for orphans.
+      // Held for as long as the files have no row: the boot sweep must not take them for orphans.
       const files = [...stored.map((a) => a.id), ...artifacts.map((a) => a.id)];
-      const own = new Set(files);
-      held = own;
-      holds.set(memoId, own);
-      // False for a memo purged while it rendered: no row is left to own the files.
-      staged = store.stageReplyAssets(memoId, {
+      const held = new Set(files);
+      holds.set(memoId, held);
+      return {
         replyText,
         assets: stored,
         artifacts,
         failed,
-        onSettled: settled({ memoId, stored: files, failed, held: own, replyText }),
-      });
+        onSettled: settled({ memoId, stored: files, failed, held, replyText }),
+      };
+    } catch (err) {
+      log("reply.assets_failed", { memo_id: memoId, error: String(err) });
+      const files = [...stored.map((a) => a.id), ...artifacts.map((a) => a.id)];
+      await assets.remove({ memoId, assetIds: files }).catch(() => undefined);
+      return { replyText, assets: [], artifacts: [], failed: false, onSettled: () => undefined };
+    }
+  }
+
+  async function run(memoId: string, replyText: string) {
+    const staged = await attempt(memoId, replyText);
+    let taken = false;
+    try {
+      // False for a memo purged while it rendered: no row is left to own the files. Once taken, the store settles them.
+      taken = store.stageReplyAssets(memoId, staged);
     } catch (err) {
       log("reply.assets_failed", { memo_id: memoId, error: String(err) });
     }
-    if (!staged) {
-      if (held) release(memoId, held);
-      const files = [...stored.map((a) => a.id), ...artifacts.map((a) => a.id)];
-      await assets.remove({ memoId, assetIds: files }).catch(() => undefined);
-    }
+    if (taken) return;
+    holds.delete(memoId);
+    const files = [...staged.assets.map((a) => a.id), ...staged.artifacts.map((a) => a.id)];
+    await assets.remove({ memoId, assetIds: files }).catch(() => undefined);
   }
 
   /** One memo of the backfill, inside its queue: the reply is read again, a retry or deletion in between wins. */
@@ -405,6 +422,7 @@ export function createReplyAssets(deps: {
 
   return {
     sync: ({ memoId, replyText }) => track(perMemo(memoId, () => run(memoId, replyText))),
+    prepare: ({ memoId, replyText }) => track(perMemo(memoId, () => attempt(memoId, replyText))),
     stop: () => {
       stopped = true;
     },

@@ -1,0 +1,14 @@
+{
+  "aps": {
+    "alert": {
+      "title": "Verbrauch, Woche 11",
+      "body": "Die Woche ist ausgewertet."
+    },
+    "mutable-content": 1,
+    "category": "MEMO_DONE",
+    "thread-id": "memo",
+    "sound": "default"
+  },
+  "memo": "7c2e9a14-5d38-4f61-b0a7-3e8f1c6d9b42",
+  "thread": "7c2e9a14-5d38-4f61-b0a7-3e8f1c6d9b42"
+}

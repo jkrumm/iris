@@ -929,6 +929,9 @@ describe("threads", () => {
         updated_at: clock.now().toISOString(),
         preset: null,
         last_memo_id: id,
+        sender: null,
+        conversation: null,
+        read_seq: 0,
       },
     ]);
   });
@@ -953,6 +956,9 @@ describe("threads", () => {
         updated_at: clock.now().toISOString(),
         preset: null,
         last_memo_id: second.id,
+        sender: null,
+        conversation: null,
+        read_seq: 0,
       },
     ]);
   });
@@ -1031,6 +1037,9 @@ describe("threads", () => {
         updated_at: "u1",
         preset: null,
         last_memo_id: "h1",
+        sender: null,
+        conversation: null,
+        read_seq: 0,
       },
       {
         id: "h2",
@@ -1040,6 +1049,9 @@ describe("threads", () => {
         updated_at: "u2",
         preset: null,
         last_memo_id: "h2",
+        sender: null,
+        conversation: null,
+        read_seq: 0,
       },
     ]);
     expect(store.getMemo("h1")?.threadId).toBe("h1");

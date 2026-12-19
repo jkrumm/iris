@@ -67,6 +67,9 @@
         },
         "turns": {
           "type": "integer"
+        },
+        "unread": {
+          "type": "integer"
         }
       },
       "required": [
@@ -128,6 +131,9 @@
     },
     "favorite": {
       "type": "boolean"
+    },
+    "from": {
+      "type": "string"
     },
     "id": {
       "type": "string"
@@ -192,6 +198,10 @@
     },
     "purgeAt": {
       "type": "string"
+    },
+    "quiet": {
+      "const": true,
+      "type": "boolean"
     },
     "replyArtifacts": {
       "items": {

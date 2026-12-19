@@ -79,6 +79,33 @@ describe("a reply to a memo recorded on the phone", () => {
   }
 });
 
+describe("a post", () => {
+  const post = { postId: "m1", threadId: "t1", title: "Usage", body: "The week is in." };
+
+  it("reaches every device, collapsed per conversation, and names it", async () => {
+    const s = setup();
+    expect(await s.notifier.post(post)).toEqual({ delivered: 2 });
+    expect(s.tokens()).toEqual([PHONE_TOKEN, MAC_TOKEN]);
+    expect(s.transport.calls[0]?.headers.collapseId).toBe("t1");
+    expect(s.transport.calls[0]?.payload).toMatchObject({ memo: "m1", thread: "t1" });
+  });
+
+  it("goes to a Mac in use alone", async () => {
+    const s = setup();
+    s.macActive();
+    await s.notifier.post(post);
+    expect(s.tokens()).toEqual([MAC_TOKEN]);
+  });
+
+  it("is held from the phone while a Mac without a token is in use: the Mac shows it itself", async () => {
+    const s = setup({ macToken: false });
+    s.macActive();
+    expect(await s.notifier.post(post)).toEqual({ delivered: 0 });
+    expect(s.tokens()).toEqual([]);
+    expect(s.lines).toContain("notify.held_for_mac");
+  });
+});
+
 describe("a question", () => {
   for (const [name, arrange] of Object.entries(states)) {
     it(`always reaches every device (Mac ${name})`, async () => {

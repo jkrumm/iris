@@ -1,6 +1,6 @@
 # Connect an agent to Iris
 
-Iris gives an agent two things. **Asks** put a question to the owner, who answers on his phone. **Pins** are cards the agent keeps current. Both take pictures. The agent calls Iris over HTTP with its own token. Iris never calls the agent back: the agent posts, then polls or long-polls.
+Iris gives an agent three things. **Asks** put a question to the owner, who answers on his phone. **Pins** are cards the agent keeps current. **Posts** put a message into a conversation, which the owner can answer. All take pictures. The agent calls Iris over HTTP with its own token. Iris never calls the agent back: it reads an ask's answer by polling or long-polling.
 
 The examples send as `builder`. Every route and field named here is in `contracts/manifest.json` and `contracts/schema`; `scripts/integrations.test.ts` runs the examples against a fake-booted server.
 
@@ -134,6 +134,35 @@ curl -fsS -X PUT "$IRIS_URL/v1/pins/usage" \
 }
 JSON
 ```
+
+## Send a post
+
+A post is a message the owner did not ask for: a finished report, the result of a long job, something noticed. It lands in his chats as a conversation with a push, and he can answer it by voice or text. A question with a decision in it is an ask, not a post.
+
+```sh
+curl -fsS -X POST "$IRIS_URL/v1/posts" \
+  -H "authorization: Bearer $IRIS_TOKEN" \
+  -H "content-type: application/json" \
+  --data-binary @- <<JSON
+{
+  "from": "builder",
+  "title": "Builds this week",
+  "body": "Fourteen builds, one failed.\n\n| day | builds | failed |\n|-|-|-|\n| Mon | 6 | 0 |\n| Tue | 8 | 1 |",
+  "conversation": "builds-weekly",
+  "key": "builds-week-11"
+}
+JSON
+```
+
+The answer is `{id, conversationId, createdAt}`: 201 when the post is new, 200 when the same `key` and body were sent before, 409 when the key holds another body.
+
+- `from` (up to 40 characters) is the sender's name above the message. `title` titles a new conversation and the push; without it the first line of the body does.
+- `body` is Markdown of 64 KiB at most. A table or chart goes in an `iris-show` fence, a long document in an `iris-doc` fence, as in [artifact-authoring](artifact-authoring.md); a picture goes inside an `iris-doc` document.
+- `conversation` (up to 64 characters) collects the posts of a standing subject in one conversation of your token; without it every post opens its own.
+- `notify` is `push` (the default) or `quiet`. While the owner is at his Mac, the Mac shows the post and the phone stays silent.
+- A token may send 60 posts an hour (429 beyond).
+
+The answer to a post goes to the assistant behind Iris, not back to the sender.
 
 ## Send a picture
 

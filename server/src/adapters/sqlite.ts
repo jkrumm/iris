@@ -92,6 +92,9 @@ interface MemoRow {
   reply_artifacts_json: string;
   /** The id of the memo's ask of origin `reply` (`REPLY_ASK_ID`), NULL when it has none. */
   reply_ask_id: string | null;
+  /** The sender of the post the memo is (`POST_FROM`), NULL for a turn of the owner. */
+  post_from: string | null;
+  post_quiet: number;
 }
 
 interface ReplyArtifactRow {
@@ -308,6 +311,8 @@ const toMemo = (row: MemoRow): Memo => ({
   route: row.route,
   destinationRef: row.destination_ref,
   replyText: row.reply_text,
+  from: row.post_from,
+  quiet: row.post_quiet === 1,
   replyBlocks: parseReplyBlocks(row),
   replyArtifacts: parseReplyArtifacts(row),
   replyAsk: row.reply_ask_id === null ? null : { askId: row.reply_ask_id, index: REPLY_ASK_INDEX },
@@ -340,9 +345,12 @@ const REPLY_ARTIFACTS_JSON = `(SELECT json_group_array(json_object(
 
 const REPLY_ASK_ID = `(SELECT a.id FROM asks a WHERE a.origin = 'reply' AND a.memo_id = memos.id LIMIT 1)`;
 
+const POST_FROM = `(SELECT p.sender FROM posts p WHERE p.memo_id = memos.id)`;
+const POST_QUIET = `EXISTS (SELECT 1 FROM posts p WHERE p.memo_id = memos.id AND p.quiet = 1)`;
+
 /** `SELECT` list for a memo row: the columns, the reply's rendered blocks, its artifacts and its ask. */
 const MEMO_SELECT = `memos.*, ${REPLY_ASSETS_JSON} AS reply_assets_json, ${REPLY_ARTIFACTS_JSON} AS reply_artifacts_json,
-  ${REPLY_ASK_ID} AS reply_ask_id`;
+  ${REPLY_ASK_ID} AS reply_ask_id, ${POST_FROM} AS post_from, ${POST_QUIET} AS post_quiet`;
 
 /** The memo is the newest live one of its thread, or has no thread. */
 const NEWEST_OF_THREAD = `(memos.thread_id IS NULL OR memos.seq = (SELECT max(newest.seq) FROM memos newest
@@ -393,6 +401,50 @@ const toStepRecord = (row: StepRow): StepRecord => ({
   costUsd: row.cost_usd,
   attempts: row.attempts,
 });
+
+/** A memo that continues a conversation with a favorite turn is a favorite itself, so the conversation stays one when a reply makes it the newest. */
+export function inheritFavorite(
+  db: Database,
+  params: { id: string; threadId: string | undefined },
+) {
+  if (params.threadId === undefined) return;
+  db.query(
+    `UPDATE memos SET favorite = 1 WHERE id = ? AND EXISTS (SELECT 1 FROM memos o
+       WHERE o.thread_id = ? AND o.id <> ? AND o.deleted_at IS NULL AND o.favorite = 1)`,
+  ).run(params.id, params.threadId, params.id);
+}
+
+/** A memo that continues a conversation is filed where it is (and carries its refused suggestion), so a topic always holds a whole thread. */
+export function inheritTopic(db: Database, params: { id: string; threadId: string | undefined }) {
+  if (params.threadId === undefined) return;
+  db.query(
+    `UPDATE memos SET topic_id = o.topic_id, topic_left_at = o.topic_left_at, suggested_topic_id = o.suggested_topic_id,
+       topic_dismissed = o.topic_dismissed
+     FROM (SELECT topic_id, topic_left_at, suggested_topic_id, topic_dismissed FROM memos
+           WHERE thread_id = ? AND id <> ? AND deleted_at IS NULL ORDER BY seq DESC LIMIT 1) o
+     WHERE memos.id = ?`,
+  ).run(params.threadId, params.id, params.id);
+}
+
+export function insertReplyAssets(db: Database, id: string, assets: readonly ReplyAsset[]) {
+  const insert = db.query(
+    `INSERT INTO reply_assets (memo_id, id, block_index, format, scheme, width, height)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  for (const a of assets) insert.run(id, a.id, a.block, a.format, a.scheme, a.width, a.height);
+}
+
+export function insertReplyArtifacts(
+  db: Database,
+  id: string,
+  artifacts: readonly ReplyArtifact[],
+) {
+  const insert = db.query(
+    `INSERT INTO reply_artifacts (memo_id, id, kind, artifact_index, title, format, bytes)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  for (const a of artifacts) insert.run(id, a.id, a.kind, a.index, a.title, a.format, a.bytes);
+}
 
 export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Clock }): MemoStore {
   db.exec("PRAGMA foreign_keys = ON");
@@ -510,27 +562,6 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
     return true;
   });
 
-  /** A memo that continues a conversation with a favorite turn is a favorite itself, so the conversation stays one when a reply makes it the newest. */
-  const inheritFavorite = (params: { id: string; threadId: string | undefined }) => {
-    if (params.threadId === undefined) return;
-    db.query(
-      `UPDATE memos SET favorite = 1 WHERE id = ? AND EXISTS (SELECT 1 FROM memos o
-         WHERE o.thread_id = ? AND o.id <> ? AND o.deleted_at IS NULL AND o.favorite = 1)`,
-    ).run(params.id, params.threadId, params.id);
-  };
-
-  /** A memo that continues a conversation is filed where it is (and carries its refused suggestion), so a topic always holds a whole thread. */
-  const inheritTopic = (params: { id: string; threadId: string | undefined }) => {
-    if (params.threadId === undefined) return;
-    db.query(
-      `UPDATE memos SET topic_id = o.topic_id, topic_left_at = o.topic_left_at, suggested_topic_id = o.suggested_topic_id,
-         topic_dismissed = o.topic_dismissed
-       FROM (SELECT topic_id, topic_left_at, suggested_topic_id, topic_dismissed FROM memos
-             WHERE thread_id = ? AND id <> ? AND deleted_at IS NULL ORDER BY seq DESC LIMIT 1) o
-       WHERE memos.id = ?`,
-    ).run(params.threadId, params.id, params.id);
-  };
-
   /** A part created into a transcript thread is its newest memo: `act` moves a Hermes thread, nothing runs it for a transcript. */
   const touchTranscriptThread = (params: {
     threadId: string | undefined;
@@ -541,22 +572,6 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
     db.query(
       "UPDATE threads SET updated_at = ?, last_memo_id = ? WHERE id = ? AND kind = 'transcript'",
     ).run(params.at, params.memoId, params.threadId);
-  };
-
-  const insertReplyAssets = (id: string, assets: readonly ReplyAsset[]) => {
-    const insert = db.query(
-      `INSERT INTO reply_assets (memo_id, id, block_index, format, scheme, width, height)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    );
-    for (const a of assets) insert.run(id, a.id, a.block, a.format, a.scheme, a.width, a.height);
-  };
-
-  const insertReplyArtifacts = (id: string, artifacts: readonly ReplyArtifact[]) => {
-    const insert = db.query(
-      `INSERT INTO reply_artifacts (memo_id, id, kind, artifact_index, title, format, bytes)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    );
-    for (const a of artifacts) insert.run(id, a.id, a.kind, a.index, a.title, a.format, a.bytes);
   };
 
   /** Reply assets awaiting their reply's commit, by memo (`MemoStore.stageReplyAssets`). */
@@ -577,9 +592,9 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
         const staged = stagedAssets.get(id);
         const own = staged?.replyText === replyText ? staged : undefined;
         db.query("DELETE FROM reply_assets WHERE memo_id = ?").run(id);
-        insertReplyAssets(id, own?.assets ?? []);
+        insertReplyAssets(db, id, own?.assets ?? []);
         db.query("DELETE FROM reply_artifacts WHERE memo_id = ?").run(id);
-        insertReplyArtifacts(id, own?.artifacts ?? []);
+        insertReplyArtifacts(db, id, own?.artifacts ?? []);
         db.query("UPDATE memos SET reply_assets_failed = ? WHERE id = ?").run(
           own?.failed ? 1 : 0,
           id,
@@ -671,7 +686,7 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
         .query("SELECT 1 FROM memos WHERE id = ? AND deleted_at IS NULL AND reply_text = ?")
         .get(id, replyText);
       if (!live || db.query("SELECT 1 FROM reply_assets WHERE memo_id = ?").get(id)) return false;
-      insertReplyAssets(id, assets);
+      insertReplyAssets(db, id, assets);
       return true;
     },
   );
@@ -715,8 +730,8 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
         .run(id, mode, device, startedAt, threadId ?? null, preset ?? null, at, at);
       if (inserted.changes > 0) {
         touchTranscriptThread({ threadId, memoId: id, at });
-        inheritFavorite({ id, threadId });
-        inheritTopic({ id, threadId });
+        inheritFavorite(db, { id, threadId });
+        inheritTopic(db, { id, threadId });
       }
       const row = memoById(id);
       if (!row) throw new Error(`memo ${id} vanished after insert`);
@@ -745,8 +760,8 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
           );
         if (inserted.changes > 0) {
           touchTranscriptThread({ threadId, memoId: id, at });
-          inheritFavorite({ id, threadId });
-          inheritTopic({ id, threadId });
+          inheritFavorite(db, { id, threadId });
+          inheritTopic(db, { id, threadId });
         }
         const row = memoById(id);
         if (!row) throw new Error(`memo ${id} vanished after insert`);
@@ -829,11 +844,12 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       // One row per conversation: its newest live memo. A memo alone in its session, or with no thread yet, is its own row.
       if (collapse) filters.push(NEWEST_OF_THREAD);
       if (favorite) filters.push(collapse ? ANY_FAVORITE_OF_THREAD : "memos.favorite = 1");
-      // A conversation: a thread with at least two live memos (a continued one). Every acted memo has a session of its own.
+      // A conversation: a thread with at least two live memos (a continued one) or with a post. Every acted memo has a session of its own.
       if (thread) {
         filters.push(
-          `memos.thread_id IN (SELECT thread_id FROM memos WHERE thread_id IS NOT NULL AND deleted_at IS NULL
-             GROUP BY thread_id HAVING count(*) >= 2)`,
+          `memos.thread_id IN (SELECT thread_id FROM memos LEFT JOIN posts ON posts.memo_id = memos.id
+             WHERE thread_id IS NOT NULL AND deleted_at IS NULL
+             GROUP BY thread_id HAVING count(*) >= 2 OR count(posts.memo_id) > 0)`,
         );
       }
       if (topic !== undefined) {

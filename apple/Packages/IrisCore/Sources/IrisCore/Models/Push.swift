@@ -127,9 +127,12 @@ public struct PushAlert: Codable, Hashable, Sendable {
 
   public var aps: Aps
   public var memo: String
+  /// The conversation of a post's alert; absent on a finished memo's.
+  public var thread: String?
 
-  public init(aps: Aps, memo: String) {
+  public init(aps: Aps, memo: String, thread: String? = nil) {
     self.aps = aps
     self.memo = memo
+    self.thread = thread
   }
 }

@@ -46,6 +46,9 @@
     },
     "memo": {
       "type": "string"
+    },
+    "thread": {
+      "type": "string"
     }
   },
   "required": [

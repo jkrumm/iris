@@ -61,6 +61,7 @@ describe("GET /v1/threads", () => {
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
         lastMemoId: second,
+        unread: 0,
       },
       {
         id: first,
@@ -69,6 +70,7 @@ describe("GET /v1/threads", () => {
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
         lastMemoId: first,
+        unread: 0,
       },
     ]);
   });

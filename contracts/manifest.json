@@ -378,6 +378,64 @@
     },
     {
       "method": "POST",
+      "path": "/v1/threads/:id/read",
+      "auth": "bearer",
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "threads.read.response"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/posts",
+      "auth": "bearer",
+      "request": {
+        "mediaType": "application/json",
+        "schema": "posts.create.request"
+      },
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "posts.create.response"
+        },
+        "201": {
+          "mediaType": "application/json",
+          "schema": "posts.create.response"
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "409": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "413": {
+          "mediaType": "application/json",
+          "schema": "error.too-large"
+        },
+        "429": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "POST",
       "path": "/v1/devices/register",
       "auth": "bearer",
       "request": {
@@ -1091,6 +1149,10 @@
         {
           "name": "pin.updated",
           "schema": "events.pin-updated"
+        },
+        {
+          "name": "thread.updated",
+          "schema": "events.thread-updated"
         }
       ]
     }
@@ -1104,7 +1166,7 @@
     {
       "name": "push.alert",
       "schema": "push.alert",
-      "notes": "The whole alert body. The custom memo key is the memo id the app opens on tap. category is MEMO_DONE; the title is the memo's kind (omitted kind: \"Iris\"), the body its headline, never transcript or reply text. The alert's collapse id is the memo id, so a re-send replaces the banner."
+      "notes": "The whole alert body. The custom memo key is the memo id the app opens on tap. category is MEMO_DONE; the title is the memo's kind (omitted kind: \"Iris\"), the body its headline, never transcript or reply text. The alert's collapse id is the memo id, so a re-send replaces the banner. A post's alert (POST /v1/posts) has the post's title (else its sender's name) and its body's first sentence, memo is the post's id, thread its conversation, and the collapse id is the conversation."
     },
     {
       "name": "push.ask",

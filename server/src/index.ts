@@ -9,6 +9,8 @@ import { createSqlitePinStore } from "./adapters/sqlite-pins.js";
 import { createSqliteTopicStore } from "./adapters/sqlite-topics.js";
 import { createTopicService } from "./topic/service.js";
 import { createPinService } from "./pin/service.js";
+import { createSqlitePostStore } from "./adapters/sqlite-posts.js";
+import { createPostService } from "./post/service.js";
 import { createSqliteDeviceStore } from "./adapters/sqlite-devices.js";
 import { createApp } from "./app.js";
 import { createAskService, createAskSweeper } from "./ask/service.js";
@@ -148,6 +150,14 @@ const server = await lifecycle.boot("composition", () => {
     topics,
   });
   replyAsks.answerWith(memos);
+  const posts = createPostService({
+    store: createSqlitePostStore({ db, clock }),
+    memos: store,
+    events,
+    clock,
+    replyAssets,
+    notifier,
+  });
   const purger = createPurger({
     store,
     audio,
@@ -177,6 +187,7 @@ const server = await lifecycle.boot("composition", () => {
     devices,
     asks,
     pins,
+    posts,
     topics,
     media,
     images,

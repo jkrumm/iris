@@ -12,7 +12,8 @@
         "bad_request",
         "unavailable",
         "destination_unavailable",
-        "forbidden"
+        "forbidden",
+        "rate_limited"
       ],
       "type": "string"
     },

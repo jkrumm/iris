@@ -180,6 +180,40 @@ export function buildAlert(params: { topic: string; memo: Memo; summary: Summary
 }
 
 /**
+ * A post: the sender's title and the body's first sentence. `memo` is the post's own id (a tap opens it like a finished memo),
+ * `thread` the conversation; the collapse id is the conversation, so it holds one banner however many posts land.
+ */
+export function buildPostAlert(params: {
+  topic: string;
+  postId: string;
+  threadId: string;
+  title: string;
+  body: string;
+}): ApnsMessage {
+  const { topic, postId, threadId, title, body } = params;
+  const payload: AlertPayloadBody = {
+    aps: {
+      alert: { title: truncate(title, NOTICE_TITLE_MAX), body: truncate(body, ALERT_BODY_MAX) },
+      "mutable-content": 1,
+      category: "MEMO_DONE",
+      "thread-id": "memo",
+      sound: "default",
+    },
+    memo: postId,
+    thread: threadId,
+  };
+  return {
+    headers: {
+      topic,
+      pushType: "alert",
+      priority: 10,
+      collapseId: clipBytes(threadId, COLLAPSE_ID_MAX_BYTES),
+    },
+    payload,
+  };
+}
+
+/**
  * A new ask, and its one reminder: the sender's name as the title, the question as the body, the options as the notification's
  * actions. The collapse id is the ask id, so a reminder replaces the banner it reminds of. The schema caps (a 160-character question,
  * a 40-character sender name, five options of 40 characters) keep the largest ask far under `MAX_PAYLOAD_BYTES`; no label is cut.

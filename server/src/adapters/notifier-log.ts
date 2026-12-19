@@ -19,6 +19,10 @@ export function createLogNotifier(opts: { logger?: typeof log } = {}): Notifier 
       logger("notify.notice", {});
       return { delivered: 0 };
     },
+    async post({ postId, threadId }) {
+      logger("notify.post", { memo_id: postId, thread_id: threadId });
+      return { delivered: 0 };
+    },
     async askAlert({ ask, badge, reminder }) {
       logger("notify.ask", { ask_id: ask.id, badge, reminder });
       return { delivered: 0 };

@@ -21,6 +21,9 @@ export function median(sorted: number[]): number {
 /** Kinds alphabetically, the memos with none (`null`) first. */
 const compareKinds = (x: string | null, y: string | null) => (x ?? "").localeCompare(y ?? "");
 
+/** A memo the owner made: a post is an agent's message, not a take. */
+const OWN_MEMO = "NOT EXISTS (SELECT 1 FROM posts p WHERE p.memo_id = memos.id)";
+
 /** Stats over the same database as the memo store. Days are the server's local days (the process time zone). */
 export function createSqliteStatsStore(params: { db: Database; clock: Clock }): StatsStore {
   const { db, clock } = params;
@@ -37,7 +40,7 @@ export function createSqliteStatsStore(params: { db: Database; clock: Clock }): 
       const weekCounts = new Map<string, number>();
       const memoRows = db
         .query<{ created_at: string; kind: string | null }, [string]>(
-          "SELECT created_at, kind FROM memos WHERE created_at >= ?",
+          `SELECT created_at, kind FROM memos WHERE created_at >= ? AND ${OWN_MEMO}`,
         )
         .all(since);
       for (const row of memoRows) {
@@ -92,7 +95,7 @@ export function createSqliteStatsStore(params: { db: Database; clock: Clock }): 
         .query<{ kind: string | null; costUsd: number; memos: number }, [string]>(
           `SELECT m.kind AS kind, COALESCE(SUM(s.cost_usd), 0) AS costUsd, COUNT(DISTINCT m.id) AS memos
            FROM memos m LEFT JOIN memo_steps s ON s.memo_id = m.id
-           WHERE m.created_at >= ? GROUP BY m.kind ORDER BY m.kind`,
+           WHERE m.created_at >= ? AND ${OWN_MEMO.replace("memos.id", "m.id")} GROUP BY m.kind ORDER BY m.kind`,
         )
         .all(since)
         // Summed floats carry binary noise (0.1 + 0.2); micro-dollars are finer than any bill.

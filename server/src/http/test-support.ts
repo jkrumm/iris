@@ -3,6 +3,9 @@ import { createSqliteAskStore } from "../adapters/sqlite-asks.js";
 import { createAskService, type AskService } from "../ask/service.js";
 import { createSqlitePinStore } from "../adapters/sqlite-pins.js";
 import { createPinService } from "../pin/service.js";
+import { createSqlitePostStore } from "../adapters/sqlite-posts.js";
+import { createPostService } from "../post/service.js";
+import { createReplyAssets } from "../memo/reply-assets.js";
 import { createSqliteTopicStore } from "../adapters/sqlite-topics.js";
 import { createTopicService, type TopicService } from "../topic/service.js";
 import { createMemoryPresence } from "../adapters/presence-memory.js";
@@ -24,7 +27,9 @@ import { fakeAudio, testStore } from "../memo/test-support.js";
 import {
   fakeAssetStore,
   fakeCombiner,
+  fakeDiagramRenderer,
   fakeImageStore,
+  fakeNotifier,
   fakeSpeaker,
   fakeSpeechCache,
 } from "../ports/fakes.js";
@@ -149,6 +154,20 @@ export function testApp(
     assets,
     images,
   });
+  const notifier = fakeNotifier();
+  const posts = createPostService({
+    store: createSqlitePostStore({ db, clock }),
+    memos: store,
+    events,
+    clock,
+    replyAssets: createReplyAssets({
+      store,
+      assets,
+      renderer: fakeDiagramRenderer(),
+      onCommitted: replyAsks.sync,
+    }),
+    notifier,
+  });
   const otlp = options.otlp ?? fakeOtlpExporter();
   const relayLog: Array<{ event: string; fields: Record<string, unknown> }> = [];
   const telemetry = createTelemetryRelay({
@@ -164,6 +183,7 @@ export function testApp(
     presence,
     asks,
     pins,
+    posts,
     topics,
     media,
     images,
@@ -189,6 +209,8 @@ export function testApp(
     asks,
     replyAsks,
     pins,
+    posts,
+    notifier,
     topics,
     combiner,
     speaker,

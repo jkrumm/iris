@@ -1,0 +1,41 @@
+{
+  "items": [
+    {
+      "id": "2b8d5f03-6c41-4e97-9d1a-8a4f0c7e5b26",
+      "mode": "hermes",
+      "device": "agent",
+      "startedAt": "2026-03-14T09:30:00.000Z",
+      "state": "notified",
+      "segmentCount": null,
+      "transcript": null,
+      "destinationRef": null,
+      "replyText": "Ein Nachtrag: der zweite Lauf ist auch durch.",
+      "from": "Berichte",
+      "summary": {
+        "headline": "Ein Nachtrag: der zweite Lauf ist auch durch.",
+        "detail": "Ein Nachtrag: der zweite Lauf ist auch durch.",
+        "spoken": ""
+      },
+      "typed": true,
+      "createdAt": "2026-03-14T09:30:00.000Z",
+      "updatedAt": "2026-03-14T09:30:00.000Z",
+      "failedStep": null,
+      "error": null,
+      "audioSeconds": null,
+      "route": null,
+      "transcriptGist": null,
+      "threadId": "7c2e9a14-5d38-4f61-b0a7-3e8f1c6d9b42",
+      "done": false,
+      "favorite": false,
+      "archived": false,
+      "conversation": {
+        "id": "7c2e9a14-5d38-4f61-b0a7-3e8f1c6d9b42",
+        "title": "Verbrauch, Woche 11",
+        "turns": 3,
+        "unread": 1
+      },
+      "quiet": true
+    }
+  ],
+  "nextCursor": null
+}
