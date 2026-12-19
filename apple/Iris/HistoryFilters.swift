@@ -50,8 +50,6 @@ struct HistoryFilters: Hashable {
   /// The memo kind the list is narrowed to (Hermes' free-form label, compared case-insensitively).
   private(set) var kind: String?
   private(set) var state: MemoState?
-  /// Narrows to the memos in a thread besides the Threads filter: the Mac sidebar's Threads. Never set on the iPhone.
-  private(set) var thread = false
   /// Narrows to the conversations filed in this topic (a topic id). Not a filter of the sheet: it is the topic's own screen (the
   /// iPhone) or the sidebar's topic (the Mac), so it is not counted in `activeFilterCount`. A topic lists chats and transcripts alike.
   private(set) var topic: String?
@@ -65,13 +63,13 @@ struct HistoryFilters: Hashable {
   /// How many filters of the sheet are on (quick filter, kind, state), for the badge on the filter button.
   var activeFilterCount: Int { (quick == nil ? 0 : 1) + (kind == nil ? 0 : 1) + (state == nil ? 0 : 1) }
 
-  var isFiltering: Bool { activeFilterCount > 0 || thread || trimmedSearch != nil }
+  var isFiltering: Bool { activeFilterCount > 0 || trimmedSearch != nil }
 
   /// A search is active: a conversation is found by any of its turns and listed once.
   var isSearching: Bool { trimmedSearch != nil }
 
   /// The server alone can decide membership: a thread and `q` are not on the wire memo.
-  var needsServerMatching: Bool { quick == .threads || thread || trimmedSearch != nil }
+  var needsServerMatching: Bool { quick == .threads || trimmedSearch != nil }
 
   private var trimmedSearch: String? {
     let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -80,10 +78,6 @@ struct HistoryFilters: Hashable {
 
   mutating func toggle(_ filter: QuickFilter) {
     quick = quick == filter ? nil : filter
-  }
-
-  mutating func setThread(_ narrowed: Bool) {
-    thread = narrowed
   }
 
   /// Opens a topic (`nil` closes it): the list holds only what is filed there.
@@ -117,7 +111,7 @@ struct HistoryFilters: Hashable {
   func query(cursor: String? = nil) -> ListMemosQuery {
     ListMemosQuery(
       limit: Self.pageSize, cursor: cursor, q: trimmedSearch, state: state,
-      favorite: quick == .favorites, archived: quick == .archived, kind: kind, thread: quick == .threads || thread,
+      favorite: quick == .favorites, archived: quick == .archived, kind: kind, thread: quick == .threads,
       collapse: true, transcripts: effectiveScope.transcripts, topic: topic)
   }
 

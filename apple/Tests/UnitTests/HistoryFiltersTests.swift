@@ -44,16 +44,6 @@ struct HistoryFiltersTests {
     #expect(filters.query() == ListMemosQuery(limit: 50, collapse: true))
   }
 
-  @Test("the thread narrowing sends thread=true without a chip")
-  func threadNarrowing() {
-    var filters = HistoryFilters()
-    filters.setThread(true)
-    #expect(filters.query() == ListMemosQuery(limit: 50, thread: true, collapse: true))
-    #expect(filters.isFiltering && filters.needsServerMatching)
-    filters.setThread(false)
-    #expect(filters.query() == ListMemosQuery(limit: 50, collapse: true))
-  }
-
   @Test("a chip, the sheet and the search combine into one query")
   func combined() {
     var filters = HistoryFilters()

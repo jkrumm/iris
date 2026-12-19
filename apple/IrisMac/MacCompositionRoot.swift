@@ -1000,6 +1000,11 @@ final class MacCompositionRoot {
   /// A load that finishes after the insert replaces the list, so the insert is repeated until it sticks (bounded).
   func ensureHeld(_ memo: Memo) async {
     guard isConfigured, windowHistory.row(for: memo) == nil else { return }
+    // A switch just turned (here or by `show`) has not reloaded the list yet: the entry may well list the memo, so it is asked
+    // before the window is moved off it.
+    turnSwitch(to: memo)
+    await windowHistory.load()
+    guard windowHistory.row(for: memo) == nil else { return }
     windowHistory.filters.searchText = ""
     windowHistory.filters.clearKindAndState()
     scope = memo.archived ? .archive : .chats
