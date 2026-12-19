@@ -876,7 +876,8 @@
     /// `chrome`: the whole window as the window server draws it (title bar, toolbar, materials), else the content view alone. A host with
     /// no display often has the window server answer with one colour for a scene window: the content view is drawn instead then, so a
     /// picture is never a blank. Web content (pins, artifact cards) is out of process and paints nothing into a bitmap: its own
-    /// snapshot is laid over each web view for the picture.
+    /// snapshot is laid over each web view for the picture; an honest run does it only for the web views the window server
+    /// composited as nothing.
     func write(_ window: NSWindow, as name: String, chrome: Bool = true, sheet: Bool = false) async {
       var overlays = isHonest ? [] : await overlayWebContent(in: window)
       if isHonest { try? await Task.sleep(for: .seconds(isDemo ? 4 : 1)) }
