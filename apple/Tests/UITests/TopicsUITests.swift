@@ -22,20 +22,20 @@ final class TopicsUITests: IrisUITestCase {
 
     // The long press of the row: "Topic …" opens the picker, which starts the first topic.
     let row = revealRow(containing: headline, in: app)
-    row.press(forDuration: 1.2)
+    gesture { row.press(forDuration: 1.2) }
     let topicLine = app.buttons["history.menu.topic"]
     XCTAssertTrue(waitForPresence(topicLine, timeout: 10), "the long-press menu has the Topic line")
-    topicLine.tap()
+    gesture { topicLine.tap() }
 
     let new = app.buttons["topic.new"]
     XCTAssertTrue(waitForPresence(new, timeout: 10), "the picker offers a new topic")
-    new.tap()
+    gesture { new.tap() }
     let name = app.textFields["topic.name"]
     XCTAssertTrue(waitForPresence(name, timeout: 10))
     name.typeText("Japan")
     let create = app.buttons["topic.create"]
     XCTAssertTrue(waitForPresence(create, timeout: 5))
-    create.tap()
+    gesture { create.tap() }
 
     // The chip row shows the new topic, with the emoji its name suggested.
     let chip = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Japan'")).firstMatch
@@ -43,12 +43,12 @@ final class TopicsUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["history.topics"], timeout: 5))
 
     // The filed row carries the emoji, and the topic holds it.
-    chip.tap()
+    gesture { chip.tap() }
     XCTAssertTrue(waitForPresence(app.staticTexts["topic.title"], timeout: 10), "the topic opens")
     XCTAssertTrue(waitForPresence(historyRow(containing: headline, in: app), timeout: 10), "its chat is in it")
 
     // Back: the switch and the list return.
-    app.buttons["topic.back"].tap()
+    gesture { app.buttons["topic.back"].tap() }
     XCTAssertTrue(waitForPresence(app.segmentedControls["history.scope"], timeout: 10))
   }
 

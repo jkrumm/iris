@@ -60,10 +60,10 @@ final class TakeUITests: IrisUITestCase {
     XCTAssertTrue(
       waitFor(preview, where: "value CONTAINS[c] %@", "Remind me", timeout: 15), "the preview shows the first words")
 
-    element(app, "take.discard").tap()
+    gesture { element(app, "take.discard").tap() }
     let confirm = app.buttons["take.discard.confirm"].firstMatch
     XCTAssertTrue(waitForPresence(confirm, timeout: 10))
-    confirm.tap()
+    gesture { confirm.tap() }
     XCTAssertTrue(waitForAbsence(element(app, "take.screen"), timeout: 15))
     XCTAssertTrue(waitForAbsence(preview, timeout: 2), "the transcript goes with the take")
   }
