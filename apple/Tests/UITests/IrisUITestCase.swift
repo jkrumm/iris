@@ -94,6 +94,44 @@ class IrisUITestCase: XCTestCase {
     presence(of: element, within: duration) == false
   }
 
+  /// Waits until `element` satisfies the predicate `format` (`label == %@`, `value CONTAINS %@`): the wait for an attribute that
+  /// changes. Reading `label` or `value` is a snapshot of the whole accessibility tree, so on a loaded runner one read can take
+  /// 14 s of a 15 s window (run 50511149715: XCTNSPredicateExpectation failed a badge check that way). A read that times out is
+  /// asked again until `timeout` is over (past it, at most 90 s, while no read has answered); a raw `expectation(for:)` or
+  /// `XCTNSPredicateExpectation` never does, so no test uses one.
+  @MainActor
+  func waitFor(_ element: XCUIElement, where format: String, _ arguments: CVarArg..., timeout: TimeInterval = 10)
+    -> Bool
+  {
+    let predicate = NSPredicate(format: format, argumentArray: arguments)
+    let deadline = Date().addingTimeInterval(timeout)
+    var answered = false
+    repeat {
+      switch QueryRetry.attempt({ predicate.evaluate(with: element) }) {
+      case .some(true): return true
+      case .some(false): answered = true
+      case nil: break
+      }
+      RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+    } while Date() < deadline || (!answered && Date() < hardCap(after: deadline))
+    return false
+  }
+
+  /// Makes a gesture (`tap()`, `press(forDuration:)`) on an element that is there, and makes it again when resolving the element
+  /// timed out before the gesture was made ("Timed out while evaluating UI query" ends a test at a bare `tap()` too). The query
+  /// resolves before the event is synthesized, so a retry never acts twice. Three timeouts in a row fail the test.
+  @MainActor
+  func gesture(_ action: () -> Void) {
+    for _ in 0..<3 {
+      let made: Bool? = QueryRetry.attempt {
+        action()
+        return true
+      }
+      if made != nil { return }
+    }
+    XCTFail("the element query timed out three times in a row")
+  }
+
   /// Waits for `element` to be gone, asking again when a query times out.
   @MainActor
   func waitForAbsence(_ element: XCUIElement, timeout: TimeInterval = 10) -> Bool {

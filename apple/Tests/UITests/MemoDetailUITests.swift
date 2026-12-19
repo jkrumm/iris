@@ -171,10 +171,8 @@ final class MemoDetailUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(app.staticTexts["hermes request failed: upstream 503"], timeout: 2))
 
     // The bottom retry icon restarts from the step that failed; the fake server then reports the memo as received.
-    app.buttons["detail.action.retry"].tap()
-    let gone = NSPredicate(format: "exists == false")
-    expectation(for: gone, evaluatedWith: stepRetry)
-    waitForExpectations(timeout: 10)
+    gesture { app.buttons["detail.action.retry"].tap() }
+    XCTAssertTrue(waitForAbsence(stepRetry, timeout: 10), "the failed step is gone")
   }
 
   /// The sample memo that finished without a summary: its headline is the clipped transcript, the summarize step reads as
@@ -190,10 +188,8 @@ final class MemoDetailUITests: IrisUITestCase {
 
     let stepRetry = app.buttons["detail.step.retry"]
     XCTAssertTrue(waitForPresence(stepRetry, timeout: 10))
-    stepRetry.tap()
-    let gone = NSPredicate(format: "exists == false")
-    expectation(for: gone, evaluatedWith: stepRetry)
-    waitForExpectations(timeout: 10)
+    gesture { stepRetry.tap() }
+    XCTAssertTrue(waitForAbsence(stepRetry, timeout: 10), "the step's retry goes away")
   }
 
   /// A transcript is continued with another recording: Continue recording starts a Transcribe take bound to it, the new text lands

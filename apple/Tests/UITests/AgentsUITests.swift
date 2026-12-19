@@ -46,18 +46,16 @@ final class AgentsUITests: IrisUITestCase {
     openAgents(app)
     let count = element("agents.openCount", in: app)
     XCTAssertTrue(waitForPresence(count, timeout: 10))
-    XCTAssertEqual(count.label, "2")
-    let badged = XCTNSPredicateExpectation(
-      predicate: NSPredicate(format: "value CONTAINS '2'"), object: app.tabBars.buttons["Agents"])
-    XCTAssertEqual(XCTWaiter().wait(for: [badged], timeout: 10), .completed)
+    XCTAssertTrue(waitFor(count, where: "label == %@", "2"), "two questions are open")
+    let tab = app.tabBars.buttons["Agents"]
+    XCTAssertTrue(waitFor(tab, where: "value CONTAINS %@", "2"), "the tab badge shows 2")
 
-    element("ask.option.now", in: app).tap()
+    let option = element("ask.option.now", in: app)
+    XCTAssertTrue(waitForPresence(option, timeout: 10))
+    gesture { option.tap() }
 
-    let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == '1'"), object: count)
-    XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 10), .completed)
-    let lowered = XCTNSPredicateExpectation(
-      predicate: NSPredicate(format: "value CONTAINS '1'"), object: app.tabBars.buttons["Agents"])
-    XCTAssertEqual(XCTWaiter().wait(for: [lowered], timeout: 10), .completed)
+    XCTAssertTrue(waitFor(count, where: "label == %@", "1"), "the count goes to 1")
+    XCTAssertTrue(waitFor(tab, where: "value CONTAINS %@", "1"), "the tab badge goes to 1")
   }
 
   /// The tap on an ask notification: the app opens on the Agents tab with that ask shown in full, though it is not the most urgent.
@@ -77,13 +75,13 @@ final class AgentsUITests: IrisUITestCase {
     let header = element("pin.header.usage", in: app)
     XCTAssertTrue(waitForPresence(header, timeout: 10))
     header.scrollIntoClearBand(of: element("agents.view", in: app), app: app)
-    header.press(forDuration: 1.2)
+    gesture { header.press(forDuration: 1.2) }
     let hide = app.buttons["Hide on this device"]
     XCTAssertTrue(waitForPresence(hide, timeout: 10))
-    hide.tap()
+    gesture { hide.tap() }
     XCTAssertTrue(waitForAbsence(element("pin.header.usage", in: app), timeout: 10))
 
-    app.tabBars.buttons["Settings"].tap()
+    gesture { app.tabBars.buttons["Settings"].tap() }
     let restore = app.buttons["settings.hidden.usage"]
     XCTAssertTrue(waitForPresence(element("settings.view", in: app), timeout: 10))
     var scrolls = 0
@@ -93,7 +91,7 @@ final class AgentsUITests: IrisUITestCase {
     }
     XCTAssertTrue(waitForPresence(restore, timeout: 10))
     restore.scrollIntoClearBand(of: element("settings.view", in: app), app: app)
-    restore.tap()
+    gesture { restore.tap() }
     XCTAssertTrue(waitForAbsence(restore, timeout: 10))
 
     openAgents(app)

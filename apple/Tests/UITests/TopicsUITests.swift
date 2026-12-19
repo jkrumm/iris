@@ -60,17 +60,20 @@ final class TopicsUITests: IrisUITestCase {
       waitForPresence(app.descendants(matching: .any)["history.topics"], timeout: 10), "the sample topics show")
 
     // The sample chat that has a suggestion for Japan.
-    revealRow(containing: "Erinnere mich bitte", in: app).tap()
+    let sampleRow = revealRow(containing: "Erinnere mich bitte", in: app)
+    gesture { sampleRow.tap() }
     let line = app.descendants(matching: .any)["thread.topic.suggestion"]
     XCTAssertTrue(waitForPresence(line, timeout: 10), "the suggestion stands under the first answer")
-    app.buttons["thread.topic.accept"].tap()
+    let accept = app.buttons["thread.topic.accept"]
+    XCTAssertTrue(waitForPresence(accept, timeout: 10), "Yes is on the suggestion")
+    gesture { accept.tap() }
     XCTAssertTrue(waitForAbsence(line, timeout: 10), "the line goes once the chat is filed")
 
     // Back on the list, the chat is in Japan.
-    app.navigationBars.buttons.firstMatch.tap()
+    gesture { app.navigationBars.buttons.firstMatch.tap() }
     let japan = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Japan'")).firstMatch
     XCTAssertTrue(waitForPresence(japan, timeout: 10))
-    japan.tap()
+    gesture { japan.tap() }
     XCTAssertTrue(waitForPresence(app.staticTexts["topic.title"], timeout: 10))
     XCTAssertTrue(
       waitForPresence(historyRow(containing: "Erinnere mich bitte", in: app), timeout: 10), "the topic holds it")

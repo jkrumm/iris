@@ -19,14 +19,12 @@ final class ModesUITests: IrisUITestCase {
 
   @MainActor
   private func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval = 15) {
-    expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element)
-    waitForExpectations(timeout: timeout)
+    XCTAssertTrue(waitForAbsence(element, timeout: timeout), "\(element.identifier) is still there")
   }
 
   @MainActor
   private func waitForLabel(_ element: XCUIElement, _ label: String, timeout: TimeInterval = 15) {
-    expectation(for: NSPredicate(format: "label == %@", label), evaluatedWith: element)
-    waitForExpectations(timeout: timeout)
+    XCTAssertTrue(waitFor(element, where: "label == %@", label, timeout: timeout), "the label did not become \(label)")
   }
 
   /// Taps `target` until `result` shows up. A tap on a loaded simulator now and then lands while the list is still settling

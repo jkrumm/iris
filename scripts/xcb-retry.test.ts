@@ -92,6 +92,7 @@ echo ok
     const runs = Number(readFileSync(join(dir, "runs"), "utf8").trim());
     expect({ code, runs }).toEqual({ code: 0, runs: 2 });
     expect(out).toContain("no output for 2 seconds");
+    expect(out).toContain("xcb-retry: stall report:");
   }, 30000);
 
   it("stops a run past its total cap and does not retry it", async () => {
@@ -193,7 +194,7 @@ exit 0
     };
     expect(await rerun({}, "")).toBe("args:0");
     expect(await rerun({ XCB_STALL_SECONDS: "600" }, "")).toBe("args:0");
-  });
+  }, 30000);
 
   it("never runs a red test twice", async () => {
     const swiftTesting =

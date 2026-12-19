@@ -57,9 +57,8 @@ final class TakeUITests: IrisUITestCase {
     // The scripted recognizer follows the fake microphone: its first words appear on the take screen.
     let preview = element(app, "take.preview")
     XCTAssertTrue(waitForPresence(preview, timeout: 15))
-    let words = NSPredicate(format: "value CONTAINS[c] 'Remind me'")
-    expectation(for: words, evaluatedWith: preview)
-    waitForExpectations(timeout: 15)
+    XCTAssertTrue(
+      waitFor(preview, where: "value CONTAINS[c] %@", "Remind me", timeout: 15), "the preview shows the first words")
 
     element(app, "take.discard").tap()
     let confirm = app.buttons["take.discard.confirm"].firstMatch
