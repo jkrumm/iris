@@ -615,9 +615,11 @@ final class MacCompositionRoot {
     NSApp.dockTile.badgeLabel = count > 0 ? count.formatted() : nil
   }
 
-  /// The conversation of `threadID` has been on screen long enough: the read mark moves for every device, and both lists follow it.
-  func markRead(thread threadID: String) async {
-    for list in [history, windowHistory] { await list.markRead(thread: threadID) }
+  /// The conversation of `threadID` has been on screen long enough: the read mark moves for every device (one call), and both lists follow it. `false` when the server did not take it.
+  func markRead(thread threadID: String) async -> Bool {
+    guard await history.markRead(thread: threadID) else { return false }
+    windowHistory.apply(unread: 0, toThread: threadID)
+    return true
   }
 
   /// A fresh memo to type: the New memo page in the main window, which is opened or raised.

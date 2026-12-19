@@ -59,8 +59,7 @@ struct MacMemoDetailPane: View {
       guard readKey > 0, let id = model.thread?.thread.id, (try? await Task.sleep(for: .seconds(1))) != nil else {
         return
       }
-      await root.markRead(thread: id)
-      model.didRead()
+      if await root.markRead(thread: id) { model.didRead() }
     }
     // A memo opened from the popover or a banner may be past the window's filter or pages: the list takes it in, so its actions find it.
     .task(id: model.memo?.id) {

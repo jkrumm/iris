@@ -88,7 +88,9 @@ struct PostsTests {
     #expect(model.unreadChats == 0)
 
     await seedConversation(unread: 1)
+    let loads = model.loadsFinished
     await model.handle(.threadUpdated(ThreadEvent(id: threadID, unread: 1)))
+    #expect(model.loadsFinished > loads, "the list was read again")
 
     #expect(model.memos.first?.hasUnreadPosts == true)
     #expect(model.unreadChats == 1)

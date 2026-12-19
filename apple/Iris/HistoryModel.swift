@@ -16,6 +16,8 @@ final class HistoryModel {
   /// The posts after the read mark of each conversation that has any, by thread id: what the rows seen so far and the events say. It
   /// outlives the rows, so the tab badge does not change with the scope or a search.
   private(set) var unreadThreads: [String: Int] = [:]
+  /// The server `unreadThreads` was counted on.
+  private var unreadServer: String?
   /// The conversations with posts nobody has read: the History tab's and the Mac sidebar's badge.
   var unreadChats: Int { unreadThreads.count }
   private(set) var loadFailed = false
@@ -219,6 +221,11 @@ final class HistoryModel {
     let server = serverKey()
     // Rows of the old server are not shown while the new one's first page is on its way.
     if loadedFilters != requested || loadedServer != server { reset() }
+    // The unread counts belong to one server: a switch drops them (a scope or a search keeps them).
+    if unreadServer != server {
+      unreadThreads = [:]
+      unreadServer = server
+    }
     if !quiet { isLoading = true }
     defer { if current == generation { isLoading = false } }
     do {
@@ -795,15 +802,19 @@ final class HistoryModel {
     unreadThreads[id] = unread > 0 ? unread : nil
   }
 
-  /// The conversation was on screen long enough to count as read: the mark is set for every device.
-  func markRead(thread id: String) async {
+  /// The conversation was on screen long enough to count as read: the mark is set for every device. `false` when the server did not
+  /// take it, so the caller leaves the posts unread.
+  @discardableResult
+  func markRead(thread id: String) async -> Bool {
     do {
       let thread = try await client.markThreadRead(id: id)
       apply(unread: thread.unread, toThread: id)
+      return true
     } catch is CancellationError {
-      return
+      return false
     } catch {
       logger.error("read mark failed: \(String(describing: error), privacy: .public)")
+      return false
     }
   }
 
@@ -816,6 +827,10 @@ final class HistoryModel {
   /// row re-sorts), an older turn changes nothing.
   func place(_ memo: Memo, force: Bool = false) {
     if let index = items.firstIndex(where: { $0.id == memo.id }) {
+      // A deleted conversation is no unread one.
+      if memo.isDeleted, items[index].conversation != nil {
+        unreadThreads[items[index].threadId ?? items[index].rowID] = nil
+      }
       var row = memo
       if row.conversation == nil { row.conversation = items[index].conversation }
       items.remove(at: index)
