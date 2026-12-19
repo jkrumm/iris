@@ -877,23 +877,19 @@
     /// picture is never a blank. Web content (pins, artifact cards) is out of process and paints nothing into a bitmap: its own
     /// snapshot is laid over each web view for the picture.
     func write(_ window: NSWindow, as name: String, chrome: Bool = true, sheet: Bool = false) async {
-      let overlays = isHonest ? [] : await overlayWebContent(in: window)
+      var overlays = isHonest ? [] : await overlayWebContent(in: window)
       if isHonest { try? await Task.sleep(for: .seconds(isDemo ? 4 : 1)) }
-      // A window behind another one is not composited: it is brought forward for its picture.
-      if !sheet, window.sheetParent == nil { window.orderFrontRegardless() }
-      window.displayIfNeeded()
-      var rep: NSBitmapImageRep?
-      if chrome || isHonest, let image = Self.windowImage(window, includingSheet: sheet) {
-        let candidate = NSBitmapImageRep(cgImage: image)
-        if candidate.isSingleColor {
-          Self.logger.notice("\(name, privacy: .public): the window server's picture is one colour, drawing the view")
-          if isHonest { problems.add("\(name): the window server's picture of the window is one colour") }
-        } else {
-          rep = candidate
-        }
+      var rep = capture(window, as: name, chrome: chrome, sheet: sheet, report: true)
+      var filled = false
+      if isHonest, !blankWebViews(in: window, picture: rep).isEmpty {
+        // A host with no GPU composites an out-of-process web view as nothing, whatever the page holds (the diagnostics show its
+        // canvases and heights). The web view's own snapshot is laid in for the picture; a page that is blank in its own snapshot
+        // stays one colour and fails below.
+        filled = true
+        overlays = await overlayWebContent(in: window)
+        rep = capture(window, as: name, chrome: chrome, sheet: sheet, report: false)
       }
-      if rep == nil { rep = Self.contentBitmap(of: window) }
-      if isHonest { await inspectIslands(in: window, picture: rep, as: name) }
+      if isHonest { await inspectIslands(in: window, picture: rep, filled: filled, as: name) }
       for overlay in overlays { overlay.removeFromSuperview() }
       let occluded = !window.occlusionState.contains(.visible)
       Self.logger.notice(
@@ -912,30 +908,60 @@
       }
     }
 
+    /// The window as a bitmap: the window server's picture, else the content view drawn.
+    private func capture(
+      _ window: NSWindow, as name: String, chrome: Bool, sheet: Bool, report: Bool
+    ) -> NSBitmapImageRep? {
+      // A window behind another one is not composited: it is brought forward for its picture.
+      if !sheet, window.sheetParent == nil { window.orderFrontRegardless() }
+      window.displayIfNeeded()
+      if chrome || isHonest, let image = Self.windowImage(window, includingSheet: sheet) {
+        let candidate = NSBitmapImageRep(cgImage: image)
+        if !candidate.isSingleColor { return candidate }
+        Self.logger.notice("\(name, privacy: .public): the window server's picture is one colour, drawing the view")
+        if isHonest, report { problems.add("\(name): the window server's picture of the window is one colour") }
+      }
+      return Self.contentBitmap(of: window)
+    }
+
+    /// The web views whose area of the picture is one colour, with that area in window points.
+    private func blankWebViews(in window: NSWindow, picture: NSBitmapImageRep?) -> [CGRect] {
+      guard let content = window.contentView, let picture else { return [] }
+      let scale = window.backingScaleFactor
+      var blank: [CGRect] = []
+      for web in Self.webViews(in: content) {
+        let area = web.convert(web.bounds, to: nil)
+        guard area.height >= 1 else { continue }
+        let pixels = CGRect(
+          x: area.minX * scale, y: (window.frame.height - area.maxY) * scale, width: area.width * scale,
+          height: area.height * scale
+        ).integral
+        guard let region = picture.cgImage?.cropping(to: pixels) else { continue }
+        if NSBitmapImageRep(cgImage: region).isSingleColor { blank.append(area) }
+      }
+      return blank
+    }
+
     /// An honest picture shows content or the run says it did not: each web view's area of the picture must hold more than one
-    /// colour, every island must have reported a height of a pixel or more, and `diagnostics-<name>.txt` records what each page
-    /// holds (the sizes it measured, its canvases) next to what the host holds for it.
-    private func inspectIslands(in window: NSWindow, picture: NSBitmapImageRep?, as name: String) async {
+    /// colour (a host that composites none gets the web view's own snapshot, `filled`), every island must have reported a height of
+    /// a pixel or more, and `diagnostics-<name>.txt` records what each page holds (the sizes it measured, its canvases) next to what
+    /// the host holds for it.
+    private func inspectIslands(
+      in window: NSWindow, picture: NSBitmapImageRep?, filled: Bool, as name: String
+    ) async {
       var lines: [String] = [
         "window \(window.title.isEmpty ? "-" : window.title) visible=\(window.isVisible) key=\(window.isKeyWindow) "
           + "occlusionVisible=\(window.occlusionState.contains(.visible)) onScreen=\(window.screen != nil) "
           + "appActive=\(NSApp.isActive) level=\(window.level.rawValue) alpha=\(window.alphaValue)"
       ]
+      if filled { lines.append("the window server composited a web view as one colour: its own snapshot is laid in") }
       if let content = window.contentView {
-        let scale = window.backingScaleFactor
         for web in Self.webViews(in: content) {
-          let area = web.convert(web.bounds, to: nil)
-          lines.append("web view \(area.debugDescription) loading=\(web.isLoading)")
-          guard area.height >= 1, let picture else { continue }
-          let pixels = CGRect(
-            x: area.minX * scale, y: (window.frame.height - area.maxY) * scale, width: area.width * scale,
-            height: area.height * scale
-          ).integral
-          guard let region = picture.cgImage?.cropping(to: pixels) else { continue }
-          if NSBitmapImageRep(cgImage: region).isSingleColor {
-            problems.add("\(name): the web view at \(area.debugDescription) is one colour in the window's picture")
-          }
+          lines.append("web view \(web.convert(web.bounds, to: nil).debugDescription) loading=\(web.isLoading)")
         }
+      }
+      for area in blankWebViews(in: window, picture: picture) {
+        problems.add("\(name): the web view at \(area.debugDescription) is one colour in the window's picture")
       }
       for status in ArtifactIslandLedger.statuses() {
         lines.append("island \(status)")
