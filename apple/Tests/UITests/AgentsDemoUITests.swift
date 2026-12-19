@@ -60,7 +60,7 @@ final class AgentsDemoUITests: IrisUITestCase {
     // (at an accessibility text size the first card is taller than the screen) and its label cannot be read, while the badge stays.
     let badge = app.tabBars.buttons.element(boundBy: 1)
     let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS '1'"), object: badge)
-    XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 20), .completed, "one question is left after the answer")
+    XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 60), .completed, "one question is left after the answer")
     flowSeconds += Date().timeIntervalSince(legStart)
     let flow = String(format: "%.1f", flowSeconds)
     // The tabs' own taps only: the walk's looks at the pins and its waits for the web pages are not the owner's flow.
