@@ -1,12 +1,21 @@
 import Foundation
 import IrisCore
+import SwiftUI
 import Testing
 
 @testable import IrisUI
 
-private struct NoLoader: ReplyAssetLoader {
-  func data(for ref: ReplyAssetRef) async throws -> Data { throw CancellationError() }
-}
+#if os(macOS)
+  /// A pin's host that asks to open once it is on screen, as a tap on the card's Open does.
+  private struct OpeningHost: View {
+    let content: InlineArtifact
+    @State private var opens = false
+    var body: some View {
+      InlineArtifactHost(artifact: content, memoID: "pin", assetID: "wiring", style: .island, opens: $opens)
+        .task { opens = true }
+    }
+  }
+#endif
 
 @Suite("Agent cards")
 struct AgentCardsTests {
@@ -55,7 +64,7 @@ struct AgentCardsTests {
     let request = try #require(PinCard.viewerRequest(for: pin))
     let content = try #require(pin.content)
     let file = try #require(InlineArtifactFile(content, memoID: "pin", assetID: request.asset.ref.assetID))
-    let store = ArtifactStore(loader: NoLoader())
+    let store = ArtifactStore(loader: InlineAssetLoader())
     var opened: [ArtifactViewerRequest] = []
     var heldWhenOpened: ArtifactStore.Phase?
     let opener = InlineArtifactHost.opener(
@@ -72,11 +81,33 @@ struct AgentCardsTests {
     #expect(String(decoding: file.data, as: UTF8.self) == request.source)
   }
 
+  #if os(macOS)
+    @Test("a pin's host in a screen whose Open is a window seeds that screen's store when it opens")
+    @MainActor
+    func hostSeedsScreenStore() async throws {
+      let content = try #require(PinSamples.fresh.content)
+      let screenStore = ArtifactStore(loader: InlineAssetLoader())
+      var opened: [ArtifactViewerRequest] = []
+      let hosting = HostingMeasure()
+      hosting.show(
+        OpeningHost(content: content)
+          .environment(\.artifactStore, screenStore)
+          .environment(\.openArtifact, OpenArtifactAction { opened.append($0) }))
+      let deadline = Date(timeIntervalSinceNow: 5)
+      while opened.isEmpty, Date() < deadline { hosting.spinRunLoop() }
+
+      let request = try #require(opened.first)
+      let file = try #require(InlineArtifactFile(content, memoID: "pin", assetID: "wiring"))
+      #expect(request.asset.ref == file.asset.ref)
+      #expect(screenStore.phase(for: request.asset.ref) == .loaded(file.data))
+    }
+  #endif
+
   @Test("a request for another ref seeds nothing")
   @MainActor
   func openOtherRefSeedsNothing() throws {
     let file = try #require(InlineArtifactFile(AskSamples.releaseNotes, memoID: "ask-1", assetID: "attachment"))
-    let store = ArtifactStore(loader: NoLoader())
+    let store = ArtifactStore(loader: InlineAssetLoader())
     var otherAsset = file.asset
     otherAsset.ref = ReplyAssetRef(memoID: "m", assetID: "x")
     let other = ArtifactViewerRequest(asset: otherAsset, source: "x")
