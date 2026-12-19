@@ -126,6 +126,19 @@ struct ArtifactContentTests {
     #expect(!budget.isLive("b"))
   }
 
+  @Test("A hide that leaves the island shown by another view keeps its place in the order")
+  func budgetHideKeepsPlace() {
+    let budget = ArtifactIslandBudget()
+    let first = UUID()
+    let second = UUID()
+    budget.setVisible("x", true, viewer: first)
+    budget.setVisible("x", true, viewer: second)
+    for id in ["a", "b", "c"] { budget.setVisible(id, true) }
+    budget.setVisible("x", false, viewer: first)
+    #expect(!budget.isLive("x"))
+    #expect(["a", "b", "c"].allSatisfy(budget.isLive))
+  }
+
   @Test("A held island stays on screen whatever its views report")
   func budgetHold() {
     let budget = ArtifactIslandBudget()

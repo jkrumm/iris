@@ -80,7 +80,7 @@ public final class ArtifactIslandBudget {
   private static let anonymous = UUID()
 
   public let maxLive: Int
-  /// On-screen islands, oldest arrival first.
+  /// On-screen islands, ordered by their last report of being on screen (the newest last).
   private var visible: [String] = []
   /// The views that report each island as on screen.
   @ObservationIgnored private var viewers: [String: Set<UUID>] = [:]
@@ -122,6 +122,8 @@ public final class ArtifactIslandBudget {
     viewers[id] = seen.isEmpty ? nil : seen
     if seen.isEmpty, held.contains(id) { return }
     let shown = !seen.isEmpty || held.contains(id)
+    // A hide that leaves the island shown (another view still reports it) changes nothing, not even its place in the order.
+    if shown, !isVisible { return }
     visible.removeAll { $0 == id }
     if shown { visible.append(id) }
   }
