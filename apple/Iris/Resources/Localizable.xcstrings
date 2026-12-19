@@ -2038,12 +2038,12 @@
         }
       }
     },
-    "One word for a round of testing. Every device log record carries it, so one filter finds the whole round." : {
+    "A tag for one round of testing. Every device log record carries it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein Wort für eine Testrunde. Jeder Geräte-Logeintrag trägt es, ein Filter findet also die ganze Runde."
+            "value" : "Ein Kürzel für eine Testrunde. Jeder Geräte-Logeintrag trägt es."
           }
         }
       }
@@ -2118,12 +2118,12 @@
         }
       }
     },
-    "Outbox files that could not be read and recordings no queue entry owned, including any Iris could not move out of the way yet. They are kept, never deleted on their own." : {
+    "Unreadable outbox files and recordings no queue entry owned. Iris keeps them and never deletes them on its own." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warteschlangen-Dateien, die sich nicht lesen ließen, und Aufnahmen ohne zugehörigen Eintrag, auch solche, die Iris noch nicht beiseiteschieben konnte. Sie werden aufbewahrt und nie von selbst gelöscht."
+            "value" : "Unlesbare Warteschlangen-Dateien und Aufnahmen ohne Eintrag. Iris behält sie und löscht sie nie von selbst."
           }
         }
       }
@@ -2856,12 +2856,12 @@
         }
       }
     },
-    "The old outbox file was set aside and kept, but a new outbox could not be opened yet. Iris tries again when you pull to refresh or reopen the app." : {
+    "The old outbox was set aside, but a new one could not open yet. Pull to refresh or reopen the app to try again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die alte Warteschlangen-Datei wurde beiseitegelegt und aufbewahrt, eine neue Warteschlange ließ sich aber noch nicht öffnen. Iris versucht es erneut beim Herunterziehen zum Aktualisieren oder wenn die App neu geöffnet wird."
+            "value" : "Die alte Warteschlange wurde beiseitegelegt, eine neue ließ sich aber noch nicht öffnen. Zum erneuten Versuch herunterziehen oder die App neu öffnen."
           }
         }
       }
@@ -2946,12 +2946,12 @@
         }
       }
     },
-    "The saved outbox cannot be read, so it is set aside. Resetting renames the file and keeps it, recordings included, and opens an empty outbox. Diagnostics can share the old file." : {
+    "The outbox could not be read. Reset sets the file aside, recordings included, and starts an empty one." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die gespeicherte Warteschlange lässt sich nicht lesen und wurde beiseitegelegt. Beim Zurücksetzen wird die Datei samt Aufnahmen umbenannt und aufbewahrt, und eine leere Warteschlange wird geöffnet. Über die Diagnose lässt sich die alte Datei teilen."
+            "value" : "Die Warteschlange ließ sich nicht lesen. Beim Zurücksetzen wird die Datei samt Aufnahmen beiseitegelegt und eine leere angelegt."
           }
         }
       }
@@ -2976,12 +2976,12 @@
         }
       }
     },
-    "The trace id is this id without the dashes. Paste either into the dashboard to find the memo's trace." : {
+    "The trace id is this id without the dashes. Paste either into the dashboard." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Trace-ID ist diese ID ohne Bindestriche. Beide lassen sich im Dashboard einfügen, um den Trace des Memos zu finden."
+            "value" : "Die Trace-ID ist diese ID ohne Bindestriche. Beide lassen sich im Dashboard einfügen."
           }
         }
       }
@@ -3283,12 +3283,12 @@
         }
       }
     },
-    "When on, the reply to a memo you recorded here is read out as soon as it is done, while Iris is open. Play always speaks it on demand." : {
+    "When on, the reply to a memo you recorded here is read out as soon as it is done, while Iris is open." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn aktiv, wird die Antwort auf ein hier aufgenommenes Memo vorgelesen, sobald sie fertig ist und solange Iris geöffnet ist. Mit „Abspielen“ lässt sie sich jederzeit anhören."
+            "value" : "Wenn aktiv, wird die Antwort auf ein hier aufgenommenes Memo vorgelesen, sobald sie fertig ist und solange Iris geöffnet ist."
           }
         }
       }

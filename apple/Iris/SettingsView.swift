@@ -148,7 +148,7 @@ struct SettingsView: View {
       .accessibilityIdentifier("settings.spokenReplies")
     } footer: {
       Text(
-        "When on, the reply to a memo you recorded here is read out as soon as it is done, while Iris is open. Play always speaks it on demand.",
+        "When on, the reply to a memo you recorded here is read out as soon as it is done, while Iris is open.",
         comment: "Settings spoken replies hint")
     }
   }
@@ -214,7 +214,7 @@ struct SettingsView: View {
         notice(
           String(
             localized:
-              "The old outbox file was set aside and kept, but a new outbox could not be opened yet. Iris tries again when you pull to refresh or reopen the app.",
+              "The old outbox was set aside, but a new one could not open yet. Pull to refresh or reopen the app to try again.",
             comment: "Outbox reset left unopened"), id: "settings.outbox.resetunopened")
       }
       if model.discardFailed {
@@ -230,7 +230,7 @@ struct SettingsView: View {
       if model.queueUnreadable {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
           Text(
-            "The saved outbox cannot be read, so it is set aside. Resetting renames the file and keeps it, recordings included, and opens an empty outbox. Diagnostics can share the old file.",
+            "The outbox could not be read. Reset sets the file aside, recordings included, and starts an empty one.",
             comment: "Outbox unreadable"
           )
           .themeFont(.footnote)
@@ -332,7 +332,7 @@ struct SettingsView: View {
         .accessibilityIdentifier("settings.setaside.share")
       } footer: {
         Text(
-          "Outbox files that could not be read and recordings no queue entry owned, including any Iris could not move out of the way yet. They are kept, never deleted on their own.",
+          "Unreadable outbox files and recordings no queue entry owned. Iris keeps them and never deletes them on its own.",
           comment: "Settings set-aside footer")
       }
     }

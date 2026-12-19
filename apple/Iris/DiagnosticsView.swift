@@ -76,7 +76,7 @@ struct DiagnosticsView: View {
           }
         } footer: {
           Text(
-            "The trace id is this id without the dashes. Paste either into the dashboard to find the memo's trace.",
+            "The trace id is this id without the dashes. Paste either into the dashboard.",
             comment: "Diagnostics footer")
         }
 
@@ -89,7 +89,7 @@ struct DiagnosticsView: View {
             .accessibilityIdentifier("diagnostics.runid")
         } footer: {
           Text(
-            "One word for a round of testing. Every device log record carries it, so one filter finds the whole round.",
+            "A tag for one round of testing. Every device log record carries it.",
             comment: "Diagnostics footer")
         }
 
