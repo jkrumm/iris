@@ -197,6 +197,19 @@ describe("POST /v1/posts", () => {
   });
 });
 
+describe("the hour's limit under parallel creates", () => {
+  it("lets exactly the last one through while bodies are still rendering", async () => {
+    const ctx = setup();
+    for (let i = 1; i < MAX_POSTS_PER_WINDOW; i++) await post(ctx, { notify: "quiet" });
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => send(ctx, { body: SHOW, notify: "quiet" })),
+    );
+    expect(results.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([
+      201, 429, 429, 429, 429,
+    ]);
+  });
+});
+
 describe("POST /v1/threads/:id/read", () => {
   it("sets the mark every device shares, and a later post is unread again", async () => {
     const ctx = setup();
@@ -268,6 +281,34 @@ describe("answering a post", () => {
       "assistant",
     ]);
     expect(thread.thread.title).toBe("Costs.");
+  });
+
+  it("does not repeat the posts to an answer queued behind one whose reply is not committed yet", async () => {
+    const ctx = setup();
+    const sent = await post(ctx, { conversation: "usage" });
+    const answers = ["First.", "Second."].map(
+      (text) =>
+        ctx.store.createTextMemo({
+          id: crypto.randomUUID(),
+          mode: "hermes",
+          device: "iphone",
+          startedAt: START,
+          text,
+          threadId: sent.conversationId,
+        }).memo,
+    );
+    const hermes = fakeDestination({ sessionPerMemo: true });
+    const { act } = createStepHandlers({
+      store: ctx.store,
+      audio: fakeAudio(),
+      destination: hermes,
+      notifier: fakeNotifier(),
+    });
+    // Neither reply is committed: the handler only returns its patch.
+    for (const memo of answers) await act?.({ memo, whileWaiting: (wait) => wait });
+
+    expect(hermes.calls.map((c) => c.preface !== undefined)).toEqual([true, false]);
+    expect(hermes.calls.map((c) => c.openSession)).toEqual([true, undefined]);
   });
 
   it("deletes and restores a posted conversation as one", async () => {

@@ -17,7 +17,8 @@ export interface PostStore {
   /** The posts `caller` made at or after `since` (ISO) that are still stored. */
   countSince(params: { caller: string; since: string }): number;
   /**
-   * One transaction: the thread (the standing one of `caller` and `conversation`, else a new one titled `headline`), the memo,
+   * One transaction, refused with `rate_limited` when the caller already has `limit.max` posts since `limit.since` (checked
+   * here too: rendering a body takes long enough for parallel creates to pass an earlier count): the thread (the standing one of `caller` and `conversation`, else a new one titled `headline`), the memo,
    * the post row and the reply assets of `staged`. A `key` already used writes nothing and answers that post.
    */
   create(params: {
@@ -32,6 +33,7 @@ export interface PostStore {
     headline: string;
     sentence: string;
     staged: StagedReplyAssets | undefined;
+    limit: { since: string; max: number };
   }): { post: PostRef; hash: string; created: boolean };
   /** Marks every post of the thread read; false when nothing was unread. */
   markRead(threadId: string): boolean;

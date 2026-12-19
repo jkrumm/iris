@@ -56,6 +56,13 @@ export const postHash = (input: PostInput): string =>
     .update(JSON.stringify([input.from, input.title, input.body, input.conversation, input.notify]))
     .digest("hex");
 
+/** The refusal of a post past the hour's limit. */
+export const rateLimited = () =>
+  new MemoError(
+    "rate_limited",
+    `at most ${MAX_POSTS_PER_WINDOW} posts an hour per token: send later or fewer`,
+  );
+
 /**
  * The plain texts of a post: `headline` (its title, else the body's first line; what titles a new conversation), `sentence` (the
  * body's first sentence) and the push's `title` and `body`. Fences and tables are one-line summaries, as when read aloud.
@@ -113,11 +120,17 @@ export function postsPreface(posts: readonly PriorPost[]): string {
  * (those since the newest earlier answered turn, all of them before the first), and whether the session may not exist yet
  * (a conversation with posts in which no other turn was ever answered).
  */
-export function turnContext(params: { memoId: string; turns: readonly Memo[] }) {
-  const { memoId, turns } = params;
+export function turnContext(params: {
+  memoId: string;
+  turns: readonly Memo[];
+  /** Turns Hermes has answered whose reply is not committed yet: the next one queues behind them, not behind the commit. */
+  delivered?: ReadonlySet<string>;
+}) {
+  const { memoId, turns, delivered } = params;
   const at = turns.findIndex((turn) => turn.id === memoId);
   const earlier = turns.slice(0, at === -1 ? turns.length : at);
-  const answered = (turn: Memo) => turn.from === null && turn.replyText !== null;
+  const answered = (turn: Memo) =>
+    turn.from === null && (turn.replyText !== null || delivered?.has(turn.id) === true);
   const since = earlier.findLastIndex(answered) + 1;
   return {
     posts: earlier.slice(since).filter((turn) => turn.from !== null),

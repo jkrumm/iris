@@ -12,6 +12,7 @@ import {
   POST_WINDOW_MS,
   postHash,
   postTexts,
+  rateLimited,
   type PostInput,
 } from "./post.js";
 import type { PostRef, PostStore } from "./store.js";
@@ -92,12 +93,8 @@ export function createPostService(deps: {
         return { post: existing.post, created: false };
       }
       const since = new Date(clock.now().getTime() - POST_WINDOW_MS).toISOString();
-      if (store.countSince({ caller, since }) >= MAX_POSTS_PER_WINDOW) {
-        throw new MemoError(
-          "rate_limited",
-          `at most ${MAX_POSTS_PER_WINDOW} posts an hour per token: send later or fewer`,
-        );
-      }
+      // Before the body is rendered; `store.create` checks again in its transaction.
+      if (store.countSince({ caller, since }) >= MAX_POSTS_PER_WINDOW) throw rateLimited();
       const id = newId();
       const staged = await replyAssets?.prepare({ memoId: id, replyText: input.body });
       const { headline, sentence } = postTexts(input);
@@ -115,6 +112,7 @@ export function createPostService(deps: {
           headline,
           sentence,
           staged,
+          limit: { since, max: MAX_POSTS_PER_WINDOW },
         });
       } catch (err) {
         staged?.onSettled("discarded");

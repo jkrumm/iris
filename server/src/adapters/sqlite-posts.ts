@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { rateLimited } from "../post/post.js";
 import type { PostRef, PostStore } from "../post/store.js";
 import type { Clock } from "../ports/clock.js";
 import {
@@ -33,11 +34,19 @@ export function createSqlitePostStore({ db, clock }: { db: Database; clock: Cloc
     return { post, hash: row.hash };
   };
 
+  const countSince = ({ caller, since }: { caller: string; since: string }) =>
+    db
+      .query<{ n: number }, [string, string]>(
+        "SELECT count(*) AS n FROM posts WHERE caller = ? AND created_at >= ?",
+      )
+      .get(caller, since)?.n ?? 0;
+
   const create = db.transaction((params: Parameters<PostStore["create"]>[0]) => {
     const { id, caller, key, hash, from, quiet, conversation, body, headline, sentence, staged } =
       params;
     const existing = key === null ? null : findByKey({ caller, key });
     if (existing) return { ...existing, created: false };
+    if (countSince({ caller, since: params.limit.since }) >= params.limit.max) throw rateLimited();
     const at = clock.now().toISOString();
     const standing =
       conversation === null
@@ -90,14 +99,7 @@ export function createSqlitePostStore({ db, clock }: { db: Database; clock: Cloc
     findByKey,
     create,
 
-    countSince({ caller, since }) {
-      const row = db
-        .query<{ n: number }, [string, string]>(
-          "SELECT count(*) AS n FROM posts WHERE caller = ? AND created_at >= ?",
-        )
-        .get(caller, since);
-      return row?.n ?? 0;
-    },
+    countSince,
 
     markRead(threadId) {
       const result = db

@@ -101,6 +101,8 @@ export function createStepHandlers(deps: {
   // to `THREAD_WAIT_MS`; past that it fails and names the turn ahead (`POST /retry` re-queues it). The wait gives up the
   // runner's `driveAll` slot (`whileWaiting`), so a parked waiter never keeps an unrelated memo from starting.
   const inThread = createKeyedQueue({ maxWaitMs: THREAD_WAIT_MS });
+  // The answering turns Hermes has had since this start: the queue lets the next one in before this one's reply is committed.
+  const delivered = new Set<string>();
   const handlers: Partial<Record<HandlerStep, StepHandler>> = {};
 
   if (transcriber) {
@@ -144,7 +146,9 @@ export function createStepHandlers(deps: {
       const threadId = continuedThread(memo);
       // Read inside the thread's queue (below), so an answer queued behind another does not repeat what that one carried.
       const conversation = () =>
-        threadId ? turnContext({ memoId: memo.id, turns: store.listThreadMemos(threadId) }) : null;
+        threadId
+          ? turnContext({ memoId: memo.id, turns: store.listThreadMemos(threadId), delivered })
+          : null;
       // The turn starts when delivery does (not while queued behind the thread) and ends with the handler, so a client
       // connecting during asset rendering still sees the partial.
       let turn: ReturnType<ReplyProgress["begin"]> | undefined;
@@ -169,7 +173,7 @@ export function createStepHandlers(deps: {
         // A session still to be opened runs on whatever this turn names: there is nothing to switch.
         const switchModel =
           !context?.openSession && Boolean(threadId && asked) && running?.id !== asked?.id;
-        const delivered = await destination.deliver({
+        const answer = await destination.deliver({
           memoId: memo.id,
           transcript,
           mode: memo.mode,
@@ -181,8 +185,9 @@ export function createStepHandlers(deps: {
           ...(pictures.length > 0 && { images: pictures }),
           ...(current && { onProgress: (p: DeliveryProgress) => current.onProgress(p) }),
         });
-        current?.finish(delivered.replyText);
-        return delivered;
+        current?.finish(answer.replyText);
+        if (threadId) delivered.add(memo.id);
+        return answer;
       };
       try {
         // A memo that opens its session queues under its own id, the id its session is named after: a retry of it from `act`
