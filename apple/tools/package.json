@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "devDependencies": {
-    "basalt-ui": "3.35.0"
+    "basalt-ui": "3.36.0"
   },
   "dependencies": {
     "@resvg/resvg-js": "2.6.2"
