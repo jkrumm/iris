@@ -1,0 +1,3 @@
+kind: Fixed
+body: Scrolling over a chart, table or document in a conversation scrolls the conversation on the Mac again instead of stopping at the artifact.
+time: 2026-12-19T20:24:19.243571+01:00

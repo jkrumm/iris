@@ -158,11 +158,25 @@ struct ArtifactIslandView: View {
         island.scrollContentHeight = height
       }
       .scrollDisabled(fixedHeight)
+      .modifier(InlineScrollPassthrough(isInline: fixedHeight))
       .frame(height: fixedHeight ? island.height : nil)
       .clipShape(isFramed ? shape : RoundedRectangle(cornerRadius: 0))
       .overlay {
         if isFramed { shape.strokeBorder(Theme.Surface.border, lineWidth: 0.5).allowsHitTesting(false) }
       }
+  }
+}
+
+/// An inline island has nothing to scroll: the Mac hands its vertical wheel and trackpad scrolling to the conversation.
+private struct InlineScrollPassthrough: ViewModifier {
+  let isInline: Bool
+
+  func body(content: Content) -> some View {
+    if isInline {
+      content.artifactScrollPassthrough()
+    } else {
+      content
+    }
   }
 }
 
