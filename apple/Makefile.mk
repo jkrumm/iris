@@ -78,9 +78,12 @@ _check-apple:
 	$(XCB_RETRY) $(XCB) -scheme IrisMac -destination 'platform=macOS' $(XCB_TEST) test
 	$(if $(CI),bun scripts/mac-shot-check.ts $(DD)/Build/Products/Debug/IrisMac.app)
 
+# The references are English renders (a hosted runner's language); `String(localized:)` and `.formatted` follow the process language, so pin it: a mini whose simulator inherits a German host rendered the share sheet and the topic suggestion in German.
+SNAPSHOT_LOCALE := -testLanguage en -testRegion US
+
 .PHONY: snapshots
 snapshots: ## IrisUI snapshot tests on the pinned simulator, in the app build's derived data so Textual compiles once (RECORD=1 re-records the references)
-	@$(APPLE_SIM) sh -c 'cd $(APPLE_DIR)/Packages/IrisUI && TEST_RUNNER_RECORD=$(RECORD) $(XCB_RETRY) $(XCB_NICE) xcodebuild test -scheme IrisUI -destination "$(SIM_DEST)" -derivedDataPath $(DD) -jobs $(SWIFT_JOBS) $(XCB_CAP) $(XCB_TEST)'
+	@$(APPLE_SIM) sh -c 'cd $(APPLE_DIR)/Packages/IrisUI && TEST_RUNNER_RECORD=$(RECORD) $(XCB_RETRY) $(XCB_NICE) xcodebuild test -scheme IrisUI -destination "$(SIM_DEST)" -derivedDataPath $(DD) -jobs $(SWIFT_JOBS) $(XCB_CAP) $(XCB_TEST) $(SNAPSHOT_LOCALE)'
 
 .PHONY: uitest
 uitest: generate ## XCUITest flows on the pinned simulator (-IrisFakeCapture); ONLY="<Class>[/<test>] ..." runs those (UNIT=1 adds IrisTests); the full suite is CI's: refused locally
