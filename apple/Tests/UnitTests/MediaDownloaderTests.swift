@@ -233,7 +233,7 @@ struct MediaDownloaderTests {
     let downloader = downloader()
     let wanted = try request(reusable: true)
     async let file = downloader.localURL(for: wanted)
-    while MediaStub.requests(host: host).isEmpty { await Task.yield() }
+    await waitForCondition { !MediaStub.requests(host: host).isEmpty }
     downloader.evict(memoID: "m1")
     _ = try? await file
     await downloader.evictAndWait(memoID: "never")
@@ -253,10 +253,10 @@ struct MediaDownloaderTests {
 
     // The first ask stands still after its snapshot; the eviction runs and finishes; then its flight starts.
     async let first = try? downloader.localURL(for: wanted)
-    while !(await gate.hasReached) { await Task.yield() }
+    await waitForCondition { await gate.hasReached }
     await downloader.evictAndWait(memoID: "m1")
     await gate.open()
-    while MediaStub.requests(host: host).isEmpty { await Task.yield() }
+    await waitForCondition { !MediaStub.requests(host: host).isEmpty }
 
     // An ask made after the eviction must not wait on (and fail with) the doomed flight.
     let second = try await downloader.localURL(for: wanted)
@@ -272,7 +272,7 @@ struct MediaDownloaderTests {
     let downloader = downloader()
     let wanted = try request(reusable: true)
     let download = Task { try await downloader.localURL(for: wanted) }
-    while MediaStub.requests(host: host).isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    await waitForCondition { !MediaStub.requests(host: host).isEmpty }
 
     await downloader.evictAndWait(memoID: "m1")
     await #expect(throws: (any Error).self) { try await download.value }

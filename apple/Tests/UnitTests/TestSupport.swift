@@ -42,6 +42,23 @@ func waitUntilHeld(_ gate: FakeAPIClient.Gate, seconds: Double = 10, sourceLocat
   return arrived
 }
 
+/// Waits for what another task does, but never forever, and fails the test after `seconds`. A bare
+/// `while … { await Task.yield() }` neither ends nor honours cancellation: a `.timeLimit` then records its issue and the
+/// test still never finishes, so the run stays silent until CI kills it. This sleeps between looks and stops when cancelled.
+@discardableResult
+func waitForCondition(
+  seconds: Double = 60, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () async -> Bool
+) async -> Bool {
+  let deadline = ContinuousClock.now + .seconds(seconds)
+  while !Task.isCancelled, ContinuousClock.now < deadline {
+    if await condition() { return true }
+    try? await Task.sleep(for: .milliseconds(10))
+  }
+  let held = await condition()
+  if !held { Issue.record("the condition did not hold within \(seconds) s", sourceLocation: sourceLocation) }
+  return held
+}
+
 /// The app's capture stack on fakes: the real uploader over a `FakeAPIClient`, a fake recorder and a manual clock, so a
 /// test moves retry timers by hand. Segment files live in a temporary directory of their own.
 @MainActor

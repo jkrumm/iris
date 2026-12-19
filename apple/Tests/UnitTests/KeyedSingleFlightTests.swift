@@ -14,7 +14,7 @@ struct KeyedSingleFlightTests {
       runs.withLock { $0 += 1 }
       try? await Task.sleep(for: .milliseconds(100))
     }
-    while runs.withLock({ $0 }) == 0 { await Task.yield() }
+    await waitForCondition { runs.withLock { $0 } > 0 }
     await flight.run(key: "a") { runs.withLock { $0 += 1 } }
     await first
     #expect(runs.withLock { $0 } == 1)
@@ -30,7 +30,7 @@ struct KeyedSingleFlightTests {
       // Stalled until cancelled, as a lookup to a server that no longer answers.
       do { try await Task.sleep(for: .seconds(60)) } catch { cancelled.withLock { $0 = true } }
     }
-    while !started.withLock({ $0 }) { await Task.yield() }
+    await waitForCondition { started.withLock { $0 } }
     let ran = Mutex(false)
     await flight.run(key: "new") { ran.withLock { $0 = true } }
     await old

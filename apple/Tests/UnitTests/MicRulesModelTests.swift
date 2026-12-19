@@ -97,7 +97,7 @@ struct MicRulesModelTests {
 
     await gate.arm()
     let older = Task { await model.pick(FakeRouteManager.builtInMic.uid) }
-    while !(await gate.isHeld) { await Task.yield() }
+    await waitForCondition { await gate.isHeld }
     await model.pick(FakeRouteManager.headsetMic.uid)
     await gate.release()
     await older.value
@@ -133,7 +133,7 @@ struct MicRulesModelTests {
 
     await gate.arm()
     let pick = Task { await model.pick(FakeRouteManager.builtInMic.uid) }
-    while !(await gate.isHeld) { await Task.yield() }
+    await waitForCondition { await gate.isHeld }
     await model.load()  // started after the pick, finishes before it saves
     #expect(model.selection == nil)
     await gate.release()
