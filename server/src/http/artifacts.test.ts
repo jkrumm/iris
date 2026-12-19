@@ -92,6 +92,7 @@ type ArtifactPage = {
     kind: string;
     format: string | null;
     title: string | null;
+    threadTitle: string | null;
   }[];
   nextCursor: string | null;
 };
@@ -171,6 +172,17 @@ describe("the artifact list", () => {
     expect([plan?.title, plan?.format]).toEqual(["Wochenplan", "html"]);
     await call(h.app, { method: "DELETE", path: "/v1/memos/" + older });
     expect((await list("")).body.items.map((a) => a.memoId)).toEqual([newer]);
+  });
+
+  it("names the conversation of each artifact: its thread's title, null without a thread", async () => {
+    const { h, list, older, newer } = await library();
+    expect(h.store.startTranscriptThread({ id: older, title: "Wochenmarkt" })).toBe(true);
+    const items = (await list("")).body.items;
+    expect(items.filter((a) => a.memoId === older).map((a) => a.threadTitle)).toEqual([
+      "Wochenmarkt",
+      "Wochenmarkt",
+    ]);
+    expect(items.find((a) => a.memoId === newer)?.threadTitle).toBeNull();
   });
 
   it("answers 400 to a malformed cursor", async () => {

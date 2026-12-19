@@ -3153,16 +3153,6 @@
         }
       }
     },
-    "Untitled" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ohne Titel"
-          }
-        }
-      }
-    },
     "Upload" : {
       "localizations" : {
         "de" : {

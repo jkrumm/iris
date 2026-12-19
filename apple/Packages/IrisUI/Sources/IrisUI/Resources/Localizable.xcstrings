@@ -939,6 +939,23 @@
         }
       }
     },
+    "Opens the artifact" : {
+      "comment" : "VoiceOver hint of an artifact preview",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet das Artefakt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the artifact"
+          }
+        }
+      }
+    },
     "Opens the diagram full screen" : {
       "comment" : "VoiceOver hint",
       "localizations" : {
@@ -952,23 +969,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens the diagram full screen"
-          }
-        }
-      }
-    },
-    "Opens the document" : {
-      "comment" : "VoiceOver hint of a document card",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffnet das Dokument"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opens the document"
           }
         }
       }
@@ -1694,6 +1694,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bereits auf einem anderen Gerät beantwortet"
+          }
+        }
+      }
+    },
+    "Artifact" : {
+      "comment" : "Title of an untitled chart or table artifact",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artefakt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artifact"
           }
         }
       }

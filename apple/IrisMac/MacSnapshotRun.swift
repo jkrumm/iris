@@ -46,6 +46,8 @@
     let updateEngine: ScriptedUpdateEngine?
     /// The sample memos the main window is shown on: one with a reply, a chat thread.
     let replyMemoID: String
+    /// The demo conversation of previews (a table of twelve rows, three artifacts, a board): its post with the three artifacts.
+    let previewsMemoID: String?
     let threadMemoID = SampleData.chatFollowUpID
     /// The sample memo with the most in its Details (six steps, an optional one failed for good), and one failed with a Retry.
     static let longestDetailsMemoID = "4e8a2c7d-91b3-4f06-8d5a-3b7e1c9f2a60"
@@ -68,6 +70,7 @@
       self.updateEngine = updateEngine
       let demoMemo = DemoConnection.memoID(arguments: arguments)
       self.replyMemoID = demoIndex == nil ? replyMemoID : demoMemo ?? replyMemoID
+      previewsMemoID = demoIndex == nil ? nil : DemoConnection.previewsMemoID(arguments: arguments)
     }
 
     func run() async {
@@ -171,7 +174,30 @@
       await root.loadAgents()
       root.scope = .agents
       await writeAgentsPane(as: "window-agents")
+      await writePreviews()
       finish()
+    }
+
+    /// The conversation of previews and the artifact list in a grid, light and dark: the cards the owner sees, not the sample's.
+    private func writePreviews() async {
+      guard let previewsMemoID else {
+        problems.add("window-previews: the run was not given the conversation of previews")
+        return
+      }
+      let player = MacAudioPlayer()
+      let model = root.detailModel(for: previewsMemoID)
+      await writeHosted(as: "window-previews", size: NSSize(width: 760, height: Theme.Spacing.windowHeight)) {
+        MacMemoDetailPane(root: root, model: model, player: player)
+          .environment(\.replyImageStore, root.replyImages)
+          .environment(\.artifactStore, root.artifacts)
+      }
+      let gallery = root.makeGallery()
+      await gallery.load()
+      await writeHosted(as: "window-gallery", size: NSSize(width: 1000, height: Theme.Spacing.windowHeight)) {
+        MacArtifactGallery(model: gallery, makeViewer: root.viewerRequest(for:))
+          .environment(\.artifactStore, root.artifacts)
+          .environment(\.artifactIslandBudget, ArtifactIslandBudget(maxLive: 10))
+      }
     }
 
     /// The popover's content in a window of ours, light and dark. The panel window keeps the first appearance it was drawn in (a later

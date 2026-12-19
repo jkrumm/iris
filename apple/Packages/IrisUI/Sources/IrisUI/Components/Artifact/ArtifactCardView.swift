@@ -1,9 +1,8 @@
 import CoreGraphics
 import SwiftUI
 
-/// An artifact fence of a reply, inline. A show spec is one island at its content height; a document is a titled card (title,
-/// format, size) that opens the viewer. A fence the server stored nothing for is code; a file that fails to load or that the
-/// renderer refuses is code with a retry.
+/// An artifact fence of a reply, inline: a preview card (`ArtifactPreviewCard`: title, content clipped to a preview, one tap opens
+/// the viewer). A fence the server stored nothing for is code.
 struct ArtifactBlockView: View {
   let kind: ArtifactBlock.Kind
   let source: String
@@ -12,34 +11,26 @@ struct ArtifactBlockView: View {
 
   var body: some View {
     if let asset {
-      switch kind {
-      case .show: IslandArtifactCard(asset: asset, source: source, textRole: textRole)
-      case .doc: DocumentArtifactCard(asset: asset, source: source)
-      }
+      ArtifactPreviewCard(asset: asset, source: source, textRole: textRole)
     } else {
       MarkdownBlockView(text: source, textRole: textRole)
     }
   }
 }
 
-/// An artifact inline as one island (a show spec, or a pin's document): live while it is on screen and within the conversation's
-/// budget, else the snapshot it left.
+/// A pin's content inline as one island with no frame of its own (the pin's card is the frame, its header opens the viewer): live
+/// while it is on screen and within the conversation's budget, else the snapshot it left. A failed or refused file is its fence as
+/// code with a retry.
 struct IslandArtifactCard: View {
   let asset: ArtifactAsset
   let source: String
   let textRole: Theme.TextRole
-  /// A reply's island has its own frame and the corner button that opens the viewer; a pin's sits in the pin's card, which
-  /// has both (`false`).
-  var isFramed = true
   @Environment(\.artifactStore) private var store
   @Environment(\.artifactIslandBudget) private var budget
   @Environment(\.colorScheme) private var colorScheme
   @State private var isRefused = false
-  /// This view's own reports to the budget (a rebuilt card is a new view with a new one).
-  @State private var viewer = UUID()
 
   private var islandID: String { "\(asset.ref.memoID)/\(asset.ref.assetID)" }
-  private var snapshotID: String { "\(islandID)/\(colorScheme == .dark ? "dark" : "light")" }
 
   var body: some View {
     content
@@ -56,55 +47,12 @@ struct IslandArtifactCard: View {
       ArtifactFallbackView(source: source, textRole: textRole) { retry() }
     case .loaded(let data):
       if !isRefused, let artifact = ArtifactContent(asset: asset, data: data, scheme: colorScheme) {
-        island(artifact)
+        ArtifactIslandContent(asset: asset, artifact: artifact, isRefused: $isRefused)
+          .accessibilityElement(children: .contain)
+          .accessibilityIdentifier("artifact.card.show")
       } else {
         ArtifactFallbackView(source: source, textRole: textRole) { retry() }
       }
-    }
-  }
-
-  /// The shown/not-shown tracking sits on a container that stays when the island and its stand-in trade places, never on the
-  /// view the swap replaces.
-  private func island(_ artifact: ArtifactContent) -> some View {
-    ZStack(alignment: .top) {
-      if budget?.isLive(islandID) ?? true {
-        ArtifactWebView(
-          entry: artifact.entry, payloadJSON: artifact.payloadJSON ?? "null", id: islandID, allowsFullscreen: false,
-          bare: !isFramed, onRefused: { isRefused = true },
-          onSnapshot: { [snapshotID] image in budget?.store(image, for: snapshotID) })
-      } else {
-        standIn
-      }
-    }
-    .overlay(alignment: .topTrailing) {
-      if isFramed { ArtifactOpenButton(request: ArtifactViewerRequest(asset: asset, source: source)) }
-    }
-    // Appearing counts as shown (a host without a scroll view never reports scroll visibility); the scroll view corrects it.
-    .onAppear { budget?.setVisible(islandID, true, viewer: viewer, from: "appear:") }
-    .onScrollVisibilityChange(threshold: 0.01) { budget?.setVisible(islandID, $0, viewer: viewer, from: "scroll:") }
-    .onDisappear { budget?.setVisible(islandID, false, viewer: viewer, from: "disappear:") }
-    .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("artifact.card.show")
-  }
-
-  /// The snapshot of the island at its last height, or an empty frame of that height until there is one.
-  @ViewBuilder private var standIn: some View {
-    let height = ArtifactHeightCache.height(for: islandID) ?? ArtifactIsland.placeholderHeight
-    let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
-    if let image = budget?.snapshot(for: snapshotID) {
-      Image(decorative: image, scale: 1)
-        .resizable()
-        .scaledToFit()
-        .frame(maxWidth: .infinity, alignment: .top)
-        .frame(height: height, alignment: .top)
-        .clipShape(isFramed ? shape : RoundedRectangle(cornerRadius: 0))
-        .overlay { if isFramed { shape.strokeBorder(Theme.Surface.border, lineWidth: 0.5) } }
-        .accessibilityIdentifier("artifact.snapshot")
-    } else if isFramed {
-      shape.strokeBorder(Theme.Surface.border, lineWidth: 0.5)
-        .frame(height: height)
-    } else {
-      Color.clear.frame(height: height)
     }
   }
 
@@ -114,51 +62,54 @@ struct IslandArtifactCard: View {
   }
 }
 
-/// A document inline: its title, format and size; a tap opens the viewer.
-private struct DocumentArtifactCard: View {
+/// The live island of a loaded artifact with no frame: its web view while the conversation's budget lets it hold one, else the
+/// snapshot it left (or an empty space of its last height). `onHeight` hears the page's measured height.
+///
+/// The shown/not-shown tracking sits on a container that stays when the island and its stand-in trade places, never on the view the
+/// swap replaces.
+struct ArtifactIslandContent: View {
   let asset: ArtifactAsset
-  let source: String
-  @State private var presented: ArtifactViewerRequest?
-  @Environment(\.openArtifact) private var openArtifact
+  let artifact: ArtifactContent
+  @Binding var isRefused: Bool
+  var onHeight: (CGFloat) -> Void = { _ in }
+  @Environment(\.artifactIslandBudget) private var budget
+  @Environment(\.colorScheme) private var colorScheme
+  /// This view's own reports to the budget (a rebuilt card is a new view with a new one).
+  @State private var viewer = UUID()
+
+  private var islandID: String { "\(asset.ref.memoID)/\(asset.ref.assetID)" }
+  private var snapshotID: String { "\(islandID)/\(colorScheme == .dark ? "dark" : "light")" }
 
   var body: some View {
-    Button {
-      let request = ArtifactViewerRequest(asset: asset, source: source)
-      if let openArtifact { openArtifact(request) } else { presented = request }
-    } label: {
-      HStack(spacing: Theme.Spacing.md) {
-        Image(systemName: asset.format == .html ? "chevron.left.forwardslash.chevron.right" : "doc.richtext")
-          .themeFont(.body)
-          .foregroundStyle(Theme.Ink.muted)
-          .accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
-          Group {
-            if let title = asset.title {
-              Text(verbatim: title)
-            } else {
-              Text("Document", bundle: #bundle, comment: "Title of an untitled document artifact in a reply")
-            }
-          }
-          .themeFont(.subheadline)
-          .foregroundStyle(Theme.Ink.primary)
-          .lineLimit(2)
-          Text(verbatim: ArtifactLabels.detail(for: asset))
-            .themeFont(.caption)
-            .foregroundStyle(Theme.Ink.muted)
-        }
-        Spacer(minLength: 0)
-        Image(systemName: "chevron.right")
-          .themeFont(.caption)
-          .foregroundStyle(Theme.Ink.faint)
-          .accessibilityHidden(true)
+    ZStack(alignment: .top) {
+      if budget?.isLive(islandID) ?? true {
+        ArtifactWebView(
+          entry: artifact.entry, payloadJSON: artifact.payloadJSON ?? "null", id: islandID, allowsFullscreen: false,
+          bare: true, onHeight: onHeight, onRefused: { isRefused = true },
+          onSnapshot: { [snapshotID] image in budget?.store(image, for: snapshotID) })
+      } else {
+        standIn
       }
-      .detailCard()
-      .contentShape(.rect)
     }
-    .buttonStyle(.plain)
-    .accessibilityHint(Text("Opens the document", bundle: #bundle, comment: "VoiceOver hint of a document card"))
-    .accessibilityIdentifier("artifact.card.doc")
-    .modifier(ArtifactViewerPresentation(presented: $presented))
+    // Appearing counts as shown (a host without a scroll view never reports scroll visibility); the scroll view corrects it.
+    .onAppear { budget?.setVisible(islandID, true, viewer: viewer, from: "appear:") }
+    .onScrollVisibilityChange(threshold: 0.01) { budget?.setVisible(islandID, $0, viewer: viewer, from: "scroll:") }
+    .onDisappear { budget?.setVisible(islandID, false, viewer: viewer, from: "disappear:") }
+  }
+
+  /// The snapshot of the island at its last height, or an empty space of that height until there is one.
+  @ViewBuilder private var standIn: some View {
+    let height = ArtifactHeightCache.height(for: islandID) ?? ArtifactIsland.placeholderHeight
+    if let image = budget?.snapshot(for: snapshotID) {
+      Image(decorative: image, scale: 1)
+        .resizable()
+        .scaledToFit()
+        .frame(maxWidth: .infinity, alignment: .top)
+        .frame(height: height, alignment: .top)
+        .accessibilityIdentifier("artifact.snapshot")
+    } else {
+      Color.clear.frame(height: height)
+    }
   }
 }
 
@@ -171,34 +122,21 @@ enum ArtifactLabels {
       case (.doc, .html): "HTML"
       case (.doc, _): "Markdown"
       }
+    guard asset.bytes > 0 else { return format }
     return "\(format) · \(Int64(asset.bytes).formatted(.byteCount(style: .file)))"
   }
-}
 
-/// The corner button of an inline island: opens the artifact in the viewer.
-private struct ArtifactOpenButton: View {
-  let request: ArtifactViewerRequest
-  @State private var presented: ArtifactViewerRequest?
-  @Environment(\.openArtifact) private var openArtifact
-
-  var body: some View {
-    Button {
-      if let openArtifact { openArtifact(request) } else { presented = request }
-    } label: {
-      Image(systemName: "arrow.up.left.and.arrow.down.right")
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(Theme.Ink.muted)
-        .padding(Theme.Spacing.snug)
-        .background(Theme.Surface.panel.opacity(0.85), in: Circle())
+  /// The artifact's own title, else a name for its kind.
+  static func title(for asset: ArtifactAsset) -> String {
+    if let title = asset.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { return title }
+    switch asset.kind {
+    case .show:
+      return String(
+        localized: "Artifact", bundle: #bundle, comment: "Title of an untitled chart or table artifact")
+    case .doc:
+      return String(
+        localized: "Document", bundle: #bundle, comment: "Title of an untitled document artifact in a reply")
     }
-    .buttonStyle(.plain)
-    .padding(Theme.Spacing.snug)
-    .accessibilityLabel(
-      Text("Show full screen", bundle: #bundle, comment: "Button on an inline artifact: opens it full screen")
-    )
-    .help(Text("Show full screen", bundle: #bundle, comment: "Button on an inline artifact: opens it full screen"))
-    .accessibilityIdentifier("artifact.open")
-    .modifier(ArtifactViewerPresentation(presented: $presented))
   }
 }
 

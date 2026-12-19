@@ -4,11 +4,16 @@ import IrisUI
 extension ArtifactItem {
   /// The symbol a list row shows for the artifact's kind and format.
   var symbolName: String {
-    switch (kind, format) {
-    case (.show, _): "chart.bar"
-    case (.doc, .html): "chevron.left.forwardslash.chevron.right"
-    case (.doc, _): "doc.richtext"
-    }
+    ArtifactGlyph.symbolName(show: kind == .show, isHTML: format == .html)
+  }
+}
+
+extension ArtifactItem {
+  /// The record a preview card of the list needs. The list carries no file size and no fence index, and a card shows neither.
+  var previewAsset: ArtifactAsset {
+    ArtifactAsset(
+      ref: ReplyAssetRef(memoID: memoId, assetID: assetId), kind: kind == .show ? .show : .doc, index: 0, title: title,
+      format: format.map { $0 == .html ? .html : .markdown }, bytes: 0)
   }
 }
 

@@ -35,6 +35,7 @@ import {
   seedMemo,
   seedPins,
   seedPictures,
+  seedPreviews,
   seedTopics,
   type AppShot,
   type AppsManifest,
@@ -66,16 +67,17 @@ const START_STALL_MS = 8 * 60_000;
 const TAIL_LINES = 40;
 
 interface IosRun {
-  test: "testWalk" | "testEmpty" | "testPictures" | "testTopics";
+  test: "testWalk" | "testEmpty" | "testPictures" | "testTopics" | "testPreviews";
   config: "de-light" | "de-dark" | "de-large";
   /** What the server holds before the app starts. */
-  seed: "agents" | "pictures" | "topics" | "none";
+  seed: "agents" | "pictures" | "topics" | "previews" | "none";
   /** The steps the test attaches when it passes. */
   steps: string[];
 }
 
 const WALK = ["agents-open", "pins", "answered", "outcome", "report"];
 const PICTURE_STEPS = ["verlauf", "pictures", "details"];
+const PREVIEW_STEPS = ["previews-thread", "previews-row", "previews-clipped", "previews-gallery"];
 
 export const IOS_RUNS: IosRun[] = [
   { test: "testWalk", config: "de-light", seed: "agents", steps: WALK },
@@ -86,6 +88,8 @@ export const IOS_RUNS: IosRun[] = [
   { test: "testPictures", config: "de-dark", seed: "pictures", steps: PICTURE_STEPS },
   { test: "testTopics", config: "de-light", seed: "topics", steps: ["topics-chips", "topic-open"] },
   { test: "testTopics", config: "de-dark", seed: "topics", steps: ["topics-chips", "topic-open"] },
+  { test: "testPreviews", config: "de-light", seed: "previews", steps: PREVIEW_STEPS },
+  { test: "testPreviews", config: "de-dark", seed: "previews", steps: PREVIEW_STEPS },
 ];
 
 export const MAC_PICTURES = [
@@ -107,6 +111,10 @@ export const MAC_PICTURES = [
   { name: "window-library-archive-dark", step: "window-library-archive", config: "dark" },
   { name: "window-filter", step: "window-filter", config: "light" },
   { name: "window-filter-dark", step: "window-filter", config: "dark" },
+  { name: "window-previews", step: "window-previews", config: "light" },
+  { name: "window-previews-dark", step: "window-previews", config: "dark" },
+  { name: "window-gallery", step: "window-gallery", config: "light" },
+  { name: "window-gallery-dark", step: "window-gallery", config: "dark" },
 ] as const;
 
 interface Options {
@@ -389,6 +397,7 @@ async function startScene(
       }
       if (iosRun.seed === "pictures") await seedPictures(demo.clients);
       if (iosRun.seed === "topics") await seedTopics(demo.clients);
+      if (iosRun.seed === "previews") await seedPreviews(demo.clients);
       const name = `${iosRun.test}-${iosRun.config}`;
       const bundle = join(options.out, "xcresult", `${name}.xcresult`);
       await rm(bundle, { recursive: true, force: true });
@@ -514,6 +523,7 @@ async function runMac(options: Options, collected: Collected) {
       const memoId = await seedMemo(demo.clients);
       await seedPins(demo.clients);
       await seedMacLibrary(demo.clients, memoId);
+      const previewsMemoId = await seedPreviews(demo.clients);
       process.stdout.write(`demo-apps: ${label} against ${demo.base}\n`);
       const result = await run(
         [
@@ -524,6 +534,8 @@ async function runMac(options: Options, collected: Collected) {
           demo.tokens.phone,
           "-IrisDemoMemo",
           memoId,
+          "-IrisDemoPreviewsMemo",
+          previewsMemoId,
           "-IrisMacDemo",
           raw,
           "-AppleLanguages",

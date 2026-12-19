@@ -10,6 +10,8 @@ public struct ArtifactItem: Codable, Hashable, Sendable, Identifiable {
   public var format: ReplyArtifact.Format?
   /// The artifact's own title, else the memo's headline.
   public var title: String?
+  /// The title of the memo's conversation; `nil` without a thread or with an untitled one.
+  public var threadTitle: String?
   /// The memo's.
   public var createdAt: Date
   public var favorite: Bool
@@ -18,7 +20,8 @@ public struct ArtifactItem: Codable, Hashable, Sendable, Identifiable {
 
   public init(
     memoId: String, threadId: String? = nil, assetId: String, kind: ReplyArtifact.Kind,
-    format: ReplyArtifact.Format? = nil, title: String? = nil, createdAt: Date, favorite: Bool = false
+    format: ReplyArtifact.Format? = nil, title: String? = nil, threadTitle: String? = nil, createdAt: Date,
+    favorite: Bool = false
   ) {
     self.memoId = memoId
     self.threadId = threadId
@@ -26,12 +29,13 @@ public struct ArtifactItem: Codable, Hashable, Sendable, Identifiable {
     self.kind = kind
     self.format = format
     self.title = title
+    self.threadTitle = threadTitle
     self.createdAt = createdAt
     self.favorite = favorite
   }
 
   private enum CodingKeys: String, CodingKey {
-    case memoId, threadId, assetId, kind, format, title, createdAt, favorite
+    case memoId, threadId, assetId, kind, format, title, threadTitle, createdAt, favorite
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -42,6 +46,7 @@ public struct ArtifactItem: Codable, Hashable, Sendable, Identifiable {
     try container.encode(kind, forKey: .kind)
     try container.encode(format, forKey: .format)
     try container.encode(title, forKey: .title)
+    try container.encode(threadTitle, forKey: .threadTitle)
     try container.encode(createdAt, forKey: .createdAt)
     try container.encode(favorite, forKey: .favorite)
   }

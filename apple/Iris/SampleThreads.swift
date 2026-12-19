@@ -197,6 +197,20 @@ extension SampleData {
     ```iris-doc title="Weekly report" format=markdown
     \(artifactDocument)
     ```
+
+    The longer story, day by day, so the reply is taller than a screen and a reader has a place to lose:
+
+    Monday started slowly. Most of the spoken memos were short questions asked on the way to the office, and the answers were read, not played.
+
+    Tuesday was the busiest day. Seven spoken memos came in, three of them while walking, and two led to a conversation of several turns.
+
+    Wednesday was quiet again. The typed memos took over, mostly follow-ups to what Tuesday had started.
+
+    Thursday brought the review of the spec. The chart above shows six spoken and two typed memos, each about a different part of it.
+
+    Friday was typed: four memos, all of them short, written at the desk between two meetings.
+
+    The weekend is not in the chart, because nothing was recorded. The next report follows on Monday.
     """
 
   nonisolated static let artifactChartAssetID = "\(artifactThreadID)-artifact-show-0"

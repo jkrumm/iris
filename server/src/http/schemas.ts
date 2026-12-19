@@ -274,7 +274,7 @@ export const MemoList = t.Object({
   nextCursor: Nullable(t.String()),
 });
 
-/** One reply artifact of a live memo in the artifact list; `title` is its own, else the memo's headline (null when neither). */
+/** One reply artifact of a live memo in the artifact list; `title` is its own, else the memo's headline (null when neither); `threadTitle` is its conversation's. */
 export const ArtifactItem = t.Object({
   memoId: t.String(),
   threadId: Nullable(t.String()),
@@ -282,6 +282,7 @@ export const ArtifactItem = t.Object({
   kind: t.UnionEnum(["show", "doc"]),
   format: Nullable(t.UnionEnum(["markdown", "html"])),
   title: Nullable(t.String()),
+  threadTitle: Nullable(t.String()),
   createdAt: t.String(),
   favorite: t.Boolean(),
 });

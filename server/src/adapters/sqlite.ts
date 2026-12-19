@@ -112,6 +112,7 @@ interface ArtifactRow {
   format: string | null;
   own_title: string | null;
   headline: string | null;
+  thread_title: string | null;
   memo_id: string;
   thread_id: string | null;
   seq: number;
@@ -126,6 +127,7 @@ const toArtifactListItem = (row: ArtifactRow): ArtifactListItem => ({
   kind: row.kind as ArtifactListItem["kind"],
   format: row.format as ArtifactListItem["format"],
   title: row.own_title ?? row.headline,
+  threadTitle: row.thread_title,
   createdAt: row.created_at,
   favorite: row.favorite === 1,
 });
@@ -801,9 +803,10 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       }
       const rows = db
         .query<ArtifactRow, (string | number)[]>(
-          `SELECT r.id AS asset_id, r.kind, r.format, r.title AS own_title, ${headline} AS headline,
+          `SELECT r.id AS asset_id, r.kind, r.format, r.title AS own_title, ${headline} AS headline, t.title AS thread_title,
             m.id AS memo_id, m.thread_id, m.seq, m.created_at, m.favorite
           FROM reply_artifacts r JOIN memos m ON m.id = r.memo_id
+          LEFT JOIN threads t ON t.id = m.thread_id
           WHERE ${where.join(" AND ")}
           ORDER BY m.seq DESC, r.id ASC LIMIT ?`,
         )

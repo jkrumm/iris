@@ -55,6 +55,34 @@ final class ThreadUITests: IrisUITestCase {
     send.tap()
   }
 
+  /// A preview opens its artifact full screen and closing it leaves the conversation where it was.
+  @MainActor
+  func testAnArtifactPreviewOpensFullScreenAndTheConversationKeepsItsPlace() {
+    let app = launch()
+    let row = revealRow(containing: "the weekly report", in: app)
+    row.tap()
+
+    let thread = element(app, "thread.view")
+    XCTAssertTrue(waitForPresence(thread, timeout: 10))
+    // The reply is taller than the screen, so the conversation opens at its end and the cards are above it.
+    let card = app.descendants(matching: .any).matching(identifier: "artifact.card.show").firstMatch
+    reveal(card, in: thread, up: false, below: 160)
+    XCTAssertTrue(waitForPresence(card, timeout: 10))
+    // The chart is taller than a preview: its fade says the page has measured itself and the layout has settled.
+    XCTAssertTrue(waitForPresence(element(app, "artifact.fade"), timeout: 30))
+    XCTAssertTrue(waitForPresence(element(app, "artifact.row"), timeout: 10))
+    let placeBefore = card.frame.minY
+
+    card.tap()
+    let close = element(app, "artifact.viewer.close")
+    XCTAssertTrue(waitForPresence(close, timeout: 30), "the preview opens its artifact")
+    close.tap()
+    XCTAssertTrue(waitForAbsence(close, timeout: 10))
+
+    XCTAssertTrue(waitForPresence(card, timeout: 10))
+    XCTAssertEqual(card.frame.minY, placeBefore, accuracy: 2, "the conversation stays where it was")
+  }
+
   @MainActor
   func testAThreadRowOpensTheThreadAndATypedReplyJoinsIt() {
     let app = launch()

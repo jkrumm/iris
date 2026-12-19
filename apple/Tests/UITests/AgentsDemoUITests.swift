@@ -131,6 +131,49 @@ final class AgentsDemoUITests: IrisUITestCase {
     shot("details")
   }
 
+  /// A conversation of posts, each a reply shape the previews treat differently: the table of twelve rows (cut under a fade), three
+  /// artifacts side by side (one row of cards) and a short board (whole); then the artifact list as a grid.
+  @MainActor
+  func testPreviews() throws {
+    let app = try launch()
+    app.tabBars.buttons.element(boundBy: 0).tap()
+    let row = element("history.row", in: app)
+    XCTAssertTrue(waitForPresence(row, timeout: 30), "the conversation is in History")
+    row.tap()
+    let thread = element("thread.view", in: app)
+    XCTAssertTrue(waitForPresence(thread, timeout: 30), "the conversation opens")
+    // The thread opens at its end and builds its cells as they scroll in: the short board sits last.
+    let cards = element("artifact.row", in: app)
+    XCTAssertTrue(waitForPresence(cards, timeout: 30), "the reply with three artifacts is one row")
+    settlePreviews()
+    shot("previews-thread")
+
+    scrollUp(to: cards, in: app)
+    cards.scrollIntoClearBand(of: thread, app: app)
+    settlePreviews()
+    shot("previews-row")
+
+    // The table of twelve rows is cut: its fade says so.
+    let fade = element("artifact.fade", in: app)
+    scrollUp(to: fade, in: app)
+    XCTAssertTrue(waitForPresence(fade, timeout: 30), "the table of twelve rows is cut under a fade")
+    fade.scrollIntoClearBand(of: thread, app: app)
+    settlePreviews()
+    shot("previews-clipped")
+
+    // The artifact list: previews in a grid, the conversation's title under each.
+    app.tabBars.buttons.element(boundBy: 1).tap()
+    let list = element("agents.view", in: app)
+    XCTAssertTrue(waitForPresence(list, timeout: 30))
+    let all = element("agents.artifacts", in: app)
+    XCTAssertTrue(reveal(all, in: list), "the artifact list is on the Agents tab")
+    all.scrollIntoClearBand(of: list, app: app)
+    all.tap()
+    XCTAssertTrue(waitForPresence(element("artifacts.item", in: app), timeout: 30), "the list holds previews")
+    settlePreviews()
+    shot("previews-gallery")
+  }
+
   /// Verlauf with topics: the chip row under the switch, then a topic opened with the chats filed in it.
   @MainActor
   func testTopics() throws {
@@ -183,6 +226,23 @@ final class AgentsDemoUITests: IrisUITestCase {
       for retry in retries where retry.isHittable { retry.tap() }
     }
     sleep(4)
+  }
+
+  /// The previews' pages load in web views of their own, behind the cards that take the touch: nothing of them is in the accessibility
+  /// tree to wait for, so the picture waits a fixed time for the charts.
+  @MainActor
+  private func settlePreviews() {
+    sleep(6)
+  }
+
+  /// Swipes the conversation down (toward its start) until `element` exists; bounded.
+  @MainActor
+  private func scrollUp(to element: XCUIElement, in app: XCUIApplication) {
+    var scrolls = 0
+    while scrolls < 10, presence(of: element, within: 2) != true {
+      app.swipeDown()
+      scrolls += 1
+    }
   }
 
   @MainActor

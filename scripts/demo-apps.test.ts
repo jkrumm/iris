@@ -11,6 +11,7 @@ import {
   seedAgents,
   seedMemo,
   seedPictures,
+  seedPreviews,
   seedTopics,
   STEP_INFO,
   type AppsManifest,
@@ -44,6 +45,10 @@ describe("what the apps are walked through", () => {
       "de-light",
       "de-dark",
     ]);
+    expect(IOS_RUNS.filter((run) => run.test === "testPreviews").map((run) => run.config)).toEqual([
+      "de-light",
+      "de-dark",
+    ]);
     expect(MAC_PICTURES.map((picture) => `${picture.step}-${picture.config}`)).toEqual([
       "window-shell-light",
       "window-shell-dark",
@@ -57,6 +62,10 @@ describe("what the apps are walked through", () => {
       ]),
       "window-filter-light",
       "window-filter-dark",
+      "window-previews-light",
+      "window-previews-dark",
+      "window-gallery-light",
+      "window-gallery-dark",
     ]);
   });
 });
@@ -242,6 +251,25 @@ describe("what the demo server holds for the apps", () => {
     }>();
     expect(filed.items).toHaveLength(2);
   }, 60_000);
+
+  test("the previews: one conversation of three posts, the table cut by rows, one post with three artifacts", async () => {
+    const row = await seedPreviews(demo.clients);
+    const memo = (await demo.clients.phone.get(`/memos/${row}`)).json<{
+      state: string;
+      threadId: string;
+      replyArtifacts?: { kind: string }[];
+    }>();
+    expect(memo.state).toBe("notified");
+    expect(memo.replyArtifacts?.map((artifact) => artifact.kind).toSorted()).toEqual([
+      "doc",
+      "show",
+      "show",
+    ]);
+    const thread = (await demo.clients.phone.get(`/threads/${memo.threadId}`)).json<{
+      memos: { replyArtifacts?: { kind: string }[] }[];
+    }>();
+    expect(thread.memos.map((entry) => entry.replyArtifacts?.length ?? 0)).toEqual([1, 3, 1]);
+  }, 40_000);
 
   test("the Mac: one notified conversation whose reply carries a question, a table, a chart and a report", async () => {
     const id = await seedMemo(demo.clients);

@@ -3520,17 +3520,6 @@
         }
       }
     },
-    "Untitled" : {
-      "comment" : "An artifact without a title and without a headline",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ohne Titel"
-          }
-        }
-      }
-    },
     "Could not load artifacts" : {
       "comment" : "Artifact list error",
       "localizations" : {

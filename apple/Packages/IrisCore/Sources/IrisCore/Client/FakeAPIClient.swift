@@ -709,7 +709,8 @@ public actor FakeAPIClient: APIClient {
             }
             return ArtifactItem(
               memoId: memo.id, threadId: memo.threadId, assetId: artifact.assetId, kind: artifact.kind,
-              format: artifact.format, title: title, createdAt: memo.createdAt, favorite: memo.favorite)
+              format: artifact.format, title: title, threadTitle: memo.threadId.flatMap { threads[$0]?.thread.title },
+              createdAt: memo.createdAt, favorite: memo.favorite)
           }
         }
       let start = min(query.cursor.flatMap(Int.init) ?? 0, all.count)

@@ -118,6 +118,8 @@ export interface ArtifactListItem {
   format: "markdown" | "html" | null;
   /** The artifact's own title, else the memo's headline; null when neither. */
   title: string | null;
+  /** The title of the memo's conversation (its thread); null for a memo with no thread or an untitled one. */
+  threadTitle: string | null;
   /** The memo's creation time. */
   createdAt: string;
   /** The memo's own favorite flag. */

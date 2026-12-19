@@ -63,9 +63,9 @@ public struct MessageContentView: View {
     let all = currentBlocks
     let blocks = all.filter { !isReplacedByCard($0.block) }
     VStack(alignment: .leading, spacing: 0) {
-      ForEach(Array(blocks.enumerated()), id: \.element.id) { position, item in
-        view(for: item.block)
-          .modifier(BlockLead(gap: gap(at: position, in: blocks), role: textRole))
+      ForEach(Self.layout(blocks, artifacts: artifacts)) { item in
+        view(for: item.blocks)
+          .modifier(BlockLead(gap: gap(at: item.position, in: blocks), role: textRole))
       }
       // The question stands at the end of the reply, wherever its fence was written.
       if !isStreaming, let ask, all.contains(where: { isReplacedByCard($0.block) }) {
@@ -117,6 +117,46 @@ public struct MessageContentView: View {
       return IrisParagraphStyle.spaceAbove
     }
     return IrisHeadingStyle.spaceAbove(level: hashes)
+  }
+
+  /// What stands in the reply's column: a block, or several artifact previews that sit next to each other, which are one row of
+  /// cards that scrolls sideways.
+  struct LayoutItem: Identifiable {
+    let id: String
+    /// Where the item's first block is among the reply's blocks.
+    let position: Int
+    var blocks: [IdentifiedBlock]
+  }
+
+  static func layout(_ blocks: [IdentifiedBlock], artifacts: [ArtifactAsset.Key: ArtifactAsset]) -> [LayoutItem] {
+    func isPreview(_ block: MessageBlock) -> Bool {
+      guard case .artifact(let kind, let index, _) = block else { return false }
+      return artifacts[ArtifactAsset.Key(kind: kind, index: index)] != nil
+    }
+    var items: [LayoutItem] = []
+    for (position, item) in blocks.enumerated() {
+      if isPreview(item.block), let last = items.last?.blocks.last, isPreview(last.block) {
+        items[items.count - 1].blocks.append(item)
+      } else {
+        items.append(LayoutItem(id: item.id, position: position, blocks: [item]))
+      }
+    }
+    return items
+  }
+
+  @ViewBuilder private func view(for blocks: [IdentifiedBlock]) -> some View {
+    if blocks.count > 1 {
+      ArtifactPreviewRow(entries: blocks.compactMap(previewEntry), textRole: textRole)
+    } else if let block = blocks.first?.block {
+      view(for: block)
+    }
+  }
+
+  private func previewEntry(_ item: IdentifiedBlock) -> ArtifactPreviewRow.Entry? {
+    guard case .artifact(let kind, let index, let source) = item.block,
+      let asset = artifacts[ArtifactAsset.Key(kind: kind, index: index)]
+    else { return nil }
+    return ArtifactPreviewRow.Entry(asset: asset, source: source)
   }
 
   @ViewBuilder private func view(for block: MessageBlock) -> some View {

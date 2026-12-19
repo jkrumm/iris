@@ -126,6 +126,36 @@ export const STEP_INFO: Record<
     exhibit: "G",
     order: 10,
   },
+  "previews-thread": {
+    title: "A conversation of posts: every artifact is a preview, the short board whole",
+    exhibit: "F",
+    order: 8.2,
+  },
+  "previews-row": {
+    title: "A reply with three artifacts: one row of cards that scrolls sideways",
+    exhibit: "F",
+    order: 8.3,
+  },
+  "previews-clipped": {
+    title: "A table of twelve rows: the preview is cut with a fade, a tap opens it whole",
+    exhibit: "F",
+    order: 8.4,
+  },
+  "previews-gallery": {
+    title: "All artifacts: the previews in a grid, the conversation's title under each",
+    exhibit: "F",
+    order: 8.5,
+  },
+  "window-previews": {
+    title: "The Mac conversation with previews: the clipped table, the row of three, the board",
+    exhibit: "E",
+    order: 7.7,
+  },
+  "window-gallery": {
+    title: "The Mac artifact list: previews in an adaptive grid",
+    exhibit: "E",
+    order: 7.71,
+  },
   FAILED: { title: "Where the run stopped", exhibit: "-", order: 99 },
 };
 
@@ -604,6 +634,120 @@ export async function seedTopics({ phone }: DemoClients): Promise<Record<string,
     if (state !== "notified") throw new Error(`the demo memo is ${state}, not notified`);
   }
   return topics;
+}
+
+const fence = (info: string, body: string) => ["```" + info, body, "```"].join("\n");
+
+/**
+ * The previews' content: one standing conversation of three posts, each a reply shape that the previews treat differently: a table of
+ * twelve rows (cut, with a fade), three artifacts side by side (one row of cards), and a short meters board (shown whole). Resolves to
+ * the id of the post with the three artifacts.
+ */
+export async function seedPreviews({ reports }: Pick<DemoClients, "reports">): Promise<string> {
+  const days = Array.from({ length: 12 }, (_, index) => {
+    const day = String(index + 1).padStart(2, "0");
+    const runs = 38 + ((index * 7) % 23);
+    return [`${day}. Dez.`, runs, index % 5 === 3 ? 2 : 0, 180 + ((index * 13) % 64)];
+  });
+  const table = {
+    type: "table",
+    title: "Läufe der letzten zwölf Tage",
+    columns: ["Tag", "Läufe", "Fehler", "Dauer (s)"],
+    columnKinds: ["text", "number", "number", "number"],
+    rows: days,
+  };
+  const chart = {
+    type: "chart",
+    kind: "bar",
+    title: "Kosten pro Monat",
+    x: ["Oktober", "November", "Dezember"],
+    unit: "€",
+    series: [{ name: "Kosten", values: [2610, 2740, 2873] }],
+  };
+  const costs = {
+    type: "table",
+    title: "Kosten pro Bereich",
+    columns: ["Bereich", "Läufe", "Kosten"],
+    columnKinds: ["text", "number", "number"],
+    rows: [
+      ["Plattform", 212, 1840.5],
+      ["Suche", 96, 620],
+      ["Integrationen", 104, 412.25],
+    ],
+  };
+  const meters = {
+    type: "board",
+    title: "Kontingent",
+    blocks: [
+      {
+        type: "meters",
+        columns: ["5 Stunden", "Woche"],
+        rows: [
+          {
+            label: "builder",
+            tone: "info",
+            cells: [{ text: "ohne Limit" }, { value: 0.01, text: "1 %" }],
+          },
+          {
+            label: "reports",
+            tone: "success",
+            cells: [
+              { value: 0.48, text: "48 %" },
+              { value: 0.07, text: "7 %" },
+            ],
+          },
+          {
+            label: "digest",
+            tone: "warning",
+            cells: [
+              { value: 0.29, text: "29 %" },
+              { value: 0.22, text: "22 %" },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const report = [
+    "# Wochenbericht",
+    "",
+    "Die Woche war **ruhig**: zwei Prüfungen abgeschlossen, die Kosten liegen **7 % über dem Vormonat**.",
+    "",
+    "- Der größte Posten ist die Plattform",
+    "- Die Suche blieb unter dem Plan",
+  ].join("\n");
+  const post = async (body: string): Promise<string> => {
+    const reply = await must(
+      reports.post("/posts", {
+        from: "reports",
+        title: "Wochenauswertung",
+        conversation: "wochenauswertung",
+        notify: "quiet",
+        body,
+      }),
+      201,
+      "POST /posts",
+    );
+    return reply.json<{ id: string }>().id;
+  };
+  await post(
+    ["Die Läufe der letzten zwölf Tage:", "", fence("iris-show", JSON.stringify(table))].join("\n"),
+  );
+  const row = await post(
+    [
+      "Drei Blicke auf die Kosten:",
+      "",
+      fence("iris-show", JSON.stringify(chart)),
+      "",
+      fence("iris-show", JSON.stringify(costs)),
+      "",
+      fence('iris-doc title="Wochenbericht" format=markdown', report),
+    ].join("\n"),
+  );
+  await post(
+    ["Und das Kontingent heute:", "", fence("iris-show", JSON.stringify(meters))].join("\n"),
+  );
+  return row;
 }
 
 /** What the sender does once a question is answered: reports what came of it, shortly after (the phone shows it on the answered card). */

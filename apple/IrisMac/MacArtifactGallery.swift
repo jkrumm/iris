@@ -8,6 +8,11 @@ struct MacArtifactGallery: View {
   @Bindable var model: ArtifactGalleryModel
   let makeViewer: (ArtifactItem) async -> ArtifactViewerRequest?
 
+  /// As many columns as fit, newest first: the cards of the conversation, side by side.
+  private static let columns = [
+    GridItem(.adaptive(minimum: ArtifactPreviewMetrics.rowCardWidth), spacing: Theme.Spacing.cozy, alignment: .top)
+  ]
+
   @Environment(\.openWindow) private var openWindow
   @State private var opening: String?
   @State private var openFailed = false
@@ -15,9 +20,8 @@ struct MacArtifactGallery: View {
   var body: some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
-        ForEach(model.items) { item in
-          row(item)
-          MacShellDivider()
+        LazyVGrid(columns: Self.columns, alignment: .leading, spacing: Theme.Spacing.inset) {
+          ForEach(model.items) { item in cell(item) }
         }
         if model.hasMore, model.pageFailed {
           Button(String(localized: "Try again", comment: "Retries the stats load")) { Task { await model.loadMore() } }
@@ -29,7 +33,6 @@ struct MacArtifactGallery: View {
             .task(id: model.items.count) { await model.loadMore() }
         }
       }
-      .frame(maxWidth: Theme.Spacing.macAgentsColumn, alignment: .leading)
       .padding(Theme.Spacing.macDetailMargin)
       .frame(maxWidth: .infinity)
     }
@@ -50,39 +53,27 @@ struct MacArtifactGallery: View {
     .accessibilityIdentifier("mac.artifacts")
   }
 
-  private func row(_ item: ArtifactItem) -> some View {
-    Button {
-      open(item)
-    } label: {
-      HStack(spacing: Theme.Spacing.md) {
-        Image(systemName: item.symbolName)
-          .macFont(.body)
-          .foregroundStyle(Theme.Ink.muted)
-          .accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: Theme.Spacing.macRowLineGap) {
-          Group {
-            if let title = item.title {
-              Text(verbatim: title)
-            } else {
-              Text("Untitled", comment: "An artifact without a title and without a headline")
-            }
-          }
-          .macFont(.body)
-          .foregroundStyle(Theme.Ink.primary)
-          .lineLimit(2)
-          .multilineTextAlignment(.leading)
-          Text(verbatim: item.createdAt.formatted(.relative(presentation: .named)))
+  /// The artifact's preview card with its conversation's title and age under it; a click reads the memo and opens the window.
+  private func cell(_ item: ArtifactItem) -> some View {
+    VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
+      ArtifactPreviewCard(
+        asset: item.previewAsset, textRole: .footnote, fill: Theme.Surface.panel, identifier: "mac.artifacts.item",
+        onOpen: { open(item) }
+      )
+      .overlay { if opening == item.id { ProgressView().controlSize(.small) } }
+      VStack(alignment: .leading, spacing: Theme.Spacing.macRowLineGap) {
+        if let conversation = item.threadTitle {
+          Text(verbatim: conversation)
             .macFont(.caption)
-            .foregroundStyle(Theme.Ink.muted)
+            .foregroundStyle(Theme.Ink.primary)
+            .lineLimit(2)
         }
-        Spacer(minLength: 0)
-        if opening == item.id { ProgressView().controlSize(.small) }
+        Text(verbatim: item.createdAt.formatted(.relative(presentation: .named)))
+          .macFont(.caption)
+          .foregroundStyle(Theme.Ink.muted)
       }
-      .padding(.vertical, Theme.Spacing.macRowVertical)
-      .contentShape(.rect)
+      .padding(.horizontal, Theme.Spacing.hair)
     }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier("mac.artifacts.item")
   }
 
   @ViewBuilder private var placeholder: some View {

@@ -47,6 +47,16 @@
               }
             ]
           },
+          "threadTitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "anyOf": [
               {
@@ -65,6 +75,7 @@
           "kind",
           "format",
           "title",
+          "threadTitle",
           "createdAt",
           "favorite"
         ],

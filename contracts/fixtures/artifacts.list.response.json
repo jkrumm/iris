@@ -7,6 +7,7 @@
       "kind": "show",
       "format": null,
       "title": "Agents",
+      "threadTitle": "Weekly usage review",
       "createdAt": "2026-12-16T16:00:00.000Z",
       "favorite": true
     },
@@ -17,6 +18,7 @@
       "kind": "doc",
       "format": "markdown",
       "title": "Quota report",
+      "threadTitle": "Weekly usage review",
       "createdAt": "2026-12-16T16:00:00.000Z",
       "favorite": true
     },
@@ -27,6 +29,7 @@
       "kind": "doc",
       "format": "html",
       "title": null,
+      "threadTitle": null,
       "createdAt": "2026-12-15T09:30:00.000Z",
       "favorite": false
     }

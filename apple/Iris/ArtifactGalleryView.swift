@@ -13,6 +13,12 @@ struct ArtifactGalleryView: View {
   @State private var opening: String?
   @State private var openFailed = false
 
+  /// Two columns, newest first: the same cards the conversation shows, narrower.
+  private static let columns = [
+    GridItem(.flexible(), spacing: Theme.Spacing.cozy, alignment: .top),
+    GridItem(.flexible(), spacing: Theme.Spacing.cozy, alignment: .top),
+  ]
+
   private struct Shown: Identifiable {
     let item: ArtifactItem
     let request: ArtifactViewerRequest
@@ -22,9 +28,8 @@ struct ArtifactGalleryView: View {
   var body: some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
-        ForEach(model.items) { item in
-          row(item)
-          Divider().overlay(Theme.divider)
+        LazyVGrid(columns: Self.columns, alignment: .leading, spacing: Theme.Spacing.inset) {
+          ForEach(model.items) { item in cell(item) }
         }
         if model.hasMore, model.pageFailed {
           Button(String(localized: "Try again", comment: "Retries the stats load")) { Task { await model.loadMore() } }
@@ -69,47 +74,34 @@ struct ArtifactGalleryView: View {
     }
   }
 
-  private func row(_ item: ArtifactItem) -> some View {
-    Button {
-      open(item)
-    } label: {
-      HStack(spacing: Theme.Spacing.md) {
-        Image(systemName: item.symbolName)
-          .themeFont(.body)
-          .foregroundStyle(Theme.Ink.muted)
-          .frame(width: SettingsRowMetrics.iconWidth)
-          .accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
-          Group {
-            if let title = item.title {
-              Text(verbatim: title)
-            } else {
-              Text("Untitled", comment: "An artifact without a title and without a headline")
-            }
-          }
-          .themeFont(.subheadline)
-          .foregroundStyle(Theme.Ink.primary)
-          .lineLimit(2)
-          .multilineTextAlignment(.leading)
+  /// The artifact's preview card with its conversation's title and age under it; a tap reads the memo and opens the viewer.
+  private func cell(_ item: ArtifactItem) -> some View {
+    VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
+      ArtifactPreviewCard(
+        asset: item.previewAsset, fill: Theme.Surface.panel, identifier: "artifacts.item", onOpen: { open(item) }
+      )
+      .overlay { if opening == item.id { ProgressView() } }
+      VStack(alignment: .leading, spacing: Theme.Spacing.hair) {
+        if let conversation = item.threadTitle {
+          Text(verbatim: conversation)
+            .themeFont(.caption)
+            .foregroundStyle(Theme.Ink.primary)
+            .lineLimit(2)
+        }
+        HStack(spacing: Theme.Spacing.hair) {
           Text(verbatim: item.createdAt.formatted(.relative(presentation: .named)))
             .themeFont(.caption)
             .foregroundStyle(Theme.Ink.muted)
-        }
-        Spacer(minLength: 0)
-        if opening == item.id {
-          ProgressView()
-        } else if item.favorite {
-          Image(systemName: "star.fill")
-            .themeFont(.caption)
-            .foregroundStyle(Theme.Status.warn)
-            .accessibilityLabel(Text("Favorite", comment: "VoiceOver: the star of an artifact's memo"))
+          if item.favorite {
+            Image(systemName: "star.fill")
+              .themeFont(.caption)
+              .foregroundStyle(Theme.Status.warn)
+              .accessibilityLabel(Text("Favorite", comment: "VoiceOver: the star of an artifact's memo"))
+          }
         }
       }
-      .padding(.vertical, Theme.Spacing.rowVertical)
-      .contentShape(.rect)
+      .padding(.horizontal, Theme.Spacing.hair)
     }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier("artifacts.item")
   }
 
   @ViewBuilder private var placeholder: some View {

@@ -55,7 +55,7 @@ struct InlineArtifactHost: View {
         case .card:
           ArtifactBlockView(kind: file.asset.kind, source: file.source, asset: file.asset, textRole: .callout)
         case .island:
-          IslandArtifactCard(asset: file.asset, source: file.source, textRole: .callout, isFramed: false)
+          IslandArtifactCard(asset: file.asset, source: file.source, textRole: .callout)
         }
       }
     }

@@ -57,9 +57,21 @@ import SwiftUI
         event.momentumPhase.contains(.ended) || event.momentumPhase.contains(.cancelled)
         || event.phase.contains(.cancelled)
       if ended || (event.phase.isEmpty && event.momentumPhase.isEmpty) { route = nil }
-      guard routed == .enclosing, let scrollView = enclosingScrollView else { return event }
+      guard routed == .enclosing, let scrollView = outerScrollView else { return event }
       deliver(event, scrollView)
       return nil
+    }
+
+    /// The outermost scroll view around the island: an island in a row of cards has the row's sideways scroll view nearest, and that one
+    /// has no vertical scrolling to give.
+    private var outerScrollView: NSScrollView? {
+      var found: NSScrollView?
+      var view = superview
+      while let current = view {
+        if let scrollView = current as? NSScrollView { found = scrollView }
+        view = current.superview
+      }
+      return found
     }
 
     private func route(for event: NSEvent, at pointInWindow: NSPoint) -> Route {
