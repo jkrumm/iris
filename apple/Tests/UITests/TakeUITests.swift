@@ -39,10 +39,8 @@ final class TakeUITests: IrisUITestCase {
 
     // Stop: the take ends and sends; neither the screen nor the banner stays.
     element(app, "take.stop").tap()
-    let gone = NSPredicate(format: "exists == false")
-    expectation(for: gone, evaluatedWith: element(app, "take.screen"))
-    expectation(for: gone, evaluatedWith: element(app, "take.banner"))
-    waitForExpectations(timeout: 15)
+    XCTAssertTrue(waitForAbsence(element(app, "take.screen"), timeout: 15))
+    XCTAssertTrue(waitForAbsence(element(app, "take.banner"), timeout: 15))
     XCTAssertTrue(waitForPresence(element(app, "history.list"), timeout: 2))
     XCTAssertTrue(waitForPresence(element(app, "record.start"), timeout: 10), "the record control is back")
   }
@@ -85,9 +83,7 @@ final class TakeUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(confirm, timeout: 10))
     confirm.tap()
 
-    let gone = NSPredicate(format: "exists == false")
-    expectation(for: gone, evaluatedWith: element(app, "take.screen"))
-    waitForExpectations(timeout: 15)
+    XCTAssertTrue(waitForAbsence(element(app, "take.screen"), timeout: 15))
     XCTAssertTrue(waitForAbsence(element(app, "take.banner"), timeout: 1))
   }
 }
