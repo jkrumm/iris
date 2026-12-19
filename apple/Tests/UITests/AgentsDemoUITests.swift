@@ -56,7 +56,10 @@ final class AgentsDemoUITests: IrisUITestCase {
     XCTAssertEqual(count.label, "2")
     legStart = Date()
     element("ask.option.deploy", in: app).tap()
-    let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == '1'"), object: count)
+    // The tab's badge, not the section header: after the tap the list keeps its scroll offset, the header leaves the lazy list
+    // (at an accessibility text size the first card is taller than the screen) and its label cannot be read, while the badge stays.
+    let badge = app.tabBars.buttons.element(boundBy: 1)
+    let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS '1'"), object: badge)
     XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 20), .completed, "one question is left after the answer")
     flowSeconds += Date().timeIntervalSince(legStart)
     let flow = String(format: "%.1f", flowSeconds)
