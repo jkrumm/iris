@@ -123,7 +123,7 @@
       return overlays
     }
 
-    private static func webViews(in view: NSView) -> [WKWebView] {
+    static func webViews(in view: NSView) -> [WKWebView] {
       (view as? WKWebView).map { [$0] } ?? view.subviews.flatMap { webViews(in: $0) }
     }
 

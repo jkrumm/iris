@@ -47,6 +47,8 @@ describe("what the apps are walked through", () => {
     expect(MAC_PICTURES.map((picture) => `${picture.step}-${picture.config}`)).toEqual([
       "window-shell-light",
       "window-shell-dark",
+      "window-viewer-light",
+      "window-viewer-dark",
       "window-agents-light",
       "window-agents-dark",
     ]);
@@ -235,7 +237,7 @@ describe("what the demo server holds for the apps", () => {
     expect(filed.items).toHaveLength(2);
   }, 60_000);
 
-  test("the Mac: one notified conversation whose reply carries a question and a report", async () => {
+  test("the Mac: one notified conversation whose reply carries a question, a table, a chart and a report", async () => {
     const id = await seedMemo(demo.clients);
     const memo = (await demo.clients.phone.get(`/memos/${id}`)).json<{
       state: string;
@@ -246,6 +248,7 @@ describe("what the demo server holds for the apps", () => {
     expect(memo.replyAsk?.askId).toBeDefined();
     expect(memo.replyArtifacts?.map((artifact) => artifact.kind).toSorted()).toEqual([
       "doc",
+      "show",
       "show",
     ]);
   }, 40_000);

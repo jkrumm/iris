@@ -33,6 +33,13 @@
     let directory: URL
     /// A demo run (`-IrisMacDemo`): the server's own memos, no fakes.
     let isDemo: Bool
+    /// `-IrisMacNoOverlay`: no web view snapshot is laid over a picture (the demo never has one): the picture is the window as the
+    /// window server composites it, and a web view whose area is one colour is a problem of the run.
+    let isHonest: Bool
+    /// `-IrisMacOnly agents`: only the Agents pane (with the sample pins on the fakes), for a quick look.
+    let only: String?
+    /// What the run found wrong with a picture; written to `FAILED.txt` at the end.
+    private let problems = ProblemLog()
     let root: MacCompositionRoot
     /// Scripts what an update check found, for the Settings and badge pictures; nil when the run has no updater.
     let updateEngine: ScriptedUpdateEngine?
@@ -52,6 +59,10 @@
       else { return nil }
       directory = URL(filePath: arguments[index + 1], directoryHint: .isDirectory)
       isDemo = demoIndex != nil
+      isHonest = demoIndex != nil || arguments.contains("-IrisMacNoOverlay")
+      only = arguments.firstIndex(of: "-IrisMacOnly").flatMap {
+        arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
+      }
       self.root = root
       self.updateEngine = updateEngine
       let demoMemo = DemoConnection.memoID(arguments: arguments)
@@ -66,6 +77,31 @@
       }
       if isDemo {
         await runDemo()
+        return
+      }
+      if only == "agents" {
+        try? await Task.sleep(for: .seconds(4))
+        await root.seedSampleAgents()
+        await root.loadAgents()
+        root.scope = .agents
+        await writeAgentsPane(as: "live-agents")
+        finish()
+        return
+      }
+      if only == "main" {
+        await root.seedSampleAgents()
+        await root.loadAgents()
+        root.scope = .agents
+        root.showMainWindow(source: "snapshot")
+        try? await Task.sleep(for: .seconds(6))
+        if ProcessInfo.processInfo.arguments.contains("-IrisMacActive") {
+          NSApp.activate()
+          NSApp.windows.first(where: { $0.title == Self.mainTitle })?.makeKeyAndOrderFront(nil)
+        }
+        resize(windowTitled: Self.mainTitle, width: Theme.Spacing.windowWidth, height: Theme.Spacing.windowHeight)
+        try? await Task.sleep(for: .seconds(8))
+        await write(windowTitled: Self.mainTitle, as: "live-main")
+        finish()
         return
       }
       try? await Task.sleep(for: .seconds(4))
@@ -84,6 +120,15 @@
       await writeArtifactScreens()
       await writeQuickAsk()
       await writeAgents()
+      finish()
+    }
+
+    /// Writes `FAILED.txt` when a picture of this run was not honest, then quits.
+    private func finish() {
+      if !problems.lines.isEmpty {
+        let text = problems.lines.joined(separator: "\n") + "\n"
+        try? text.write(to: directory.appending(path: "FAILED.txt"), atomically: true, encoding: .utf8)
+      }
       NSApp.terminate(nil)
     }
 
@@ -110,11 +155,12 @@
       // The conversation pane reads the thread, its question and its artifacts over the wire.
       try? await Task.sleep(for: .seconds(4))
       await writeShell()
+      await writeViewer()
       // The pins the demo server holds, beside the questions.
       await root.loadAgents()
       root.scope = .agents
       await writeAgentsPane(as: "window-agents")
-      NSApp.terminate(nil)
+      finish()
     }
 
     /// The popover's content in a window of ours, light and dark. The panel window keeps the first appearance it was drawn in (a later
@@ -410,6 +456,38 @@
       }
     }
 
+    /// The viewer on the demo conversation's chart, light and dark: the app's own `ArtifactViewer`, found through the artifact list and
+    /// opened from its request as the artifact window does.
+    private func writeViewer() async {
+      let gallery = root.makeGallery()
+      await gallery.load()
+      guard let item = gallery.items.first(where: { $0.kind == .show && $0.title == "Kosten pro Monat" }),
+        let request = await root.viewerRequest(for: item)
+      else {
+        problems.add("window-viewer: the chart of the demo conversation is not in the artifact list")
+        return
+      }
+      let size = NSSize(width: 760, height: 560)
+      for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
+        let host = NSHostingView(
+          rootView: ArtifactViewer(request: request)
+            .environment(\.artifactStore, root.artifacts)
+            .frame(width: size.width, height: size.height))
+        host.appearance = NSAppearance(named: appearance)
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = Self.standaloneWindow(
+          contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView = host
+        window.orderFrontRegardless()
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        try? await Task.sleep(for: .seconds(2))
+        await write(window, as: "window-viewer\(suffix)", chrome: false)
+        window.close()
+      }
+    }
+
     /// The conversation pane alone, light and dark, with the whole reply of the first answer playing: every answer carries the inline
     /// player (round pause or play button, scrubber, time left, the form menu), the playing one part way through.
     private func writeConversationPlayer() async {
@@ -642,8 +720,11 @@
         // The pins sit in a scroll view, which reports nothing is on screen in a window the host does not show, and reports it again
         // on every layout change: a pin with no place in the budget stays an empty frame. They are held on screen, their pages load
         // and render in their own process, and `write` snapshots them.
-        for pin in root.agents.visiblePins {
-          islands.hold("pin/\(pin.key)-\(Int(pin.updatedAt.timeIntervalSince1970))")
+        // An honest run holds nothing: the budget decides, as it does for the owner.
+        if !isHonest {
+          for pin in root.agents.visiblePins {
+            islands.hold("pin/\(pin.key)-\(Int(pin.updatedAt.timeIntervalSince1970))")
+          }
         }
         try? await Task.sleep(for: .seconds(6))
         await write(window, as: "\(name)\(suffix)", chrome: false)
@@ -796,20 +877,23 @@
     /// picture is never a blank. Web content (pins, artifact cards) is out of process and paints nothing into a bitmap: its own
     /// snapshot is laid over each web view for the picture.
     func write(_ window: NSWindow, as name: String, chrome: Bool = true, sheet: Bool = false) async {
-      let overlays = await overlayWebContent(in: window)
+      let overlays = isHonest ? [] : await overlayWebContent(in: window)
+      if isHonest { try? await Task.sleep(for: .seconds(isDemo ? 4 : 1)) }
       // A window behind another one is not composited: it is brought forward for its picture.
       if !sheet, window.sheetParent == nil { window.orderFrontRegardless() }
       window.displayIfNeeded()
       var rep: NSBitmapImageRep?
-      if chrome, let image = Self.windowImage(window, includingSheet: sheet) {
+      if chrome || isHonest, let image = Self.windowImage(window, includingSheet: sheet) {
         let candidate = NSBitmapImageRep(cgImage: image)
         if candidate.isSingleColor {
           Self.logger.notice("\(name, privacy: .public): the window server's picture is one colour, drawing the view")
+          if isHonest { problems.add("\(name): the window server's picture of the window is one colour") }
         } else {
           rep = candidate
         }
       }
       if rep == nil { rep = Self.contentBitmap(of: window) }
+      if isHonest { await inspectIslands(in: window, picture: rep, as: name) }
       for overlay in overlays { overlay.removeFromSuperview() }
       let occluded = !window.occlusionState.contains(.visible)
       Self.logger.notice(
@@ -826,6 +910,41 @@
       } catch {
         Self.logger.error("\(name, privacy: .public) not written: \(String(describing: error), privacy: .public)")
       }
+    }
+
+    /// An honest picture shows content or the run says it did not: each web view's area of the picture must hold more than one
+    /// colour, every island must have reported a height of a pixel or more, and `diagnostics-<name>.txt` records what each page
+    /// holds (the sizes it measured, its canvases) next to what the host holds for it.
+    private func inspectIslands(in window: NSWindow, picture: NSBitmapImageRep?, as name: String) async {
+      var lines: [String] = [
+        "window \(window.title.isEmpty ? "-" : window.title) visible=\(window.isVisible) key=\(window.isKeyWindow) "
+          + "occlusionVisible=\(window.occlusionState.contains(.visible)) onScreen=\(window.screen != nil) "
+          + "appActive=\(NSApp.isActive) level=\(window.level.rawValue) alpha=\(window.alphaValue)"
+      ]
+      if let content = window.contentView {
+        let scale = window.backingScaleFactor
+        for web in Self.webViews(in: content) {
+          let area = web.convert(web.bounds, to: nil)
+          lines.append("web view \(area.debugDescription) loading=\(web.isLoading)")
+          guard area.height >= 1, let picture else { continue }
+          let pixels = CGRect(
+            x: area.minX * scale, y: (window.frame.height - area.maxY) * scale, width: area.width * scale,
+            height: area.height * scale
+          ).integral
+          guard let region = picture.cgImage?.cropping(to: pixels) else { continue }
+          if NSBitmapImageRep(cgImage: region).isSingleColor {
+            problems.add("\(name): the web view at \(area.debugDescription) is one colour in the window's picture")
+          }
+        }
+      }
+      for status in ArtifactIslandLedger.statuses() {
+        lines.append("island \(status)")
+        if let problem = status.problem(grace: 8) { problems.add("\(name): island \(status.id) \(problem)") }
+      }
+      lines += ArtifactIslandLedger.budgetSummaries()
+      lines += await ArtifactIslandLedger.probe()
+      let text = lines.joined(separator: "\n") + "\n"
+      try? text.write(to: directory.appending(path: "diagnostics-\(name).txt"), atomically: true, encoding: .utf8)
     }
 
     /// A window of ours for a picture. It is not released when closed: under ARC the default (released on close) frees it a second time
@@ -872,6 +991,15 @@
       NSApp.windows.map {
         "\($0.title.isEmpty ? "-" : $0.title) visible=\($0.isVisible) \($0.frame.size.debugDescription)"
       }.joined(separator: ", ")
+    }
+  }
+
+  /// The problems a run found, in the order it found them.
+  private final class ProblemLog {
+    private(set) var lines: [String] = []
+    func add(_ line: String) {
+      Logger(subsystem: "com.jkrumm.iris", category: "snapshot").error("\(line, privacy: .public)")
+      lines.append(line)
     }
   }
 

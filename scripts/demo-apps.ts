@@ -4,7 +4,8 @@
  * (scripts/demo.ts `startDemoServer`), walked through the Agents scenarios with a picture at each step:
  *
  *   iPhone  de light (the walk), de dark (the walk), de at an accessibility text size (the walk), de light (the empty tab)
- *   Mac     de light and dark (the three columns on a conversation with a question, a table and a report)
+ *   Mac     de light and dark (the three columns on a conversation with a question, a table, a chart and a report; the viewer on
+ *           the chart; the Agents view), each a window picture with nothing laid over it that fails when a web view is one colour
  *
  * Every scene has its own time limit and the manifest is rewritten after each one, so a scene that hangs costs its picture and a runner that
  * stops the script (the step's time limit) still leaves the manifest, with the scene it stopped in and the scenes it never reached named
@@ -89,6 +90,8 @@ export const IOS_RUNS: IosRun[] = [
 export const MAC_PICTURES = [
   { name: "window-shell", step: "window-shell", config: "light" },
   { name: "window-shell-dark", step: "window-shell", config: "dark" },
+  { name: "window-viewer", step: "window-viewer", config: "light" },
+  { name: "window-viewer-dark", step: "window-viewer", config: "dark" },
   { name: "window-agents", step: "window-agents", config: "light" },
   { name: "window-agents-dark", step: "window-agents", config: "dark" },
 ] as const;
@@ -521,6 +524,12 @@ async function runMac(options: Options, collected: Collected) {
       await writeFile(join(options.out, "logs", "mac.log"), result.output);
 
       const written = new Set(await readdir(raw));
+      // What each island reported and what its page held, next to the pictures (`diagnostics-<picture>.txt`).
+      for (const file of written) {
+        if (file.startsWith("diagnostics-")) {
+          await copyFile(join(raw, file), join(options.out, "logs", `mac-${file}`));
+        }
+      }
       if (written.has("FAILED.txt")) {
         collected.problems.push(
           `${label}: ${(await readFile(join(raw, "FAILED.txt"), "utf8")).trim()}`,

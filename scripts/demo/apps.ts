@@ -65,9 +65,14 @@ export const STEP_INFO: Record<
   report: { title: "A report, opened from its question", exhibit: "D", order: 5 },
   empty: { title: "The Agents tab with nothing to show", exhibit: "A", order: 6 },
   "window-shell": {
-    title: "The Mac window on a conversation with a question and a table",
+    title: "The Mac window on a conversation with a question, a table and a chart",
     exhibit: "E",
     order: 7,
+  },
+  "window-viewer": {
+    title: "The Mac viewer window on the conversation's chart",
+    exhibit: "E",
+    order: 7.2,
   },
   "window-agents": {
     title: "The Mac window on the Agents view: the pins beside the questions",
@@ -396,7 +401,7 @@ export async function seedPins({ builder, reports }: Pick<DemoClients, "builder"
 }
 
 /**
- * The Mac's content: one conversation whose reply holds a question, a table and a report, as a Hermes reply does (the fake Hermes
+ * The Mac's content: one conversation whose reply holds a question, a table, a chart and a report, as a Hermes reply does (the fake Hermes
  * answers a memo that opens with an `iris-ask` fence with that fence). Resolves to the memo's id once it is notified.
  */
 export async function seedMemo({ phone }: DemoClients): Promise<string> {
@@ -421,6 +426,14 @@ export async function seedMemo({ phone }: DemoClients): Promise<string> {
       ["Integrationen", 104, 412.25],
     ],
   });
+  const chart = JSON.stringify({
+    type: "chart",
+    kind: "bar",
+    title: "Kosten pro Monat",
+    x: ["Oktober", "November", "Dezember"],
+    unit: "€",
+    series: [{ name: "Kosten", values: [2610, 2740, 2873] }],
+  });
   const text = [
     "```iris-ask",
     ask,
@@ -428,6 +441,10 @@ export async function seedMemo({ phone }: DemoClients): Promise<string> {
     "",
     "```iris-show",
     table,
+    "```",
+    "",
+    "```iris-show",
+    chart,
     "```",
     "",
     '```iris-doc title="Kostenbericht" format=markdown',
