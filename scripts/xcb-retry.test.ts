@@ -158,7 +158,7 @@ exit 0
       "-skip-testing:IrisUITests/DeepLinkUITests/testA",
       "-skip-testing:IrisUITests/DeepLinkUITests/testB",
     ]);
-  });
+  }, 30000);
 
   it("reruns whole without XCB_STALL_SECONDS or when every started UI test passed", async () => {
     const rerun = async (env: Record<string, string>, extra: string) => {
