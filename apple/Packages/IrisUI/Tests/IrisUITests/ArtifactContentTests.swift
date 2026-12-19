@@ -117,6 +117,15 @@ struct ArtifactContentTests {
     #expect(!budget.isLive("pin"))
   }
 
+  @Test("A repeated on-screen report moves the island to the newest slot")
+  func budgetRecency() {
+    let budget = ArtifactIslandBudget()
+    for id in ["a", "b", "c", "d"] { budget.setVisible(id, true) }
+    budget.setVisible("a", true, viewer: UUID())
+    #expect(budget.isLive("a"))
+    #expect(!budget.isLive("b"))
+  }
+
   @Test("A held island stays on screen whatever its views report")
   func budgetHold() {
     let budget = ArtifactIslandBudget()

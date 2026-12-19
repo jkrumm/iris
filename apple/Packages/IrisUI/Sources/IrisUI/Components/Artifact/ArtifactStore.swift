@@ -122,7 +122,6 @@ public final class ArtifactIslandBudget {
     viewers[id] = seen.isEmpty ? nil : seen
     if seen.isEmpty, held.contains(id) { return }
     let shown = !seen.isEmpty || held.contains(id)
-    if shown, visible.contains(id) { return }
     visible.removeAll { $0 == id }
     if shown { visible.append(id) }
   }
