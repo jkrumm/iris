@@ -4,6 +4,10 @@ import Testing
 
 @testable import IrisUI
 
+private struct NoLoader: ReplyAssetLoader {
+  func data(for ref: ReplyAssetRef) async throws -> Data { throw CancellationError() }
+}
+
 @Suite("Agent cards")
 struct AgentCardsTests {
   private let locale = Locale(identifier: "en_US")
@@ -42,6 +46,43 @@ struct AgentCardsTests {
     #expect(show.asset.kind == .show && show.asset.ref == ReplyAssetRef(memoID: "pin", assetID: "agents-1"))
     let object = try JSONSerialization.jsonObject(with: show.data) as? [String: Any]
     #expect(object?["type"] as? String == "stat")
+  }
+
+  @Test("a pin's Open seeds the screen's store before the window opens, so the window finds the content")
+  @MainActor
+  func openSeedsHostStore() async throws {
+    let pin = PinSamples.fresh
+    let request = try #require(PinCard.viewerRequest(for: pin))
+    let content = try #require(pin.content)
+    let file = try #require(InlineArtifactFile(content, memoID: "pin", assetID: request.asset.ref.assetID))
+    let store = ArtifactStore(loader: NoLoader())
+    var opened: [ArtifactViewerRequest] = []
+    var heldWhenOpened: ArtifactStore.Phase?
+    let opener = InlineArtifactHost.opener(
+      seeding: file, into: store,
+      then: OpenArtifactAction { request in
+        opened.append(request)
+        heldWhenOpened = store.phase(for: request.asset.ref)
+      })
+
+    opener(request)
+
+    #expect(opened == [request])
+    #expect(heldWhenOpened == .loaded(file.data))
+    #expect(String(decoding: file.data, as: UTF8.self) == request.source)
+  }
+
+  @Test("a request for another ref seeds nothing")
+  @MainActor
+  func openOtherRefSeedsNothing() throws {
+    let file = try #require(InlineArtifactFile(AskSamples.releaseNotes, memoID: "ask-1", assetID: "attachment"))
+    let store = ArtifactStore(loader: NoLoader())
+    var otherAsset = file.asset
+    otherAsset.ref = ReplyAssetRef(memoID: "m", assetID: "x")
+    let other = ArtifactViewerRequest(asset: otherAsset, source: "x")
+    InlineArtifactHost.opener(seeding: file, into: store, then: OpenArtifactAction { _ in })(other)
+    #expect(store.phase(for: file.asset.ref) == .loading)
+    #expect(store.phase(for: other.asset.ref) == .loading)
   }
 
   @Test("a context's inline Markdown keeps its bold and drops the markers")

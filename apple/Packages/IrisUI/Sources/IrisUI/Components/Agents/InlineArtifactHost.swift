@@ -16,6 +16,8 @@ struct InlineArtifactHost: View {
   @State private var store: ArtifactStore
   @State private var presented: ArtifactViewerRequest?
   @Environment(\.openArtifact) private var openArtifact
+  /// The store of the screen the host sits in (the Mac's artifact window reads it), not the private one below.
+  @Environment(\.artifactStore) private var hostStore
 
   /// - Parameter opens: Set to `true` to open the artifact in the viewer (the host resets it).
   init(
@@ -28,6 +30,22 @@ struct InlineArtifactHost: View {
     let store = ArtifactStore(loader: InlineAssetLoader())
     if let file { store.seed(file.data, for: file.asset.ref) }
     _store = State(initialValue: store)
+  }
+
+  /// Opens the viewer in a window of the screen's own: that window reads the screen's store, which holds no inline content, so
+  /// the content is seeded there first. `nil` where the viewer is presented over this screen from the private store.
+  private var opener: OpenArtifactAction? {
+    guard let file, let openArtifact else { return nil }
+    return Self.opener(seeding: file, into: hostStore, then: openArtifact)
+  }
+
+  static func opener(
+    seeding file: InlineArtifactFile, into store: ArtifactStore?, then open: OpenArtifactAction
+  ) -> OpenArtifactAction {
+    OpenArtifactAction { request in
+      if request.asset.ref == file.asset.ref { store?.seed(file.data, for: file.asset.ref) }
+      open(request)
+    }
   }
 
   var body: some View {
@@ -45,11 +63,12 @@ struct InlineArtifactHost: View {
       guard wanted, let file else { return }
       opens = false
       let request = ArtifactViewerRequest(asset: file.asset, source: file.source)
-      if let openArtifact { openArtifact(request) } else { presented = request }
+      if let opener { opener(request) } else { presented = request }
     }
     // Inside the private store: the viewer loads the pin's own ref.
     .modifier(ArtifactViewerPresentation(presented: $presented))
     .environment(\.artifactStore, store)
+    .environment(\.openArtifact, opener)
     .onChange(of: file?.asset.ref) { _, ref in
       guard let file, let ref else { return }
       store.seed(file.data, for: ref)
