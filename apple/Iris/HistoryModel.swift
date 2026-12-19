@@ -806,8 +806,11 @@ final class HistoryModel {
   /// unread now, `nil` when it did not take the mark (the caller leaves the posts unread).
   @discardableResult
   func markRead(thread id: String) async -> Int? {
+    let server = serverKey()
     do {
       let thread = try await client.markThreadRead(id: id)
+      // An answer of a server the connection has left since is not this list's.
+      guard server == serverKey() else { return nil }
       apply(unread: thread.unread, toThread: id)
       return thread.unread
     } catch is CancellationError {
