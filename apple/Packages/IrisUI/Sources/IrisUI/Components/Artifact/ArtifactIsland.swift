@@ -103,7 +103,8 @@ final class ArtifactIsland {
   @ObservationIgnored private var isTornDown = false
 
   /// - Parameters:
-  ///   - scrollable: The document may scroll (the full-screen island); inline islands size to their content instead.
+  ///   - scrollable: The document may scroll (the full-screen island, which also has no frame and no side padding of its own: the
+  ///     host's screen margin is the only one); inline islands size to their content instead.
   ///   - id: Keys the process-wide height cache.
   ///   - textScale: The size of a document's text relative to its default (`--iris-doc-scale`); 1 is the default.
   ///   - bare: The page draws no card of its own (no padding, background or border): the host's card is the frame.
@@ -309,7 +310,8 @@ final class ArtifactIsland {
       const apply = (vars) => { for (const key in vars) root.style.setProperty(key, vars[key]); };
       apply(\(variables));
       apply({ "--iris-doc-scale": \(scale) });
-      \(bare ? "root.setAttribute(\"data-bare\", \"\");" : "")
+      \(bare || scrollable ? "root.setAttribute(\"data-bare\", \"\");" : "")
+      \(scrollable ? "apply({ \"--iris-doc-inset-x\": \"0px\" });" : "")
       window.__irisApply = apply;
       const measure = () => Math.ceil(root.getBoundingClientRect().height);
       window.__irisMeasure = measure;

@@ -184,14 +184,17 @@ private struct ArtifactFullscreenView: View {
         }
         .buttonStyle(.glass)
       }
+      .padding(.horizontal, Theme.Spacing.md)
       if let island {
-        ArtifactIslandView(island: island, fixedHeight: false)
+        // No frame: the content sits on the screen's own background with the one side margin.
+        ArtifactIslandView(island: island, fixedHeight: false, isFramed: false)
+          .padding(.horizontal, Theme.Spacing.md)
           .onChange(of: colorScheme) { _, scheme in island.setScheme(scheme) }
       } else {
         Spacer()
       }
     }
-    .padding(Theme.Spacing.md)
+    .padding(.top, Theme.Spacing.md)
     #if os(macOS)
       .frame(minWidth: 640, minHeight: 480)
     #endif

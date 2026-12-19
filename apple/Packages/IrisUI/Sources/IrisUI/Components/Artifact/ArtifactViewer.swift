@@ -30,10 +30,12 @@ public struct ArtifactViewer: View {
   public var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.md) {
       header
+        .padding(.horizontal, Theme.Spacing.md)
       content
+        .padding(.horizontal, Theme.Spacing.md)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
-    .padding(Theme.Spacing.md)
+    .padding(.top, Theme.Spacing.md)
     #if os(macOS)
       .frame(minWidth: 640, minHeight: 480)
     #endif
@@ -170,7 +172,7 @@ public struct ArtifactViewer: View {
   }
 }
 
-/// The viewer's island: the whole document, scrolling inside the web view.
+/// The viewer's island: the whole document, scrolling inside the web view, with no frame (the screen is the page).
 private struct ArtifactViewerPage: View {
   let artifact: ArtifactContent
   let textScale: Double
@@ -184,7 +186,7 @@ private struct ArtifactViewerPage: View {
   var body: some View {
     Group {
       if let island {
-        ArtifactIslandView(island: island, fixedHeight: false)
+        ArtifactIslandView(island: island, fixedHeight: false, isFramed: false)
           .onChange(of: colorScheme) { _, scheme in island.setScheme(scheme) }
           .onChange(of: textScale) { _, scale in island.setTextScale(scale) }
           .onChange(of: artifact.payloadJSON) { _, json in if let json { island.render(payloadJSON: json) } }

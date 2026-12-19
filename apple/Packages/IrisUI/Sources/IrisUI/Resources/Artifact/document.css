@@ -7,7 +7,8 @@
   box-sizing: border-box;
   max-width: 68ch;
   margin: 0 auto;
-  padding: var(--iris-space-md, 12px) var(--iris-space-lg, 16px) var(--iris-space-xl, 24px);
+  padding: var(--iris-space-md, 12px) var(--iris-doc-inset-x, var(--iris-space-lg, 16px))
+    var(--iris-space-xl, 24px);
   color: var(--iris-ink, #262629);
   font-family: var(--iris-font-body, -apple-system, system-ui, sans-serif);
   font-size: calc(17px * var(--iris-doc-scale, 1));
