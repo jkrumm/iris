@@ -2,7 +2,7 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// The main window "Iris": sidebar (library, conversations), the memo list and the selected memo, in a native three-column
+/// The main window "Iris": sidebar (``MacSidebar``), the memo list and the selected memo, in a native three-column
 /// `NavigationSplitView`. The window has a list model of its own (``MacCompositionRoot/windowHistory``), so its filters and search
 /// never change the popover's home list.
 struct MacMainWindow: View {
@@ -116,14 +116,13 @@ struct MacMainWindow: View {
   }
 
   private var subtitle: String {
-    switch root.scope ?? .all {
+    switch root.scope ?? .chats {
     case .agents: String(localized: "Agents", comment: "Sidebar item: questions and pinned cards from agents")
-    case .chats: String(localized: "Chats", comment: "History switch: the conversations")
-    case .transcripts: String(localized: "Transcripts", comment: "History switch: the transcript-only memos")
-    case .all: String(localized: "All memos", comment: "Sidebar item")
+    // Under the main list the switch decides what is listed.
+    case .chats: root.windowHistory.filters.scope.title
     case .favorites: String(localized: "Favorites", comment: "Sidebar item")
-    case .archive: String(localized: "Archive", comment: "Sidebar item")
-    case .threads: String(localized: "Threads", comment: "Sidebar item")
+    case .archive:
+      String(localized: "sidebar.archive", defaultValue: "Archive", comment: "Sidebar item: the archived memos")
     case .topic(let id): root.windowHistory.topics.topic(id: id)?.name ?? ""
     }
   }

@@ -31,6 +31,7 @@ import {
   describeStep,
   reportWhenAnswered,
   seedAgents,
+  seedMacLibrary,
   seedMemo,
   seedPins,
   seedPictures,
@@ -94,6 +95,18 @@ export const MAC_PICTURES = [
   { name: "window-viewer-dark", step: "window-viewer", config: "dark" },
   { name: "window-agents", step: "window-agents", config: "light" },
   { name: "window-agents-dark", step: "window-agents", config: "dark" },
+  { name: "window-library-chats", step: "window-library-chats", config: "light" },
+  { name: "window-library-chats-dark", step: "window-library-chats", config: "dark" },
+  { name: "window-library-transcripts", step: "window-library-transcripts", config: "light" },
+  { name: "window-library-transcripts-dark", step: "window-library-transcripts", config: "dark" },
+  { name: "window-library-all", step: "window-library-all", config: "light" },
+  { name: "window-library-all-dark", step: "window-library-all", config: "dark" },
+  { name: "window-library-favorites", step: "window-library-favorites", config: "light" },
+  { name: "window-library-favorites-dark", step: "window-library-favorites", config: "dark" },
+  { name: "window-library-archive", step: "window-library-archive", config: "light" },
+  { name: "window-library-archive-dark", step: "window-library-archive", config: "dark" },
+  { name: "window-filter", step: "window-filter", config: "light" },
+  { name: "window-filter-dark", step: "window-filter", config: "dark" },
 ] as const;
 
 interface Options {
@@ -500,6 +513,7 @@ async function runMac(options: Options, collected: Collected) {
     try {
       const memoId = await seedMemo(demo.clients);
       await seedPins(demo.clients);
+      await seedMacLibrary(demo.clients, memoId);
       process.stdout.write(`demo-apps: ${label} against ${demo.base}\n`);
       const result = await run(
         [

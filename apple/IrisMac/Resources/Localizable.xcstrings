@@ -299,19 +299,7 @@
           }
         }
       }
-    },
-    "Show only the transcripts: recordings turned into text" : {
-      "comment" : "Tooltip of the sidebar's Transcripts",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nur die Transkripte zeigen: Aufnahmen als Text"
-          }
-        }
-      }
-    },
-    "Show the chats and transcripts in this topic; drop a chat here to file it" : {
+    },    "Show the chats and transcripts in this topic; drop a chat here to file it" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -478,7 +466,7 @@
       }
     },
     "Filter" : {
-      "comment" : "Sidebar group: narrows the memo list by kind and state",
+      "comment" : "Filter popover: narrows the memo list by kind and state",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -489,7 +477,7 @@
       }
     },
     "Clear" : {
-      "comment" : "Sidebar: removes the kind and state filter",
+      "comment" : "Filter popover: removes the kind and state filter",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1092,23 +1080,51 @@
           }
         }
       }
-    },
-    "All memos" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Memos"
-          }
-        }
-      }
-    },
-    "Archive" : {
+    },    "Archive" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Archivieren"
+          }
+        }
+      }
+    },
+    "sidebar.archive" : {
+      "comment" : "Sidebar item: the archived memos",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archiv"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archive"
+          }
+        }
+      }
+    },
+    "List the chats, the transcripts or every memo" : {
+      "comment" : "Tooltip of the list's switch",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Chats, die Transkripte oder alle Memos auflisten"
+          }
+        }
+      }
+    },
+    "Narrow the list by kind and state" : {
+      "comment" : "Tooltip of the list's filter button",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Liste nach Art und Status eingrenzen"
           }
         }
       }
@@ -1223,18 +1239,7 @@
           }
         }
       }
-    },
-    "Conversations" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unterhaltungen"
-          }
-        }
-      }
-    },
-    "Copied" : {
+    },    "Copied" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1630,18 +1635,7 @@
           }
         }
       }
-    },
-    "Library" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bibliothek"
-          }
-        }
-      }
-    },
-    "Memo deleted" : {
+    },    "Memo deleted" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3318,19 +3312,7 @@
           }
         }
       }
-    },
-    "Show every memo" : {
-      "comment" : "Tooltip of the sidebar's All memos",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Memos zeigen"
-          }
-        }
-      }
-    },
-    "Show only the memos you marked as favorites" : {
+    },    "Show only the memos you marked as favorites" : {
       "comment" : "Tooltip of the sidebar's Favorites",
       "localizations" : {
         "de" : {
@@ -3351,19 +3333,7 @@
           }
         }
       }
-    },
-    "Show only the conversations with Hermes" : {
-      "comment" : "Tooltip of the sidebar's Threads",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nur die Unterhaltungen mit Hermes zeigen"
-          }
-        }
-      }
-    },
-    "What's new" : {
+    },    "What's new" : {
       "comment" : "Settings: the release history",
       "localizations" : {
         "de" : {

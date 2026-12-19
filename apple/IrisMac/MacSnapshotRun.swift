@@ -89,6 +89,13 @@
         finish()
         return
       }
+      if only == "library" {
+        try? await Task.sleep(for: .seconds(4))
+        await seedSampleLibrary()
+        await writeLibrary()
+        finish()
+        return
+      }
       if only == "main" {
         await root.seedSampleAgents()
         await root.loadAgents()
@@ -108,6 +115,8 @@
       try? await Task.sleep(for: .seconds(4))
       await writeMenuPictures()
       await writeMainWindow()
+      await seedSampleLibrary()
+      await writeLibrary()
       await writeSettings()
       await writeOnboarding()
       await writeRecordingPanel()
@@ -157,6 +166,7 @@
       try? await Task.sleep(for: .seconds(4))
       await writeShell()
       await writeViewer()
+      await writeLibrary()
       // The pins the demo server holds, beside the questions.
       await root.loadAgents()
       root.scope = .agents
@@ -234,10 +244,10 @@
       await writeDetails(memoID: Self.failedDetailsMemoID, names: [("window-details-failed", .aqua)])
       root.selectedMemoID = replyMemoID
       await writeDeleteDialog()
-      root.scope = .threads
+      root.scope = .favorites
       try? await Task.sleep(for: .seconds(2))
       await write(windowTitled: Self.mainTitle, as: "window-filtered")
-      root.scope = .all
+      root.scope = .chats
       await writeTranscribeAndFilter()
       await writeNewMemo()
     }
@@ -457,6 +467,76 @@
       }
     }
 
+    /// One favorite, one archived memo and two favorites for the count, so no library entry of the fakes is empty.
+    private func seedSampleLibrary() async {
+      await root.history.load()
+      let memos = root.history.memos.filter { $0.id != replyMemoID }
+      for memo in memos.filter({ $0.mode != .transcribe }).prefix(2) {
+        _ = try? await root.fakeAPI?.setFlags(id: memo.id, done: nil, favorite: true, archived: nil)
+      }
+      if let last = memos.last(where: { $0.mode != .transcribe }) {
+        _ = try? await root.fakeAPI?.setFlags(id: last.id, done: nil, favorite: nil, archived: true)
+      }
+      await root.history.load()
+    }
+
+    /// The sidebar beside the list for the main list on each value of the switch, for Favorites and for Archive (Agents has its
+    /// own picture), then what the filter button's popover holds, light and dark.
+    private func writeLibrary() async {
+      let cases: [(name: String, scope: MacLibraryScope, view: HistoryScope)] = [
+        ("chats", .chats, .chats), ("transcripts", .chats, .transcripts), ("all", .chats, .all),
+        ("favorites", .favorites, .chats), ("archive", .archive, .chats),
+      ]
+      let player = MacAudioPlayer()
+      let size = NSSize(width: Theme.Spacing.windowSidebarIdeal + Theme.Spacing.windowListIdeal + 1, height: 520)
+      for entry in cases {
+        root.scope = entry.scope
+        root.windowHistory.select(scope: entry.view)
+        await root.windowHistory.load()
+        await writeHosted(as: "window-library-\(entry.name)", size: size) {
+          HStack(spacing: 0) {
+            MacSidebar(root: root).frame(width: Theme.Spacing.windowSidebarIdeal)
+            Theme.Surface.hairline.frame(width: 1)
+            MacMemoList(root: root, model: root.windowHistory, player: player)
+          }
+        }
+      }
+      root.scope = .chats
+      root.windowHistory.select(scope: .chats)
+      await root.windowHistory.load()
+      if let kind = root.filterKinds.first { root.toggleKindFilter(kind) }
+      root.toggleStateFilter(.notified)
+      await writeHosted(as: "window-filter", size: nil) {
+        MacListFilter(root: root).frame(width: Theme.Spacing.windowSidebarIdeal)
+      }
+      root.clearKindAndStateFilter()
+      await root.windowHistory.load()
+    }
+
+    /// A view of the app in a window of ours, light and dark, as `<name>.png` and `<name>-dark.png`. `size` nil: the view's own.
+    private func writeHosted(as name: String, size: NSSize?, @ViewBuilder _ content: () -> some View) async {
+      for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
+        let host = NSHostingView(
+          rootView: content()
+            .tint(Theme.Accent.fill)
+            .background(Theme.Surface.background))
+        host.appearance = NSAppearance(named: appearance)
+        let frame = NSRect(origin: .zero, size: size ?? host.fittingSize)
+        host.frame = frame
+        let window = Self.standaloneWindow(
+          contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView = host
+        window.orderFrontRegardless()
+        // Active, so the sidebar is drawn as the owner sees it: an inactive window dims its labels and its selection.
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        try? await Task.sleep(for: .seconds(1))
+        await write(window, as: "\(name)\(suffix)", chrome: false)
+        window.close()
+      }
+    }
+
     /// The viewer on the demo conversation's chart, light and dark: the app's own `ArtifactViewer`, found through the artifact list and
     /// opened from its request as the artifact window does.
     private func writeViewer() async {
@@ -520,8 +600,8 @@
     }
 
     /// The main window's toolbar actions (New memo, Transcribe, and Stop while a take runs) hosted in a strip of ours, light and
-    /// dark, and the sidebar with an active kind and state filter, light and dark. The window's own toolbar comes out blank on a
-    /// host with no display.
+    /// dark, and the main window with an active kind and state filter. The window's own toolbar comes out blank on a host with no
+    /// display.
     private func writeTranscribeAndFilter() async {
       for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
         for recording in [false, true] {
@@ -556,8 +636,6 @@
         root.toggleKindFilter(kind)
         root.toggleStateFilter(.notified)
         try? await Task.sleep(for: .seconds(1))
-        await writeSidebar(as: "sidebar-filtered", appearance: .aqua)
-        await writeSidebar(as: "sidebar-filtered-dark", appearance: .darkAqua)
         await write(windowTitled: Self.mainTitle, as: "window-filter-active")
         root.clearKindAndStateFilter()
       }

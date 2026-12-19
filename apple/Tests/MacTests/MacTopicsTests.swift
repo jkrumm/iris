@@ -29,13 +29,14 @@ struct MacTopicsTests {
   @Test("a topic scope narrows the list to the topic, chats and transcripts alike, and the next scope lets it go")
   func scopeNarrows() {
     var filters = HistoryFilters()
+    filters.scope = .chats
     MacLibraryScope.chats.apply(to: &filters)
     #expect(filters.effectiveScope == .chats)
     MacLibraryScope.topic("japan").apply(to: &filters)
     #expect(filters.topic == "japan" && filters.query().topic == "japan" && filters.effectiveScope == .all)
-    MacLibraryScope.all.apply(to: &filters)
-    #expect(filters.topic == nil && filters.query().topic == nil)
-    #expect(MacLibraryScope.plain.count == 7 && !MacLibraryScope.plain.contains(.topic("japan")))
+    MacLibraryScope.chats.apply(to: &filters)
+    #expect(filters.topic == nil && filters.query().topic == nil && filters.effectiveScope == .chats)
+    #expect(MacLibraryScope.plain.count == 4 && !MacLibraryScope.plain.contains(.topic("japan")))
   }
 
   @Test("dropping a chat on a topic files it, and a second drop on the same topic does nothing")

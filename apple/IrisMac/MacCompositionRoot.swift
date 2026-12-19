@@ -55,14 +55,16 @@ final class MacCompositionRoot {
   }
   /// Bumped when the saved connection changes.
   private(set) var connectionRevision = 0
-  /// The main window's sidebar selection. Choosing one narrows ``windowHistory`` to it (the search text stays); the sidebar's list
+  /// The main window's sidebar selection. Choosing one narrows ``windowHistory`` to it (the search text and the switch stay); the sidebar's list
   /// can deselect, which keeps the current scope.
-  var scope: MacLibraryScope? = .all {
+  var scope: MacLibraryScope? = .chats {
     didSet {
       guard let scope else {
         self.scope = oldValue
         return
       }
+      // The entry named Chats shows chats, wherever the switch was left.
+      if scope == .chats, oldValue != .chats { windowHistory.select(scope: .chats) }
       var filters = windowHistory.filters
       scope.apply(to: &filters)
       guard filters != windowHistory.filters else { return }
@@ -262,7 +264,7 @@ final class MacCompositionRoot {
     api = tapped
     baseAPI = client
     history = Self.makeHistory(client: tapped, mode: mode, serverBox: serverBox)
-    windowHistory = Self.makeHistory(client: client, mode: mode, serverBox: serverBox)
+    windowHistory = Self.makeHistory(client: client, mode: mode, serverBox: serverBox, view: .chats)
     agents = Self.makeAgents(client: client, answers: askAnswers, mode: mode, serverBox: serverBox)
     let isFake = mode == .fake
     notifier = MemoNotifier(
@@ -331,12 +333,17 @@ final class MacCompositionRoot {
     }
   }
 
-  private static func makeHistory(client: any APIClient, mode: Mode, serverBox: ServerKeyBox) -> HistoryModel {
+  /// `view`: where the model's switch starts. The popover's list shows everything, the window's starts on the chats.
+  private static func makeHistory(
+    client: any APIClient, mode: Mode, serverBox: ServerKeyBox, view: HistoryScope = .all
+  ) -> HistoryModel {
     // The key is given explicitly: the client is wrapped (`StreamTappingClient`), so the model cannot read it from the client.
     let serverKey: () -> String? = { serverBox.value }
+    let scopeStore = InMemoryHistoryScopeStore(view)
     return mode == .fake
-      ? HistoryModel(client: client, serverKey: serverKey)
-      : HistoryModel(client: client, hiddenStore: UserDefaultsHiddenMemoStore(), serverKey: serverKey)
+      ? HistoryModel(client: client, serverKey: serverKey, scopeStore: scopeStore)
+      : HistoryModel(
+        client: client, hiddenStore: UserDefaultsHiddenMemoStore(), serverKey: serverKey, scopeStore: scopeStore)
   }
 
   private static func makeAgents(
@@ -593,14 +600,15 @@ final class MacCompositionRoot {
   /// Shows `id` in the main window (`source`: `menu` or `notification`, for the device log). Selects the memo and asks the menu-bar label
   /// to open (or raise) the window. A memo is in the list, so the Agents view gives way to it.
   func show(_ id: String, source: String = "menu") {
-    if scope == .agents { scope = .all }
+    if scope == .agents { scope = .chats }
+    if let memo = (windowHistory.memos + history.memos).first(where: { $0.id == id }) { turnSwitch(to: memo) }
     selectedMemoID = id
     showMainWindow(source: source)
   }
 
   /// A fresh memo to type: the New memo page in the main window, which is opened or raised.
   func newMemo() {
-    if scope == .agents { scope = .all }
+    if scope == .agents { scope = .chats }
     selectedMemoID = nil
     showMainWindow(source: "new-memo")
   }
@@ -809,13 +817,13 @@ final class MacCompositionRoot {
 
   // MARK: List filter
 
-  /// The kinds the sidebar offers: the kinds of the window's list and of the popover's unfiltered newest memos (so a narrowed list
+  /// The kinds the list's filter offers: the kinds of the window's list and of the popover's unfiltered newest memos (so a narrowed list
   /// does not take the other kinds away), most frequent first; the selected kind is always among them.
   var filterKinds: [String] {
     windowHistory.filters.kinds(in: history.memos + windowHistory.memos)
   }
 
-  /// The states the sidebar offers: the iPhone's filter sheet's.
+  /// The states the list's filter offers: the iPhone's filter sheet's.
   static let filterStates: [MemoState] = [.failed, .notified]
 
   func toggleKindFilter(_ kind: String) {
@@ -987,14 +995,15 @@ final class MacCompositionRoot {
   }
 
   /// Makes the main window's list hold `memo`, which it may not (a popover row or a banner opened a memo past the window's filter or
-  /// loaded pages): the scope goes to All memos (Archive for an archived memo, which All hides), the search and the sidebar's kind and state are cleared, the first
+  /// loaded pages): the scope goes to Chats (Archive for an archived memo, which Chats hides) with the switch turned to show it, the search and the filter's kind and state are cleared, the first
   /// page loads, and the memo is inserted into the list. Its actions resolve the memo in the list when they run, so it must be there.
   /// A load that finishes after the insert replaces the list, so the insert is repeated until it sticks (bounded).
   func ensureHeld(_ memo: Memo) async {
     guard isConfigured, windowHistory.row(for: memo) == nil else { return }
     windowHistory.filters.searchText = ""
     windowHistory.filters.clearKindAndState()
-    scope = memo.archived ? .archive : .all
+    scope = memo.archived ? .archive : .chats
+    turnSwitch(to: memo)
     await windowHistory.load()
     for _ in 0..<5 {
       guard windowHistory.row(for: memo) == nil else { return }
@@ -1002,6 +1011,18 @@ final class MacCompositionRoot {
       try? await Task.sleep(for: .milliseconds(100))
       while windowHistory.isLoading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
     }
+  }
+
+  /// Turns the switch above the window's list when it hides `memo`.
+  private func turnSwitch(to memo: Memo) {
+    guard !windowHistory.filters.effectiveScope.includes(memo) else { return }
+    windowHistory.select(scope: memo.mode == .transcribe ? .transcripts : .chats)
+  }
+
+  /// The window's list turned to the transcripts (the action of a finished transcript's toast).
+  func showTranscripts() {
+    scope = .chats
+    windowHistory.select(scope: .transcripts)
   }
 
   /// The model behind the detail pane for `id`: the list's copy of the memo shows at once, the first load brings the steps. One per
@@ -1051,7 +1072,7 @@ final class MacCompositionRoot {
     presets.use(client: base)
     serverBox.value = credentials.load()?.serverKey
     history = Self.makeHistory(client: api, mode: mode, serverBox: serverBox)
-    windowHistory = Self.makeHistory(client: base, mode: mode, serverBox: serverBox)
+    windowHistory = Self.makeHistory(client: base, mode: mode, serverBox: serverBox, view: .chats)
     agents = Self.makeAgents(client: base, answers: askAnswers, mode: mode, serverBox: serverBox)
     askNotifier.reset(connectionID: Self.connectionID(for: credentials.load()))
     scope?.apply(to: &windowHistory.filters)

@@ -161,12 +161,6 @@ struct MacTopicRow: View {
         } else {
           Text(verbatim: topic.name).macFont(.body).macRowInk(Theme.Ink.primary).lineLimit(1)
         }
-        Spacer(minLength: 0)
-        Text(verbatim: topic.count.formatted())
-          .macFont(.caption)
-          .macRowInk(Theme.Ink.muted)
-          .monospacedDigit()
-          .accessibilityIdentifier("mac.sidebar.topic.\(topic.id).count")
       }
     } icon: {
       Text(verbatim: topic.emoji)
@@ -177,6 +171,7 @@ struct MacTopicRow: View {
           }
         }
     }
+    .badge(Text(verbatim: topic.count.formatted()))
     .padding(.vertical, Theme.Spacing.hair)
     .background(
       isDropTarget ? Theme.Accent.fill.opacity(0.25) : Color.clear, in: .rect(cornerRadius: Theme.Radius.fine)
@@ -212,7 +207,7 @@ struct MacTopicRow: View {
       isPresented: $isConfirmingDelete, titleVisibility: .visible
     ) {
       Button(String(localized: "Delete", comment: "Delete confirmation: deletes the memo"), role: .destructive) {
-        if root.scope == .topic(topic.id) { root.scope = .all }
+        if root.scope == .topic(topic.id) { root.scope = .chats }
         Task { await model.delete(topic) }
       }
       Button(String(localized: "Cancel", comment: "Delete confirmation: keeps everything as it is"), role: .cancel) {}

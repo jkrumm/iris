@@ -2,7 +2,7 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// The main window's list column: the window's own ``HistoryModel`` in day sections on a native `List` (selection highlight,
+/// The main window's list column: the switch and the filter (``MacListHeader``) over the window's own ``HistoryModel`` in day sections on a native `List` (selection highlight,
 /// arrow keys), search in the toolbar, paging as the end comes into view. Delete asks, then removes the selected memo (with the undo toast),
 /// Space plays its recording.
 struct MacMemoList: View {
@@ -34,6 +34,7 @@ struct MacMemoList: View {
     .macShellList(Theme.Surface.background)
     .environment(\.defaultMinListRowHeight, Theme.Spacing.macRowMinHeight)
     .overlay { emptyState }
+    .safeAreaInset(edge: .top, spacing: 0) { MacListHeader(root: root, model: model) }
     .searchable(
       text: $model.filters.searchText, placement: .toolbar,
       prompt: String(localized: "Search transcripts", comment: "Search field prompt on the memo list")

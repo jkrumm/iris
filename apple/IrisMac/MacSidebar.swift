@@ -2,52 +2,37 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// The main window's sidebar: the library (everything, favorites, the archive) and the conversations (threads). A selection narrows
-/// the list column through the root's scope.
+/// The main window's sidebar: Agents, Chats, Favorites, Archive and the topics. A selection narrows the list column through the
+/// root's scope; which kind of memo the list shows is the switch above the list (``MacListHeader``).
 struct MacSidebar: View {
   @Bindable var root: MacCompositionRoot
   @State private var isAddingTopic = false
 
   var body: some View {
     List(selection: $root.scope) {
-      Section {
-        row(
-          .agents, String(localized: "Agents", comment: "Sidebar item: questions and pinned cards from agents"),
-          "questionmark.bubble",
-          help: agentsHelp,
-          badge: root.agents.openCount > 0 ? root.agents.openCount.formatted() : nil)
-      }
-      Section(String(localized: "Library", comment: "Sidebar section")) {
-        row(
-          .chats, String(localized: "Chats", comment: "History switch: the conversations"), "bubble.left",
-          help: String(
-            localized: "Show only the conversations with Hermes and what they answered",
-            comment: "Tooltip of the sidebar's Chats"))
-        row(
-          .transcripts, String(localized: "Transcripts", comment: "History switch: the transcript-only memos"),
-          "text.alignleft",
-          help: String(
-            localized: "Show only the transcripts: recordings turned into text",
-            comment: "Tooltip of the sidebar's Transcripts"))
-        row(
-          .all, String(localized: "All memos", comment: "Sidebar item"), "tray.full",
-          help: String(localized: "Show every memo", comment: "Tooltip of the sidebar's All memos"))
-        row(
-          .favorites, String(localized: "Favorites", comment: "Sidebar item"), "star",
-          help: String(
-            localized: "Show only the memos you marked as favorites", comment: "Tooltip of the sidebar's Favorites"),
-          badge: MacFavoritesCount.text(memos: root.history.memos, hasMore: root.history.hasMorePages))
-        row(
-          .archive, String(localized: "Archive", comment: "Sidebar item"), "archivebox",
-          help: String(localized: "Show the memos you archived", comment: "Tooltip of the sidebar's Archive"))
-      }
+      row(
+        .agents, String(localized: "Agents", comment: "Sidebar item: questions and pinned cards from agents"),
+        "questionmark.bubble",
+        help: agentsHelp,
+        badge: root.agents.openCount > 0 ? root.agents.openCount.formatted() : nil)
+      row(
+        .chats, String(localized: "Chats", comment: "History switch: the conversations"), "bubble.left",
+        help: String(
+          localized: "Show only the conversations with Hermes and what they answered",
+          comment: "Tooltip of the sidebar's Chats"))
+      row(
+        .favorites, String(localized: "Favorites", comment: "Sidebar item"), "star",
+        help: String(
+          localized: "Show only the memos you marked as favorites", comment: "Tooltip of the sidebar's Favorites"),
+        badge: MacFavoritesCount.text(
+          memos: root.history.memos.filter(root.windowHistory.filters.scope.includes),
+          hasMore: root.history.hasMorePages))
+      row(
+        .archive,
+        String(localized: "sidebar.archive", defaultValue: "Archive", comment: "Sidebar item: the archived memos"),
+        "archivebox",
+        help: String(localized: "Show the memos you archived", comment: "Tooltip of the sidebar's Archive"))
       if !topics.isEmpty { topicsSection }
-      Section(String(localized: "Conversations", comment: "Sidebar section")) {
-        row(
-          .threads, String(localized: "Threads", comment: "Sidebar item"), "bubble.left.and.bubble.right",
-          help: String(
-            localized: "Show only the conversations with Hermes", comment: "Tooltip of the sidebar's Threads"))
-      }
     }
     .listStyle(.sidebar)
     .macShellList(Theme.Surface.panel)
@@ -122,45 +107,26 @@ struct MacSidebar: View {
       comment: "Tooltip of the sidebar's Agents; the argument is the number of open questions")
   }
 
+  /// The system's sidebar row: the one highlight is the List's own selection, so the row draws no background of its own. It keeps
+  /// the Theme ink (``macRowInk``): the system's vibrant label washes out on the opaque panel colour.
   private func row(
     _ scope: MacLibraryScope, _ title: String, _ systemImage: String, help: String, badge: String? = nil
   ) -> some View {
-    // The selected row is filled with the brand token and its ink is the on-fill colour in both schemes: the system's emphasized
-    // selection depends on the window's key state, which a picture of the window does not have.
-    let selected = root.scope == scope
-    let fill: Color? = selected ? Theme.Accent.fill : nil
-    return Label {
-      HStack {
-        Text(verbatim: title).macFont(.body).macRowInk(Theme.Ink.primary)
-        if let badge {
-          Spacer(minLength: 0)
-          Text(verbatim: badge)
-            .macFont(.caption)
-            .macRowInk(Theme.Ink.muted)
-            .monospacedDigit()
-            .accessibilityIdentifier("mac.sidebar.\(String(describing: scope)).count")
-        }
-      }
+    Label {
+      Text(verbatim: title).macFont(.body).macRowInk(Theme.Ink.primary)
     } icon: {
       Image(systemName: systemImage).macRowInk(Theme.Ink.secondary)
     }
-    .environment(\.backgroundProminence, selected ? BackgroundProminence.increased : .standard)
-    .listRowBackground(fill)
+    .badge(badge.map { Text(verbatim: $0) })
     .tag(scope)
     .macTip(MacTip(title, help))
     .accessibilityIdentifier("mac.sidebar.\(String(describing: scope))")
   }
 
-  /// The kind and state filter, and under it the link to the server, as in the popover's foot (absent while the link is fine).
+  /// The link to the server, as in the popover's foot (absent while the link is fine).
   @ViewBuilder private var footer: some View {
     let status = MacConnectionStatus(isConfigured: root.isConfigured, link: root.history.link)
-    VStack(alignment: .leading, spacing: 0) {
-      if root.isConfigured {
-        MacShellDivider()
-        MacSidebarFilter(root: root)
-      }
-      if status.isShown { statusLine(status) }
-    }
+    if status.isShown { statusLine(status) }
   }
 
   private func statusLine(_ status: MacConnectionStatus) -> some View {

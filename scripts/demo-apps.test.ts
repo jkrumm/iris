@@ -51,6 +51,12 @@ describe("what the apps are walked through", () => {
       "window-viewer-dark",
       "window-agents-light",
       "window-agents-dark",
+      ...["chats", "transcripts", "all", "favorites", "archive"].flatMap((name) => [
+        `window-library-${name}-light`,
+        `window-library-${name}-dark`,
+      ]),
+      "window-filter-light",
+      "window-filter-dark",
     ]);
   });
 });

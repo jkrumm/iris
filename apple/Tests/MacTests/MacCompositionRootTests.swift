@@ -200,17 +200,32 @@ struct MacCompositionRootTests {
     root.begin()
     #expect(await eventually { !root.history.memos.isEmpty })
     #expect(root.windowHistory !== root.history)
+    #expect(root.scope == .chats && root.windowHistory.filters.scope == .chats, "the window starts on the chats")
     root.scope = .favorites
     #expect(root.windowHistory.filters.quick == .favorites)
     #expect(root.history.filters == HistoryFilters())
     root.windowHistory.filters.searchText = "journal"
-    root.scope = .threads
-    #expect(root.windowHistory.filters.query().thread && root.windowHistory.filters.quick == nil)
+    root.scope = .archive
+    #expect(root.windowHistory.filters.query().archived && !root.windowHistory.filters.query().favorite)
     #expect(root.windowHistory.filters.searchText == "journal", "a scope change keeps the search")
     root.scope = nil
-    #expect(root.scope == .threads, "a deselect keeps the scope")
-    root.scope = .all
-    #expect(root.windowHistory.filters.quick == nil && !root.windowHistory.filters.query().thread)
+    #expect(root.scope == .archive, "a deselect keeps the scope")
+    root.scope = .chats
+    #expect(root.windowHistory.filters.quick == nil && !root.windowHistory.filters.query().archived)
+  }
+
+  @Test("the switch stays across Favorites and Archive, and choosing Chats turns it back to the chats")
+  func switchAndEntries() {
+    let root = fakeRoot()
+    root.showTranscripts()
+    #expect(root.scope == .chats && root.windowHistory.filters.scope == .transcripts)
+    root.scope = .favorites
+    #expect(root.windowHistory.filters.scope == .transcripts)
+    root.scope = .chats
+    #expect(root.windowHistory.filters.scope == .chats)
+    #expect(root.history.filters == HistoryFilters(), "the popover's list is never narrowed")
+    switchServer(root)
+    #expect(root.windowHistory.filters.scope == .chats, "a new connection starts on the chats")
   }
 
   /// The window's list loads from its own view; a test loads it (the sample memos are seeded by `begin()`, so the first loads may be empty).
@@ -258,7 +273,7 @@ struct MacCompositionRootTests {
     #expect(!root.windowHistory.memos.contains { $0.id == memo.id })
 
     await root.ensureHeld(memo)
-    #expect(root.scope == .all && root.windowHistory.filters.searchText.isEmpty)
+    #expect(root.scope == .chats && root.windowHistory.filters.searchText.isEmpty)
     #expect(!root.windowHistory.filters.hasKindOrState, "a kind or state filter that hides the memo is cleared")
     #expect(root.windowHistory.memos.contains { $0.id == memo.id })
 
@@ -427,19 +442,18 @@ struct MacCompositionRootTests {
     #expect(root.detailModel(for: "a") !== before)
   }
 
-  @Test("the sidebar scopes map onto the shared filters: All, Favorites, Archive and Threads")
+  @Test("the sidebar entries map onto the shared filters and leave the switch where it is")
   func scopesMapOntoFilters() {
     var filters = HistoryFilters()
-    MacLibraryScope.all.apply(to: &filters)
+    MacLibraryScope.chats.apply(to: &filters)
     #expect(filters.query() == HistoryFilters().query() && !filters.isFiltering)
+    filters.scope = .transcripts
     MacLibraryScope.favorites.apply(to: &filters)
     #expect(filters.query().favorite && !filters.query().archived && !filters.query().thread)
     MacLibraryScope.archive.apply(to: &filters)
-    #expect(filters.query().archived && !filters.query().favorite)
-    MacLibraryScope.threads.apply(to: &filters)
-    #expect(filters.query().thread && !filters.query().archived && filters.needsServerMatching)
-    MacLibraryScope.all.apply(to: &filters)
-    #expect(!filters.query().thread && !filters.isFiltering, "the next scope drops the previous narrowing")
+    #expect(filters.query().archived && !filters.query().favorite && filters.scope == .transcripts)
+    MacLibraryScope.chats.apply(to: &filters)
+    #expect(!filters.query().archived && !filters.isFiltering, "the next entry drops the previous narrowing")
   }
 
   @Test("the popover's Hermes and Transcribe buttons start a take in their own mode; the hotkey starts Hermes")

@@ -79,6 +79,36 @@ export const STEP_INFO: Record<
     exhibit: "E",
     order: 7.5,
   },
+  "window-library-chats": {
+    title: "The Mac sidebar on Chats, the switch above the list on Chats",
+    exhibit: "E",
+    order: 7.6,
+  },
+  "window-library-transcripts": {
+    title: "The Mac list switched to the transcripts",
+    exhibit: "E",
+    order: 7.61,
+  },
+  "window-library-all": {
+    title: "The Mac list switched to every memo",
+    exhibit: "E",
+    order: 7.62,
+  },
+  "window-library-favorites": {
+    title: "The Mac sidebar on Favorites",
+    exhibit: "E",
+    order: 7.63,
+  },
+  "window-library-archive": {
+    title: "The Mac sidebar on Archive",
+    exhibit: "E",
+    order: 7.64,
+  },
+  "window-filter": {
+    title: "The Mac list's filter popover: kind and state",
+    exhibit: "E",
+    order: 7.65,
+  },
   verlauf: { title: "Verlauf: the conversation's row", exhibit: "F", order: 7.8 },
   pictures: {
     title: "A conversation with pictures: the question sent with three pictures above it",
@@ -463,6 +493,35 @@ export async function seedMemo({ phone }: DemoClients): Promise<string> {
   const state = (await phone.get(`/memos/${id}`)).json<{ state: string }>().state;
   if (state !== "notified") throw new Error(`the demo memo is ${state}, not notified`);
   return id;
+}
+
+/**
+ * The Mac library's content beside the demo memo: a transcript, the demo memo marked as a favorite and one archived chat, so no
+ * sidebar entry and no value of the list's switch is empty.
+ */
+export async function seedMacLibrary({ phone }: DemoClients, favorite: string): Promise<void> {
+  const typed = async (mode: "hermes" | "transcribe", text: string): Promise<string> => {
+    const id = crypto.randomUUID();
+    await must(
+      phone.post("/memos/text", { id, mode, startedAt: new Date().toISOString(), text }),
+      202,
+      "POST /memos/text",
+    );
+    await must(phone.get(`/memos/${id}/result?wait=30`), 200, "GET /memos/:id/result");
+    return id;
+  };
+  await typed("transcribe", "Notiz für morgen: den Kostenbericht noch einmal gegenlesen.");
+  const archived = await typed("hermes", "Welche Termine stehen nächste Woche an?");
+  await must(
+    phone.request("PATCH", `/memos/${archived}`, { archived: true }),
+    200,
+    "PATCH /memos/:id",
+  );
+  await must(
+    phone.request("PATCH", `/memos/${favorite}`, { favorite: true }),
+    200,
+    "PATCH /memos/:id",
+  );
 }
 
 /** Three flat pictures with a lighter band each, so a grid and its crop show. */

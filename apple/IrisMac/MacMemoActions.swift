@@ -273,7 +273,7 @@ private struct MacToastModifier: ViewModifier {
             actionTitle: toast.kind.actionTitle,
             action: {
               if toast.kind.isNewTranscript {
-                root.scope = .transcripts
+                root.showTranscripts()
                 model.dismissToast(id: toast.id)
               } else {
                 root.perform(on: model) { await $0.undoDelete() }

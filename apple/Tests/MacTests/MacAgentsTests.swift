@@ -88,10 +88,10 @@ struct MacAgentsTests {
     root.showAgents()
     #expect(root.scope == .agents)
     root.show("0b6d1f4e-3a52-4c1d-9f0e-7a2c5d8e1b34")
-    #expect(root.scope == .all && root.selectedMemoID != nil)
+    #expect(root.scope == .chats && root.selectedMemoID != nil)
     root.showAgents()
     root.newMemo()
-    #expect(root.scope == .all && root.selectedMemoID == nil)
+    #expect(root.scope == .chats && root.selectedMemoID == nil)
   }
 
   // MARK: Banners
