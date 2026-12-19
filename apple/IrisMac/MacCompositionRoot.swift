@@ -1004,6 +1004,10 @@ final class MacCompositionRoot {
     // before the window is moved off it.
     turnSwitch(to: memo)
     await windowHistory.load()
+    await windowSettled()
+    // A memo the entry lists but that load did not bring (an older page, a failed or superseded load) is put in where it is. A
+    // search only the server can judge, so it is left to the move below.
+    if windowHistory.row(for: memo) == nil, !windowHistory.filters.needsServerMatching { windowHistory.insert(memo) }
     guard windowHistory.row(for: memo) == nil else { return }
     windowHistory.filters.searchText = ""
     windowHistory.filters.clearKindAndState()
@@ -1014,8 +1018,13 @@ final class MacCompositionRoot {
       guard windowHistory.row(for: memo) == nil else { return }
       windowHistory.insert(memo)
       try? await Task.sleep(for: .milliseconds(100))
-      while windowHistory.isLoading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+      await windowSettled()
     }
+  }
+
+  /// Waits until no visible load of the window's list is running (a newer one supersedes the one just awaited).
+  private func windowSettled() async {
+    while windowHistory.isLoading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
   }
 
   /// Turns the switch above the window's list when it hides `memo`.

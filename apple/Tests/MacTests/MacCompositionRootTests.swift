@@ -514,8 +514,10 @@ struct MacCompositionRootTests {
     #expect(root.history.filters == HistoryFilters(), "the popover's list is never filtered")
   }
 
-  @Test("opening a favorite transcript the switch hides turns the switch and stays on Favorites")
-  func openedFavoriteStaysInFavorites() async throws {
+  @Test(
+    "opening a favorite transcript the switch hides turns the switch and stays on Favorites, with or without show",
+    arguments: [true, false])
+  func openedFavoriteStaysInFavorites(shown: Bool) async throws {
     let root = fakeRoot()
     let fake = try #require(root.fakeAPI)
     root.begin()
@@ -524,7 +526,7 @@ struct MacCompositionRootTests {
     root.scope = .favorites
     await root.windowHistory.load()
     let memo = try await fake.memo(id: SampleData.transcriptThreadID).memo
-    root.show(memo.id)
+    if shown { root.show(memo.id) }
     await root.ensureHeld(memo)
     #expect(root.scope == .favorites && root.windowHistory.filters.scope == .transcripts)
     #expect(root.windowHistory.row(for: memo) != nil)
