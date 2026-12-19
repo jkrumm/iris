@@ -37,6 +37,38 @@ struct MemoNotifierTests {
       ])
   }
 
+  /// A post: an agent's message, its body in `replyText`, the sender in `from`.
+  private static func post(_ id: String, quiet: Bool? = nil) -> Memo {
+    var memo = Self.memo(id, kind: nil, summary: MemoSummary(headline: "The week is done.", detail: "d", spoken: ""))
+    memo.from = "Reports"
+    memo.quiet = quiet
+    return memo
+  }
+
+  @Test("a post's banner is named by its sender, with its first sentence, and never its body")
+  func postBanner() async {
+    let poster = RecordingNotificationPoster()
+    let notifier = notifier(poster) { Self.post($0) }
+    await notifier.memoDone(id: "p")
+    #expect(
+      await poster.posted == [
+        MemoNotification(
+          memoID: "p", connectionID: notifier.connectionID, title: "Reports", body: "The week is done.")
+      ])
+  }
+
+  @Test("a quiet post and a post of the conversation open in front of the reader show no banner, and none comes later")
+  func quietAndOnScreen() async {
+    let poster = RecordingNotificationPoster()
+    let notifier = notifier(poster) { $0 == "q" ? Self.post($0, quiet: true) : Self.post($0) }
+    notifier.isOnScreen = { $0.id == "open" }
+    await notifier.memoDone(id: "q")
+    await notifier.memoDone(id: "open")
+    await notifier.memoDone(id: "q")
+    await notifier.memoDone(id: "other")
+    #expect(await poster.posted.map(\.memoID) == ["other"])
+  }
+
   @Test("the same memo announced twice (a replayed event) posts once; two calls at the same time post once")
   func dedupes() async {
     let poster = RecordingNotificationPoster()

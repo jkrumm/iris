@@ -53,6 +53,15 @@ Windows of ours made for a picture in the snapshot run come from `standaloneWind
   - **Suggestion:** while `suggestion(for:)` is non-nil the detail shows IrisUI's `TopicSuggestionLine` under the first answer ("Add to 🗾 Japan?", Yes, a cross) through `TopicSuggestionControls` on `MacConversationView`. The Mac's new-memo entry points do not file into the open topic (the iPhone does).
   - `-IrisFakeData` seeds Japan and Haus with a chat in each and one suggestion (`MacCompositionRoot.seedSampleTopics`).
 
+## Posts
+
+An agent's post is a Chats row and a conversation (`docs/apple-app.md` §Posts in Verlauf; the server: `docs/server-replies-push.md`). Mac side:
+
+- **Unread.** A row whose conversation has `unread` posts carries the accent dot and a bold headline (`MacMemoListRow`, the popover's `MacMemoRow`). The sidebar's Chats entry and the Dock tile show `root.history.unreadChats` (the popover's list, always live; `MacCompositionRoot.updateDockBadge`, driven from the menu-bar label); Agents keeps the open questions.
+- **Read mark.** `MacMemoDetailPane` waits one second with unread posts of the open conversation while the main window is the front one (`isMainWindowFront`), then `MacCompositionRoot.markRead` sets the mark and both lists follow; a window that is not front never reads. A `thread.updated` with more unread reloads the open conversation.
+- **Banner.** `MemoNotifier` names a post's banner by its sender with the headline of the post (never the body). A quiet post (`Memo.quiet`) gets none, and neither does a post of the conversation open in the front window (`MemoNotifier.isOnScreen`, `MacCompositionRoot.isShowing(thread:)`); both are recorded as announced, so a catch-up does not bring them back. A click opens the post's conversation like any memo banner. The phone's quiet rule while the Mac is in use covers posts as replies (server side).
+- Picture: `window-posts` in the demo run (sidebar badge, unread row, the conversation with two posts and the answer).
+
 ## Updates (Sparkle)
 
 - `SparkleUpdateEngine` hands Sparkle a delegate (`UpdateRelay`) and reports what a check found as `UpdateStatus` (`unknown`, `upToDate`, `available(version, build)`): `updater(_:didFindValidUpdate:)` (it also fires for an update Sparkle resumes after a relaunch) and `updaterDidNotFindUpdate(_:error:)`. `Updater.status` is observable; the main window's toolbar (`UpdateBadge`) and the popover's update line show a mark only while `available`, Settings > General always shows the state. Install… calls `checkForUpdates()`, which makes Sparkle show its own window with the update it found. The snapshot run scripts the engine (`ScriptedUpdateEngine`): `settings-general`, `settings-general-update`, `window-update`.

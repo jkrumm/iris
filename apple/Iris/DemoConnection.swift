@@ -12,6 +12,8 @@ nonisolated enum DemoConnection {
   static let memoArgument = "-IrisDemoMemo"
   /// The post of the conversation of previews that holds three artifacts (the Mac demo run's pictures of the previews).
   static let previewsMemoArgument = "-IrisDemoPreviewsMemo"
+  /// The first post of the conversation an agent started (two posts and an answer): the Mac demo run's picture of posts.
+  static let postsMemoArgument = "-IrisDemoPostsMemo"
 
   static func credentials(arguments: [String] = ProcessInfo.processInfo.arguments) -> ConnectionCredentials? {
     #if DEBUG
@@ -47,6 +49,10 @@ nonisolated enum DemoConnection {
 
   static func previewsMemoID(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
     value(of: previewsMemoArgument, in: arguments)
+  }
+
+  static func postsMemoID(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+    value(of: postsMemoArgument, in: arguments)
   }
 
   private static func value(of argument: String, in arguments: [String]) -> String? {

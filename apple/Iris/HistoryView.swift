@@ -207,7 +207,8 @@ struct HistoryView: View {
           return ids.reduce(inThread) { $0 &+ model.revision(of: $1) }
         },
         makeDetail: makeDetail, memoRevision: { model.revision(of: $0) }, onSent: { model.insert($0) },
-        liveEvents: model.liveEvents, topicSuggestion: suggestionControls(for: memo))
+        liveEvents: model.liveEvents, topicSuggestion: suggestionControls(for: memo),
+        onRead: { model.apply(unread: $1, toThread: $0) })
     }
     .id(memo.id)
   }

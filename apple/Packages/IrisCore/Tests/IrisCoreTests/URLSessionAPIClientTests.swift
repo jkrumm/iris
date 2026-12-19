@@ -251,6 +251,18 @@ struct URLSessionAPIClientTests {
     #expect(request.body.isEmpty)
   }
 
+  @Test("markThreadRead: POST /v1/threads/:id/read without a body answers the thread with nothing unread")
+  func markThreadRead() async throws {
+    let server = StubServer { _ in try .json(fixture: "threads.read.response") }
+    let thread = try await server.makeClient().markThreadRead(id: memoID)
+
+    #expect(thread.unread == 0)
+    let request = try #require(server.request)
+    #expect(request.method == "POST")
+    #expect(request.url.path == "/v1/threads/\(memoID)/read")
+    #expect(request.body.isEmpty)
+  }
+
   @Test("listMemos without a query sends none")
   func listMemosNoQuery() async throws {
     let server = StubServer { _ in try .json(fixture: "memos.list.response.empty") }

@@ -95,6 +95,8 @@ struct RootView: View {
           onCompose: openComposer, onComposeInTopic: { composer = ComposerRequest(topicId: $0) },
           makeDetail: makeDetail, makeThread: makeThread, opensFilters: launchScreen == .filters)
       }
+      // The conversations with posts nobody has read; the Agents tab's badge stays the open questions.
+      .badge(history.unreadChats)
       Tab(String(localized: "Agents", comment: "Tab title"), systemImage: "bubble.left.fill", value: Section.agents) {
         AgentsView(
           model: agents, isConfigured: isConfigured, onCompose: openComposer, makeGallery: makeGallery,

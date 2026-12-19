@@ -48,6 +48,8 @@ final class ThreadModel {
   private(set) var failure: Failure?
   /// Told of every memo this screen creates (History lists it at once).
   @ObservationIgnored var onSent: (Memo) -> Void = { _ in }
+  /// Told the unread count the server answered with when this screen set the read mark (History's rows and badge follow it).
+  @ObservationIgnored var onRead: (_ threadID: String, _ unread: Int) -> Void = { _, _ in }
 
   /// Memos sent from this screen before the thread loaded.
   private var sentMemos: [Memo] = []
@@ -128,6 +130,25 @@ final class ThreadModel {
   }
 
   var title: String { detail?.thread.title ?? anchor.rowHeadline }
+
+  /// The posts of this conversation after the read mark, as of the last load.
+  var unread: Int { detail?.thread.unread ?? 0 }
+
+  /// The conversation has been on screen long enough: the read mark moves for every device. A failure leaves the posts unread, so the
+  /// next appearance tries again.
+  func markRead() async {
+    guard let id = threadID, unread > 0 else { return }
+    do {
+      let thread = try await client.markThreadRead(id: id)
+      guard !Task.isCancelled else { return }
+      detail?.thread.unread = thread.unread
+      onRead(id, thread.unread)
+    } catch is CancellationError {
+      return
+    } catch {
+      logger.error("read mark failed: \(String(describing: error), privacy: .public)")
+    }
+  }
 
   /// The head shows the title unless it only repeats the first message: a title that is the first message, or its clipped start,
   /// says what the first bubble below already says.
@@ -251,6 +272,10 @@ final class ThreadModel {
     case .askUpdated:
       // Answered, here or elsewhere: the next turn exists on the server by now.
       if await asks.handle(event) { await load() }
+    case .threadUpdated(let update):
+      // A post landed in this conversation (or the mark moved): a post that arrives while it is open is read from the server.
+      guard update.id == threadID else { return }
+      if update.unread > unread { await load() }
     case .memoUpdated, .memoDone, .pinUpdated:
       return
     }

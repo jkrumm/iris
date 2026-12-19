@@ -174,6 +174,25 @@ final class AgentsDemoUITests: IrisUITestCase {
     shot("previews-gallery")
   }
 
+  /// A conversation an agent started: its row is unread above the read one and the tab carries the badge; opened, it holds two posts
+  /// (the first with a table) and the answer.
+  @MainActor
+  func testPosts() throws {
+    let app = try launch()
+    app.tabBars.buttons.element(boundBy: 0).tap()
+    let row = element("history.row", in: app)
+    XCTAssertTrue(waitForPresence(row, timeout: 30), "the conversation is in Verlauf")
+    // The list holds the posted conversation and the read one under it.
+    sleep(3)
+    shot("posts-chats")
+    row.tap()
+    let thread = element("thread.view", in: app)
+    XCTAssertTrue(waitForPresence(thread, timeout: 30), "the conversation opens")
+    XCTAssertTrue(waitForPresence(element("thread.turn.sender", in: app), timeout: 30), "a post names its sender")
+    settlePreviews()
+    shot("posts-thread")
+  }
+
   /// Verlauf with topics: the chip row under the switch, then a topic opened with the chats filed in it.
   @MainActor
   func testTopics() throws {

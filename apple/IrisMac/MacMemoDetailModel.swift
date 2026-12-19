@@ -187,6 +187,10 @@ final class MacMemoDetailModel {
       refreshConversation()
     case .askUpdated:
       if await asks.handle(event) { await load() }
+    case .threadUpdated(let update):
+      // A post landed in this conversation: it is read from the server.
+      guard let current = thread, update.id == current.thread.id, update.unread > current.thread.unread else { return }
+      await load()
     case .memoUpdated, .memoDone, .pinUpdated:
       return
     }
@@ -214,6 +218,14 @@ final class MacMemoDetailModel {
       }
     }
     refreshConversation()
+  }
+
+  /// The posts after the read mark, as of the last load.
+  var unread: Int { thread?.thread.unread ?? 0 }
+
+  /// The read mark was set: the conversation holds nothing unread.
+  func didRead() {
+    thread?.thread.unread = 0
   }
 
   /// A memo this Mac just created in the open conversation shows at once, as a user turn with its pending answer, before the next

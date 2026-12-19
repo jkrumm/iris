@@ -14,6 +14,8 @@ public enum ServerEvent: Hashable, Sendable {
   case askUpdated(AskEvent)
   /// A pin was written or removed; refetch it.
   case pinUpdated(PinEvent)
+  /// A post landed in a conversation or its read mark moved (this device's or another's); `unread` is what stands now.
+  case threadUpdated(ThreadEvent)
 
   /// Decodes a dispatched SSE event. Returns `nil` for event names this client does not know, so a newer
   /// server can add events without breaking the stream. Throws `APIError.decoding` for a malformed payload.
@@ -33,6 +35,8 @@ public enum ServerEvent: Hashable, Sendable {
       return .askUpdated(try decodePayload(event))
     case "pin.updated":
       return .pinUpdated(try decodePayload(event))
+    case "thread.updated":
+      return .threadUpdated(try decodePayload(event))
     default:
       return nil
     }

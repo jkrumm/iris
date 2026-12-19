@@ -19,7 +19,8 @@ struct MacSidebar: View {
         .chats, String(localized: "Chats", comment: "History switch: the conversations"), "bubble.left",
         help: String(
           localized: "Show only the conversations with Hermes and what they answered",
-          comment: "Tooltip of the sidebar's Chats"))
+          comment: "Tooltip of the sidebar's Chats"),
+        badge: root.history.unreadChats > 0 ? root.history.unreadChats.formatted() : nil)
       row(
         .favorites, String(localized: "Favorites", comment: "Sidebar item"), "star",
         help: String(

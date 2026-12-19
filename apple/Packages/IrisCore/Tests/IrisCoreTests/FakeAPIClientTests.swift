@@ -531,7 +531,7 @@ struct FakeAPIClientPipelineTests {
       case .memoUpdated(let update): names.append("updated:\(update.state.rawValue)")
       case .memoDone(let update):
         names.append("done:\(update.state.rawValue)")
-      case .ready, .memoDelta, .memoActivity, .askUpdated, .pinUpdated: continue
+      case .ready, .memoDelta, .memoActivity, .askUpdated, .pinUpdated, .threadUpdated: continue
       }
       if names.last == "done:notified" { break }
     }

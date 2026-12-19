@@ -25,6 +25,7 @@ public actor FakeAPIClient: APIClient {
     case memo(id: String)
     case listThreads(ListThreadsQuery)
     case thread(id: String)
+    case markThreadRead(id: String)
     case result(id: String, query: MemoResultQuery)
     case registerDevice(RegisterDeviceRequest)
     case setActivityToken(memoID: String, request: ActivityTokenRequest)
@@ -49,7 +50,7 @@ public actor FakeAPIClient: APIClient {
   public enum Endpoint: Hashable, Sendable {
     case health, whoami, createMemo, createTextMemo, uploadSegment, uploadImage, completeMemo, retryMemo
     case setFlags, deleteMemo, restoreMemo
-    case listMemos, memo, listThreads, thread, result
+    case listMemos, memo, listThreads, thread, markThreadRead, result
     case registerDevice, setActivityToken, setPresence, stats
     case listAsks, ask, answerAsk, listPins, pin, artifacts, presets
     case listTopics, createTopic, updateTopic, deleteTopic, fileMemo, unfileMemo
@@ -485,13 +486,18 @@ public actor FakeAPIClient: APIClient {
           && (query.topic.map { memo.topicId == $0 } ?? true)
       }
       .map { memo -> Memo in
-        guard query.collapse, let threadId = memo.threadId, let turns = byThread[threadId], turns.count >= 2,
-          let first = turns.first
+        // A thread holding posts is a conversation from its first memo on, with the posts after the read mark.
+        let unread = memo.threadId.flatMap { threads[$0]?.thread.unread } ?? 0
+        guard query.collapse, let threadId = memo.threadId, let turns = byThread[threadId],
+          turns.count >= 2 || unread > 0, let first = turns.first
         else { return memo }
         var row = memo
         row.favorite = turns.contains(where: \.favorite)
         row.conversation = MemoConversation(
-          id: first.id, title: first.summary?.headline ?? first.transcript ?? "", turns: turns.count)
+          id: first.id,
+          title: unread > 0
+            ? (threads[threadId]?.thread.title ?? "") : first.summary?.headline ?? first.transcript ?? "",
+          turns: turns.count, unread: unread > 0 ? unread : nil)
         return row
       }
       .sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
@@ -546,6 +552,28 @@ public actor FakeAPIClient: APIClient {
       guard let detail = threads[id] ?? storedThread(id: id) else { throw notFound("thread not found") }
       return detail
     }
+  }
+
+  public func markThreadRead(id: String) async throws -> MemoThread {
+    calls.append(.markThreadRead(id: id))
+    return try await respond(.markThreadRead) {
+      guard var detail = threads[id] else {
+        guard let derived = storedThread(id: id) else { throw notFound("thread not found") }
+        return derived.thread
+      }
+      detail.thread.unread = 0
+      threads[id] = detail
+      emit(.threadUpdated(ThreadEvent(id: id, unread: 0)))
+      return detail.thread
+    }
+  }
+
+  /// Another device set the read mark of `id`: the unread count goes to zero and `thread.updated` is emitted, with no call recorded.
+  public func readElsewhere(thread id: String) {
+    guard var detail = threads[id] else { return }
+    detail.thread.unread = 0
+    threads[id] = detail
+    emit(.threadUpdated(ThreadEvent(id: id, unread: 0)))
   }
 
   /// A thread nobody seeded but stored memos name as theirs (every Hermes memo has its own session after `act`): built from

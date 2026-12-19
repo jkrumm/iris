@@ -75,6 +75,7 @@ nonisolated final class ReconfigurableAPIClient: APIClient {
   func memo(id: String) async throws -> MemoDetail { try await current().memo(id: id) }
   func listThreads(_ query: ListThreadsQuery) async throws -> ThreadPage { try await current().listThreads(query) }
   func thread(id: String) async throws -> ThreadDetail { try await current().thread(id: id) }
+  func markThreadRead(id: String) async throws -> MemoThread { try await current().markThreadRead(id: id) }
   func result(id: String, query: MemoResultQuery) async throws -> MemoResult {
     try await current().result(id: id, query: query)
   }

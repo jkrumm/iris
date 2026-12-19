@@ -95,6 +95,10 @@ public struct URLSessionAPIClient: APIClient {
     try await decode(ThreadDetail.self, from: makeRequest("GET", ["v1", "threads", id]))
   }
 
+  public func markThreadRead(id: String) async throws -> MemoThread {
+    try await decode(MemoThread.self, from: makeRequest("POST", ["v1", "threads", id, "read"]))
+  }
+
   public func result(id: String, query: MemoResultQuery) async throws -> MemoResult {
     var request = try makeRequest("GET", ["v1", "memos", id, "result"], query: query.queryItems)
     // The server holds the request for up to `wait` seconds; the idle timeout must outlast that.

@@ -39,6 +39,7 @@ nonisolated struct StreamTappingClient: APIClient {
   func memo(id: String) async throws -> MemoDetail { try await base.memo(id: id) }
   func listThreads(_ query: ListThreadsQuery) async throws -> ThreadPage { try await base.listThreads(query) }
   func thread(id: String) async throws -> ThreadDetail { try await base.thread(id: id) }
+  func markThreadRead(id: String) async throws -> MemoThread { try await base.markThreadRead(id: id) }
   func result(id: String, query: MemoResultQuery) async throws -> MemoResult {
     try await base.result(id: id, query: query)
   }
@@ -84,7 +85,7 @@ nonisolated struct StreamTappingClient: APIClient {
             switch event {
             case .ready: ready.yield()
             case .memoUpdated(let update), .memoDone(let update): states?.yield(update)
-            case .memoDelta, .memoActivity, .askUpdated, .pinUpdated: break
+            case .memoDelta, .memoActivity, .askUpdated, .pinUpdated, .threadUpdated: break
             }
             mirror?.yield(event)
             continuation.yield(event)

@@ -189,6 +189,11 @@
       "classes": ["TakeUITests"]
     },
     {
+      "name": "posts: the posted sample conversation and its tests",
+      "paths": ["apple/Iris/FakePosts.swift", "apple/Tests/UITests/PostsUITests.swift"],
+      "classes": ["PostsUITests"]
+    },
+    {
       "name": "a UI test file runs its own classes",
       "paths": ["apple/Tests/UITests/ThreadUITests.swift"],
       "classes": ["ThreadUITests"]

@@ -293,6 +293,7 @@ final class MacCompositionRoot {
     // Always fetched: the list's copy can be stale, and a failed refresh must not announce a memo that is still running.
     notifier.lookup = { [weak self] id in try? await self?.api.memo(id: id).memo }
     // The catch-up reads the newest memos with no filter: History's filters decide what its list shows, not what is announced.
+    notifier.isOnScreen = { [weak self] memo in self?.isShowing(thread: memo.threadId) ?? false }
     notifier.fetchRecent = { [weak self] limit in
       guard let page = try? await self?.api.listMemos(ListMemosQuery(limit: limit)) else { return nil }
       return page.items
@@ -606,6 +607,17 @@ final class MacCompositionRoot {
     if let memo = (windowHistory.memos + history.memos).first(where: { $0.id == id }) { turnSwitch(to: memo) }
     selectedMemoID = id
     showMainWindow(source: source)
+  }
+
+  /// The Dock tile's badge: the conversations with posts nobody has read, nothing at zero.
+  func updateDockBadge() {
+    let count = history.unreadChats
+    NSApp.dockTile.badgeLabel = count > 0 ? count.formatted() : nil
+  }
+
+  /// The conversation of `threadID` has been on screen long enough: the read mark moves for every device, and both lists follow it.
+  func markRead(thread threadID: String) async {
+    for list in [history, windowHistory] { await list.markRead(thread: threadID) }
   }
 
   /// A fresh memo to type: the New memo page in the main window, which is opened or raised.
@@ -985,6 +997,14 @@ final class MacCompositionRoot {
       return nil
     }
     return list.row(for: memo)
+  }
+
+  /// The conversation of `threadID` is open in the main window while that window is the key one.
+  func isShowing(thread threadID: String?) -> Bool {
+    guard let threadID, isMainWindowFront, let id = selectedMemoID, let open = detailCache, open.memoID == id else {
+      return false
+    }
+    return open.memo?.threadId == threadID
   }
 
   /// The window's selection is a turn of `row`'s conversation (or the row's own memo): deleting the row takes it away, so the pane must

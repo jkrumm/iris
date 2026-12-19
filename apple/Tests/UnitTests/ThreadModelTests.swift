@@ -67,6 +67,39 @@ struct ThreadModelTests {
     return model(anchor: memos[0], sends: sends)
   }
 
+  // MARK: Posts
+
+  @Test("a conversation with unread posts sets the read mark once, for every device, and holds nothing unread after")
+  func marksPostsRead() async {
+    var first = memo("a", age: 120, reply: "Report")
+    first.from = "Reports"
+    var posted = detail([first])
+    posted.thread.unread = 1
+    await client.seed(posted)
+    let thread = model(anchor: first)
+    var told: [Int] = []
+    thread.onRead = { _, unread in told.append(unread) }
+    await thread.load()
+    #expect(thread.unread == 1)
+
+    await thread.markRead()
+    await thread.markRead()
+
+    #expect(thread.unread == 0 && told == [0])
+    #expect(await client.calls.filter { $0 == .markThreadRead(id: threadID) }.count == 1)
+  }
+
+  @Test("a post's bubble is named by its sender; Hermes' own answers carry none")
+  func postTurnsAreNamed() async {
+    var first = memo("a", age: 120, reply: "Report")
+    first.from = "Reports"
+    let answer = memo("b", age: 60, reply: "Because.")
+    let thread = await openedOn([first, answer])
+    await thread.load()
+
+    #expect(thread.turns.compactMap(\.sender) == ["Reports"])
+  }
+
   // MARK: Questions
 
   @Test("text typed while the newest reply asks something is its answer, not a new reply")

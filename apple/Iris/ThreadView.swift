@@ -23,6 +23,9 @@ struct ThreadView: View {
   private let memoRevision: (String) -> Int
   private let liveEvents: () -> AsyncStream<ServerEvent>
   private let topicSuggestion: TopicSuggestionControls?
+  private let onRead: (_ threadID: String, _ unread: Int) -> Void
+  /// How long a conversation with unread posts is on screen before it counts as read.
+  private let readDelay: Duration
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.scenePhase) private var scenePhase
   @Environment(ConversationRouter.self) private var router: ConversationRouter?
@@ -55,15 +58,20 @@ struct ThreadView: View {
   ///   - liveEvents: A stream of the live events (`ready`, `memo.delta`, `memo.activity`) while the screen is up; the default ends at once.
   ///   - onSent: Told of every memo this screen creates (History lists it at once).
   ///   - topicSuggestion: The "Add to <topic>?" line under the first answer, while the server suggests a topic.
+  ///   - onRead: Told the unread count the server answered with when the read mark was set, after `readDelay` on screen.
   init(
     model: ThreadModel, refreshToken: @escaping (_ threadID: String?, _ memoIDs: [String]) -> Int = { _, _ in 0 },
     makeDetail: @escaping (Memo) -> MemoDetailModel, memoRevision: @escaping (String) -> Int = { _ in 0 },
     onSent: @escaping (Memo) -> Void = { _ in },
     liveEvents: @escaping () -> AsyncStream<ServerEvent> = { AsyncStream { $0.finish() } },
-    topicSuggestion: TopicSuggestionControls? = nil
+    topicSuggestion: TopicSuggestionControls? = nil,
+    onRead: @escaping (_ threadID: String, _ unread: Int) -> Void = { _, _ in }, readDelay: Duration = .seconds(1)
   ) {
     self.topicSuggestion = topicSuggestion
+    self.onRead = onRead
+    self.readDelay = readDelay
     model.onSent = onSent
+    model.onRead = onRead
     _model = State(initialValue: model)
     self.refreshToken = refreshToken
     self.makeDetail = makeDetail
@@ -133,6 +141,12 @@ struct ThreadView: View {
     .task(id: refreshToken(model.threadID, model.memoIDs)) { await model.load() }
     .task {
       for await event in liveEvents() { await model.apply(event) }
+    }
+    // Posts nobody has read count as read once the conversation has been on screen for a moment; leaving first cancels the wait. Posts
+    // that arrive meanwhile restart it (the id is the unread count).
+    .task(id: model.unread) {
+      guard model.unread > 0, (try? await Task.sleep(for: readDelay)) != nil else { return }
+      await model.markRead()
     }
     .onAppear {
       model.reclaimHeld()

@@ -91,6 +91,9 @@ final class MemoNotifier {
   /// The newest `limit` memos of the server, **unfiltered** (History's filters must not hide a finished memo from the catch-up);
   /// nil when they cannot be had now. Set by the composition root.
   var fetchRecent: (_ limit: Int) async -> [Memo]? = { _ in nil }
+  /// Whether the memo's conversation is open in the front window: a post's banner is not shown for the conversation being read. Set
+  /// by the composition root.
+  var isOnScreen: (Memo) -> Bool = { _ in false }
   /// Where the device log hears of banners (see ``NotifierEvent``).
   var report: (NotifierEvent) -> Void = { _ in }
   private let retryDelays: [Duration]
@@ -336,6 +339,12 @@ final class MemoNotifier {
         return .settled
       }
       guard announced[id] != kind else { return .settled }
+      // A quiet post sends no banner, and none is shown for the conversation that is open in front of the reader: both are recorded
+      // as announced, so a catch-up does not bring them back.
+      if memo.quiet == true || (memo.from != nil && isOnScreen(memo)) {
+        announced[id] = kind
+        return .settled
+      }
       let notification = Self.notification(for: memo, connectionID: connectionID)
       let changesBefore = stateChanges[id, default: 0]
       do {
@@ -387,7 +396,8 @@ final class MemoNotifier {
       title = String(localized: "Memo failed", comment: "Notification title: a failed memo")
       body = String(localized: "Open Iris to retry it.", comment: "Notification body: a failed memo")
     default:
-      title = memo.kindLabel
+      // A post is named by its sender, as its push is.
+      title = memo.from ?? memo.kindLabel
       body = memo.summary?.headline ?? String(localized: "Done.", comment: "Notification body: no summary")
     }
     return MemoNotification(memoID: memo.id, connectionID: connectionID, title: title, body: body)

@@ -44,6 +44,9 @@ public protocol APIClient: Sendable {
   /// `GET /v1/threads/:id`: the thread, its memos and the conversation built from them (no Hermes read).
   /// An unknown thread throws a 404 `APIError.server`.
   func thread(id: String) async throws -> ThreadDetail
+  /// `POST /v1/threads/:id/read`: sets the read mark of the conversation's posts, which every device shares; the thread comes back
+  /// with `unread` 0. An unknown thread throws a 404 `APIError.server`.
+  func markThreadRead(id: String) async throws -> MemoThread
   /// `GET /v1/memos/:id/result`: long-polls up to `query.wait` seconds for a result-ready state.
   func result(id: String, query: MemoResultQuery) async throws -> MemoResult
   /// `POST /v1/devices/register`.

@@ -19,8 +19,14 @@ struct MacMemoRow: View {
     } label: {
       VStack(alignment: .leading, spacing: Theme.Spacing.menuRowLineGap) {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.cozy) {
+          if memo.hasUnreadPosts {
+            Circle()
+              .fill(Theme.Accent.tint)
+              .frame(width: Theme.Spacing.macDot, height: Theme.Spacing.macDot)
+              .accessibilityHidden(true)
+          }
           Text(verbatim: memo.listHeadline)
-            .themeFont(.footnote, weight: .semibold)
+            .themeFont(.footnote, weight: memo.hasUnreadPosts ? .bold : .semibold)
             .foregroundStyle(Theme.Ink.primary)
             .lineLimit(1)
             .truncationMode(.tail)

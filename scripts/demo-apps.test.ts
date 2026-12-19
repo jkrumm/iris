@@ -12,6 +12,7 @@ import {
   seedMemo,
   seedPictures,
   seedPreviews,
+  seedPosts,
   seedTopics,
   STEP_INFO,
   type AppsManifest,
@@ -49,6 +50,10 @@ describe("what the apps are walked through", () => {
       "de-light",
       "de-dark",
     ]);
+    expect(IOS_RUNS.filter((run) => run.test === "testPosts").map((run) => run.config)).toEqual([
+      "de-light",
+      "de-dark",
+    ]);
     expect(MAC_PICTURES.map((picture) => `${picture.step}-${picture.config}`)).toEqual([
       "window-shell-light",
       "window-shell-dark",
@@ -66,6 +71,8 @@ describe("what the apps are walked through", () => {
       "window-previews-dark",
       "window-gallery-light",
       "window-gallery-dark",
+      "window-posts-light",
+      "window-posts-dark",
     ]);
   });
 });
@@ -269,6 +276,18 @@ describe("what the demo server holds for the apps", () => {
       memos: { replyArtifacts?: { kind: string }[] }[];
     }>();
     expect(thread.memos.map((entry) => entry.replyArtifacts?.length ?? 0)).toEqual([1, 3, 1]);
+  }, 40_000);
+
+  test("the posts: a quiet conversation of two posts and an answer, unread until a device opens it", async () => {
+    const first = await seedPosts(demo.clients);
+    const thread = (await demo.clients.phone.get(`/threads/${first}`)).json<{
+      thread: { unread: number };
+      memos: { state: string }[];
+    }>();
+    expect(thread.thread.unread).toBe(2);
+    expect(thread.memos.map((entry) => entry.state)).toEqual(["notified", "notified", "notified"]);
+    const read = await demo.clients.phone.post(`/threads/${first}/read`, {});
+    expect(read.json<{ unread: number }>().unread).toBe(0);
   }, 40_000);
 
   test("the Mac: one notified conversation whose reply carries a question, a table, a chart and a report", async () => {

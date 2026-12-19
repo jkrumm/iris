@@ -23,6 +23,7 @@ public struct AssistantTurnView<Footer: View>: View {
   private let announcer: StepAnnouncement?
   private let ask: ReplyAskSlot?
   private let onOwnAnswer: (() -> Void)?
+  private let sender: String?
   private let footer: Footer
 
   /// - Parameters:
@@ -33,6 +34,8 @@ public struct AssistantTurnView<Footer: View>: View {
   ///   - compactSteps: The Mac's smaller text for both.
   ///   - hasFooter: `false` when the footer builds nothing (an `if` that did not hold): no hairline, no empty row.
   ///   - ask: What stands for the reply's question, and `onOwnAnswer` its "Own answer" (`MessageContentView`).
+  ///   - sender: The name of the agent whose post this is: one small line above the bubble names it with the time, and the bubble
+  ///     carries no time of its own. `nil` for Hermes' own answers.
   public init(
     markdown: String, time: String, mermaid: [Int: MermaidAsset] = [:],
     artifacts: [ArtifactAsset.Key: ArtifactAsset] = [:], identifier: String = "thread.turn.assistant",
@@ -40,8 +43,9 @@ public struct AssistantTurnView<Footer: View>: View {
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
     live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false,
     announcer: StepAnnouncement? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil,
-    hasFooter: Bool = true, @ViewBuilder footer: () -> Footer
+    sender: String? = nil, hasFooter: Bool = true, @ViewBuilder footer: () -> Footer
   ) {
+    self.sender = sender
     self.markdown = markdown
     self.time = time
     self.mermaid = mermaid
@@ -63,20 +67,36 @@ public struct AssistantTurnView<Footer: View>: View {
   }
 
   public var body: some View {
-    ChatBubble(side: .assistant, time: time, onCopy: onCopy, onDetails: onDetails, hasFooter: hasFooter) {
-      VStack(alignment: .leading, spacing: Theme.Spacing.cozy) {
-        if let live { LiveStepsView(live: live, compact: compactSteps, announcer: announcer) }
-        if let recap, !recap.isEmpty { ActivityRecapView(recap: recap, compact: compactSteps) }
-        MessageContentView(
-          markdown: markdown, isStreaming: isStreaming, mermaid: mermaid, artifacts: artifacts, textRole: textRole,
-          ask: ask, onOwnAnswer: onOwnAnswer, onOpenImage: onOpenImage)
+    VStack(alignment: .leading, spacing: Theme.Spacing.bubbleCaptionGap) {
+      if let sender { senderLine(sender) }
+      ChatBubble(
+        side: .assistant, time: sender == nil ? time : "", onCopy: onCopy, onDetails: onDetails, hasFooter: hasFooter
+      ) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.cozy) {
+          if let live { LiveStepsView(live: live, compact: compactSteps, announcer: announcer) }
+          if let recap, !recap.isEmpty { ActivityRecapView(recap: recap, compact: compactSteps) }
+          MessageContentView(
+            markdown: markdown, isStreaming: isStreaming, mermaid: mermaid, artifacts: artifacts, textRole: textRole,
+            ask: ask, onOwnAnswer: onOwnAnswer, onOpenImage: onOpenImage)
+        }
+      } footer: {
+        footer
       }
-    } footer: {
-      footer
     }
     .accessibilityElement(children: .contain)
-    .accessibilityLabel(Text("Iris", bundle: #bundle, comment: "Who spoke a turn in a thread"))
+    .accessibilityLabel(
+      sender.map { Text(verbatim: $0) } ?? Text("Iris", bundle: #bundle, comment: "Who spoke a turn in a thread")
+    )
     .accessibilityIdentifier(identifier)
+  }
+
+  /// "Berichte · 09:30" above a post's bubble: who sent it and when.
+  private func senderLine(_ name: String) -> some View {
+    Text(verbatim: time.isEmpty ? name : "\(name) · \(time)")
+      .themeFont(.caption, weight: .semibold)
+      .foregroundStyle(Theme.Ink.muted)
+      .padding(.horizontal, Theme.Spacing.bubbleCaptionInset)
+      .accessibilityIdentifier("thread.turn.sender")
   }
 }
 
@@ -87,14 +107,15 @@ extension AssistantTurnView where Footer == EmptyView {
     textRole: Theme.TextRole = .callout, onOpenImage: @escaping (CGImage) -> Void = { _ in },
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
     live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false,
-    announcer: StepAnnouncement? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil
+    announcer: StepAnnouncement? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil,
+    sender: String? = nil
   ) {
     self.init(
       markdown: markdown, time: time, mermaid: mermaid, artifacts: artifacts, identifier: identifier,
       textRole: textRole,
       onOpenImage: onOpenImage, onCopy: onCopy, onDetails: onDetails, isStreaming: isStreaming, live: live,
       recap: recap, compactSteps: compactSteps, announcer: announcer, ask: ask, onOwnAnswer: onOwnAnswer,
-      hasFooter: false,
+      sender: sender, hasFooter: false,
       footer: { EmptyView() })
   }
 }

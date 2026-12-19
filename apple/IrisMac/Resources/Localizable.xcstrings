@@ -432,6 +432,17 @@
         }
       }
     },
+    "Unread" : {
+      "comment" : "VoiceOver value of a list row whose conversation has unread posts",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ungelesen"
+          }
+        }
+      }
+    },
     "Updated %lld s ago" : {
       "comment" : "Beside the refresh button while the list is polled; the argument is seconds",
       "localizations" : {

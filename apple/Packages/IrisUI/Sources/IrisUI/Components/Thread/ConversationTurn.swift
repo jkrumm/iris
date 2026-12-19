@@ -27,8 +27,13 @@ public struct ConversationTurn: Identifiable, Equatable, Sendable {
   public let content: Content
   /// The pictures a user turn was sent with, shown above its text; `nil` for any other turn and for a memo without pictures.
   public let pictures: MemoPictures?
+  /// The sender of an agent's post (`POST /v1/posts`): its answer bubble is named; `nil` for Hermes' own turns.
+  public let sender: String?
 
-  public init(id: String, memoID: String?, date: Date?, content: Content, pictures: MemoPictures? = nil) {
+  public init(
+    id: String, memoID: String?, date: Date?, content: Content, pictures: MemoPictures? = nil, sender: String? = nil
+  ) {
+    self.sender = sender
     self.id = id
     self.memoID = memoID
     self.date = date

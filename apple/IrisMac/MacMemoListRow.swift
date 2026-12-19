@@ -20,10 +20,18 @@ struct MacMemoListRow: View {
   var body: some View {
     HStack(alignment: .top, spacing: Theme.Spacing.cozy) {
       VStack(alignment: .leading, spacing: Theme.Spacing.macRowLineGap) {
-        Text(verbatim: headline)
-          .macFont(.body, weight: .semibold)
-          .macRowInk(Theme.Ink.primary)
-          .lineLimit(2)
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.snug) {
+          if memo.hasUnreadPosts {
+            Circle()
+              .fill(Theme.Accent.tint)
+              .frame(width: Theme.Spacing.macDot, height: Theme.Spacing.macDot)
+              .accessibilityHidden(true)
+          }
+          Text(verbatim: headline)
+            .macFont(.body, weight: memo.hasUnreadPosts ? .bold : .semibold)
+            .macRowInk(Theme.Ink.primary)
+            .lineLimit(2)
+        }
         HStack(spacing: Theme.Spacing.snug) {
           MacRowStatusMark(memo: memo)
           Text(verbatim: memo.macRowMeta.text).lineLimit(1)
@@ -74,6 +82,11 @@ struct MacMemoListRow: View {
           localized: "Show this memo in the detail column", comment: "Tooltip of a memo row in the main window's list")
     )
     .accessibilityElement(children: .combine)
+    .accessibilityValue(
+      memo.hasUnreadPosts
+        ? Text("Unread", comment: "VoiceOver value of a list row whose conversation has unread posts")
+        : Text(verbatim: "")
+    )
     .accessibilityIdentifier("mac.list.row")
   }
 }

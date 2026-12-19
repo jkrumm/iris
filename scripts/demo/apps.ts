@@ -110,6 +110,23 @@ export const STEP_INFO: Record<
     order: 7.65,
   },
   verlauf: { title: "Verlauf: the conversation's row", exhibit: "F", order: 7.8 },
+  "posts-chats": {
+    title:
+      "Verlauf with a conversation an agent started: unread above the read ones, the tab's badge",
+    exhibit: "F",
+    order: 8.6,
+  },
+  "posts-thread": {
+    title: "That conversation: two posts, the first with a table, and the answer",
+    exhibit: "F",
+    order: 8.61,
+  },
+  "window-posts": {
+    title:
+      "The Mac window on a conversation of posts: the badge, the unread row, its two posts and the answer",
+    exhibit: "E",
+    order: 7.72,
+  },
   pictures: {
     title: "A conversation with pictures: the question sent with three pictures above it",
     exhibit: "F",
@@ -748,6 +765,59 @@ export async function seedPreviews({ reports }: Pick<DemoClients, "reports">): P
     ["Und das Kontingent heute:", "", fence("iris-show", JSON.stringify(meters))].join("\n"),
   );
   return row;
+}
+
+/**
+ * A conversation an agent started: two posts (the first with a table) and the owner's answer to them. The posts are sent quiet, so the
+ * conversation stays unread until a device opens it. Resolves to the id of the first post, which names the conversation.
+ */
+export async function seedPosts({
+  reports,
+  phone,
+}: Pick<DemoClients, "reports" | "phone">): Promise<string> {
+  const table = {
+    type: "table",
+    title: "Kosten pro Bereich",
+    columns: ["Bereich", "Läufe", "Kosten"],
+    columnKinds: ["text", "number", "number"],
+    rows: [
+      ["Plattform", 212, 1840.5],
+      ["Suche", 96, 620],
+      ["Integrationen", 104, 412.25],
+    ],
+  };
+  const send = async (body: string) => {
+    const reply = await must(
+      reports.post("/posts", {
+        from: "Berichte",
+        title: "Kosten der Woche",
+        conversation: "kosten-der-woche",
+        notify: "quiet",
+        body,
+      }),
+      201,
+      "POST /posts",
+    );
+    return reply.json<{ id: string; conversationId: string }>();
+  };
+  const first = await send(
+    ["Die Woche ist ausgewertet.", "", fence("iris-show", JSON.stringify(table))].join("\n"),
+  );
+  await send("Ein Nachtrag: der zweite Lauf ist auch durch.");
+  const id = crypto.randomUUID();
+  await must(
+    phone.post("/memos/text", {
+      id,
+      mode: "hermes",
+      startedAt: new Date().toISOString(),
+      text: "Warum ist die Plattform so teuer?",
+      threadId: first.conversationId,
+    }),
+    202,
+    "POST /memos/text",
+  );
+  await must(phone.get(`/memos/${id}/result?wait=30`), 200, "GET /memos/:id/result");
+  return first.id;
 }
 
 /** What the sender does once a question is answered: reports what came of it, shortly after (the phone shows it on the answered card). */

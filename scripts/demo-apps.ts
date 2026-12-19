@@ -35,6 +35,7 @@ import {
   seedMemo,
   seedPins,
   seedPictures,
+  seedPosts,
   seedPreviews,
   seedTopics,
   type AppShot,
@@ -67,16 +68,17 @@ const START_STALL_MS = 8 * 60_000;
 const TAIL_LINES = 40;
 
 interface IosRun {
-  test: "testWalk" | "testEmpty" | "testPictures" | "testTopics" | "testPreviews";
+  test: "testWalk" | "testEmpty" | "testPictures" | "testTopics" | "testPreviews" | "testPosts";
   config: "de-light" | "de-dark" | "de-large";
   /** What the server holds before the app starts. */
-  seed: "agents" | "pictures" | "topics" | "previews" | "none";
+  seed: "agents" | "pictures" | "topics" | "previews" | "posts" | "none";
   /** The steps the test attaches when it passes. */
   steps: string[];
 }
 
 const WALK = ["agents-open", "pins", "answered", "outcome", "report"];
 const PICTURE_STEPS = ["verlauf", "pictures", "details"];
+const POSTS_STEPS = ["posts-chats", "posts-thread"];
 const PREVIEW_STEPS = ["previews-thread", "previews-row", "previews-clipped", "previews-gallery"];
 
 export const IOS_RUNS: IosRun[] = [
@@ -90,6 +92,8 @@ export const IOS_RUNS: IosRun[] = [
   { test: "testTopics", config: "de-dark", seed: "topics", steps: ["topics-chips", "topic-open"] },
   { test: "testPreviews", config: "de-light", seed: "previews", steps: PREVIEW_STEPS },
   { test: "testPreviews", config: "de-dark", seed: "previews", steps: PREVIEW_STEPS },
+  { test: "testPosts", config: "de-light", seed: "posts", steps: POSTS_STEPS },
+  { test: "testPosts", config: "de-dark", seed: "posts", steps: POSTS_STEPS },
 ];
 
 export const MAC_PICTURES = [
@@ -115,6 +119,8 @@ export const MAC_PICTURES = [
   { name: "window-previews-dark", step: "window-previews", config: "dark" },
   { name: "window-gallery", step: "window-gallery", config: "light" },
   { name: "window-gallery-dark", step: "window-gallery", config: "dark" },
+  { name: "window-posts", step: "window-posts", config: "light" },
+  { name: "window-posts-dark", step: "window-posts", config: "dark" },
 ] as const;
 
 interface Options {
@@ -398,6 +404,11 @@ async function startScene(
       if (iosRun.seed === "pictures") await seedPictures(demo.clients);
       if (iosRun.seed === "topics") await seedTopics(demo.clients);
       if (iosRun.seed === "previews") await seedPreviews(demo.clients);
+      if (iosRun.seed === "posts") {
+        // The read conversation first: the posted one is newer and sits above it.
+        await seedMemo(demo.clients);
+        await seedPosts(demo.clients);
+      }
       const name = `${iosRun.test}-${iosRun.config}`;
       const bundle = join(options.out, "xcresult", `${name}.xcresult`);
       await rm(bundle, { recursive: true, force: true });
@@ -524,6 +535,7 @@ async function runMac(options: Options, collected: Collected) {
       await seedPins(demo.clients);
       await seedMacLibrary(demo.clients, memoId);
       const previewsMemoId = await seedPreviews(demo.clients);
+      const postsMemoId = await seedPosts(demo.clients);
       process.stdout.write(`demo-apps: ${label} against ${demo.base}\n`);
       const result = await run(
         [
@@ -536,6 +548,8 @@ async function runMac(options: Options, collected: Collected) {
           memoId,
           "-IrisDemoPreviewsMemo",
           previewsMemoId,
+          "-IrisDemoPostsMemo",
+          postsMemoId,
           "-IrisMacDemo",
           raw,
           "-AppleLanguages",

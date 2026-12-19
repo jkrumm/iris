@@ -8,8 +8,16 @@ import os
 @Observable
 final class HistoryModel {
   private(set) var items: [Memo] = [] {
-    didSet { regroup() }
+    didSet {
+      regroup()
+      syncUnread()
+    }
   }
+  /// The posts after the read mark of each conversation that has any, by thread id: what the rows seen so far and the events say. It
+  /// outlives the rows, so the tab badge does not change with the scope or a search.
+  private(set) var unreadThreads: [String: Int] = [:]
+  /// The conversations with posts nobody has read: the History tab's and the Mac sidebar's badge.
+  var unreadChats: Int { unreadThreads.count }
   private(set) var loadFailed = false
   private(set) var hasLoaded = false
   private(set) var isLoading = false
@@ -61,6 +69,19 @@ final class HistoryModel {
   /// What the lists show, newest first: one row per conversation. The server collapses a thread to its newest memo (`collapse=thread`),
   /// so the rows are ``memos`` as they are; a search finds a conversation by any of its turns.
   var listedMemos: [Memo] { items }
+
+  private func syncUnread() {
+    for row in items {
+      guard let conversation = row.conversation else { continue }
+      let key = row.threadId ?? row.rowID
+      let count = conversation.unread ?? 0
+      if count > 0 {
+        if unreadThreads[key] != count { unreadThreads[key] = count }
+      } else if unreadThreads[key] != nil {
+        unreadThreads[key] = nil
+      }
+    }
+  }
 
   private func regroup() {
     let rows = listedMemos
@@ -167,9 +188,12 @@ final class HistoryModel {
     select(scope: .transcripts)
   }
 
-  /// A finished chat this device has not opened since it was answered.
+  /// A conversation with posts after the read mark, which every device shares; else a finished chat this device has not opened since
+  /// it was answered. A post is unread by the server's mark alone, never by this device's own opened set.
   func isUnread(_ memo: Memo) -> Bool {
-    memo.mode != .transcribe && memo.state == .notified && !memo.done && memo.createdAt > seen.baseline
+    if let posts = memo.conversation?.unread, posts > 0 { return true }
+    if memo.from != nil { return false }
+    return memo.mode != .transcribe && memo.state == .notified && !memo.done && memo.createdAt > seen.baseline
       && !seenIDs.contains(memo.id)
   }
 
@@ -444,6 +468,12 @@ final class HistoryModel {
     case .askUpdated, .pinUpdated:
       // Asks and pins live on the Agents screens, which take them from the published stream.
       publish(event)
+    case .threadUpdated(let update):
+      publish(event)
+      let held = unreadThreads[update.id] ?? 0
+      apply(unread: update.unread, toThread: update.id)
+      // A post landed: its memo and the conversation's title and order are the server's list's to say.
+      if update.unread > held { await load(quiet: true) }
     case .memoDelta, .memoActivity:
       // Live reply text and tool activity: no list row shows it (an open conversation does), the final `memo.updated` carries the result.
       publish(event)
@@ -748,7 +778,33 @@ final class HistoryModel {
   }
 
   private func remove(_ id: String) {
+    if let row = items.first(where: { $0.id == id }), row.conversation != nil {
+      unreadThreads[row.threadId ?? row.rowID] = nil
+    }
     items.removeAll { $0.id == id }
+  }
+
+  // MARK: Read mark
+
+  /// The read mark of a conversation moved (here or on another device): its rows carry `unread` posts now.
+  func apply(unread: Int, toThread id: String) {
+    for index in items.indices where items[index].threadId == id || items[index].conversation?.id == id {
+      guard items[index].conversation?.unread != (unread > 0 ? unread : nil) else { continue }
+      items[index].conversation?.unread = unread > 0 ? unread : nil
+    }
+    unreadThreads[id] = unread > 0 ? unread : nil
+  }
+
+  /// The conversation was on screen long enough to count as read: the mark is set for every device.
+  func markRead(thread id: String) async {
+    do {
+      let thread = try await client.markThreadRead(id: id)
+      apply(unread: thread.unread, toThread: id)
+    } catch is CancellationError {
+      return
+    } catch {
+      logger.error("read mark failed: \(String(describing: error), privacy: .public)")
+    }
   }
 
   /// Puts `memo` where the server's list would: replaced in place, or dropped when it
@@ -773,7 +829,7 @@ final class HistoryModel {
       var row = memo
       row.conversation = MemoConversation(
         id: held.conversation?.id ?? held.id, title: held.conversation?.title ?? held.rowHeadline,
-        turns: (held.conversation?.turns ?? 1) + 1)
+        turns: (held.conversation?.turns ?? 1) + 1, unread: held.conversation?.unread)
       items.remove(at: index)
       guard !hidden.contains(row.id), filters.matches(row) else { return }
       Self.insert(row, into: &items)

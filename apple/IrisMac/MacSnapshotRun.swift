@@ -48,6 +48,8 @@
     let replyMemoID: String
     /// The demo conversation of previews (a table of twelve rows, three artifacts, a board): its post with the three artifacts.
     let previewsMemoID: String?
+    /// The demo conversation an agent started (two posts and an answer): its first post.
+    let postsMemoID: String?
     let threadMemoID = SampleData.chatFollowUpID
     /// The sample memo with the most in its Details (six steps, an optional one failed for good), and one failed with a Retry.
     static let longestDetailsMemoID = "4e8a2c7d-91b3-4f06-8d5a-3b7e1c9f2a60"
@@ -71,6 +73,7 @@
       let demoMemo = DemoConnection.memoID(arguments: arguments)
       self.replyMemoID = demoIndex == nil ? replyMemoID : demoMemo ?? replyMemoID
       previewsMemoID = demoIndex == nil ? nil : DemoConnection.previewsMemoID(arguments: arguments)
+      postsMemoID = demoIndex == nil ? nil : DemoConnection.postsMemoID(arguments: arguments)
     }
 
     func run() async {
@@ -175,6 +178,7 @@
       root.scope = .agents
       await writeAgentsPane(as: "window-agents")
       await writePreviews()
+      await writePosts()
       finish()
     }
 
@@ -197,6 +201,36 @@
         MacArtifactGallery(model: gallery, makeViewer: root.viewerRequest(for:))
           .environment(\.artifactStore, root.artifacts)
           .environment(\.artifactIslandBudget, ArtifactIslandBudget(maxLive: 10))
+      }
+    }
+
+    /// The window on the conversation an agent started, light and dark: the sidebar's badge, the unread row above the read ones, and the
+    /// conversation with its two posts and the answer. Drawn hosted, so the read mark (set after a second in the front window) has not
+    /// moved by the time of the picture.
+    private func writePosts() async {
+      guard let postsMemoID else {
+        problems.add("window-posts: the run was not given the conversation of posts")
+        return
+      }
+      root.scope = .chats
+      root.windowHistory.select(scope: .chats)
+      await root.windowHistory.load()
+      await root.history.load()
+      root.selectedMemoID = postsMemoID
+      let player = MacAudioPlayer()
+      let model = root.detailModel(for: postsMemoID)
+      let size = NSSize(width: Theme.Spacing.windowWidth, height: Theme.Spacing.windowHeight)
+      await writeHosted(as: "window-posts", size: size) {
+        HStack(spacing: 0) {
+          MacSidebar(root: root).frame(width: Theme.Spacing.windowSidebarIdeal)
+          Theme.Surface.hairline.frame(width: 1)
+          MacMemoList(root: root, model: root.windowHistory, player: player)
+            .frame(width: Theme.Spacing.windowListIdeal)
+          Theme.Surface.hairline.frame(width: 1)
+          MacMemoDetailPane(root: root, model: model, player: player)
+            .environment(\.replyImageStore, root.replyImages)
+            .environment(\.artifactStore, root.artifacts)
+        }
       }
     }
 

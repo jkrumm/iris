@@ -256,7 +256,7 @@ public struct ConversationTurnList: View {
       isStreaming: isStreaming, live: live, recap: recap, compactSteps: style.compactSteps,
       announcer: announcer.scoped(to: turn.memoID),
       ask: turn.memoID.flatMap { asks?.slot($0) },
-      onOwnAnswer: asks?.onOwnAnswer, hasFooter: speaking != nil
+      onOwnAnswer: asks?.onOwnAnswer, sender: isStreaming ? nil : turn.sender, hasFooter: speaking != nil
     ) {
       if let reply, let speaking { ReplyFooter(controls: reply, memoID: speaking) }
     }

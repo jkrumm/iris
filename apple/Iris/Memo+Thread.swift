@@ -10,6 +10,9 @@ extension Memo {
     return threadId != id
   }
 
+  /// The row's conversation holds posts after the read mark (every device shares the mark).
+  nonisolated var hasUnreadPosts: Bool { (conversation?.unread ?? 0) > 0 }
+
   /// What a list row is keyed and opened by: the conversation's first memo for a row of the collapsed list (it stays the same when a
   /// reply makes another memo the row's newest), else the memo itself. Opening it shows the whole conversation.
   nonisolated var rowID: String { conversation?.id ?? id }
@@ -91,6 +94,10 @@ extension ConversationTurn {
       }
     var pictures: MemoPictures?
     if case .user = entry.kind { pictures = MemoPictures(entry.memo) }
-    self.init(id: entry.id, memoID: entry.memo.id, date: entry.date, content: content, pictures: pictures)
+    // An agent's post is the answer bubble of its sender; `from` is set on posts only.
+    var sender: String?
+    if case .reply = entry.kind { sender = entry.memo.from }
+    self.init(
+      id: entry.id, memoID: entry.memo.id, date: entry.date, content: content, pictures: pictures, sender: sender)
   }
 }

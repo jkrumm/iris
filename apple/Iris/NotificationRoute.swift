@@ -69,6 +69,8 @@ nonisolated enum NotificationRoute: Equatable {
   ) -> UNNotificationPresentationOptions {
     let threadID = (userInfo["aps"] as? [AnyHashable: Any])?["thread-id"] as? String
     if let threadID, threadID == onScreenThreadID { return [] }
+    // A post's alert names its conversation in `thread` (its `thread-id` is the constant that groups banners).
+    if let thread = userInfo["thread"] as? String, thread == onScreenThreadID { return [] }
     if let memoID = memoID(in: userInfo), onScreenMemoIDs.contains(memoID) { return [] }
     return [.banner, .sound]
   }

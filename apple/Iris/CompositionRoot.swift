@@ -386,6 +386,19 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
         await SampleData.seedTopics(fakeAPI, now: sampleNow, extra: extra)
       }
       if seedsAgents { await SampleData.seedAgents(fakeAPI, now: sampleNow) }
+      if ProcessInfo.processInfo.arguments.contains(SampleData.postsArgument) {
+        await SampleData.seedPosts(fakeAPI, now: sampleNow)
+        let arguments = ProcessInfo.processInfo.arguments
+        if let at = arguments.firstIndex(of: SampleData.readElsewhereArgument), arguments.indices.contains(at + 1),
+          let seconds = Double(arguments[at + 1])
+        {
+          // Another device reads the conversation: `thread.updated` reaches the list the way the server's would.
+          Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            await fakeAPI.readElsewhere(thread: SampleData.postThreadID)
+          }
+        }
+      }
       if let link = launchLink {
         launchLink = nil
         router.open(link)

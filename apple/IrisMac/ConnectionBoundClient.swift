@@ -60,6 +60,7 @@ nonisolated struct ConnectionBoundClient: APIClient {
   func memo(id: String) async throws -> MemoDetail { try await base.memo(id: id) }
   func listThreads(_ query: ListThreadsQuery) async throws -> ThreadPage { try await base.listThreads(query) }
   func thread(id: String) async throws -> ThreadDetail { try await base.thread(id: id) }
+  func markThreadRead(id: String) async throws -> MemoThread { try await base.markThreadRead(id: id) }
   func result(id: String, query: MemoResultQuery) async throws -> MemoResult {
     try await base.result(id: id, query: query)
   }

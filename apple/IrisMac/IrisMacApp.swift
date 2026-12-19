@@ -245,6 +245,8 @@ private struct MenuBarLabel: View {
         try? await Task.sleep(for: .milliseconds(2000))
         root.evaluateWhatsNew()
       }
+      // The Dock tile carries the conversations with unread posts (the sidebar's Chats entry shows the same number).
+      .onChange(of: root.history.unreadChats, initial: true) { root.updateDockBadge() }
       .onChange(of: root.settingsRequest) {
         // An accessory app has no active window to host the scene: activate first.
         NSApp.activate()
