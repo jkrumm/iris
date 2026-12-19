@@ -161,7 +161,7 @@ struct ArtifactContentTests {
   )
   func islandProblems() {
     #expect(status().problem() == nil)
-    #expect(status(reports: 0, ready: false, renders: 0).problem() == .noHeightReport)
+    #expect(status(ready: false, renders: 0, reports: 0).problem() == .noHeightReport)
     #expect(status(height: 0).problem() == .heightZero)
     #expect(status(ready: false).problem() == .notReady)
     #expect(status(renders: 0).problem() == .notRendered)
