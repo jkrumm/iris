@@ -194,7 +194,7 @@ private struct ArtifactFullscreenView: View {
         Spacer()
       }
     }
-    .padding(.top, Theme.Spacing.md)
+    .padding(.vertical, Theme.Spacing.md)
     #if os(macOS)
       .frame(minWidth: 640, minHeight: 480)
     #endif

@@ -35,7 +35,7 @@ public struct ArtifactViewer: View {
         .padding(.horizontal, Theme.Spacing.md)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
-    .padding(.top, Theme.Spacing.md)
+    .padding(.vertical, Theme.Spacing.md)
     #if os(macOS)
       .frame(minWidth: 640, minHeight: 480)
     #endif
