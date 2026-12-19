@@ -25,6 +25,14 @@
       "classes": ["HistorySwipeUITests", "HistoryScopeUITests", "SmokeUITests", "ThreadUITests"]
     },
     {
+      "name": "the record row: its buttons and their tap areas",
+      "paths": [
+        "apple/Iris/RecordRow.swift",
+        "apple/Packages/IrisUI/Sources/IrisUI/Components/RecordButtons.swift"
+      ],
+      "classes": ["ModesUITests", "AgentsUITests"]
+    },
+    {
       "name": "topics: the picker, the topic's screen, filing",
       "paths": ["apple/Iris/Topic*.swift", "apple/Iris/HistoryModel+Topics.swift"],
       "classes": ["TopicsUITests"]

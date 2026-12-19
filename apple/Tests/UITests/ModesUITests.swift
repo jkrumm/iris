@@ -143,6 +143,30 @@ final class ModesUITests: IrisUITestCase {
     }
   }
 
+  /// The capsules are drawn 36 pt high inside a 44 pt tap area: a tap at the top and at the bottom edge of that area counts.
+  @MainActor
+  func testTheRecordButtonsAnswerAtTheTopAndBottomEdgeOfTheirTapArea() {
+    let app = launch()
+    let targets = [
+      ("record.start", "take.screen"), ("record.transcribe", "take.screen"), ("record.text", "composer.send"),
+    ]
+    for (identifier, opened) in targets {
+      for edge in [0.03, 0.97] {
+        let button = element(app, identifier)
+        XCTAssertTrue(waitForPresence(button, timeout: 10))
+        XCTAssertGreaterThanOrEqual(button.frame.height, 44, "\(identifier) tap area")
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: edge)).tap()
+        XCTAssertTrue(waitForPresence(element(app, opened), timeout: 10), "\(identifier) at \(edge)")
+        if opened == "take.screen" {
+          discardTake(in: app)
+        } else {
+          app.buttons["composer.cancel"].tap()
+          XCTAssertTrue(waitForAbsence(element(app, opened), timeout: 10))
+        }
+      }
+    }
+  }
+
   // MARK: Detail
 
   @MainActor

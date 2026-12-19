@@ -2,12 +2,8 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// The record control: three separate buttons with a gap between them and nothing drawn around them as a group. Hermes is the
-/// wide one, filled with `Accent.fill` (the default: a take whose memo goes to Hermes); Transcribe (a take that only becomes a
-/// transcript) and Text (opens the composer, the one entry to it) are each their own glass capsule with a border, in the normal
-/// ink. All are `recordButtonHeight` high and dim or shrink while pressed. When the titles do not fit (a narrow phone, a large
-/// Dynamic Type size) both glass buttons drop theirs together and become circles; Hermes keeps its title. The buttons never share
-/// a `GlassEffectContainer`, which would melt their shapes together. Hit targets are at least 44 pt.
+/// The record control (`RecordButtons` draws it): Hermes is the primary (the default: a take whose memo goes to Hermes),
+/// Transcribe starts a take that only becomes a transcript and Text opens the composer, the one entry to it.
 struct RecordRow: View {
   let model: TakeModel
   let onCompose: () -> Void
@@ -15,95 +11,34 @@ struct RecordRow: View {
   var topicID: String?
 
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      buttons(showsSecondaryTitles: true)
-      buttons(showsSecondaryTitles: false)
-    }
-    .themeFont(.footnote, weight: .semibold)
-    // Past the first accessibility size the title would outgrow the row: a bar of buttons stops growing, like the tab bar.
-    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    RecordButtons(
+      primary: RecordButtonItem(
+        title: MemoMode.hermes.recordTitle, systemImage: MemoMode.hermes.recordIcon,
+        accessibilityLabel: MemoMode.hermes.recordTitle,
+        accessibilityHint: String(
+          localized: "Starts a voice memo for Hermes.", comment: "Accessibility hint of the Hermes record button"),
+        identifier: "record.start",
+        action: { Task { await model.start(mode: .hermes, topicID: topicID) } }),
+      secondaries: [
+        RecordButtonItem(
+          title: MemoMode.transcribe.recordShortTitle, systemImage: MemoMode.transcribe.recordIcon,
+          accessibilityLabel: MemoMode.transcribe.recordTitle,
+          accessibilityHint: String(
+            localized: "Starts a voice memo that is only transcribed.",
+            comment: "Accessibility hint of the Transcribe record button"),
+          identifier: "record.transcribe",
+          action: { Task { await model.start(mode: .transcribe, topicID: topicID) } }),
+        RecordButtonItem(
+          title: String(localized: "Text", comment: "Title of the record row's button that opens the composer"),
+          systemImage: "pencil",
+          accessibilityLabel: String(
+            localized: "Text", comment: "Title of the record row's button that opens the composer"),
+          accessibilityHint: String(
+            localized: "Opens the composer to type a memo.", comment: "Accessibility hint of the Text record button"),
+          identifier: "record.text", action: onCompose),
+      ]
+    )
     .disabled(!model.canStart)
-  }
-
-  private func buttons(showsSecondaryTitles: Bool) -> some View {
-    HStack(spacing: Theme.Spacing.barGap) {
-      Button {
-        Task { await model.start(mode: .hermes, topicID: topicID) }
-      } label: {
-        Label(MemoMode.hermes.recordTitle, systemImage: MemoMode.hermes.recordIcon)
-          .labelStyle(RecordLabelStyle(showsTitle: true))
-          .frame(maxWidth: .infinity)
-      }
-      .buttonStyle(HermesButtonStyle())
-      .accessibilityLabel("Hermes")
-      .accessibilityHint("Starts a voice memo for Hermes.")
-      .accessibilityIdentifier("record.start")
-
-      Button {
-        Task { await model.start(mode: .transcribe, topicID: topicID) }
-      } label: {
-        Label(MemoMode.transcribe.recordShortTitle, systemImage: MemoMode.transcribe.recordIcon)
-          .labelStyle(RecordLabelStyle(showsTitle: showsSecondaryTitles))
-      }
-      .buttonStyle(GlassRecordButtonStyle())
-      .accessibilityLabel("Transcribe")
-      .accessibilityHint("Starts a voice memo that is only transcribed.")
-      .accessibilityIdentifier("record.transcribe")
-
-      Button(action: onCompose) {
-        Label("Text", systemImage: "pencil")
-          .labelStyle(RecordLabelStyle(showsTitle: showsSecondaryTitles))
-      }
-      .buttonStyle(GlassRecordButtonStyle())
-      .accessibilityLabel("Text")
-      .accessibilityHint("Opens the composer to type a memo.")
-      .accessibilityIdentifier("record.text")
-    }
-  }
-}
-
-/// The primary: a filled accent capsule. Pressed it dims and shrinks a little.
-private struct HermesButtonStyle: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .foregroundStyle(Theme.Accent.onFill)
-      .frame(minHeight: Theme.Spacing.recordButtonHeight)
-      .background(Theme.Accent.fill, in: .capsule)
-      .opacity(configuration.isPressed ? 0.75 : 1)
-      .scaleEffect(configuration.isPressed ? 0.97 : 1)
-      .animation(.snappy(duration: 0.15), value: configuration.isPressed)
-      .contentShape(.capsule)
-  }
-}
-
-/// A secondary: its own glass capsule with a border, glyph and title in the normal ink. With no title the label is as wide as the
-/// button is high, so the capsule is a circle. Pressed it dims and shrinks a little.
-private struct GlassRecordButtonStyle: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .foregroundStyle(Theme.Ink.primary)
-      .frame(minWidth: Theme.Spacing.recordButtonHeight, minHeight: Theme.Spacing.recordButtonHeight)
-      .glassEffect(.regular, in: .capsule)
-      .overlay { Capsule().strokeBorder(Theme.Surface.border, lineWidth: 1) }
-      .opacity(configuration.isPressed ? 0.55 : 1)
-      .scaleEffect(configuration.isPressed ? 0.97 : 1)
-      .animation(.snappy(duration: 0.15), value: configuration.isPressed)
-      .contentShape(.capsule)
-  }
-}
-
-/// Icon and title side by side, one line at its natural width: the row chooses between titles and no titles, a title never
-/// wraps or truncates. Without a title the glyph is centred in the button.
-private struct RecordLabelStyle: LabelStyle {
-  let showsTitle: Bool
-
-  func makeBody(configuration: Configuration) -> some View {
-    HStack(spacing: Theme.Spacing.snug) {
-      configuration.icon
-      if showsTitle { configuration.title.lineLimit(1) }
-    }
-    .fixedSize()
-    .padding(.horizontal, showsTitle ? Theme.Spacing.lg : 0)
   }
 }
 
@@ -131,8 +66,8 @@ private struct RecordBarModifier: ViewModifier {
       if let take, !take.isActive, !isHidden {
         RecordRow(model: take, onCompose: onCompose, topicID: topicID)
           .padding(.horizontal, Theme.Spacing.barInset)
-          .padding(.top, Theme.Spacing.snug)
-          .padding(.bottom, Theme.Spacing.snug)
+          // The capsules are 4 pt inside their tap areas, so this small a padding still separates them from the content and the tab bar.
+          .padding(.vertical, Theme.Spacing.hair)
           .background(alignment: .bottom) { if fadesContent { fade } }
       }
     }
