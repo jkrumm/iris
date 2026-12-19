@@ -5,6 +5,7 @@
   import IrisCore
   import IrisUI
   import SwiftUI
+  import WebKit
   import os
 
   /// A window of ours that can be the key window, so the demo's pictures show a selection as the owner sees it (in a window that is
@@ -881,12 +882,13 @@
       if isHonest { try? await Task.sleep(for: .seconds(isDemo ? 4 : 1)) }
       var rep = capture(window, as: name, chrome: chrome, sheet: sheet, report: true)
       var filled = false
-      if isHonest, !blankWebViews(in: window, picture: rep).isEmpty {
+      let blank = isHonest ? blankWebViews(in: window, picture: rep).map(\.web) : []
+      if !blank.isEmpty {
         // A host with no GPU composites an out-of-process web view as nothing, whatever the page holds (the diagnostics show its
         // canvases and heights). The web view's own snapshot is laid in for the picture; a page that is blank in its own snapshot
         // stays one colour and fails below.
         filled = true
-        overlays = await overlayWebContent(in: window)
+        overlays = await overlayWebContent(in: window, only: blank)
         rep = capture(window, as: name, chrome: chrome, sheet: sheet, report: false)
       }
       if isHonest { await inspectIslands(in: window, picture: rep, filled: filled, as: name) }
@@ -924,20 +926,29 @@
       return Self.contentBitmap(of: window)
     }
 
-    /// The web views whose area of the picture is one colour, with that area in window points.
-    private func blankWebViews(in window: NSWindow, picture: NSBitmapImageRep?) -> [CGRect] {
+    /// The web views whose area of the picture is one colour, with that area in window points. The picture is the whole window as the
+    /// window server draws it, or the content view alone (the fallback), and the area is found in whichever it is.
+    private func blankWebViews(in window: NSWindow, picture: NSBitmapImageRep?) -> [(web: WKWebView, area: CGRect)] {
       guard let content = window.contentView, let picture else { return [] }
       let scale = window.backingScaleFactor
-      var blank: [CGRect] = []
+      let wholeWindow = abs(CGFloat(picture.pixelsHigh) / scale - window.frame.height) < 1
+      var blank: [(web: WKWebView, area: CGRect)] = []
       for web in Self.webViews(in: content) {
         let area = web.convert(web.bounds, to: nil)
         guard area.height >= 1 else { continue }
+        let box: CGRect
+        if wholeWindow {
+          box = CGRect(x: area.minX, y: window.frame.height - area.maxY, width: area.width, height: area.height)
+        } else {
+          let inContent = content.convert(web.bounds, from: web)
+          let top = content.isFlipped ? inContent.minY : content.bounds.height - inContent.maxY
+          box = CGRect(x: inContent.minX, y: top, width: inContent.width, height: inContent.height)
+        }
         let pixels = CGRect(
-          x: area.minX * scale, y: (window.frame.height - area.maxY) * scale, width: area.width * scale,
-          height: area.height * scale
+          x: box.minX * scale, y: box.minY * scale, width: box.width * scale, height: box.height * scale
         ).integral
         guard let region = picture.cgImage?.cropping(to: pixels) else { continue }
-        if NSBitmapImageRep(cgImage: region).isSingleColor { blank.append(area) }
+        if NSBitmapImageRep(cgImage: region).isSingleColor { blank.append((web, area)) }
       }
       return blank
     }
@@ -960,7 +971,7 @@
           lines.append("web view \(web.convert(web.bounds, to: nil).debugDescription) loading=\(web.isLoading)")
         }
       }
-      for area in blankWebViews(in: window, picture: picture) {
+      for (_, area) in blankWebViews(in: window, picture: picture) {
         problems.add("\(name): the web view at \(area.debugDescription) is one colour in the window's picture")
       }
       for status in ArtifactIslandLedger.statuses() {

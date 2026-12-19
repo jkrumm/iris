@@ -94,10 +94,11 @@
 
     /// WebKit does not paint into a window it considers occluded (the mini's headless display), so a picture of a window holds nothing of
     /// its web content. The web view's own `takeSnapshot` renders on demand, once the page has loaded; it is laid over the web view for
-    /// the capture, and the caller removes it again.
-    func overlayWebContent(in window: NSWindow) async -> [NSImageView] {
+    /// the capture, and the caller removes it again. `only` limits it to those web views (an honest run fills just the ones the window
+    /// server composited as nothing).
+    func overlayWebContent(in window: NSWindow, only: [WKWebView]? = nil) async -> [NSImageView] {
       guard let content = window.contentView else { return [] }
-      let webViews = Self.webViews(in: content)
+      let webViews = Self.webViews(in: content).filter { web in only?.contains(where: { $0 === web }) ?? true }
       guard !webViews.isEmpty else { return [] }
       for _ in 0..<100 where webViews.contains(where: { $0.isLoading }) {
         try? await Task.sleep(for: .milliseconds(100))
