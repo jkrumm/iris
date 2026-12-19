@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# mac-live-shot — pictures of the windows of the running Iris on a Mac reached by ssh, without a Screen Recording grant: the app
+# writes them itself (apple/IrisMac/MacShots.swift, docs/validate.md "Pictures from a real Mac").
+#
+#   scripts/mac-live-shot <ssh host> [<directory>]    (default .artifacts/mac-live-shot/<time>)
+#
+# Allows the shots with the default IrisDebugShots for this run (put back afterwards), opens iris://debug/shot in the background,
+# waits for the run's manifest.json and copies the folder here. Iris must be running, with a release that knows the URL.
+# Exit 0 with the pictures, 1 when none came, 2 on usage. Env: SHOT_TIMEOUT (seconds, default 120).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+[ $# -ge 1 ] && [ -n "$1" ] && [ "${1#-}" = "$1" ] || { echo "usage: scripts/mac-live-shot <ssh host> [<directory>]" >&2; exit 2; }
+host=$1
+out=${2:-.artifacts/mac-live-shot/$(date +%Y%m%d-%H%M%S)}
+timeout=${SHOT_TIMEOUT:-120}
+[[ "$timeout" =~ ^[0-9]+$ ]] || { echo "SHOT_TIMEOUT is not a number" >&2; exit 2; }
+
+# The remote half prints the folder of the new run on its last line.
+folder=$(ssh "$host" bash -s -- "$timeout" <<'REMOTE'
+set -euo pipefail
+bundle=com.jkrumm.iris.mac
+shots="$HOME/Library/Caches/$bundle/shots"
+pid=$(pgrep -x IrisMac | head -n 1) || { echo "Iris is not running there" >&2; exit 1; }
+# The running copy's own bundle: by bundle id, `open` may pick another copy on the disk and launch it.
+app=$(ps -o command= -p "$pid")
+app=${app%%/Contents/MacOS/*}
+before=$(ls -1 "$shots" 2>/dev/null || true)
+previous=$(defaults read "$bundle" IrisDebugShots 2>/dev/null || echo unset)
+restore() {
+  if [ "$previous" = 1 ]; then return; fi
+  defaults delete "$bundle" IrisDebugShots >/dev/null 2>&1 || true
+}
+trap restore EXIT
+defaults write "$bundle" IrisDebugShots -bool true
+open -g -a "$app" iris://debug/shot
+for _ in $(seq "$1"); do
+  sleep 1
+  for name in $(ls -1 "$shots" 2>/dev/null || true); do
+    if ! grep -qxF "$name" <<<"$before" && [ -f "$shots/$name/manifest.json" ]; then
+      echo "$shots/$name"
+      exit 0
+    fi
+  done
+done
+echo "no pictures within $1 s: the installed release may not know iris://debug/shot yet" >&2
+exit 1
+REMOTE
+)
+folder=${folder##*$'\n'}
+
+mkdir -p "$out"
+ssh "$host" "tar -C $(printf %q "$folder") -cf - ." | tar -C "$out" -xf -
+echo "$out"

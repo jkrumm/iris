@@ -30,6 +30,8 @@ Windows of ours made for a picture in the snapshot run come from `standaloneWind
 - **Mac outbox panel** (Wave 19 M1, TDD §5): a strip under the panel header while the queue holds something (`MacOutboxStrip` / `MacOutboxModel` over `OutboxService`, the iPhone's
   `QueuedItemSource`: a count, a stalled item's reason, Retry now / Discard; `-IrisMacStalled` seeds it on fakes; put it after `-IrisMacSnapshot <dir>`: a launch flag between `-IrisMacPanelWindow` and `-IrisMacSnapshot` stops the panel window from being created).
 
+- **Live shots** (`MacShots`): `iris://debug/shot` (the Mac's only URL, scheme `iris`) writes pictures of the app's own windows while the default `IrisDebugShots` is true, else it is ignored. Every window scene carries `handlesExternalEvents(matching: [])`, or the URL opens one. The capture is `MacWindowCapture`, shared with the snapshot run. Use: `docs/validate.md` §Pictures from a real Mac.
+
 - **Mac telemetry** (Wave 19 M1, TDD §5): the Mac writes the same device records as the iPhone with `service.name=iris-macos` (`MacTelemetry` builds the `DeviceLog`; `DeviceLog`,
   `DeviceLogCaptureEvents` and `ObservedSegmentUploader` are compiled in): add an event as `MacEvents` / `DeviceLog.event`, never a bare `Logger` call, and never a transcript, reply, park
   reason, banner text, token, URL or device id in one. Mac-only names: `mac.panel`, `mac.window`, `mac.hotkey`, `audio.input_switch`, `audio.input_recovery`, `notify.mac`, `mac.presence`, `outbox.user_action`, `app.lifecycle`, `mac.artifact`.

@@ -7,6 +7,13 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
   /// Set once by ``IrisMacApp``; returns whether it handled the reopen.
   @MainActor static var onReopen: (() -> Void)?
 
+  /// Set once by ``IrisMacApp``: the `iris://` URLs the system hands the app.
+  @MainActor static var onOpenURLs: (([URL]) -> Void)?
+
+  @MainActor func application(_ application: NSApplication, open urls: [URL]) {
+    Self.onOpenURLs?(urls)
+  }
+
   @MainActor func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
     guard let onReopen = Self.onReopen else { return true }
     onReopen()
@@ -51,6 +58,9 @@ struct IrisMacApp: App {
     // The list and the event stream run from launch, popover open or not: a notification per finished memo needs them.
     root.begin()
     activation.install()
+    // `iris://debug/shot`: pictures of the app's own windows, only while the owner's default allows them.
+    let shots = MacShots(root: root)
+    MacAppDelegate.onOpenURLs = { shots.open($0) }
     MacAppDelegate.onReopen = { [root] in
       // The main window is asked for in every case: SwiftUI opens it, or raises it above Settings and the other windows.
       switch MacActivationPolicy.reopenAction(mainWindowOpen: root.isWindowOpen, needsOnboarding: root.needsOnboarding)
@@ -66,6 +76,13 @@ struct IrisMacApp: App {
           arguments: ProcessInfo.processInfo.arguments, root: root, updateEngine: scriptedEngine)
       {
         Task { await snapshot.run() }
+      }
+      // The CI check of the live shots wants a pin, so its viewer is pictured too.
+      if root.mode == .fake, ProcessInfo.processInfo.arguments.contains("-IrisMacSampleAgents") {
+        Task {
+          await root.seedSampleAgents()
+          await root.loadAgents()
+        }
       }
     #endif
   }
@@ -85,6 +102,9 @@ struct IrisMacApp: App {
     .defaultSize(width: Theme.Spacing.windowWidth, height: Theme.Spacing.windowHeight)
     .windowResizability(.contentMinSize)
     .defaultLaunchBehavior(.suppressed)
+    // A URL is the app delegate's (`MacShots`): it opens no window by itself. Every window scene declines, else SwiftUI hands the
+    // event to the next one.
+    .handlesExternalEvents(matching: [])
 
     // First launch with nothing saved, and the popover's connect prompt.
     Window(String(localized: "Welcome to Iris", comment: "Onboarding window title"), id: MacWindowID.onboarding) {
@@ -92,6 +112,7 @@ struct IrisMacApp: App {
     }
     .windowResizability(.contentSize)
     .defaultLaunchBehavior(.suppressed)
+    .handlesExternalEvents(matching: [])
 
     // After an update: what changed since the version this Mac had. Opened by the menu-bar label once the launch is calm.
     Window(String(localized: "What's new", comment: "Window title of the What's new window"), id: MacWindowID.whatsNew)
@@ -100,6 +121,7 @@ struct IrisMacApp: App {
     }
     .windowResizability(.contentSize)
     .defaultLaunchBehavior(.suppressed)
+    .handlesExternalEvents(matching: [])
 
     // A reply's chart, table or document at reading size: one window per artifact, opened by a card's Open.
     WindowGroup(
@@ -117,6 +139,7 @@ struct IrisMacApp: App {
     }
     .defaultSize(width: 640, height: 520)
     .defaultLaunchBehavior(.suppressed)
+    .handlesExternalEvents(matching: [])
 
     // ⌘, : the native tabbed Settings window.
     Settings {
@@ -129,7 +152,9 @@ struct IrisMacApp: App {
     }
     .windowResizability(.contentSize)
     .defaultLaunchBehavior(
-      ProcessInfo.processInfo.arguments.contains(MacCompositionRoot.panelWindowArgument) ? .presented : .suppressed)
+      ProcessInfo.processInfo.arguments.contains(MacCompositionRoot.panelWindowArgument) ? .presented : .suppressed
+    )
+    .handlesExternalEvents(matching: [])
   }
 }
 
@@ -196,6 +221,14 @@ private struct MenuBarLabel: View {
           ? String(localized: "Iris, a question is waiting", comment: "Menu bar item title while a question is open")
           : String(localized: "Iris", comment: "Menu bar item title")
       )
+      .task {
+        root.openScene = { scene in
+          switch scene {
+          case .main: openWindow(id: MacWindowID.main)
+          case .artifact(let request): openWindow(id: MacWindowID.artifact, value: request)
+          }
+        }
+      }
       .task {
         guard root.needsOnboarding else { return }
         root.showOnboarding(source: "launch")

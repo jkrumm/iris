@@ -23,7 +23,7 @@ public struct PinCard: View {
       if isCollapsed { collapsed } else { header }
       if !isCollapsed, let content = pin.content {
         InlineArtifactHost(
-          artifact: content, memoID: "pin", assetID: "\(pin.key)-\(Int(pin.updatedAt.timeIntervalSince1970))",
+          artifact: content, memoID: "pin", assetID: Self.assetID(of: pin),
           style: .island, opens: $opensContent)
       }
     }
@@ -31,6 +31,16 @@ public struct PinCard: View {
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("pin.card.\(pin.key)")
   }
+
+  /// What the card's Open hands the viewer; nil for a pin with no content.
+  public static func viewerRequest(for pin: Pin) -> ArtifactViewerRequest? {
+    guard let content = pin.content,
+      let file = InlineArtifactFile(content, memoID: "pin", assetID: assetID(of: pin))
+    else { return nil }
+    return ArtifactViewerRequest(asset: file.asset, source: file.source)
+  }
+
+  private static func assetID(of pin: Pin) -> String { "\(pin.key)-\(Int(pin.updatedAt.timeIntervalSince1970))" }
 
   private func toggle() {
     withAnimation(.snappy) { isCollapsed.toggle() }

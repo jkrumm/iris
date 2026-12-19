@@ -88,6 +88,8 @@ final class MacCompositionRoot {
   var deleteRequest: MacDeleteRequest?
   /// The chat whose "New topic…" is waiting for a name: the window shows the name alert (`macNewTopicAlert`) and files the chat in the topic.
   var newTopicRequest: Memo?
+  /// Opens a scene window without activating the app; set by the menu-bar label, used by the live shots (`MacShots`).
+  @ObservationIgnored var openScene: (@MainActor (MacShotScene) -> Void)?
   /// Bumped to open the Settings scene.
   private(set) var settingsRequest = 0
   /// The Settings tab that shows (the snapshot run switches it).

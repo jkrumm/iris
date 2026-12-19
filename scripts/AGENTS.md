@@ -30,6 +30,7 @@ Tests sit next to the scripts and run with `bun test scripts`. Deploy, release h
 ## Drivers
 
 - `bun scripts/send-memo.ts <audio-file>` splits the file into 10 s m4a segments with ffmpeg and runs a memo like the phone does. Env `IRIS_URL` (default `http://127.0.0.1:7730`) and `IRIS_TOKEN` (required); flags `--mode`, `--wait`, `--thread`. Exit 0 `notified`, 1 `failed`, 2 timeout or usage error.
+- `scripts/mac-live-shot <ssh host>` copies pictures of a running Mac app's own windows here (`docs/validate.md` §Pictures from a real Mac). They show real memos: never commit them.
 - `make e2e` (`scripts/e2e.ts`) boots the server on a free port with `IRIS_FAKES=1` and a temp `IRIS_DATA`, drives the smoke recording and probes the routes; every memo must reach `notified`.
 - `make smoke` sends the real German recording through production (`IRIS_URL=https://iris.mini.<domain> make smoke` for the tailnet door).
 - `make demo` and `make demo-apple` (scenarios, the Apple scenes; `demo-apple` is CI only, never on the mini): before changing `scripts/demo.ts`, `scripts/demo-apps.ts` or `scripts/demo/`, Read `scripts/demo/AGENTS.md`.

@@ -76,6 +76,7 @@ _check-apple:
 	$(MAKE) test-packages
 	$(MAKE) build-apple
 	$(XCB_RETRY) $(XCB) -scheme IrisMac -destination 'platform=macOS' $(XCB_TEST) test
+	$(if $(CI),bun scripts/mac-shot-check.ts $(DD)/Build/Products/Debug/IrisMac.app)
 
 .PHONY: snapshots
 snapshots: ## IrisUI snapshot tests on the pinned simulator, in the app build's derived data so Textual compiles once (RECORD=1 re-records the references)

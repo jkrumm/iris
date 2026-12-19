@@ -2,6 +2,7 @@
 
 Design is `docs/TDD.md` §5. The Mac app reuses the iPhone's packages and composes them in `MacCompositionRoot`. Screens, scenes, keyboard behaviour, snapshot names and release history: `docs/mac-app.md`; read it before changing a window, the popover, the composer or the activation policy. Signing, notarization and Sparkle: `docs/release-and-ops.md` and skill `apple-signing`.
 
+- A new window scene carries `.handlesExternalEvents(matching: [])`: otherwise an `iris://` URL (`MacShots`, the live shots, `docs/validate.md`) opens it.
 - `-IrisFakeData` runs the whole app on fakes (no microphone, no prompt, no hotkey registration, no updater); an unsigned build (CI, `make check-apple`) never records.
 - The app is not sandboxed (Hardened Runtime `audio-input` only; no App Group, no network entitlement) and updates itself with Sparkle.
 - macOS has no `AVAudioSession`: `MacAudioSessionController` is a no-op and `DirectoryRouteManager` over Core Audio is the route manager. Picking a microphone sets the system default input and the take's end restores it; the original is persisted first so a kill mid-take is undone at the next launch.
