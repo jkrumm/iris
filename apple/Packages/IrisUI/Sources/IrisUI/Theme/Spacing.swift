@@ -37,8 +37,8 @@ extension Theme.Spacing {
   /// Floating bars (search, tab dock, record): side inset and gap between neighbours.
   public static let barInset = inset
   public static let barGap = cozy
-  /// The height of each of the three record buttons (a control size: the owner's target of Report "neue untere Leiste").
-  public static let recordButtonHeight: CGFloat = 52
+  /// The height of each of the three record buttons: the tap target, no taller (the owner found 52 too big, 2026-12-19).
+  public static let recordButtonHeight: CGFloat = tapTarget
   /// A floating bar's height and the diameter of its round buttons (`.searchbar`, `.fbtn` in `history.html`).
   public static let barControlSize = tapTarget
   /// The smallest area a control answers taps in (Apple's 44 pt); a smaller visual is padded to it with a content shape.

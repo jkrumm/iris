@@ -19,7 +19,7 @@ struct RecordRow: View {
       buttons(showsSecondaryTitles: true)
       buttons(showsSecondaryTitles: false)
     }
-    .themeFont(.subheadline, weight: .semibold)
+    .themeFont(.footnote, weight: .semibold)
     // Past the first accessibility size the title would outgrow the row: a bar of buttons stops growing, like the tab bar.
     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .disabled(!model.canStart)
@@ -132,7 +132,7 @@ private struct RecordBarModifier: ViewModifier {
         RecordRow(model: take, onCompose: onCompose, topicID: topicID)
           .padding(.horizontal, Theme.Spacing.barInset)
           .padding(.top, Theme.Spacing.snug)
-          .padding(.bottom, Theme.Spacing.barGap)
+          .padding(.bottom, Theme.Spacing.snug)
           .background(alignment: .bottom) { if fadesContent { fade } }
       }
     }
