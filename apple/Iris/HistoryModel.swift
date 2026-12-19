@@ -802,19 +802,19 @@ final class HistoryModel {
     unreadThreads[id] = unread > 0 ? unread : nil
   }
 
-  /// The conversation was on screen long enough to count as read: the mark is set for every device. `false` when the server did not
-  /// take it, so the caller leaves the posts unread.
+  /// The conversation was on screen long enough to count as read: the mark is set for every device. Answers what the server counts
+  /// unread now, `nil` when it did not take the mark (the caller leaves the posts unread).
   @discardableResult
-  func markRead(thread id: String) async -> Bool {
+  func markRead(thread id: String) async -> Int? {
     do {
       let thread = try await client.markThreadRead(id: id)
       apply(unread: thread.unread, toThread: id)
-      return true
+      return thread.unread
     } catch is CancellationError {
-      return false
+      return nil
     } catch {
       logger.error("read mark failed: \(String(describing: error), privacy: .public)")
-      return false
+      return nil
     }
   }
 

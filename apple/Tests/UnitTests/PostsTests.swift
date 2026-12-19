@@ -107,6 +107,35 @@ struct PostsTests {
     #expect(model.unreadChats == 1)
   }
 
+  @Test("a conversation of another server is not counted: a switch of the connection drops the counts")
+  func serverSwitch() async {
+    var server: String? = "a"
+    let switching = HistoryModel(client: client, serverKey: { server })
+    await seedConversation(unread: 1)
+    await switching.load()
+    #expect(switching.unreadChats == 1)
+
+    // The new server does not answer: nothing of the old one stays counted.
+    server = "b"
+    await client.enqueueFailure(.transport(.notConnectedToInternet), for: .listMemos)
+    await switching.load(quiet: true)
+
+    #expect(switching.unreadChats == 0)
+  }
+
+  @Test("a deleted conversation is not counted any more")
+  func deletedConversation() async throws {
+    await seedConversation(unread: 1)
+    await model.load()
+    #expect(model.unreadChats == 1)
+
+    var deleted = try #require(model.memos.first)
+    deleted.deletedAt = MemoFactory.now
+    model.place(deleted)
+
+    #expect(model.unreadChats == 0)
+  }
+
   // MARK: Push
 
   @Test(
