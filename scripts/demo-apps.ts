@@ -413,6 +413,8 @@ async function startScene(
       );
       await mkdir(join(options.out, "logs"), { recursive: true });
       await writeFile(join(options.out, "logs", `${name}.log`), result.output);
+      // The walk can pass while xcodebuild hangs on its teardown until the deadline: the log's own verdict decides.
+      const succeeded = /\*\* TEST EXECUTE SUCCEEDED \*\*/.test(result.output);
       if (result.stalled && !last) return true;
 
       let shots: AppShot[] = [];
@@ -420,13 +422,19 @@ async function startScene(
         shots = await exportShots(bundle, iosRun, options.out);
       } catch (err) {
         // A stopped run leaves a bundle without its Info.plist: the timeout below says it, one line is enough.
-        if (!result.timedOut)
+        if (!result.timedOut || succeeded)
           collected.problems.push(
             `${label}: no pictures could be read from the result bundle: ${String(err).split("\n")[0]}`,
           );
       }
       collected.shots.push(...shots);
-      if (result.timedOut) {
+      if (result.timedOut && succeeded) {
+        process.stdout.write(
+          `demo-apps: ${label} passed; xcodebuild did not exit by its deadline\n`,
+        );
+        await freshSimulator(options, collected);
+      }
+      if (result.timedOut && !succeeded) {
         // Whatever the stopped run left on the simulator must not hold the next scene: start it over.
         await freshSimulator(options, collected);
         collected.problems.push(
@@ -439,7 +447,7 @@ async function startScene(
         );
         return false;
       }
-      if (result.code !== 0) {
+      if (result.code !== 0 && !(succeeded && result.timedOut)) {
         collected.problems.push(`${label}: xcodebuild exited ${result.code}`);
         process.stderr.write(
           `demo-apps: ${label} failed; the end of its log:\n${tail(result.output)}\n`,
