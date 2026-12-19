@@ -200,16 +200,20 @@ final class MacShots {
     let before = Set(NSApp.windows.filter(\.isVisible).map(ObjectIdentifier.init))
     root.openScene?(.artifact(request))
     let opened = await window {
-      NSApp.windows.first { $0.isVisible && $0.canBecomeMain && !before.contains(ObjectIdentifier($0)) }
+      NSApp.windows.first {
+        $0.isVisible && Self.belongs($0, to: MacWindowID.artifact) && !before.contains(ObjectIdentifier($0))
+      }
     }
-    guard let opened else {
+    // A viewer the owner already had open for this pin is brought forward instead of a new one; it stays open.
+    let viewer = opened ?? NSApp.orderedWindows.first { $0.isVisible && Self.belongs($0, to: MacWindowID.artifact) }
+    guard let viewer else {
       manifest.missing.append("viewer: no window opened for the pin")
       return
     }
-    opened.orderFrontRegardless()
+    viewer.orderFrontRegardless()
     await pause(.seconds(6))
-    shoot(opened, as: "viewer", scope: "pin/\(pin.key)", into: folder, &manifest)
-    opened.close()
+    shoot(viewer, as: "viewer", scope: "pin/\(pin.key)", into: folder, &manifest)
+    opened?.close()
   }
 
   private func shoot(
@@ -241,8 +245,14 @@ final class MacShots {
   }
 
   private func mainWindow() -> NSWindow? {
-    let title = String(localized: "Iris", comment: "Main window title")
-    return NSApp.windows.first { $0.title == title && ($0.isVisible || $0.isMiniaturized) && $0.canBecomeMain }
+    NSApp.windows.first { Self.belongs($0, to: MacWindowID.main) && ($0.isVisible || $0.isMiniaturized) }
+  }
+
+  /// Whether `window` is one of the scene `id`'s (SwiftUI names them `<id>-AppWindow-<n>`). Not its title: a pushed page (All
+  /// artifacts in the Agents view) replaces the main window's.
+  private static func belongs(_ window: NSWindow, to id: String) -> Bool {
+    guard let identifier = window.identifier?.rawValue else { return false }
+    return identifier == id || identifier.hasPrefix("\(id)-")
   }
 
   /// The window `find` names, once it is on screen; nil after five seconds.
