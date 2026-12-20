@@ -300,10 +300,11 @@ struct CallModelTests {
 
     #expect(root.take.failure == String(localized: StartMemoError.callRunning.localizedStringResource))
     #expect(root.take.isActive == false)
+    #expect(root.takeController.captureActive, "the refused take leaves the call's claim in place")
     await root.call.end()
     await waitForCondition { !root.call.isActive }
     #expect(!root.call.isActive)
-    #expect(root.takeController.captureActive == false)
+    #expect(await waitForCondition { !root.takeController.captureActive }, "the claim is released after the end")
   }
 
   @Test("the Hermes-anrufen intent starts a call through the composition root")
@@ -413,6 +414,21 @@ struct CallModelTests {
     rig.model.systemAudioChanged(isActive: false)
 
     #expect(!rig.media.isAudioEnabled)
+  }
+}
+
+extension CallModelTests {
+  @Test("a new call forgets what an earlier one failed with")
+  func newCallClearsTheOldFailure() async throws {
+    let rig = rig()
+    await rig.api.enqueueFailure(.transport(.notConnectedToInternet), for: .startCall)
+    await rig.model.start()
+    #expect(rig.model.failure != nil)
+
+    await rig.model.start()
+
+    #expect(rig.model.failure == nil)
+    await rig.model.end()
   }
 }
 

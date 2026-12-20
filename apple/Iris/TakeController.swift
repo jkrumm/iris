@@ -62,6 +62,8 @@ final class TakeController {
   ) async throws -> MemoID {
     DeviceLog.shared.commandSource = source
     if let starting { return try await starting.value }
+    // Before the claim: a refused start that had claimed would release the claim the running call holds.
+    guard !callRunning() else { throw StartMemoError.callRunning }
     let claim = claimCapture()
     let task = Task {
       try await beginOrJoinRunning(mode: mode, threadID: threadID, topicID: topicID, activityFirst: activityFirst)
@@ -138,7 +140,6 @@ final class TakeController {
   }
 
   private func begin(mode: MemoMode, threadID: String?, topicID: String?, activityFirst: Bool) async throws -> MemoID {
-    guard !callRunning() else { throw StartMemoError.callRunning }
     guard isConfigured() else { throw StartMemoError.notConfigured }
     guard canRecord else { throw StartMemoError.queueUnavailable }
     guard await requestPermission() else { throw StartMemoError.microphoneDenied }

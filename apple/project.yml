@@ -67,7 +67,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # remote-notification: the silent push that takes a closed question's banner away (`AskNotification.closedAskID`).
-        UIBackgroundModes: [audio, remote-notification]
+        # voip: CallKit refuses a call (`unentitled`) without it; the app registers no PushKit push.
+        UIBackgroundModes: [audio, voip, remote-notification]
         NSSupportsLiveActivities: true
         # `iris://memo/<id>[?focus=keyboard|voice]` (ConversationLink): notification actions, the Live Activity's buttons.
         CFBundleURLTypes:

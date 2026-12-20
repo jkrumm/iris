@@ -156,6 +156,8 @@ final class CallModel: CallSystemHandler {
       return
     }
     reset()
+    // An earlier call's words are not this call's: the intent reads `failure` to say whether this one started.
+    failure = nil
     phase = .connecting
     showsFull = true
     epoch += 1
