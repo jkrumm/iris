@@ -121,40 +121,33 @@
       for web in webViews {
         let shown = Self.shownRect(of: web)
         guard !shown.isEmpty, let parent = web.superview else { continue }
+        // The whole web view is the picture; the blank check judges the band of it that the window shows.
         let configuration = WKSnapshotConfiguration()
-        configuration.rect = shown
-        var image = try? await web.takeSnapshot(configuration: configuration)
+        configuration.rect = web.bounds
+        var snap = try? await web.takeSnapshot(configuration: configuration)
         // A page that finished loading can still be unpainted on a loaded host: ask again before calling it blank.
-        for _ in 0..<3 where shown.height >= Self.judgedHeight && image.map(Self.isBlank) == true {
+        for _ in 0..<3 {
+          guard shown.height >= Self.judgedHeight, let current = snap else { break }
+          guard Self.isBlankBand(current, shown: shown, in: web.bounds) else { break }
           // WebKit paints nothing into a window it thinks occluded: bring this one to the front before asking again.
           window.orderFrontRegardless()
           try? await Task.sleep(for: .seconds(3))
-          image = try? await web.takeSnapshot(configuration: configuration)
+          snap = try? await web.takeSnapshot(configuration: configuration)
         }
         let place = "the web view shown at \(web.convert(shown, to: nil).debugDescription)"
-        guard let image else {
+        guard let picture = snap else {
           Self.artifactLogger.error("a web view gave no snapshot")
           result.problems.append("\(place) gave no snapshot")
           continue
         }
-        if shown.height >= Self.judgedHeight, Self.isBlank(image) {
+        if shown.height >= Self.judgedHeight, Self.isBlankBand(picture, shown: shown, in: web.bounds) {
           result.problems.append("\(place) is blank in its own snapshot")
         }
         Self.artifactLogger.notice(
-          "web view snapshot \(image.size.width, privacy: .public) x \(image.size.height, privacy: .public)")
-        // The whole page goes over the web view, and the window, its scroll views and the clips show the part they show: a picture of
-        // only the shown part came out blank where the page lies above or below the window. The check above judges that part.
-        let whole = WKSnapshotConfiguration()
-        whole.rect = web.bounds
-        let overlay: NSImageView
-        if let picture = try? await web.takeSnapshot(configuration: whole) {
-          overlay = NSImageView(frame: web.frame)
-          overlay.image = picture
-        } else {
-          // No whole picture: the shown part only, at its own size, so nothing is stretched.
-          overlay = NSImageView(frame: parent.convert(shown, from: web))
-          overlay.image = image
-        }
+          "web view snapshot \(picture.size.width, privacy: .public) x \(picture.size.height, privacy: .public)")
+        // The whole page goes over the web view: the window, its scroll views and the clips show the part they show.
+        let overlay = NSImageView(frame: web.frame)
+        overlay.image = picture
         overlay.imageScaling = .scaleAxesIndependently
         parent.addSubview(overlay, positioned: .above, relativeTo: web)
         result.overlays.append(overlay)
@@ -181,6 +174,26 @@
     private static func isBlank(_ image: NSImage) -> Bool {
       guard let pixels = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return true }
       return NSBitmapImageRep(cgImage: pixels).isSingleColor
+    }
+
+    /// The band of a whole-web-view picture that the window shows: `shown` in the view's own coordinates, cut from the picture of
+    /// `bounds`. Nil when it cannot be cut, which the callers read as blank.
+    private static func band(of picture: NSImage, shown: CGRect, in bounds: CGRect) -> NSImage? {
+      guard let pixels = picture.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+      guard bounds.width > 0, bounds.height > 0 else { return nil }
+      let scaleX = CGFloat(pixels.width) / bounds.width
+      let scaleY = CGFloat(pixels.height) / bounds.height
+      let rect = CGRect(
+        x: (shown.minX - bounds.minX) * scaleX, y: (shown.minY - bounds.minY) * scaleY,
+        width: shown.width * scaleX, height: shown.height * scaleY
+      ).integral
+      guard let part = pixels.cropping(to: rect) else { return nil }
+      return NSImage(cgImage: part, size: shown.size)
+    }
+
+    private static func isBlankBand(_ picture: NSImage?, shown: CGRect, in bounds: CGRect) -> Bool {
+      guard let picture, let part = band(of: picture, shown: shown, in: bounds) else { return true }
+      return isBlank(part)
     }
 
     static func webViews(in view: NSView) -> [WKWebView] {
