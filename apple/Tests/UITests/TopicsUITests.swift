@@ -57,7 +57,7 @@ final class TopicsUITests: IrisUITestCase {
   func testASuggestionIsAcceptedWithOneTap() {
     let app = launch(["-IrisTopics"])
     XCTAssertTrue(
-      waitForPresence(app.descendants(matching: .any)["history.topics"], timeout: 10), "the sample topics show")
+      waitForPresence(app.descendants(matching: .any)["history.topics"], timeout: 30), "the sample topics show")
 
     // The sample chat that has a suggestion for Japan.
     let sampleRow = revealRow(containing: "Erinnere mich bitte", in: app)

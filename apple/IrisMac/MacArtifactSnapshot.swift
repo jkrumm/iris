@@ -123,7 +123,12 @@
         guard !shown.isEmpty, let parent = web.superview else { continue }
         let configuration = WKSnapshotConfiguration()
         configuration.rect = shown
-        let image = try? await web.takeSnapshot(configuration: configuration)
+        var image = try? await web.takeSnapshot(configuration: configuration)
+        // A page that finished loading can still be unpainted on a loaded host: ask again before calling it blank.
+        for _ in 0..<3 where shown.height >= Self.judgedHeight && image.map(Self.isBlank) == true {
+          try? await Task.sleep(for: .seconds(3))
+          image = try? await web.takeSnapshot(configuration: configuration)
+        }
         let place = "the web view shown at \(web.convert(shown, to: nil).debugDescription)"
         guard let image else {
           Self.artifactLogger.error("a web view gave no snapshot")

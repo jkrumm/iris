@@ -161,7 +161,10 @@ final class AgentsDemoUITests: IrisUITestCase {
     settlePreviews()
     shot("previews-clipped")
 
-    // The artifact list: previews in a grid, the conversation's title under each.
+    // The artifact list: previews in a grid, the conversation's title under each. The thread hides the tab bar, so the way there
+    // is back to the list first.
+    gesture { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    XCTAssertTrue(waitForPresence(app.tabBars.buttons.element(boundBy: 1), timeout: 30), "the tab bar is back")
     app.tabBars.buttons.element(boundBy: 1).tap()
     let list = element("agents.view", in: app)
     XCTAssertTrue(waitForPresence(list, timeout: 30))
