@@ -34,9 +34,6 @@
     let directory: URL
     /// A demo run (`-IrisMacDemo`): the server's own memos, no fakes.
     let isDemo: Bool
-    /// `-IrisMacNoOverlay`: no web view snapshot is laid over a picture (the demo never has one): the picture is the window as the
-    /// window server composites it, and a web view whose area is one colour is a problem of the run.
-    let isHonest: Bool
     /// `-IrisMacOnly agents`: only the Agents pane (with the sample pins on the fakes), for a quick look.
     let only: String?
     /// What the run found wrong with a picture; written to `FAILED.txt` at the end.
@@ -64,7 +61,6 @@
       else { return nil }
       directory = URL(filePath: arguments[index + 1], directoryHint: .isDirectory)
       isDemo = demoIndex != nil
-      isHonest = demoIndex != nil || arguments.contains("-IrisMacNoOverlay")
       only = arguments.firstIndex(of: "-IrisMacOnly").flatMap {
         arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
       }
@@ -139,7 +135,7 @@
       finish()
     }
 
-    /// Writes `FAILED.txt` when a picture of this run was not honest, then quits.
+    /// Writes `FAILED.txt` when a picture of this run had a problem, then quits.
     private func finish() {
       if !problems.lines.isEmpty {
         let text = problems.lines.joined(separator: "\n") + "\n"
@@ -859,8 +855,8 @@
         // The pins sit in a scroll view, which reports nothing is on screen in a window the host does not show, and reports it again
         // on every layout change: a pin with no place in the budget stays an empty frame. They are held on screen, their pages load
         // and render in their own process, and `write` snapshots them.
-        // An honest run holds nothing: the budget decides, as it does for the owner.
-        if !isHonest {
+        // A demo run holds nothing: the budget decides, as it does for the owner.
+        if !isDemo {
           for pin in root.agents.visiblePins {
             islands.hold("pin/\(pin.key)-\(Int(pin.updatedAt.timeIntervalSince1970))")
           }
@@ -1013,25 +1009,14 @@
 
     /// `chrome`: the whole window as the window server draws it (title bar, toolbar, materials), else the content view alone. A host with
     /// no display often has the window server answer with one colour for a scene window: the content view is drawn instead then, so a
-    /// picture is never a blank. Web content (pins, artifact cards) is out of process and paints nothing into a bitmap: its own
-    /// snapshot is laid over each web view for the picture; an honest run does it only for the web views the window server
-    /// composited as nothing.
+    /// picture is never a blank. Web content (pins, artifact cards) is out of process: a bitmap holds none of it, and a host with no GPU
+    /// composites none of it either, so each web view's own snapshot is laid in for the picture (`overlayWebContent`).
     func write(_ window: NSWindow, as name: String, chrome: Bool = true, sheet: Bool = false) async {
-      var overlays = isHonest ? [] : await overlayWebContent(in: window)
-      if isHonest { try? await Task.sleep(for: .seconds(isDemo ? 4 : 1)) }
-      var rep = capture(window, as: name, chrome: chrome, sheet: sheet, report: true)
-      var filled = false
-      let blank = isHonest ? blankWebViews(in: window, picture: rep).map(\.web) : []
-      if !blank.isEmpty {
-        // A host with no GPU composites an out-of-process web view as nothing, whatever the page holds (the diagnostics show its
-        // canvases and heights). The web view's own snapshot is laid in for the picture; a page that is blank in its own snapshot
-        // stays one colour and fails below.
-        filled = true
-        overlays = await overlayWebContent(in: window, only: blank)
-        rep = capture(window, as: name, chrome: chrome, sheet: sheet, report: false)
-      }
-      if isHonest { await inspectIslands(in: window, picture: rep, filled: filled, as: name) }
-      for overlay in overlays { overlay.removeFromSuperview() }
+      if isDemo { try? await Task.sleep(for: .seconds(4)) }
+      let web = await overlayWebContent(in: window)
+      let rep = capture(window, as: name, chrome: chrome, sheet: sheet)
+      if isDemo { await inspectIslands(in: window, blank: web.blank, as: name) }
+      for overlay in web.overlays { overlay.removeFromSuperview() }
       let occluded = !window.occlusionState.contains(.visible)
       Self.logger.notice(
         """
@@ -1050,68 +1035,38 @@
     }
 
     /// The window as a bitmap: the window server's picture, else the content view drawn.
-    private func capture(
-      _ window: NSWindow, as name: String, chrome: Bool, sheet: Bool, report: Bool
-    ) -> NSBitmapImageRep? {
+    private func capture(_ window: NSWindow, as name: String, chrome: Bool, sheet: Bool) -> NSBitmapImageRep? {
       // A window behind another one is not composited: it is brought forward for its picture.
       if !sheet, window.sheetParent == nil { window.orderFrontRegardless() }
       window.displayIfNeeded()
-      if chrome || isHonest, let image = MacWindowCapture.windowImage(window, includingSheet: sheet) {
+      if chrome || isDemo, let image = MacWindowCapture.windowImage(window, includingSheet: sheet) {
         let candidate = NSBitmapImageRep(cgImage: image)
         if !candidate.isSingleColor { return candidate }
         Self.logger.notice("\(name, privacy: .public): the window server's picture is one colour, drawing the view")
-        if isHonest, report { problems.add("\(name): the window server's picture of the window is one colour") }
+        if isDemo { problems.add("\(name): the window server's picture of the window is one colour") }
       }
       return MacWindowCapture.contentBitmap(of: window)
     }
 
-    /// The web views whose area of the picture is one colour, with that area in window points. The picture is the whole window as the
-    /// window server draws it, or the content view alone (the fallback), and the area is found in whichever it is.
-    private func blankWebViews(in window: NSWindow, picture: NSBitmapImageRep?) -> [(web: WKWebView, area: CGRect)] {
-      guard let content = window.contentView, let picture else { return [] }
-      let scale = window.backingScaleFactor
-      let wholeWindow = abs(CGFloat(picture.pixelsHigh) / scale - window.frame.height) < 1
-      var blank: [(web: WKWebView, area: CGRect)] = []
-      for web in Self.webViews(in: content) {
-        let area = web.convert(web.bounds, to: nil)
-        guard area.height >= 1 else { continue }
-        let box: CGRect
-        if wholeWindow {
-          box = CGRect(x: area.minX, y: window.frame.height - area.maxY, width: area.width, height: area.height)
-        } else {
-          let inContent = content.convert(web.bounds, from: web)
-          let top = content.isFlipped ? inContent.minY : content.bounds.height - inContent.maxY
-          box = CGRect(x: inContent.minX, y: top, width: inContent.width, height: inContent.height)
-        }
-        let pixels = CGRect(
-          x: box.minX * scale, y: box.minY * scale, width: box.width * scale, height: box.height * scale
-        ).integral
-        guard let region = picture.cgImage?.cropping(to: pixels) else { continue }
-        if NSBitmapImageRep(cgImage: region).isSingleColor { blank.append((web, area)) }
-      }
-      return blank
-    }
-
-    /// An honest picture shows content or the run says it did not: each web view's area of the picture must hold more than one
-    /// colour (a host that composites none gets the web view's own snapshot, `filled`), every island must have reported a height of
-    /// a pixel or more, and `diagnostics-<name>.txt` records what each page holds (the sizes it measured, its canvases) next to what
-    /// the host holds for it.
-    private func inspectIslands(
-      in window: NSWindow, picture: NSBitmapImageRep?, filled: Bool, as name: String
-    ) async {
+    /// A demo picture shows content or the run says it did not: no page may be blank where the window shows it (`blank`, from the
+    /// web views' own snapshots), every island must have reported a height of a pixel or more, and `diagnostics-<name>.txt`
+    /// records what each page holds (the sizes it measured, its canvases) next to what the host holds for it.
+    private func inspectIslands(in window: NSWindow, blank: [CGRect], as name: String) async {
       var lines: [String] = [
         "window \(window.title.isEmpty ? "-" : window.title) visible=\(window.isVisible) key=\(window.isKeyWindow) "
           + "occlusionVisible=\(window.occlusionState.contains(.visible)) onScreen=\(window.screen != nil) "
           + "appActive=\(NSApp.isActive) level=\(window.level.rawValue) alpha=\(window.alphaValue)"
       ]
-      if filled { lines.append("the window server composited a web view as one colour: its own snapshot is laid in") }
       if let content = window.contentView {
         for web in Self.webViews(in: content) {
-          lines.append("web view \(web.convert(web.bounds, to: nil).debugDescription) loading=\(web.isLoading)")
+          let shown = web.convert(Self.shownRect(of: web), to: nil)
+          lines.append(
+            "web view \(web.convert(web.bounds, to: nil).debugDescription) shown=\(shown.debugDescription) "
+              + "loading=\(web.isLoading)")
         }
       }
-      for (_, area) in blankWebViews(in: window, picture: picture) {
-        problems.add("\(name): the web view at \(area.debugDescription) is one colour in the window's picture")
+      for area in blank {
+        problems.add("\(name): the web view shown at \(area.debugDescription) is blank in its own snapshot")
       }
       for status in ArtifactIslandLedger.statuses() {
         lines.append("island \(status)")

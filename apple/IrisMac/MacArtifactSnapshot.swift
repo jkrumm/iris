@@ -92,36 +92,73 @@
       try? await Task.sleep(for: .seconds(2))
     }
 
-    /// WebKit does not paint into a window it considers occluded (the mini's headless display), so a picture of a window holds nothing of
-    /// its web content. The web view's own `takeSnapshot` renders on demand, once the page has loaded; it is laid over the web view for
-    /// the capture, and the caller removes it again. `only` limits it to those web views (an honest run fills just the ones the window
-    /// server composited as nothing).
-    func overlayWebContent(in window: NSWindow, only: [WKWebView]? = nil) async -> [NSImageView] {
-      guard let content = window.contentView else { return [] }
-      let webViews = Self.webViews(in: content).filter { web in only?.contains(where: { $0 === web }) ?? true }
-      guard !webViews.isEmpty else { return [] }
+    /// What `overlayWebContent` laid over the window (the caller removes it again) and, in window points, where a page is blank.
+    struct WebContent {
+      var overlays: [NSImageView] = []
+      var blank: [CGRect] = []
+    }
+
+    /// Less of a page than this is its padding, which is one colour whatever the page holds.
+    private static let judgedHeight: CGFloat = 32
+
+    /// WebKit does not paint into a window it considers occluded (the mini's headless display) and a host with no GPU composites
+    /// no web content, so a picture of a window holds nothing of it. The web view's own `takeSnapshot` renders on demand, once the
+    /// page has loaded. The snapshot of the part the window shows (`shownRect`) goes into the web view's parent, just above it: what
+    /// covers the web view (a preview's fade, the composer) still covers the snapshot.
+    func overlayWebContent(in window: NSWindow) async -> WebContent {
+      var result = WebContent()
+      guard let content = window.contentView else { return result }
+      let webViews = Self.webViews(in: content)
+      guard !webViews.isEmpty else { return result }
+      var waited = false
       for _ in 0..<100 where webViews.contains(where: { $0.isLoading }) {
+        waited = true
         try? await Task.sleep(for: .milliseconds(100))
       }
-      // A page that has loaded has not drawn its chart yet: the demo's pictures wait for it (an early one shows an empty card).
-      if isDemo { try? await Task.sleep(for: .seconds(4)) }
-      var overlays: [NSImageView] = []
+      // A page that has just loaded has not drawn its chart yet (the demo's `write` has already waited for one that had).
+      if isDemo && waited { try? await Task.sleep(for: .seconds(4)) }
       Self.artifactLogger.notice("web views in \(window.title, privacy: .public): \(webViews.count, privacy: .public)")
       for web in webViews {
-        guard let image = try? await web.takeSnapshot(configuration: WKSnapshotConfiguration()) else {
+        let shown = Self.shownRect(of: web)
+        guard !shown.isEmpty, let parent = web.superview else { continue }
+        let configuration = WKSnapshotConfiguration()
+        configuration.rect = shown
+        let image = try? await web.takeSnapshot(configuration: configuration)
+        if shown.height >= Self.judgedHeight, Self.isBlank(image) { result.blank.append(web.convert(shown, to: nil)) }
+        guard let image else {
           Self.artifactLogger.error("a web view gave no snapshot")
           continue
         }
         Self.artifactLogger.notice(
           "web view snapshot \(image.size.width, privacy: .public) x \(image.size.height, privacy: .public)")
-        let overlay = NSImageView(frame: content.convert(web.bounds, from: web))
+        let overlay = NSImageView(frame: parent.convert(shown, from: web))
         overlay.image = image
         overlay.imageScaling = .scaleAxesIndependently
-        content.addSubview(overlay)
-        overlays.append(overlay)
+        parent.addSubview(overlay, positioned: .above, relativeTo: web)
+        result.overlays.append(overlay)
       }
       try? await Task.sleep(for: .milliseconds(300))
-      return overlays
+      return result
+    }
+
+    /// The part of a web view its window shows, in the web view's coordinates: the window and its scroll views clip it
+    /// (`visibleRect`), and a SwiftUI `.clipped()` or `clipShape` is a layer mask on an ancestor whose shapes are the clips (a
+    /// preview card shows the top of a page that is laid out whole).
+    static func shownRect(of web: WKWebView) -> CGRect {
+      var shown = web.bounds.intersection(web.visibleRect)
+      var ancestor = web.superview
+      while let view = ancestor {
+        for shape in view.layer?.mask?.sublayers ?? [] where !shape.frame.isEmpty {
+          shown = shown.intersection(web.convert(shape.frame, from: view))
+        }
+        ancestor = view.superview
+      }
+      return shown
+    }
+
+    private static func isBlank(_ image: NSImage?) -> Bool {
+      guard let pixels = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return true }
+      return NSBitmapImageRep(cgImage: pixels).isSingleColor
     }
 
     static func webViews(in view: NSView) -> [WKWebView] {
