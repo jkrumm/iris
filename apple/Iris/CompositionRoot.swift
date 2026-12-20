@@ -249,9 +249,9 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     let outbox = outbox
     call = Self.makeCall(
       arguments: arguments, fake: fakeAPI, production: reconfigurable, take: take, controller: takeController,
-      openConversation: { [api, router] id in
+      openConversation: { [api, router] id, isCurrent in
         // The call is one entry of its conversation: the newest memo of the thread is where the screen opens.
-        guard let detail = try? await api.thread(id: id), let memo = detail.memos.last else { return }
+        guard let detail = try? await api.thread(id: id), let memo = detail.memos.last, isCurrent() else { return }
         router.start(memo)
       })
     takeController.callRunning = { [call] in call.isActive }
@@ -620,7 +620,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   /// `-IrisFakeCallSpeaker you|hermes` sets who the fake meter hears, `-IrisFakeCallMicDenied` refuses the microphone.
   private static func makeCall(
     arguments: [String], fake: FakeAPIClient?, production: ReconfigurableAPIClient?, take: TakeModel,
-    controller: TakeController, openConversation: @escaping (String) async -> Void
+    controller: TakeController, openConversation: @escaping CallModel.OpenConversation
   ) -> CallModel {
     let isRecording: () -> Bool = { [take] in take.isCapturing }
     let claim: () -> Int = { [controller] in controller.claimCapture() }

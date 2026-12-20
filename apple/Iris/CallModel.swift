@@ -30,6 +30,9 @@ final class CallModel: CallSystemHandler {
     case failure(String)
   }
 
+  /// Opens a conversation; `isCurrent` is false once a newer call owns the screen, and the app then pushes nothing.
+  typealias OpenConversation = (_ id: String, _ isCurrent: @escaping @MainActor () -> Bool) async -> Void
+
   static let levelBars = 44
   /// Louder than this on a side counts as that side speaking.
   static let speechThreshold: Float = 0.12
@@ -59,7 +62,7 @@ final class CallModel: CallSystemHandler {
   @ObservationIgnored private let isRecording: () -> Bool
   @ObservationIgnored private let claimAudio: () -> Int
   @ObservationIgnored private let releaseAudio: (Int) async -> Void
-  @ObservationIgnored private let openConversation: (String) async -> Void
+  @ObservationIgnored private let openConversation: OpenConversation
   @ObservationIgnored private let now: () -> Date
   @ObservationIgnored private let language: () -> String
   @ObservationIgnored private let log: (String, [String: AttributeValue]) -> Void
@@ -69,6 +72,8 @@ final class CallModel: CallSystemHandler {
   @ObservationIgnored private let endTimeout: Duration
 
   @ObservationIgnored private var media: (any CallMedia)?
+  /// The last call's media: the system deactivates the audio session after the call has ended, and that still has to reach it.
+  @ObservationIgnored private var closedMedia: (any CallMedia)?
   @ObservationIgnored private var call: VoiceCall?
   @ObservationIgnored private var limits: CallLimits?
   @ObservationIgnored private var callUUID: UUID?
@@ -76,7 +81,6 @@ final class CallModel: CallSystemHandler {
   @ObservationIgnored private var audioClaim: Int?
   @ObservationIgnored private var activityAt: Date?
   @ObservationIgnored private var epoch = 0
-  @ObservationIgnored private var finishing = false
   @ObservationIgnored private var refreshing = false
   @ObservationIgnored private var refreshAgain = false
   @ObservationIgnored private var mediaTask: Task<Void, Never>?
@@ -88,7 +92,7 @@ final class CallModel: CallSystemHandler {
     isConfigured: @escaping () -> Bool, requestPermission: @escaping @Sendable () async -> Bool,
     isRecording: @escaping () -> Bool, claimAudio: @escaping () -> Int = { 0 },
     releaseAudio: @escaping (Int) async -> Void = { _ in },
-    openConversation: @escaping (String) async -> Void = { _ in },
+    openConversation: @escaping OpenConversation = { _, _ in },
     now: @escaping () -> Date = { Date() },
     language: @escaping () -> String = { Locale.preferredLanguages.first ?? "de" },
     log: @escaping (String, [String: AttributeValue]) -> Void = { DeviceLog.shared.event($0, $1) },
@@ -159,7 +163,7 @@ final class CallModel: CallSystemHandler {
     audioClaim = claimAudio()
     log("call.start", ["continues": .bool(conversationID != nil)])
     guard await requestPermission() else {
-      await finish(.failure(CallWords.microphone))
+      finish(.failure(CallWords.microphone))
       return
     }
     guard epoch == self.epoch else { return }
@@ -171,14 +175,14 @@ final class CallModel: CallSystemHandler {
     do {
       try media.configureAudioSession()
     } catch {
-      await finish(.failure(CallWords.audio))
+      finish(.failure(CallWords.audio))
       return
     }
     do {
       try await system.start(id: id, name: CallWords.name)
     } catch {
       guard epoch == self.epoch else { return }
-      await finish(.failure(CallWords.systemRefused))
+      finish(.failure(CallWords.systemRefused))
       return
     }
     // An End that came while the system call was opening has already finished the model; the system's call is ended here, or it
@@ -202,13 +206,13 @@ final class CallModel: CallSystemHandler {
       try await media.apply(answer: answer)
     } catch {
       guard epoch == self.epoch else { return }
-      await finish(.failure(CallWords.start(error)))
+      finish(.failure(CallWords.start(error)))
       return
     }
     timeoutTask = Task { [weak self, connectTimeout] in
       try? await Task.sleep(for: connectTimeout)
       guard let self, !Task.isCancelled, epoch == self.epoch, phase == .connecting else { return }
-      await finish(.failure(CallWords.noConnection))
+      finish(.failure(CallWords.noConnection))
     }
   }
 
@@ -217,13 +221,13 @@ final class CallModel: CallSystemHandler {
     guard phase == .connecting || phase == .live else { return }
     phase = .ending
     guard let id = callUUID, systemStarted else {
-      await finish(.user)
+      finish(.user)
       return
     }
     do {
       try await system.requestEnd(id: id)
     } catch {
-      await finish(.user)
+      finish(.user)
     }
   }
 
@@ -261,7 +265,7 @@ final class CallModel: CallSystemHandler {
       activityAt = now()
     }
     if update.state == .ended {
-      Task { await finish(.server(update.reason)) }
+      finish(.server(update.reason))
     } else {
       Task { await refreshDetail() }
     }
@@ -270,11 +274,15 @@ final class CallModel: CallSystemHandler {
   // MARK: The system's side
 
   func systemAudioChanged(isActive: Bool) {
-    media?.setAudioEnabled(isActive)
+    if isActive {
+      media?.setAudioEnabled(true)
+    } else {
+      (media ?? closedMedia)?.setAudioEnabled(false)
+    }
   }
 
   func systemEnded() {
-    Task { await finish(.system) }
+    finish(.system)
   }
 
   func systemMuted(_ muted: Bool) {
@@ -289,7 +297,7 @@ final class CallModel: CallSystemHandler {
   }
 
   func systemReset() {
-    Task { await finish(.failure(CallWords.lost)) }
+    finish(.failure(CallWords.lost))
   }
 
   // MARK: The call's life
@@ -302,7 +310,7 @@ final class CallModel: CallSystemHandler {
         case .connected: goLive()
         case .lost(let reason):
           log("call.media_lost", ["reason": .string(reason)])
-          await finish(.failure(CallWords.lost))
+          finish(.failure(CallWords.lost))
         }
       }
     }
@@ -362,75 +370,74 @@ final class CallModel: CallSystemHandler {
     } while refreshAgain
   }
 
-  /// Ends the call on every path, once: the media, the server's record, the system's call and the capture claim.
-  private func finish(_ ending: Ending) async {
-    guard phase != .idle, !finishing else { return }
-    finishing = true
-    phase = .ending
+  /// Ends the call on every path, once, and at once: the media, the system's call, the screen, the capture claim and the
+  /// words. Nothing here suspends, so no other end and no new call can come in between. The server's end and the conversation
+  /// follow in `settle`, which touches nothing of the model's state.
+  private func finish(_ ending: Ending) {
+    guard phase != .idle else { return }
     epoch += 1
     pollTask?.cancel()
     timeoutTask?.cancel()
     mediaTask?.cancel()
     media?.close()
-    media = nil
-    let started = call
-    let uuid = callUUID
-    let claim = audioClaim
-    let limits = limits
-    // The screen, the system's call and the capture claim go first: a server that cannot be reached (the network is why a call
-    // is lost) must not hold the Lock Screen's call, the next take or the next call for the length of a request.
-    if let uuid, systemStarted {
+    closedMedia = media
+    if let callUUID, systemStarted {
       switch ending {
       case .system: break
-      case .failure: system.reportEnded(id: uuid, failed: true)
-      case .user, .server: system.reportEnded(id: uuid, failed: false)
+      case .failure: system.reportEnded(id: callUUID, failed: true)
+      case .user, .server: system.reportEnded(id: callUUID, failed: false)
       }
     }
-    reset()
-    phase = .idle
-    showsFull = false
-    finishing = false
-    if let claim { await releaseAudio(claim) }
+    let started = call
+    let claim = audioClaim
     switch ending {
     case .failure(let message): failure = message
     case .server(let reason): failure = CallWords.cap(reason, limits: limits)
     case .user, .system: break
     }
-    // A call that starts meanwhile owns the screen: this one's conversation is not pushed under it.
-    let mine = epoch
-    var ended = started
+    reset()
+    phase = .idle
+    showsFull = false
+    let ended = epoch
+    // A task of its own: `finish` runs inside the tasks it has just cancelled, which would cancel what follows.
+    Task { await settle(started, ending: ending, claim: claim, endedAt: ended) }
+  }
+
+  /// What follows an end: the claim is released, the server is told and the conversation opens, unless a newer call owns the
+  /// screen by then.
+  private func settle(_ started: VoiceCall?, ending: Ending, claim: Int?, endedAt ended: Int) async {
+    if let claim { await releaseAudio(claim) }
+    var record = started
     switch ending {
     case .server(let reason):
-      ended?.state = .ended
-      ended?.reason = reason
+      record?.state = .ended
+      record?.reason = reason
     case .user, .system, .failure:
-      if let started { ended = await endOnServer(started) }
+      if let started { record = await endOnServer(started) }
     }
     log(
       "call.end",
-      ["reason": .string(ended?.reason?.rawValue ?? Self.name(of: ending)), "seconds": .int(ended?.seconds ?? 0)])
+      ["reason": .string(record?.reason?.rawValue ?? Self.name(of: ending)), "seconds": .int(record?.seconds ?? 0)])
     switch ending {
     case .failure: break
     case .user, .system, .server:
-      if let ended, mine == epoch { await openConversation(ended.conversationId) }
+      if let record { await openConversation(record.conversationId) { [weak self] in self?.epoch == ended } }
     }
   }
 
-  /// The server's end of the call, for the conversation's sake (its entry gets its length and its speech): the call as the server
-  /// answers, or as it was when the server does not answer within `endTimeout`. The request itself goes on.
+  /// Tells the server the call is over and waits at most `endTimeout` for its record, for the conversation's sake (its entry
+  /// gets its length and its speech). The request is never cancelled by the wait: it goes on until it answers or the network
+  /// gives it up, and a call whose end is lost is closed by the server's idle cap.
   private func endOnServer(_ call: VoiceCall) async -> VoiceCall {
-    let api = api
-    let timeout = endTimeout
-    return await withTaskGroup(of: VoiceCall?.self) { group in
-      group.addTask { try? await api.endCall(id: call.id) }
-      group.addTask {
-        try? await Task.sleep(for: timeout)
-        return nil
-      }
-      let first = await group.next() ?? nil
-      group.cancelAll()
-      return first ?? call
+    let (answers, answer) = AsyncStream<VoiceCall?>.makeStream()
+    Task { [api] in answer.yield(try? await api.endCall(id: call.id)) }
+    let timer = Task { [endTimeout] in
+      try? await Task.sleep(for: endTimeout)
+      answer.yield(nil)
     }
+    defer { timer.cancel() }
+    var iterator = answers.makeAsyncIterator()
+    return await iterator.next().flatMap { $0 } ?? call
   }
 
   private static func name(of ending: Ending) -> String {

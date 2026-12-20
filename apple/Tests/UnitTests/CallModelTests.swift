@@ -33,7 +33,7 @@ struct CallModelTests {
     let opened = Opened()
     let model = CallModel(
       api: api, system: system, makeMedia: { media }, isConfigured: { configured },
-      requestPermission: { micAllowed }, isRecording: { isRecording }, openConversation: { id in opened.record(id) },
+      requestPermission: { micAllowed }, isRecording: { isRecording }, openConversation: { id, _ in opened.record(id) },
       language: { "de-DE" }, log: { _, _ in }, pollInterval: .milliseconds(10), connectTimeout: .seconds(5),
       endTimeout: .milliseconds(200))
     return Rig(model: model, api: api, system: system, media: media, opened: opened)
@@ -114,11 +114,12 @@ struct CallModelTests {
     #expect(rig.model.phase == .idle && !rig.model.showsFull && rig.model.failure == nil)
     #expect(rig.system.log.contains("end"))
     #expect(rig.media.isClosed)
+    // The server is told after the screen is gone; the conversation opens once it has answered.
+    await waitForCondition { !rig.opened.ids.isEmpty }
     let calls = await rig.api.calls
     #expect(calls.contains { if case .endCall = $0 { true } else { false } })
     let record = try #require(await rig.api.callRecords.values.first)
     #expect(record.state == .ended && record.reason == .client)
-    await waitForCondition { !rig.opened.ids.isEmpty }
     #expect(rig.opened.ids == [record.conversationId])
   }
 
@@ -382,4 +383,53 @@ struct CallModelTests {
     #expect(rig.model.isActive)
     await rig.model.end()
   }
+
+  @Test("the end request outlives the wait for it: the conversation opens and the request is not cancelled")
+  func endRequestIsNotCancelled() async throws {
+    let api = SlowEndAPI(base: FakeAPIClient())
+    let opened = Opened()
+    let model = CallModel(
+      api: api, system: FakeCallSystem(), makeMedia: { FakeCallMedia(connectsAfter: .milliseconds(20)) },
+      isConfigured: { true }, requestPermission: { true }, isRecording: { false },
+      openConversation: { id, _ in opened.record(id) }, log: { _, _ in }, endTimeout: .milliseconds(50))
+    await model.start()
+    #expect(await waitForCondition { model.phase == .live })
+
+    await model.end()
+    #expect(await waitForCondition { !opened.ids.isEmpty })
+    #expect(await waitForCondition { await api.cancelled != nil })
+    #expect(await api.cancelled == false)
+  }
+
+  @Test("the system's deactivation after the end still reaches the closed media")
+  func deactivationAfterTheEnd() async throws {
+    let rig = rig()
+    await rig.model.start()
+    #expect(await waitForCondition { rig.model.phase == .live })
+    await rig.model.end()
+    #expect(await waitForCondition { rig.model.phase == .idle })
+
+    rig.media.setAudioEnabled(true)
+    rig.model.systemAudioChanged(isActive: false)
+
+    #expect(!rig.media.isAudioEnabled)
+  }
+}
+
+/// The fake server with an end that answers late, and notes whether the request was cancelled while it waited.
+private actor SlowEndAPI: CallAPI {
+  private let base: FakeAPIClient
+  private(set) var cancelled: Bool?
+
+  init(base: FakeAPIClient) { self.base = base }
+
+  func startCall(_ request: StartCallRequest) async throws -> StartCallResponse { try await base.startCall(request) }
+
+  func endCall(id: String) async throws -> VoiceCall {
+    try? await Task.sleep(for: .milliseconds(300))
+    cancelled = Task.isCancelled
+    return try await base.endCall(id: id)
+  }
+
+  func call(id: String) async throws -> CallDetail { try await base.call(id: id) }
 }
