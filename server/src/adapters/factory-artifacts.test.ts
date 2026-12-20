@@ -120,6 +120,83 @@ describe("factory artifacts", () => {
     expect(await factory.read("artifact_abc", { maxBytes: MAX })).toBeNull();
   });
 
+  describe("a view", () => {
+    const VIEW = {
+      artifact: "artifact_abc",
+      revision: 2,
+      version: 1,
+      title: "Where we stand",
+      resolvedAt: "2026-12-20T10:00:00Z",
+      blocks: [
+        {
+          block: "Headline",
+          title: "Now",
+          status: "ok",
+          bindings: [{ label: "Alpha plan", read: "plans", path: "a", status: "ok", value: 1 }],
+          text: "Alpha plan is on row 3.",
+        },
+        { block: "ChainView", status: "ok", bindings: [], chain: { nodes: [] } },
+      ],
+    };
+    const route = (view: () => Response) => (path: string) =>
+      path.endsWith("/view") ? view() : answer("{spec}", { title: "Standing", format: "view" });
+
+    it("reads the figures with a second request on the read token", async () => {
+      const factory = setup();
+      respond = route(() => Response.json(VIEW));
+      expect(await factory.read("artifact_abc", { maxBytes: MAX })).toEqual({
+        title: "Standing",
+        view: {
+          title: "Where we stand",
+          blocks: [
+            {
+              block: "Headline",
+              title: "Now",
+              status: "ok",
+              bindings: [{ label: "Alpha plan", status: "ok" }],
+              text: "Alpha plan is on row 3.",
+            },
+            { block: "ChainView", status: "ok", bindings: [] },
+          ],
+        },
+      });
+      expect(seen).toEqual([
+        { path: "/v1/artifacts/artifact_abc", authorization: `Bearer ${TOKEN}` },
+        { path: "/v1/artifacts/artifact_abc/view", authorization: `Bearer ${TOKEN}` },
+      ]);
+    });
+
+    it("does not count the spec against the cap", async () => {
+      const factory = setup();
+      respond = (path) =>
+        path.endsWith("/view")
+          ? Response.json(VIEW)
+          : answer("x".repeat(MAX + 1), { format: "view" });
+      expect(await factory.read("artifact_abc", { maxBytes: MAX })).toMatchObject({
+        view: { title: "Where we stand" },
+      });
+    });
+
+    it.each([
+      ["a failing request", () => new Response("nope", { status: 500 })],
+      ["a body that is not JSON", () => new Response("<html>")],
+      ["a body of another shape", () => Response.json({ title: "t", blocks: [{ block: "Nope" }] })],
+      [
+        "a body past the cap",
+        () => Response.json({ ...VIEW, pad: "x".repeat(2 * MAX + 64 * 1024) }),
+      ],
+    ])("answers null for %s and logs the reason, never a body", async (_name, view) => {
+      const factory = setup();
+      respond = route(view);
+      const { result, lines } = await captureLogs(() =>
+        factory.read("artifact_abc", { maxBytes: MAX }),
+      );
+      expect(result).toBeNull();
+      expect(lines.find((l) => l["event"] === "factory.artifact_unavailable")).toBeDefined();
+      expect(JSON.stringify(lines)).not.toContain(TOKEN);
+    });
+  });
+
   it("answers null when the server hangs", async () => {
     const factory = setup(50);
     respond = () => new Promise<Response>(() => {});

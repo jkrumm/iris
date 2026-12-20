@@ -7,7 +7,7 @@ import type { Clock } from "./clock.js";
 import type { ImageNormalizer, ImageStore, ImageType, StoredImage } from "./images.js";
 import type { DiagramRenderer, RenderedDiagram } from "./diagram.js";
 import type { Delivery, DeliveryMeta, Destination } from "./destination.js";
-import type { FactoryArtifacts, FactoryDocument } from "./factory-artifacts.js";
+import type { FactoryArtifacts, FactoryDocument, FactoryView } from "./factory-artifacts.js";
 import {
   LiveDoorError,
   type LiveClosed,
@@ -440,14 +440,14 @@ export function fakeAssetStore(): AssetStore & { files: Map<string, Uint8Array> 
 
 export interface FakeFactoryArtifacts extends FactoryArtifacts {
   /** The documents it serves, by artifact id; an id it lacks reads as null. */
-  docs: Map<string, FactoryDocument>;
+  docs: Map<string, FactoryDocument | FactoryView>;
   /** The ids read, in order. */
   reads: string[];
 }
 
 /** An in-memory `FactoryArtifacts`: serves `docs`, answers `tooLarge` past `maxBytes` like the real port. */
 export function fakeFactoryArtifacts(
-  docs: Record<string, FactoryDocument> = {},
+  docs: Record<string, FactoryDocument | FactoryView> = {},
 ): FakeFactoryArtifacts {
   const map = new Map(Object.entries(docs));
   const reads: string[] = [];
@@ -458,7 +458,7 @@ export function fakeFactoryArtifacts(
       reads.push(id);
       const doc = map.get(id);
       if (!doc) return null;
-      if (doc.bytes.byteLength > maxBytes) {
+      if ("bytes" in doc && doc.bytes.byteLength > maxBytes) {
         return { tooLarge: true, title: doc.title, bytes: doc.bytes.byteLength };
       }
       return doc;

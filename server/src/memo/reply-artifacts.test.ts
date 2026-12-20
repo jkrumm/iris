@@ -746,6 +746,68 @@ describe("factory artifact references", () => {
     expect(artifacts()[0]?.bytes).toBeLessThan(1000);
   });
 
+  const view = (title = "Where we stand") => ({
+    title: "Standing",
+    view: {
+      title,
+      blocks: [
+        {
+          block: "StatRow" as const,
+          status: "ok" as const,
+          bindings: [],
+          stats: [{ label: "Alpha plan", value: 3 }],
+        },
+      ],
+    },
+  });
+
+  it("stores a view as a show board of its figures, titled by the view", async () => {
+    const factory = fakeFactoryArtifacts({ [REF]: view() });
+    const { id, render, artifacts, assets } = setup(factory);
+    await render(ref());
+    const [board] = artifacts();
+    expect(board).toMatchObject({ index: 0, kind: "show", title: "Where we stand" });
+    expect(board?.format).toBeFalsy();
+    const spec = JSON.parse(
+      decode((await assets.read({ memoId: id, assetId: board?.id ?? "" })) ?? new Uint8Array()),
+    );
+    expect(ShowSpec.safeParse(spec).success).toBe(true);
+    expect(spec.blocks.map((b: { type: string }) => b.type)).toEqual(["stat", "list"]);
+    expect(spec.blocks[1].items[0].url).toBe(`https://console.example/artifacts/${REF}`);
+  });
+
+  it("stores the stub with the Console link for a view that cannot be shown and logs why", async () => {
+    const huge = {
+      block: "DataTable" as const,
+      status: "ok" as const,
+      bindings: [],
+      columns: ["Plan"],
+      rows: Array.from({ length: 200 }, () => ["x".repeat(400)]),
+    };
+    const factory = fakeFactoryArtifacts({
+      [REF]: { title: "Standing", view: { title: "T", blocks: [huge] } },
+    });
+    const { id, render, artifacts, assets } = setup(factory);
+    const { lines } = await captureLogs(() => render(ref()));
+    const [stub] = artifacts();
+    expect(stub).toMatchObject({ kind: "doc", format: "markdown", title: "T" });
+    const text = decode(
+      (await assets.read({ memoId: id, assetId: stub?.id ?? "" })) ?? new Uint8Array(),
+    );
+    expect(text).toContain("This view could not be shown here.");
+    expect(text).toContain(`[Open in the Console](https://console.example/artifacts/${REF})`);
+    expect(lines.find((l) => l["event"] === "reply.artifact_fetch_failed")).toMatchObject({
+      ref: REF,
+      reason: "too_large",
+    });
+  });
+
+  it("stores the could-not-be-loaded stub for a view the factory cannot read", async () => {
+    const { render, artifacts } = setup(fakeFactoryArtifacts());
+    await render(ref());
+    expect(artifacts()[0]).toMatchObject({ kind: "doc", format: "markdown", title: null });
+  });
+
   it("leaves the fence a code block when no port is wired", async () => {
     const { id, render, artifacts } = setup();
     const { lines } = await captureLogs(() => render(ref()));

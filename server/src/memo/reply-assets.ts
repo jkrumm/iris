@@ -6,6 +6,7 @@ import { extractFences } from "./fences.js";
 import { createKeyedQueue } from "./keyed-queue.js";
 import type { ReplyArtifact, ReplyAsset } from "./memo.js";
 import { MAX_FACTORY_DOC_BYTES, extractReplyArtifacts } from "./reply-artifacts.js";
+import { viewToShow } from "./view-to-show.js";
 import type { MemoStore, StagedReplyAssets } from "./store.js";
 
 export { extractFences } from "./fences.js";
@@ -145,8 +146,8 @@ export function createReplyAssets(deps: {
   }
 
   /**
-   * The content of an `artifact=<id>` fence: the factory's document as is, or, over the cap or when the factory cannot be
-   * read, a markdown stub with the Console link, so the owner always has the way to the page. Null: no factory is wired.
+   * The content of an `artifact=<id>` fence: the factory's document as is, a view as a board of its figures (as of now), or,
+   * over the cap, a view that cannot be mapped or when the factory cannot be read, a markdown stub with the Console link, so the owner always has the way to the page. Null: no factory is wired.
    * Never throws.
    */
   async function resolveRef(params: { memoId: string; index: number; ref: string }) {
@@ -162,6 +163,7 @@ export function createReplyAssets(deps: {
         title: docTitle,
         format: "markdown" as const,
         bytes: new TextEncoder().encode(text),
+        kind: "doc" as const,
       };
     };
     const cleanTitle = (raw: string) => raw.replace(/\s+/g, " ").trim().slice(0, 200) || null;
@@ -182,11 +184,29 @@ export function createReplyAssets(deps: {
       return stub(null, "This document could not be loaded.");
     }
     if ("tooLarge" in found) return tooLarge(found.title, found.bytes);
+    if ("view" in found) {
+      const shown = viewToShow(found.view, factory.consoleUrl(ref));
+      if (shown.ok) {
+        return {
+          title: cleanTitle(found.view.title) ?? cleanTitle(found.title),
+          format: null,
+          bytes: shown.bytes,
+          kind: "show" as const,
+        };
+      }
+      log("reply.artifact_fetch_failed", { memo_id: memoId, ref, reason: shown.reason });
+      return stub(cleanTitle(found.view.title), "This view could not be shown here.");
+    }
     // A port that ignores `maxBytes` must not put a larger file under the asset directory.
     if (found.bytes.byteLength > MAX_FACTORY_DOC_BYTES) {
       return tooLarge(found.title, found.bytes.byteLength);
     }
-    return { title: cleanTitle(found.title), format: found.format, bytes: found.bytes };
+    return {
+      title: cleanTitle(found.title),
+      format: found.format,
+      bytes: found.bytes,
+      kind: "doc" as const,
+    };
   }
 
   /**
@@ -200,7 +220,7 @@ export function createReplyAssets(deps: {
         extracted.ref === undefined
           ? extracted
           : await resolveRef({ memoId, index: extracted.index, ref: extracted.ref }).then(
-              (doc) => doc && { ...doc, index: extracted.index, kind: "doc" as const },
+              (doc) => doc && { ...doc, index: extracted.index },
             );
       if (!artifact) continue;
       const id = crypto.randomUUID();
