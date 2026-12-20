@@ -352,7 +352,7 @@ final class ThreadModel {
 
   private var currentMemos: [Memo] { detail?.memos ?? ([anchor] + sentMemos) }
 
-  /// The first memo ended without a thread (it failed, or it finished with none): a held reply has nowhere to go.
+  /// The first memo ended without a thread (it failed before its turn, or finished with none): a held reply has nowhere to go.
   private func dropHeldIfAnchorEnded() {
     guard let text = held, !anchorIsRunning else { return }
     held = nil

@@ -94,8 +94,8 @@ function decodeCursor(cursor: string): { updatedAt: string; id: string } {
 }
 
 /**
- * The thread read model over the memo database. The rows are written by the memo store's `completeStep`
- * (`act` upserts the thread it ran in); `memosOfThread` is the memo store's, so a thread's memos serialize like any other.
+ * The thread read model over the memo database. The rows are written by the memo store: `openThread` as a memo's
+ * first turn starts, and `completeStep` (`act` upserts the thread it ran in); `memosOfThread` is the memo store's, so a thread's memos serialize like any other.
  */
 export function createSqliteThreadStore(params: {
   db: Database;

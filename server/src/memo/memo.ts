@@ -171,8 +171,8 @@ export interface Memo {
    */
   transcriptGist: string | null;
   /**
-   * The Hermes session the memo ran in: set by `act` (a fresh memo's own session, so equal to its id), or at creation for a
-   * memo that continues a thread. Null before then.
+   * The Hermes session of the memo: set as its `act` turn starts (a fresh memo's own session, so equal to its id), or at
+   * creation for a memo that continues a thread. Null before then.
    */
   threadId: string | null;
   /**
