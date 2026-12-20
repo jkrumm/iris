@@ -24,7 +24,7 @@ list_files() {
 
 out=$(mktemp -d)
 container=$(docker create --ipc=host -w /tmp "$image" sh -c \
-  "npm install -g bun@1.4.2 >/dev/null 2>&1 && cd web && bun install --frozen-lockfile && $command")
+  "npm install -g \"bun@\$(node -p \"require('./package.json').packageManager.split('@')[1]\")\" >/dev/null 2>&1 && cd web && bun install --frozen-lockfile && $command")
 trap 'docker rm -f -v "$container" >/dev/null; rm -rf "$out"' EXIT
 
 # /tmp exists in the image, so the tar needs no path prefix (bsdtar and GNU tar spell that differently).

@@ -52,7 +52,7 @@ check-fast-apple:
 	@echo "  swift test of the packages is CI's (make test-packages for one targeted local run)"
 
 .PHONY: check-server
-check-server: ## basalt-server doctor, oxlint, oxfmt --check, tsc --noEmit, bun test (server and scripts)
+check-server: ## basalt-server doctor, bun lint, bun fmt --check, bun check, bun test (server and scripts)
 	cd server && bun install --frozen-lockfile
 	cd server && bun run pins
 	cd server && bunx --no-install basalt-server doctor .
@@ -97,7 +97,7 @@ web-build: ## Build web/ and sync it into apple/Packages/IrisUI/.../Resources/Ar
 	cd web && bun install --frozen-lockfile && bun run sync
 
 .PHONY: check-web
-check-web: ## web/: oxlint, oxfmt --check, tsc, unit tests, bundle drift + size budget, Playwright e2e (screenshots only with WEB_VISUAL=1)
+check-web: ## web/: bun lint, bun fmt --check, bun check, unit tests, bundle drift + size budget, Playwright e2e (screenshots only with WEB_VISUAL=1)
 	cd web && bun install --frozen-lockfile
 	cd web && bun run pins
 	cd web && bun run lint
@@ -141,7 +141,7 @@ contracts: ## Regenerate contracts/schema from the TypeBox schemas
 	cd server && bun run contracts:export
 
 .PHONY: format
-format: ## Apply oxfmt
+format: ## Apply bun fmt
 	cd server && bun run format
 
 .PHONY: merge-guard

@@ -3,13 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "start": "bun run src/index.ts",
     "dev": "secrets-run run --env-file=../.env.local.tpl -- bun run --hot src/index.ts",
-    "lint": "cd .. && OXLINT_TSGOLINT_PATH=server/node_modules/.bin/tsgolint oxlint -c server/.oxlintrc.json --tsconfig server/tsconfig.json --type-aware --deny-warnings server/src scripts",
-    "format": "cd .. && oxfmt -c server/oxfmt.config.ts server/src scripts --write",
-    "format:check": "cd .. && oxfmt -c server/oxfmt.config.ts server/src scripts --check",
-    "typecheck": "tsc --noEmit",
+    "lint": "cd .. && bun lint --no-script -c server/.oxlintrc.json --tsconfig server/tsconfig.json --type-aware --deny-warnings server/src scripts",
+    "format": "cd .. && bun fmt --no-script --config server/oxfmt.config.ts server/src scripts",
+    "format:check": "cd .. && bun fmt --no-script --config server/oxfmt.config.ts server/src scripts --check",
+    "typecheck": "bun check --no-script",
     "pins": "bun node_modules/basalt-config/src/pins.ts",
     "test": "bun test",
     "contracts:export": "bun src/contracts/cli.ts export",
@@ -28,7 +29,7 @@
     "@opentelemetry/sdk-trace": "3.1.2",
     "@parse/node-apn": "8.1.1",
     "@resvg/resvg-js": "2.6.2",
-    "basalt-server": "3.4.1",
+    "basalt-server": "4.0.0",
     "elysia": "2.0.0-rc.5",
     "exact-mirror": "1.2.8",
     "openapi-types": "12.1.3",
@@ -40,13 +41,10 @@
     "cross-spawn": "7.1.1"
   },
   "devDependencies": {
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.5.0",
     "ajv": "8.20.0",
-    "basalt-config": "1.1.2",
+    "basalt-config": "2.0.0",
     "eslint-plugin-zod": "4.14.2",
-    "oxfmt": "0.81.0",
-    "oxlint": "1.96.0",
-    "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2"
   },
   "basaltServer": {

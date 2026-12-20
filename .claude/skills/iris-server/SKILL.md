@@ -10,9 +10,9 @@ Design: `docs/TDD.md` §3. Invariants: `server/AGENTS.md`. Every command below w
 ## Gate
 
 ```bash
-make check        # server (oxlint, oxfmt, tsc, bun test) + contracts + guard (+ check-apple where Xcode exists)
+make check        # server (bun lint, bun fmt, bun check, bun test) + contracts + guard (+ check-apple where Xcode exists)
 make e2e          # boots server/src/index.ts with IRIS_FAKES=1 + temp IRIS_DATA, send-memo.ts must reach `notified`  (ran: "e2e ok")
-make format       # oxfmt
+make format       # bun fmt
 ```
 
 ## Add an adapter for a downstream

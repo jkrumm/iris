@@ -17,14 +17,13 @@ concurrency:
 jobs:
   check:
     # Public repo: hosted runners (free), the called workflow's default ubuntu-24.04; self-hosted VPS runners are for private repos only.
-    # Pinned to 2b4967d2bc7930d065376ba8b0ec74fa48ddce83, a commit on basalt-server's master (2026-12-01), never a branch, a tag or
+    # Pinned to 9fd672a91d8a88dca58f9d511e4a57d2d9ee67d5, a commit on basalt-server's master (2026-12-19), never a branch, a tag or
     # a pull request head. It checks out, sets up Bun, installs the root lockfile, then runs `setup` and `command`. Its check run is
     # named `check / check`, which scripts/mini-deploy.sh gates the deploy on.
     # web/ lint, types, unit tests and the bundle drift check run here; its Playwright e2e (and the screenshot comparison, whose
     # baselines depend on the runner's fonts) runs in the `web` job below, so no browser install (apt) is needed here.
-    uses: jkrumm/basalt-server/.github/workflows/check.yml@2b4967d2bc7930d065376ba8b0ec74fa48ddce83
+    uses: jkrumm/basalt-server/.github/workflows/check.yml@9fd672a91d8a88dca58f9d511e4a57d2d9ee67d5
     with:
-      bun-version: 1.4.2
       timeout-minutes: 15
       # The runner's Azure apt mirror stalls for the whole step (runs 42278842768, f8d50cf, 13549f1: even four 150 s attempts with
       # resume got nowhere), so ffmpeg and ffprobe come from a static build on GitHub Releases, which the runner reaches fast,
@@ -58,7 +57,7 @@ jobs:
       # The image has Node but neither unzip (setup-bun needs it) nor, maybe, make: bun comes from npm, as in scripts/web-linux.sh.
       - name: Install bun and make
         run: |
-          npm install -g bun@1.4.2
+          npm install -g "bun@$(node -p "require('./package.json').packageManager.split('@')[1]")"
           # apt-get update exits 100 when any one index fails (a security mirror mid-sync, run 49910463485). make is in noble's frozen
           # release pocket, so the install decides whether the step failed, not the update.
           command -v make >/dev/null || { apt-get update || true; apt-get install -y --no-install-recommends make; }

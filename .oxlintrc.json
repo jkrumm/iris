@@ -1,0 +1,5 @@
+{
+  // A bare `bun lint` at the root: without this file it runs Bun's default rules instead of the repo's.
+  "extends": ["./server/.oxlintrc.json"],
+  "ignorePatterns": ["apple/**", "docs/**"]
+}
