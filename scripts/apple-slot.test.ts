@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,16 +32,19 @@ beforeEach(async () => {
       mode: 0o755,
     },
   );
-  const git = (...args: string[]) =>
-    Bun.spawn(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
-      stdout: "ignore",
-      stderr: "ignore",
-    }).exited;
   await git("init", "-q");
   await git("add", "-A");
   await git("commit", "-q", "-m", "init");
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+/** Runs git in the test repo. */
+function git(...args: string[]) {
+  return Bun.spawn(
+    ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+    { stdout: "ignore", stderr: "ignore" },
+  ).exited;
+}
 
 /** Starts `apple-slot bash -c <body>` with the test's repo, lock, memo, wait log and stand-in factory. */
 function start(body: string, env: Record<string, string> = {}) {
@@ -143,6 +147,20 @@ describe("apple-slot memo of a failed run", () => {
     expect(await run(65)).toMatchObject({ code: 65, runs: 2 });
     writeFileSync(join(repo, "a.swift"), "let a = 3\n");
     expect(await run(65)).toMatchObject({ code: 65, runs: 3 });
+  });
+
+  it("sees a same-size rewrite in the timestamp tick the index was written in", async () => {
+    // Pins file and index to one instant; ctime cannot be set, so git is told to ignore it.
+    const tick = new Date(Date.now() - 60_000);
+    const pin = (path: string) => utimesSync(join(repo, path), tick, tick);
+    await git("config", "core.trustctime", "false");
+    pin("a.swift");
+    await git("update-index", "--refresh");
+    pin(".git/index");
+    await run(65);
+    writeFileSync(join(repo, "a.swift"), "let a = 3\n");
+    pin("a.swift");
+    expect(await run(65)).toMatchObject({ code: 65, runs: 2 });
   });
 
   it("keys on the command too: another run on the same tree is not refused", async () => {
