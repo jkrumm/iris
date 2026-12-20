@@ -117,3 +117,18 @@ nonisolated final class ReconfigurableAPIClient: APIClient {
     }
   }
 }
+
+/// The call routes follow the saved connection as every other call does; a client that has none is no connection.
+nonisolated extension ReconfigurableAPIClient: CallAPI {
+  private func callClient() throws -> any CallAPI {
+    guard let client = try current() as? any CallAPI else { throw APIError.unauthorized }
+    return client
+  }
+
+  func startCall(_ request: StartCallRequest) async throws -> StartCallResponse {
+    try await callClient().startCall(request)
+  }
+
+  func endCall(id: String) async throws -> VoiceCall { try await callClient().endCall(id: id) }
+  func call(id: String) async throws -> CallDetail { try await callClient().call(id: id) }
+}

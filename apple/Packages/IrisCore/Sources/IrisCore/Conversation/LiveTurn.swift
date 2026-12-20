@@ -122,7 +122,7 @@ public struct LiveTurns: Equatable, Sendable {
       apply(delta, at: now)
     case .memoActivity(let activity):
       apply(activity, at: now)
-    case .memoUpdated, .memoDone, .askUpdated, .pinUpdated, .threadUpdated:
+    case .memoUpdated, .memoDone, .askUpdated, .pinUpdated, .threadUpdated, .callUpdated:
       break
     }
   }

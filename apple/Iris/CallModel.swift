@@ -1,0 +1,519 @@
+import Foundation
+import IrisCore
+import IrisTelemetry
+import IrisUI
+import Observation
+
+/// The one voice call of the app: starts it (the system call, the offer, the server's answer), follows it (levels, who speaks,
+/// what Hermes does, the last sentence) and ends it on every path. The call screen, its bar, the conversation's phone glyph, the
+/// round button of the record row and the Hermes-anrufen intent all go through it.
+///
+/// A take and a call never run together: a call refuses to start while a take holds the microphone, and the take controller
+/// refuses while a call runs (`StartMemoError/callRunning`). The call holds the take controller's capture claim, so a spoken reply
+/// waits for it as it does for a take.
+@MainActor
+@Observable
+final class CallModel: CallSystemHandler {
+  enum Phase: Equatable {
+    case idle
+    /// The system call, the offer and the answer are on their way.
+    case connecting
+    case live
+    case ending
+  }
+
+  /// How the call ended, which decides what is said and whether the conversation opens.
+  private enum Ending {
+    case user
+    case system
+    case server(CallEndReason?)
+    case failure(String)
+  }
+
+  static let levelBars = 44
+  /// Louder than this on a side counts as that side speaking.
+  static let speechThreshold: Float = 0.12
+  /// A line of what Hermes does stays this long without a newer one.
+  static let activityLifetime: TimeInterval = 8
+
+  private(set) var phase = Phase.idle
+  /// The full call screen is up (otherwise a running call shows as the bar).
+  var showsFull = false
+  private(set) var isMuted = false
+  private(set) var isSpeaker = false
+  /// A telephone call holds the line.
+  private(set) var isHeld = false
+  private(set) var levels = [Float](repeating: 0.08, count: CallModel.levelBars)
+  private(set) var speaking = CallParty.nobody
+  private(set) var activity: String?
+  private(set) var sentence: CallSentence?
+  private(set) var startedAt: Date?
+  /// A refusal, a failure or a cap in words; the root shows it and clears it.
+  var failure: String?
+
+  @ObservationIgnored private let api: any CallAPI
+  @ObservationIgnored private let system: any CallSystem
+  @ObservationIgnored private let makeMedia: @MainActor () -> any CallMedia
+  @ObservationIgnored private let isConfigured: () -> Bool
+  @ObservationIgnored private let requestPermission: @Sendable () async -> Bool
+  @ObservationIgnored private let isRecording: () -> Bool
+  @ObservationIgnored private let claimAudio: () -> Int
+  @ObservationIgnored private let releaseAudio: (Int) async -> Void
+  @ObservationIgnored private let openConversation: (String) async -> Void
+  @ObservationIgnored private let now: () -> Date
+  @ObservationIgnored private let language: () -> String
+  @ObservationIgnored private let log: (String, [String: AttributeValue]) -> Void
+  @ObservationIgnored private let pollInterval: Duration
+  @ObservationIgnored private let connectTimeout: Duration
+
+  @ObservationIgnored private var media: (any CallMedia)?
+  @ObservationIgnored private var call: VoiceCall?
+  @ObservationIgnored private var limits: CallLimits?
+  @ObservationIgnored private var callUUID: UUID?
+  @ObservationIgnored private var systemStarted = false
+  @ObservationIgnored private var audioClaim: Int?
+  @ObservationIgnored private var activityAt: Date?
+  @ObservationIgnored private var epoch = 0
+  @ObservationIgnored private var finishing = false
+  @ObservationIgnored private var refreshing = false
+  @ObservationIgnored private var refreshAgain = false
+  @ObservationIgnored private var mediaTask: Task<Void, Never>?
+  @ObservationIgnored private var pollTask: Task<Void, Never>?
+  @ObservationIgnored private var timeoutTask: Task<Void, Never>?
+
+  init(
+    api: any CallAPI, system: any CallSystem, makeMedia: @escaping @MainActor () -> any CallMedia,
+    isConfigured: @escaping () -> Bool, requestPermission: @escaping @Sendable () async -> Bool,
+    isRecording: @escaping () -> Bool, claimAudio: @escaping () -> Int = { 0 },
+    releaseAudio: @escaping (Int) async -> Void = { _ in },
+    openConversation: @escaping (String) async -> Void = { _ in },
+    now: @escaping () -> Date = { Date() },
+    language: @escaping () -> String = { Locale.preferredLanguages.first ?? "de" },
+    log: @escaping (String, [String: AttributeValue]) -> Void = { DeviceLog.shared.event($0, $1) },
+    pollInterval: Duration = .milliseconds(120), connectTimeout: Duration = .seconds(20)
+  ) {
+    self.api = api
+    self.system = system
+    self.makeMedia = makeMedia
+    self.isConfigured = isConfigured
+    self.requestPermission = requestPermission
+    self.isRecording = isRecording
+    self.claimAudio = claimAudio
+    self.releaseAudio = releaseAudio
+    self.openConversation = openConversation
+    self.now = now
+    self.language = language
+    self.log = log
+    self.pollInterval = pollInterval
+    self.connectTimeout = connectTimeout
+    system.handler = self
+  }
+
+  // MARK: What the views read
+
+  /// A call is on, whatever its phase.
+  var isActive: Bool { phase != .idle }
+
+  /// The state the call screen and the bar draw.
+  var screenState: CallScreenState {
+    CallScreenState(
+      phase: screenPhase, start: startedAt, frozenAt: isHeld ? now() : nil, speaking: speaking, levels: levels,
+      activity: activity, sentence: sentence, notice: nil, isMuted: isMuted, isSpeaker: isSpeaker)
+  }
+
+  private var screenPhase: CallScreenState.Phase {
+    switch phase {
+    case .idle, .connecting: .connecting
+    case .live: isHeld ? .held : .live
+    case .ending: .ending
+    }
+  }
+
+  // MARK: Actions
+
+  /// Starts a call that continues `conversationID`, or a new conversation. Refused with a line when a take runs, nothing is
+  /// connected or the microphone is refused. A start while a call runs only opens its screen.
+  func start(conversationID: String? = nil) async {
+    guard phase == .idle else {
+      showsFull = true
+      return
+    }
+    guard isConfigured() else {
+      failure = CallWords.notConfigured
+      return
+    }
+    guard !isRecording() else {
+      failure = CallWords.recordingRuns
+      log("call.refused", ["reason": "take_running"])
+      return
+    }
+    reset()
+    phase = .connecting
+    showsFull = true
+    epoch += 1
+    let epoch = epoch
+    audioClaim = claimAudio()
+    log("call.start", ["continues": .bool(conversationID != nil)])
+    guard await requestPermission() else {
+      await finish(.failure(CallWords.microphone))
+      return
+    }
+    guard epoch == self.epoch else { return }
+    let media = makeMedia()
+    self.media = media
+    follow(media)
+    let id = UUID()
+    callUUID = id
+    do {
+      try media.configureAudioSession()
+    } catch {
+      await finish(.failure(CallWords.audio))
+      return
+    }
+    do {
+      try await system.start(id: id, name: CallWords.name)
+      systemStarted = true
+    } catch {
+      await finish(.failure(CallWords.systemRefused))
+      return
+    }
+    guard epoch == self.epoch else { return }
+    do {
+      let offer = try await media.makeOffer()
+      let response = try await api.startCall(
+        StartCallRequest(offer: offer, conversationId: conversationID, language: language()))
+      guard epoch == self.epoch else {
+        _ = try? await api.endCall(id: response.call.id)
+        return
+      }
+      call = response.call
+      limits = response.limits
+      guard let answer = response.answer else { throw CallMediaError.answer("the server sent no answer") }
+      try await media.apply(answer: answer)
+    } catch {
+      guard epoch == self.epoch else { return }
+      await finish(.failure(CallWords.start(error)))
+      return
+    }
+    timeoutTask = Task { [weak self, connectTimeout] in
+      try? await Task.sleep(for: connectTimeout)
+      guard let self, !Task.isCancelled, epoch == self.epoch, phase == .connecting else { return }
+      await finish(.failure(CallWords.noConnection))
+    }
+  }
+
+  /// Hangs up: through the system, which tells `systemEnded()`; the call ends here directly when the system cannot.
+  func end() async {
+    guard phase == .connecting || phase == .live else { return }
+    phase = .ending
+    guard let id = callUUID, systemStarted else {
+      await finish(.user)
+      return
+    }
+    do {
+      try await system.requestEnd(id: id)
+    } catch {
+      await finish(.user)
+    }
+  }
+
+  func toggleMute() async {
+    guard let id = callUUID, phase == .connecting || phase == .live else { return }
+    let target = !isMuted
+    do {
+      try await system.requestMute(id: id, muted: target)
+    } catch {
+      systemMuted(target)
+    }
+  }
+
+  func toggleSpeaker() {
+    guard phase == .connecting || phase == .live else { return }
+    isSpeaker.toggle()
+    media?.setSpeaker(isSpeaker)
+  }
+
+  /// Follows the server's events: a progress line, a new sentence, the end the server decided.
+  func observe<Events: AsyncSequence>(_ events: Events) async where Events.Element == ServerEvent {
+    do {
+      for try await event in events {
+        if case .callUpdated(let update) = event { handle(update) }
+      }
+    } catch {
+      // The stream ended with an error: History reconnects and opens a new one, which the root hands to this model again.
+    }
+  }
+
+  func handle(_ update: CallEvent) {
+    guard update.id == call?.id, phase != .idle else { return }
+    if let line = update.activity {
+      activity = line
+      activityAt = now()
+    }
+    if update.state == .ended {
+      Task { await finish(.server(update.reason)) }
+    } else {
+      Task { await refreshDetail() }
+    }
+  }
+
+  // MARK: The system's side
+
+  func systemAudioChanged(isActive: Bool) {
+    media?.setAudioEnabled(isActive)
+  }
+
+  func systemEnded() {
+    Task { await finish(.system) }
+  }
+
+  func systemMuted(_ muted: Bool) {
+    isMuted = muted
+    applyMute()
+  }
+
+  func systemHeld(_ held: Bool) {
+    isHeld = held
+    applyMute()
+    log("call.held", ["held": .bool(held)])
+  }
+
+  func systemReset() {
+    Task { await finish(.failure(CallWords.lost)) }
+  }
+
+  // MARK: The call's life
+
+  private func follow(_ media: any CallMedia) {
+    mediaTask = Task { [weak self] in
+      for await event in media.events {
+        guard let self else { return }
+        switch event {
+        case .connected: goLive()
+        case .lost(let reason):
+          log("call.media_lost", ["reason": .string(reason)])
+          await finish(.failure(CallWords.lost))
+        }
+      }
+    }
+  }
+
+  private func goLive() {
+    guard phase == .connecting else { return }
+    timeoutTask?.cancel()
+    phase = .live
+    startedAt = now()
+    if let callUUID { system.reportConnected(id: callUUID) }
+    log("call.live", [:])
+    pollTask = Task { [weak self] in
+      while !Task.isCancelled {
+        guard let self, let media = self.media else { return }
+        let sample = await media.sampleLevels()
+        record(sample)
+        try? await Task.sleep(for: pollInterval)
+      }
+    }
+    Task { await refreshDetail() }
+  }
+
+  private func record(_ sample: CallLevels) {
+    let loudest = max(sample.you, sample.hermes)
+    levels.removeFirst()
+    levels.append(min(max(loudest, 0.08), 1))
+    if loudest < Self.speechThreshold {
+      speaking = .nobody
+    } else {
+      speaking = sample.you >= sample.hermes ? .you : .hermes
+    }
+    if let at = activityAt, now().timeIntervalSince(at) > Self.activityLifetime {
+      activity = nil
+      activityAt = nil
+    }
+  }
+
+  private func applyMute() {
+    media?.setMuted(isMuted || isHeld)
+  }
+
+  /// The last sentence, from the server's record; calls that overlap share one read.
+  private func refreshDetail() async {
+    guard let id = call?.id else { return }
+    if refreshing {
+      refreshAgain = true
+      return
+    }
+    refreshing = true
+    defer { refreshing = false }
+    repeat {
+      refreshAgain = false
+      if let detail = try? await api.call(id: id), let last = detail.messages.last, call?.id == id {
+        sentence = CallSentence(speaker: last.role == .owner ? .you : .hermes, text: last.content)
+      }
+    } while refreshAgain
+  }
+
+  /// Ends the call on every path, once: the media, the server's record, the system's call and the capture claim.
+  private func finish(_ ending: Ending) async {
+    guard phase != .idle, !finishing else { return }
+    finishing = true
+    phase = .ending
+    epoch += 1
+    pollTask?.cancel()
+    timeoutTask?.cancel()
+    mediaTask?.cancel()
+    media?.close()
+    media = nil
+    let started = call
+    let uuid = callUUID
+    let claim = audioClaim
+    let limits = limits
+    var ended = started
+    switch ending {
+    case .server(let reason):
+      if var stored = started {
+        stored.state = .ended
+        stored.reason = reason
+        ended = stored
+      }
+    case .user, .system, .failure:
+      if let started { ended = (try? await api.endCall(id: started.id)) ?? started }
+    }
+    if let uuid, systemStarted {
+      switch ending {
+      case .system: break
+      case .failure: system.reportEnded(id: uuid, failed: true)
+      case .user, .server: system.reportEnded(id: uuid, failed: false)
+      }
+    }
+    log(
+      "call.end",
+      ["reason": .string(ended?.reason?.rawValue ?? Self.name(of: ending)), "seconds": .int(ended?.seconds ?? 0)])
+    reset()
+    phase = .idle
+    showsFull = false
+    finishing = false
+    if let claim { await releaseAudio(claim) }
+    switch ending {
+    case .failure(let message): failure = message
+    case .server(let reason): failure = CallWords.cap(reason, limits: limits)
+    case .user, .system: break
+    }
+    switch ending {
+    case .failure: break
+    case .user, .system, .server:
+      if let ended { await openConversation(ended.conversationId) }
+    }
+  }
+
+  private static func name(of ending: Ending) -> String {
+    switch ending {
+    case .user: "user"
+    case .system: "system"
+    case .server: "server"
+    case .failure: "failure"
+    }
+  }
+
+  private func reset() {
+    media = nil
+    call = nil
+    limits = nil
+    callUUID = nil
+    systemStarted = false
+    audioClaim = nil
+    isMuted = false
+    isSpeaker = false
+    isHeld = false
+    levels = [Float](repeating: 0.08, count: Self.levelBars)
+    speaking = .nobody
+    activity = nil
+    activityAt = nil
+    sentence = nil
+    startedAt = nil
+  }
+}
+
+/// What a call says in words.
+enum CallWords {
+  static var name: String { String(localized: "Hermes", comment: "The name of the call in the system's call screen") }
+
+  static var notConfigured: String {
+    String(localized: "Connect Iris to your server in Settings first.", comment: "Call refused: no server saved")
+  }
+
+  static var recordingRuns: String {
+    String(
+      localized: "A recording is running. Stop it before you call Hermes.",
+      comment: "Call refused: a take holds the microphone")
+  }
+
+  static var microphone: String {
+    String(
+      localized: "Iris needs the microphone to call Hermes. Allow it in Settings.",
+      comment: "Call failure: microphone access refused")
+  }
+
+  static var audio: String {
+    String(localized: "Iris could not prepare the audio for the call.", comment: "Call failure: the audio session")
+  }
+
+  static var systemRefused: String {
+    String(
+      localized: "The phone did not start the call. Another call may be running.",
+      comment: "Call failure: CallKit refused the outgoing call")
+  }
+
+  static var noConnection: String {
+    String(
+      localized: "The call did not connect. Try again.", comment: "Call failure: the media did not connect in time")
+  }
+
+  static var lost: String {
+    String(localized: "The connection was lost, so the call ended.", comment: "Call failure: the media path is gone")
+  }
+
+  /// A start that failed, by what the server or the network said.
+  static func start(_ error: any Error) -> String {
+    switch error {
+    case APIError.transport:
+      return String(
+        localized: "No network. Check your connection and try again.", comment: "Call failure: no network")
+    case APIError.unauthorized:
+      return notConfigured
+    case APIError.server(let status, _):
+      switch status {
+      case 409:
+        return String(
+          localized: "A call is already running on your server.",
+          comment: "Call failure: the server's one call is taken")
+      case 404:
+        return String(localized: "That conversation is gone.", comment: "Call failure: the conversation was deleted")
+      default:
+        return String(
+          localized: "Calls are not available on your server right now.", comment: "Call failure: the server refused")
+      }
+    default:
+      return String(localized: "The call could not be started.", comment: "Call failure: anything else")
+    }
+  }
+
+  /// What the server's end says, when it was not the owner's hang-up: a cap with its time, or a cut line.
+  static func cap(_ reason: CallEndReason?, limits: CallLimits?) -> String? {
+    switch reason {
+    case .client, nil:
+      return nil
+    case .maxDuration:
+      let minutes = (limits?.maxSeconds ?? 1800) / 60
+      return String(
+        localized: "The call ended at the limit of \(minutes) minutes.",
+        comment: "Call ended at the server's longest duration")
+    case .idle:
+      let minutes = max(1, (limits?.idleSeconds ?? 180) / 60)
+      return String(
+        localized: "The call ended after \(minutes) minutes of silence.",
+        comment: "Call ended after the server's idle time")
+    case .provider, .sidebandLost, .shutdown, .error:
+      return String(localized: "The call was cut off.", comment: "Call ended by the server or the voice provider")
+    }
+  }
+}

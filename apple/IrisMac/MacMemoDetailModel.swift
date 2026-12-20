@@ -191,7 +191,7 @@ final class MacMemoDetailModel {
       // A post landed in this conversation: it is read from the server.
       guard let current = thread, update.id == current.thread.id, update.unread > current.thread.unread else { return }
       await load()
-    case .memoUpdated, .memoDone, .pinUpdated:
+    case .memoUpdated, .memoDone, .pinUpdated, .callUpdated:
       return
     }
   }

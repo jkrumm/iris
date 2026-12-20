@@ -8,6 +8,8 @@ struct RootView: View {
   /// A server URL and token are saved; without them History shows a prompt that opens Settings → Connection.
   let isConfigured: Bool
   @Bindable var take: TakeModel
+  /// The voice call with Hermes: its screen, its bar and the entry points read it.
+  @Bindable var call: CallModel
   let stats: StatsModel
   let agents: AgentsModel
   let makeGallery: () -> ArtifactGalleryModel
@@ -47,12 +49,14 @@ struct RootView: View {
   /// The composer sheet or the take screen is on screen, its dismissal included.
   @State private var isSheetUp = false
   @State private var isTakeCoverUp = false
+  @State private var isCallCoverUp = false
   private let launchScreen: LaunchScreen?
   /// The screens pushed on History's stack.
   @State private var historyPath: [Memo] = []
 
   init(
-    history: HistoryModel, isConfigured: Bool = true, take: TakeModel, stats: StatsModel, agents: AgentsModel,
+    history: HistoryModel, isConfigured: Bool = true, take: TakeModel, call: CallModel, stats: StatsModel,
+    agents: AgentsModel,
     makeGallery: @escaping () -> ArtifactGalleryModel,
     makeViewer: @escaping (ArtifactItem) async -> ArtifactViewerRequest?, artifacts: ArtifactStore,
     settings: SettingsModel,
@@ -67,6 +71,7 @@ struct RootView: View {
     self.history = history
     self.isConfigured = isConfigured
     self.take = take
+    self.call = call
     self.stats = stats
     self.agents = agents
     self.makeGallery = makeGallery
@@ -127,9 +132,24 @@ struct RootView: View {
     // A take continues as a compact banner under each screen's navigation bar (`takeBanner()`); tapping it brings the
     // take screen back.
     .environment(take)
+    .environment(call)
     .fullScreenCover(isPresented: $take.showsFull, onDismiss: takeCoverClosed) {
       TakeView(model: take)
         .onAppear { isTakeCoverUp = true }
+    }
+    // The call screen; a swipe down or its chevron keeps the call running as the bar under each navigation bar.
+    .fullScreenCover(isPresented: $call.showsFull, onDismiss: callCoverClosed) {
+      CallView(model: call)
+        .onAppear { isCallCoverUp = true }
+    }
+    .alert(
+      String(localized: "Call", comment: "Call failure alert title"),
+      isPresented: Binding(
+        get: { call.failure != nil && !call.showsFull }, set: { if !$0 { call.failure = nil } })
+    ) {
+      Button(String(localized: "OK", comment: "Dismisses the call failure alert"), role: .cancel) {}
+    } message: {
+      Text(verbatim: call.failure ?? "")
     }
     .alert(
       String(localized: "Recording", comment: "Take failure alert title"),
@@ -189,10 +209,17 @@ struct RootView: View {
     openStartedConversation()
   }
 
+  /// A call that ends opens its conversation: the push waits for the call screen to be gone.
+  private func callCoverClosed() {
+    isCallCoverUp = false
+    openStartedConversation()
+  }
+
   /// Pushes only once no sheet or take screen is left: SwiftUI drops the navigation title of a screen pushed while one is still
   /// closing. Whichever closes last calls this again.
   private func openStartedConversation() {
-    guard !isSheetUp, !isTakeCoverUp, !take.showsFull, let memo = router.takeStarted() else { return }
+    guard !isSheetUp, !isTakeCoverUp, !take.showsFull, !isCallCoverUp, !call.showsFull, let memo = router.takeStarted()
+    else { return }
     composer = nil
     whatsNew?.dismiss()
     selection = .history

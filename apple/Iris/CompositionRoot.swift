@@ -30,7 +30,7 @@ private enum HiddenChange: Sendable {
 
 @MainActor
 @Observable
-final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
+final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIntentHandler {
   enum Mode: Equatable {
     case fake
     case production
@@ -61,6 +61,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
   let outbox: OutboxService
   /// The take in progress, for the take screen, the banner and the record control.
   let take: TakeModel
+  /// The voice call with Hermes, on the system's call screen (CallKit) and WebRTC audio; fakes under `-IrisFakeCapture`.
+  let call: CallModel
   /// The model presets of the connected server, behind the chip of the take, the composer and the reply bar.
   let presets: PresetStore
   /// Deep links, notification taps and Live Activity buttons that open a conversation.
@@ -182,7 +184,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       voiceReply = OutboxVoiceReplyCapture(
         stack: stack, service: service, claim: { [takeController] in takeController.claimCapture() },
         release: { [takeController] in await takeController.releaseCapture($0) }, onBegan: { mic.start() },
-        willEnd: { await mic.stop() })
+        willEnd: { await mic.stop() }, isBlocked: { [takeController] in takeController.callRunning() })
       take = TakeModel(controller: takeController, presets: presetStore)
     } else {
       let saved = credentials.load()
@@ -234,7 +236,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
         stack: production.stack, service: service, isAvailable: production.canRecord,
         requestPermission: { await AVAudioApplication.requestRecordPermission() },
         claim: { [takeController] in takeController.claimCapture() },
-        release: { [takeController] in await takeController.releaseCapture($0) })
+        release: { [takeController] in await takeController.releaseCapture($0) },
+        isBlocked: { [takeController] in takeController.callRunning() })
       replyImages = ReplyImageStore(
         loader: MediaAssetLoader(
           source: { Self.mediaSource(for: credentials.load()) }, downloader: .shared))
@@ -244,6 +247,14 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       take = TakeModel(controller: takeController, presets: presetStore)
     }
     let outbox = outbox
+    call = Self.makeCall(
+      arguments: arguments, fake: fakeAPI, production: reconfigurable, take: take, controller: takeController,
+      openConversation: { [api, router] id in
+        // The call is one entry of its conversation: the newest memo of the thread is where the screen opens.
+        guard let detail = try? await api.thread(id: id), let memo = detail.memos.last else { return }
+        router.start(memo)
+      })
+    takeController.callRunning = { [call] in call.isActive }
     let queue = HeldReplyQueue(client: api, sendText: Self.typedReplySender(outbox: outbox))
     heldReplies = queue
     let fake = mode == .fake
@@ -273,6 +284,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
     if mode == .production, let store = self.credentials {
       connectionForm = ConnectionModel(store: store) { [unowned self] in connectionChanged() }
     }
+    CallIntents.handler = self
     let history = history
     queue.onSent = { history.insert($0) }
     let router = router
@@ -390,6 +402,17 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
         await SampleData.seedTopics(fakeAPI, now: sampleNow, extra: extra)
       }
       if seedsAgents { await SampleData.seedAgents(fakeAPI, now: sampleNow) }
+      // `-IrisFakeCallScript`: the next call hears a sentence, answers it and shows a progress line (the call screen's pictures).
+      // `-IrisFakeCallDelay <s>` holds the script back, so a picture can be taken of the call before it.
+      let arguments = ProcessInfo.processInfo.arguments
+      if arguments.contains("-IrisFakeCallScript") {
+        let seconds = arguments.firstIndex(of: "-IrisFakeCallDelay")
+          .flatMap { arguments.indices.contains($0 + 1) ? Double(arguments[$0 + 1]) : nil }
+        await fakeAPI.setCallScript(
+          .init(
+            owner: "Wie sieht mein Tag aus?", voice: "Du hast heute zwei Termine, die Übersicht steht im Gespräch.",
+            activity: "Ich schaue in den Kalender", delay: seconds.map { .seconds($0) } ?? .milliseconds(400)))
+      }
       if ProcessInfo.processInfo.arguments.contains(SampleData.postsArgument) {
         await SampleData.seedPosts(fakeAPI, now: sampleNow)
         let arguments = ProcessInfo.processInfo.arguments
@@ -406,6 +429,10 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       if let link = launchLink {
         launchLink = nil
         router.open(link)
+      }
+      // `-IrisStartCall`: the Hermes-anrufen intent's own path, for the UI test (an intent cannot be performed from one).
+      if ProcessInfo.processInfo.arguments.contains("-IrisStartCall") {
+        Task { try? await startCallFromIntent() }
       }
       if let askID = launchAskID {
         launchAskID = nil
@@ -446,6 +473,9 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
       await agents.observe(events)
     }
     defer { followsAgents.cancel() }
+    let callEvents = history.liveEvents()
+    let followsCall = Task { await call.observe(callEvents) }
+    defer { followsCall.cancel() }
     await history.load()
     // Coming to the front and a network change reconnect the event stream at once.
     let triggers: AsyncStream<Void> =
@@ -576,6 +606,45 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
   @discardableResult
   func stopMemo() async throws -> TakeResult? {
     try await takeController.stop(source: "intent")
+  }
+
+  // MARK: CallIntentHandler
+
+  /// Hermes anrufen: a new call. The call screen is the answer; a refusal is the alert of the root, and the intent says so too.
+  func startCallFromIntent() async throws {
+    await call.start()
+    if call.failure != nil { throw CallIntentError.notStarted }
+  }
+
+  /// The call model on the adapters of the mode: fakes (no network, no microphone, no system call screen) or CallKit with WebRTC.
+  /// `-IrisFakeCallSpeaker you|hermes` sets who the fake meter hears, `-IrisFakeCallMicDenied` refuses the microphone.
+  private static func makeCall(
+    arguments: [String], fake: FakeAPIClient?, production: ReconfigurableAPIClient?, take: TakeModel,
+    controller: TakeController, openConversation: @escaping (String) async -> Void
+  ) -> CallModel {
+    let isRecording: () -> Bool = { [take] in take.isCapturing }
+    let claim: () -> Int = { [controller] in controller.claimCapture() }
+    let release: (Int) async -> Void = { [controller] in await controller.releaseCapture($0) }
+    if let fake {
+      let speaker = arguments.firstIndex(of: "-IrisFakeCallSpeaker")
+        .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+      let levels =
+        switch speaker {
+        case "you": CallLevels(you: 0.6, hermes: 0)
+        case "hermes": CallLevels(you: 0, hermes: 0.6)
+        default: CallLevels()
+        }
+      let micDenied = arguments.contains("-IrisFakeCallMicDenied")
+      return CallModel(
+        api: fake, system: FakeCallSystem(), makeMedia: { FakeCallMedia(levels: levels) }, isConfigured: { true },
+        requestPermission: { !micDenied }, isRecording: isRecording, claimAudio: claim, releaseAudio: release,
+        openConversation: openConversation)
+    }
+    return CallModel(
+      api: production ?? ReconfigurableAPIClient(credentials: nil), system: CallKitSystem(),
+      makeMedia: { WebRTCCallMedia() }, isConfigured: { production?.serverKey != nil },
+      requestPermission: { await AVAudioApplication.requestRecordPermission() }, isRecording: isRecording,
+      claimAudio: claim, releaseAudio: release, openConversation: openConversation)
   }
 
   // MARK: PlaybackIntentHandler

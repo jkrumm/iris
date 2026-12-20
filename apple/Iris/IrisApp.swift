@@ -38,7 +38,7 @@ struct IrisApp: App {
 
   private var rootView: some View {
     RootView(
-      history: root.history, isConfigured: root.isConfigured, take: root.take, stats: root.stats,
+      history: root.history, isConfigured: root.isConfigured, take: root.take, call: root.call, stats: root.stats,
       agents: root.agents, makeGallery: root.makeGallery, makeViewer: root.viewerRequest(for:),
       artifacts: root.artifacts,
       settings: root.settings,

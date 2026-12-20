@@ -360,3 +360,18 @@ has no `capture.session.error`, and **no** record carries any transcript text (`
 | Row | Step | Evidence | Status |
 |-|-|-|-|
 | 211-1 | Build with the fix (TestFlight or `make device`). Send a typed memo with the app in the foreground, then in the background (the Decisions tab and factory pushes are gone since Issue 403, so the two crash paths no longer exist). | App stays up, no new `Iris-*.ips`, no MetricKit crash record (`run.id`, `signal 6`) | not run (needs the owner's hands) |
+
+## Voice call with Hermes (ic-app-call, hands-on pending)
+
+Needs the build on the phone (`make device`), a server whose audio door reaches the voice provider (`make smoke-call` is green there), a headset or the car's Bluetooth for step 6. What the app cannot prove alone: the system call screen, the Bluetooth route, a telephone call interrupting the call and the real voice. 
+
+1. Iris öffnen. Unten rechts neben „Text“ steht ein runder Telefon-Knopf. Antippen: Der Anruf-Bildschirm öffnet sich, oben „Verbinde …“, nach ein bis zwei Sekunden läuft die Zeit.
+2. Das iPhone sperren. Auf dem Sperrbildschirm steht der Anruf „Hermes“ (Dynamic Island: grüner Hörer mit Zeit). „Wie sieht mein Tag aus?“ sagen: Hermes antwortet, im Anruf-Bildschirm steht die Zeile, was Hermes gerade tut, und der letzte Satz.
+3. Stumm auf dem Sperrbildschirm antippen: der Stumm-Knopf in Iris zeigt es ebenfalls. Wieder einschalten.
+4. Die App wischen (Anruf-Bildschirm nach unten): Die Leiste „Hermes“ steht unter der Navigationsleiste jeder Ansicht. Antippen bringt den Bildschirm zurück. In einer Unterhaltung das Telefon-Symbol oben rechts antippen (nach dem Auflegen): der Anruf setzt die Unterhaltung fort.
+5. Lautsprecher antippen: die Stimme kommt aus dem Lautsprecher, nochmal: Hörer oder Headset.
+6. Mit AirPods oder der Auto-Freisprecheinrichtung: Anruf starten, die Stimme kommt über Bluetooth, der Hörer-Knopf am Headset beendet den Anruf (die Iris-Unterhaltung öffnet sich).
+7. Anruf starten, von einem anderen Telefon anrufen und „Halten und annehmen“ wählen: Iris zeigt „Gehalten“, der Anruf bleibt stumm. Nach dem Auflegen des Telefonats geht es weiter (nach drei Minuten Stille beendet der Server den Anruf).
+8. Während eines Anrufs auf „Aufnahme“ tippen: eine Zeile „Du telefonierst gerade mit Hermes …“, keine Aufnahme.
+9. Flugmodus einschalten und anrufen: „Kein Netz …“. Mikrofon in den iPhone-Einstellungen für Iris ausschalten und anrufen: Zeile zum Mikrofon.
+10. Auflegen (roter Hörer): Iris zeigt die Unterhaltung mit dem Anruf als Eintrag „Anruf, m:ss Min.“ und dem Gesagten als Nachrichten.

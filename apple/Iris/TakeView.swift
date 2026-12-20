@@ -119,17 +119,22 @@ struct TakeBannerView: View {
   }
 }
 
-/// Pins the take banner under the navigation bar of a screen while a take runs and the full take screen is down. Every
+/// Pins the take banner (or, while a call runs, the call bar) under the navigation bar of a screen while the full screen is down. Every
 /// screen of the app applies it to its content, so the banner follows the user wherever they browse (a banner over the
 /// whole `TabView` would sit on top of the navigation bar's buttons).
 private struct TakeBannerInset: ViewModifier {
   @Environment(TakeModel.self) private var take: TakeModel?
+  @Environment(CallModel.self) private var call: CallModel?
   @Environment(\.scenePhase) private var scenePhase
 
   func body(content: Content) -> some View {
     content
       .safeAreaBar(edge: .top, spacing: 0) {
-        if let take, take.isActive, !take.showsFull {
+        // A take and a call never run together, so at most one of the two bars shows.
+        if let call, call.isActive, !call.showsFull {
+          CallBarView(model: call)
+            .transition(.move(edge: .top).combined(with: .opacity))
+        } else if let take, take.isActive, !take.showsFull {
           TakeBannerView(model: take)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
@@ -138,6 +143,7 @@ private struct TakeBannerInset: ViewModifier {
       // banner without an animation. The device's 10 s scene-update watchdog hit an animated navigation-bar layout of a
       // backgrounded scene (Wave 17 D2 crash report); whether this is the trigger is still to be shown on the phone.
       .animation(scenePhase == .active ? .snappy : nil, value: take.map { $0.isActive && !$0.showsFull })
+      .animation(scenePhase == .active ? .snappy : nil, value: call.map { $0.isActive && !$0.showsFull })
   }
 }
 

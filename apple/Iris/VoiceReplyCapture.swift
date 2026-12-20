@@ -17,6 +17,8 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
   private let release: (_ claim: Int) async -> Void
   private let onBegan: () -> Void
   private let willEnd: () async -> Void
+  /// A call with Hermes runs: a take and a call never run together, so a hold refuses before it claims anything.
+  private let isBlocked: () -> Bool
   private var held = 0
   /// The memo of the take in progress and the queue keys of the pictures given to it, by picture, for taking one back.
   private var takeMemo: MemoID?
@@ -28,7 +30,7 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
     stack: CaptureStack, service: OutboxService, isAvailable: Bool = true,
     requestPermission: @escaping @Sendable () async -> Bool = { true }, claim: @escaping () -> Int = { 0 },
     release: @escaping (_ claim: Int) async -> Void = { _ in }, onBegan: @escaping () -> Void = {},
-    willEnd: @escaping () async -> Void = {}
+    willEnd: @escaping () async -> Void = {}, isBlocked: @escaping () -> Bool = { false }
   ) {
     self.stack = stack
     self.service = service
@@ -38,6 +40,7 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
     self.release = release
     self.onBegan = onBegan
     self.willEnd = willEnd
+    self.isBlocked = isBlocked
   }
 
   var isAvailable: Bool { isRecorderAvailable }
@@ -60,6 +63,7 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
 
   func begin(_ request: VoiceReplyRequest) async throws {
     DeviceLog.shared.commandSource = "thread"
+    guard !isBlocked() else { throw StartMemoError.callRunning }
     let mine = claim()
     held = mine
     do {

@@ -54,6 +54,10 @@ describe("what the apps are walked through", () => {
       "de-light",
       "de-dark",
     ]);
+    expect(IOS_RUNS.filter((run) => run.test === "testCall").map((run) => run.config)).toEqual([
+      "de-light",
+      "de-dark",
+    ]);
     expect(MAC_PICTURES.map((picture) => `${picture.step}-${picture.config}`)).toEqual([
       "window-shell-light",
       "window-shell-dark",

@@ -85,7 +85,7 @@ nonisolated struct StreamTappingClient: APIClient {
             switch event {
             case .ready: ready.yield()
             case .memoUpdated(let update), .memoDone(let update): states?.yield(update)
-            case .memoDelta, .memoActivity, .askUpdated, .pinUpdated, .threadUpdated: break
+            case .memoDelta, .memoActivity, .askUpdated, .pinUpdated, .threadUpdated, .callUpdated: break
             }
             mirror?.yield(event)
             continuation.yield(event)

@@ -44,6 +44,9 @@ public actor FakeAPIClient: APIClient {
     case deleteTopic(id: String)
     case fileMemo(id: String, topicID: String)
     case unfileMemo(id: String, topicID: String)
+    case startCall(StartCallRequest)
+    case endCall(id: String)
+    case callDetail(id: String)
   }
 
   /// The endpoints a failure can be scripted for.
@@ -54,6 +57,7 @@ public actor FakeAPIClient: APIClient {
     case registerDevice, setActivityToken, setPresence, stats
     case listAsks, ask, answerAsk, listPins, pin, artifacts, presets
     case listTopics, createTopic, updateTopic, deleteTopic, fileMemo, unfileMemo
+    case startCall, endCall, callDetail
   }
 
   /// A response a test holds back. The call runs against the fake's state at once; only its answer waits.
@@ -105,6 +109,15 @@ public actor FakeAPIClient: APIClient {
   /// The suggestions the owner turned down, as memo ids' topic ids: a turned-down topic is never suggested for that conversation again.
   private var turnedDown: Set<String> = []
   private var topicSerial = 0
+  /// The calls the fake started, by id; at most one is live, as on the server.
+  public private(set) var callRecords: [String: VoiceCall] = [:]
+  /// What the owner and the voice said in each call, as a test or a preview scripts it with ``setCallMessages(_:for:)``.
+  private var callSpeech: [String: [CallMessage]] = [:]
+  /// The call's entry in its conversation, by call id.
+  private var callMemos: [String: String] = [:]
+  /// What the next call says and does, for a UI test or a preview: the owner's sentence, the voice's answer and the line of what
+  /// Hermes does, all stored and sent `delay` after the call starts, as the server's progress is.
+  public var callScript: CallScript?
 
   private let now: @Sendable () -> Date
   private var failures: [Endpoint: [APIError]] = [:]
@@ -857,6 +870,46 @@ public actor FakeAPIClient: APIClient {
     eventStream
   }
 
+  // MARK: Calls
+
+  /// What a scripted call says: see `callScript`.
+  public struct CallScript: Sendable {
+    public var owner: String
+    public var voice: String
+    public var activity: String?
+    public var delay: Duration
+
+    public init(owner: String, voice: String, activity: String? = nil, delay: Duration = .milliseconds(400)) {
+      self.owner = owner
+      self.voice = voice
+      self.activity = activity
+      self.delay = delay
+    }
+  }
+
+  /// What the next call says and does (see ``callScript``).
+  public func setCallScript(_ script: CallScript?) {
+    callScript = script
+  }
+
+  /// Stores what a call's detail answers as its speech.
+  public func setCallMessages(_ messages: [CallMessage], for id: String) {
+    callSpeech[id] = messages
+  }
+
+  /// Ends a live call as the server's caps or the provider do, with the event the apps follow.
+  public func endCall(id: String, reason: CallEndReason) {
+    guard var call = callRecords[id], call.state == .live else { return }
+    let ended = now()
+    call.state = .ended
+    call.endedAt = ended
+    call.seconds = max(0, Int(ended.timeIntervalSince(call.startedAt)))
+    call.reason = reason
+    callRecords[id] = call
+    finishEntry(of: call)
+    emit(.callUpdated(CallEvent(id: id, state: .ended, reason: reason)))
+  }
+
   // MARK: Topics
 
   private func holdsTopic(named name: String, except id: String? = nil) -> Bool {
@@ -998,5 +1051,116 @@ public actor FakeAPIClient: APIClient {
   private static func isSet(_ update: FieldUpdate<String>) -> Bool {
     if case .set = update { return true }
     return false
+  }
+}
+
+// MARK: CallAPI
+
+extension FakeAPIClient: CallAPI {
+  /// Answers like the server: one live call at a time (409), a conversation that is not there is a 404, and an offer's call gets an
+  /// answer. The fake's conversation of a new call is the call's own id.
+  public func startCall(_ request: StartCallRequest) async throws -> StartCallResponse {
+    calls.append(.startCall(request))
+    return try await respond(.startCall) {
+      guard !callRecords.values.contains(where: { $0.state == .live }) else {
+        throw APIError.server(status: 409, body: ErrorBody(error: .conflict, message: "a call is already running"))
+      }
+      if let conversation = request.conversationId, memos[conversation] == nil, threads[conversation] == nil {
+        throw notFound("conversation not found")
+      }
+      let id = UUID().uuidString.lowercased()
+      defer { runScript(for: id) }
+      let call = VoiceCall(
+        id: id, conversationId: request.conversationId ?? id, state: .live,
+        language: request.language?.hasPrefix("en") == true ? .en : .de, startedAt: now())
+      callRecords[id] = call
+      openEntry(of: call)
+      emit(.callUpdated(CallEvent(id: id, state: .live)))
+      return StartCallResponse(
+        call: call, answer: request.offer == nil ? nil : "v=0\r\ns=-\r\nt=0 0\r\n",
+        limits: CallLimits(maxSeconds: 1800, idleSeconds: 180))
+    }
+  }
+
+  public func endCall(id: String) async throws -> VoiceCall {
+    calls.append(.endCall(id: id))
+    return try await respond(.endCall) {
+      guard callRecords[id] != nil else { throw notFound("call not found") }
+      endCall(id: id, reason: .client)
+      guard let call = callRecords[id] else { throw notFound("call not found") }
+      return call
+    }
+  }
+
+  public func call(id: String) async throws -> CallDetail {
+    calls.append(.callDetail(id: id))
+    return try await respond(.callDetail) {
+      guard let call = callRecords[id] else { throw notFound("call not found") }
+      return CallDetail(call: call, messages: callSpeech[id] ?? [])
+    }
+  }
+}
+
+// MARK: A call in its conversation
+
+extension FakeAPIClient {
+  /// The call is one entry of its conversation, a memo of kind `call` headlined "Anruf läuft", as the server stores it.
+  fileprivate func openEntry(of call: VoiceCall) {
+    let memoID = UUID().uuidString.lowercased()
+    callMemos[call.id] = memoID
+    let timestamp = call.startedAt
+    let memo = Memo(
+      id: memoID, mode: .hermes, device: deviceID, startedAt: timestamp, state: .notified,
+      summary: MemoSummary(headline: "Anruf läuft", detail: "", spoken: ""), threadId: call.conversationId,
+      kind: "call",
+      createdAt: timestamp, updatedAt: timestamp)
+    memos[memoID] = MemoDetail(memo: memo, steps: [])
+    if var thread = threads[call.conversationId] {
+      thread.memos.append(memo)
+      thread.thread.updatedAt = timestamp
+      thread.thread.lastMemoId = memoID
+      threads[call.conversationId] = thread
+    } else {
+      threads[call.conversationId] = ThreadDetail(
+        thread: MemoThread(
+          id: call.conversationId, kind: "hermes", title: "Anruf", createdAt: timestamp, updatedAt: timestamp,
+          lastMemoId: memoID),
+        memos: [memo], messages: [])
+    }
+  }
+
+  /// The hang-up: the entry gets its length and the call's own speech joins the conversation as user and assistant messages.
+  fileprivate func finishEntry(of call: VoiceCall) {
+    guard let memoID = callMemos[call.id] else { return }
+    let seconds = call.seconds ?? 0
+    let headline = "Anruf, \(seconds / 60):\(String(format: "%02d", seconds % 60)) Min."
+    memos[memoID]?.memo.summary = MemoSummary(headline: headline, detail: "", spoken: "")
+    guard var thread = threads[call.conversationId] else { return }
+    if let index = thread.memos.firstIndex(where: { $0.id == memoID }) {
+      thread.memos[index].summary = MemoSummary(headline: headline, detail: "", spoken: "")
+    }
+    let spoken = (callSpeech[call.id] ?? []).map {
+      ThreadMessage(
+        memoId: memoID, role: $0.role == .owner ? .user : .assistant, content: $0.content, createdAt: $0.createdAt)
+    }
+    thread.messages = (thread.messages + spoken).sorted { $0.createdAt < $1.createdAt }
+    threads[call.conversationId] = thread
+  }
+
+  /// A scripted call: after its delay the owner's sentence and the voice's answer are stored and `call.updated` carries the line
+  /// of what Hermes does (the event is what makes an app read the speech).
+  fileprivate func runScript(for id: String) {
+    guard let script = callScript, let call = callRecords[id] else { return }
+    Task { await play(script, forCall: id, startedAt: call.startedAt) }
+  }
+
+  private func play(_ script: CallScript, forCall id: String, startedAt: Date) async {
+    try? await Task.sleep(for: script.delay)
+    guard callRecords[id]?.state == .live else { return }
+    callSpeech[id] = [
+      CallMessage(role: .owner, content: script.owner, createdAt: startedAt.addingTimeInterval(1)),
+      CallMessage(role: .voice, content: script.voice, createdAt: startedAt.addingTimeInterval(2)),
+    ]
+    emit(.callUpdated(CallEvent(id: id, state: .live, activity: script.activity)))
   }
 }

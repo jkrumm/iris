@@ -9,7 +9,7 @@ Design is `docs/TDD.md` §4 (iPhone) and §5 (Mac). Generic Swift is `.claude/ru
 - A package compile check is `make build-package PKG=IrisUI`, never a bare `swift build` or `swift test`: on 12 cores a cold IrisUI build peaks at 3.9 GiB, with 2 jobs at 1.3 GiB in the same time. A filtered test is `scripts/apple-slot swift test --jobs 2 --package-path apple/Packages/<p> --filter <Suite>`.
 - Look at a UI change with `make run-sim` and `make screenshot` (skill `ios-verify`); prove a change as a lead with `make proof-apple`. `xcodebuild` leaves `apple/.dd.noindex`, per-package `.dd.noindex` and `.build`, and `make screenshot` writes `.artifacts/`; all are gitignored.
 - `scripts/mbm tap` needs `--element-ref` from the latest `snapshot-ui` and `--post-delay 2`; a `snapshot-ui` straight after a launch times out (`make ui-snapshot` waits first).
-- Real audio, the Control press, a background take, Bluetooth and Live Activity rendering are verified on hardware only (`docs/spikes/device-checklist.md`, skill `device`). Say so when a change relies on them; the engine, interruption and route-change paths are covered by fakes only until that check passes.
+- Real audio, the Control press, a background take, Bluetooth, Live Activity rendering and a call (CallKit, the WebRTC audio) are verified on hardware only (`docs/spikes/device-checklist.md`, skill `device`). Say so when a change relies on them; the engine, interruption and route-change paths are covered by fakes only until that check passes.
 
 ## Rules for every Apple target
 

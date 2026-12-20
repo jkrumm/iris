@@ -75,7 +75,8 @@ interface IosRun {
     | "testTopics"
     | "testPreviews"
     | "testPosts"
-    | "testTake";
+    | "testTake"
+    | "testCall";
   config: "de-light" | "de-dark" | "de-large";
   /** What the server holds before the app starts. */
   seed: "agents" | "pictures" | "topics" | "previews" | "posts" | "none";
@@ -87,6 +88,7 @@ const WALK = ["agents-open", "pins", "answered", "outcome", "report"];
 const PICTURE_STEPS = ["verlauf", "pictures", "details"];
 const POSTS_STEPS = ["posts-chats", "posts-thread"];
 const TAKE_STEPS = ["take-sent", "take-streaming", "take-done"];
+const CALL_STEPS = ["call-idle", "call-working", "call-minimized"];
 const PREVIEW_STEPS = ["previews-thread", "previews-row", "previews-clipped", "previews-gallery"];
 
 export const IOS_RUNS: IosRun[] = [
@@ -104,6 +106,8 @@ export const IOS_RUNS: IosRun[] = [
   { test: "testPosts", config: "de-dark", seed: "posts", steps: POSTS_STEPS },
   { test: "testTake", config: "de-light", seed: "none", steps: TAKE_STEPS },
   { test: "testTake", config: "de-dark", seed: "none", steps: TAKE_STEPS },
+  { test: "testCall", config: "de-light", seed: "none", steps: CALL_STEPS },
+  { test: "testCall", config: "de-dark", seed: "none", steps: CALL_STEPS },
 ];
 
 export const MAC_PICTURES = [

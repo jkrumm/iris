@@ -120,6 +120,17 @@ export const STEP_INFO: Record<
     order: 11.1,
   },
   "take-done": { title: "That conversation with the reply done", exhibit: "F", order: 11.2 },
+  "call-idle": { title: "A call with Hermes before anything is said", exhibit: "F", order: 11.3 },
+  "call-working": {
+    title: "That call while Hermes works: the line of what it does and the last sentence",
+    exhibit: "F",
+    order: 11.4,
+  },
+  "call-minimized": {
+    title: "That call kept running as the bar over a conversation",
+    exhibit: "F",
+    order: 11.5,
+  },
   verlauf: { title: "Verlauf: the conversation's row", exhibit: "F", order: 7.8 },
   "posts-chats": {
     title:

@@ -247,6 +247,38 @@ final class AgentsDemoUITests: IrisUITestCase {
     shot("take-done")
   }
 
+  /// A call with Hermes: its screen before anything is said, while Hermes works (the line of what it does, the last sentence) and
+  /// as the bar over a conversation. Like `testTake` on the app's own fakes: a hosted simulator has no microphone, no voice provider
+  /// and no system call screen. The script holds back for 12 s, so the first picture is of a call nobody has spoken in.
+  @MainActor
+  func testCall() throws {
+    try XCTSkipIf((environment["IRIS_DEMO_SERVER"] ?? "").isEmpty, "this class runs under make demo-apple")
+    XCUIDevice.shared.appearance = config.hasSuffix("dark") ? .dark : .light
+    let app = XCUIApplication()
+    app.launchArguments = SampleClock.arguments + ["-IrisFakeCallScript", "-IrisFakeCallDelay", "12"]
+    start(app)
+    let call = element("record.call", in: app)
+    XCTAssertTrue(waitForPresence(call, timeout: 30), "the app is up")
+    call.tap()
+    XCTAssertTrue(waitForPresence(element("call.screen", in: app), timeout: 30))
+    sleep(3)
+    shot("call-idle")
+    XCTAssertTrue(waitForPresence(element("call.activity", in: app), timeout: 60), "what Hermes does shows")
+    sleep(2)
+    shot("call-working")
+
+    element("call.minimize", in: app).tap()
+    XCTAssertTrue(waitForPresence(element("call.bar", in: app), timeout: 30))
+    let row = revealRow(containing: "How the step runner retries a failed step", in: app)
+    row.tap()
+    XCTAssertTrue(waitForPresence(element("thread.view", in: app), timeout: 30))
+    XCTAssertTrue(waitForPresence(element("call.bar", in: app), timeout: 30), "the bar follows into the conversation")
+    sleep(2)
+    shot("call-minimized")
+    element("call.bar.end", in: app).tap()
+    XCTAssertTrue(waitForAbsence(element("call.bar", in: app), timeout: 30))
+  }
+
   @MainActor
   func testEmpty() throws {
     let app = try launch()

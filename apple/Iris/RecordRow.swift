@@ -9,6 +9,8 @@ struct RecordRow: View {
   let onCompose: () -> Void
   /// The topic a take started here is filed in (a topic's screen); `nil` files nothing.
   var topicID: String?
+  /// The call model behind the round button at the end of the row; `nil` leaves the row as three buttons.
+  var call: CallModel?
 
   var body: some View {
     RecordButtons(
@@ -36,7 +38,18 @@ struct RecordRow: View {
           accessibilityHint: String(
             localized: "Opens the composer to type a memo.", comment: "Accessibility hint of the Text record button"),
           identifier: "record.text", action: onCompose),
-      ]
+      ],
+      round: call.map { call in
+        RecordButtonItem(
+          title: String(localized: "Call Hermes", comment: "Title of the record row's round button that starts a call"),
+          systemImage: "phone.fill",
+          accessibilityLabel: String(
+            localized: "Call Hermes", comment: "Title of the record row's round button that starts a call"),
+          accessibilityHint: String(
+            localized: "Starts a voice call with Hermes in a new conversation.",
+            comment: "Accessibility hint of the call button"),
+          identifier: "record.call", action: { Task { await call.start() } })
+      }
     )
     .disabled(!model.canStart)
   }
@@ -56,6 +69,7 @@ extension View {
 
 private struct RecordBarModifier: ViewModifier {
   @Environment(TakeModel.self) private var take: TakeModel?
+  @Environment(CallModel.self) private var call: CallModel?
   let isHidden: Bool
   let fadesContent: Bool
   let topicID: String?
@@ -64,7 +78,7 @@ private struct RecordBarModifier: ViewModifier {
   func body(content: Content) -> some View {
     content.safeAreaBar(edge: .bottom, spacing: 0) {
       if let take, !take.isActive, !isHidden {
-        RecordRow(model: take, onCompose: onCompose, topicID: topicID)
+        RecordRow(model: take, onCompose: onCompose, topicID: topicID, call: call)
           .padding(.horizontal, Theme.Spacing.barInset)
           // The capsules are 4 pt inside their tap areas, so this small a padding still separates them from the content and the tab bar.
           .padding(.vertical, Theme.Spacing.hair)

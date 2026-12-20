@@ -1,0 +1,320 @@
+import Foundation
+import IrisCore
+import IrisUI
+import Testing
+
+@testable import Iris
+
+@MainActor
+@Suite("CallModel")
+struct CallModelTests {
+  /// A call on fakes: the fake server, the fake system call and a fake media that connects at once.
+  private struct Rig {
+    let model: CallModel
+    let api: FakeAPIClient
+    let system: FakeCallSystem
+    let media: FakeCallMedia
+    let opened: Opened
+  }
+
+  /// The conversations the call model asked the app to open.
+  @MainActor
+  final class Opened {
+    private(set) var ids: [String] = []
+    func record(_ id: String) { ids.append(id) }
+  }
+
+  private func rig(
+    isRecording: Bool = false, micAllowed: Bool = true, levels: CallLevels = CallLevels(), configured: Bool = true
+  ) -> Rig {
+    let api = FakeAPIClient(now: { Date(timeIntervalSince1970: 1_767_225_600) })
+    let system = FakeCallSystem()
+    let media = FakeCallMedia(levels: levels, connectsAfter: .milliseconds(20))
+    let opened = Opened()
+    let model = CallModel(
+      api: api, system: system, makeMedia: { media }, isConfigured: { configured },
+      requestPermission: { micAllowed }, isRecording: { isRecording }, openConversation: { id in opened.record(id) },
+      language: { "de-DE" }, log: { _, _ in }, pollInterval: .milliseconds(10), connectTimeout: .seconds(5))
+    return Rig(model: model, api: api, system: system, media: media, opened: opened)
+  }
+
+  @Test("a call starts the system call, sends the offer and the device language, and is live once the media connects")
+  func startsAndGoesLive() async throws {
+    let rig = rig()
+    await rig.model.start(conversationID: nil)
+
+    #expect(rig.model.phase == .connecting || rig.model.phase == .live)
+    #expect(rig.model.showsFull)
+    #expect(await waitForCondition { rig.model.phase == .live })
+    #expect(rig.model.startedAt != nil)
+    #expect(rig.system.log == ["start", "connected"])
+    #expect(rig.media.isAudioEnabled, "the system activated the audio session")
+    #expect(rig.media.appliedAnswer?.hasPrefix("v=0") == true)
+    let calls = await rig.api.calls
+    guard case .startCall(let request) = try #require(calls.first) else {
+      Issue.record("the first call was not a start")
+      return
+    }
+    #expect(request.offer?.hasPrefix("v=0") == true && request.language == "de-DE" && request.conversationId == nil)
+  }
+
+  @Test("a call from a conversation continues that conversation")
+  func continuesAConversation() async throws {
+    let rig = rig()
+    let created = Date(timeIntervalSince1970: 1_000)
+    let thread = ThreadDetail(
+      thread: MemoThread(id: "thread-1", kind: "hermes", title: "Plan", createdAt: created, updatedAt: created),
+      memos: [], messages: [])
+    await rig.api.seed(thread)
+
+    await rig.model.start(conversationID: "thread-1")
+
+    let calls = await rig.api.calls
+    guard case .startCall(let request) = try #require(calls.first) else { return }
+    #expect(request.conversationId == "thread-1")
+    await rig.model.end()
+    await waitForCondition { rig.model.phase == .idle }
+    await waitForCondition { !rig.opened.ids.isEmpty }
+    #expect(rig.opened.ids == ["thread-1"])
+  }
+
+  @Test("who speaks follows the louder side, and nobody speaks below the threshold")
+  func speaking() async throws {
+    let hermes = rig(levels: CallLevels(you: 0.1, hermes: 0.7))
+    await hermes.model.start()
+    #expect(await waitForCondition { hermes.model.speaking == .hermes })
+    #expect(hermes.model.levels.last.map { $0 > 0.5 } == true)
+    await hermes.model.end()
+    await waitForCondition { hermes.model.phase == .idle }
+
+    let you = rig(levels: CallLevels(you: 0.5, hermes: 0.2))
+    await you.model.start()
+    #expect(await waitForCondition { you.model.speaking == .you })
+    await you.model.end()
+    await waitForCondition { you.model.phase == .idle }
+
+    let quiet = rig(levels: CallLevels(you: 0.05, hermes: 0.05))
+    await quiet.model.start()
+    #expect(await waitForCondition { quiet.model.phase == .live })
+    #expect(quiet.model.speaking == .nobody)
+    await quiet.model.end()
+    await waitForCondition { quiet.model.phase == .idle }
+  }
+
+  @Test("End hangs up through the system, ends the server's call and opens the call's conversation")
+  func endOpensTheConversation() async throws {
+    let rig = rig()
+    await rig.model.start()
+    #expect(await waitForCondition { rig.model.phase == .live })
+
+    await rig.model.end()
+    await waitForCondition { rig.model.phase == .idle }
+
+    #expect(rig.model.phase == .idle && !rig.model.showsFull && rig.model.failure == nil)
+    #expect(rig.system.log.contains("end"))
+    #expect(rig.media.isClosed)
+    let calls = await rig.api.calls
+    #expect(calls.contains { if case .endCall = $0 { true } else { false } })
+    let record = try #require(await rig.api.callRecords.values.first)
+    #expect(record.state == .ended && record.reason == .client)
+    await waitForCondition { !rig.opened.ids.isEmpty }
+    #expect(rig.opened.ids == [record.conversationId])
+  }
+
+  @Test("Mute goes through the system and the media; a held call is muted too")
+  func muteAndHold() async throws {
+    let rig = rig()
+    await rig.model.start()
+    #expect(await waitForCondition { rig.model.phase == .live })
+
+    await rig.model.toggleMute()
+    #expect(rig.model.isMuted && rig.media.isMuted && rig.system.log.contains("mute"))
+
+    await rig.model.toggleMute()
+    #expect(!rig.model.isMuted && !rig.media.isMuted)
+
+    rig.system.hold(true)
+    #expect(rig.model.isHeld && rig.media.isMuted && !rig.media.isAudioEnabled)
+    #expect(rig.model.screenState.phase == .held)
+    rig.system.hold(false)
+    #expect(!rig.model.isHeld && !rig.media.isMuted && rig.media.isAudioEnabled)
+
+    rig.model.toggleSpeaker()
+    #expect(rig.model.isSpeaker && rig.media.isSpeaker)
+    await rig.model.end()
+    await waitForCondition { rig.model.phase == .idle }
+  }
+
+  @Test("a call is refused with one line while a take records")
+  func refusedDuringATake() async throws {
+    let rig = rig(isRecording: true)
+    await rig.model.start()
+
+    #expect(rig.model.phase == .idle && !rig.model.showsFull)
+    #expect(rig.model.failure == CallWords.recordingRuns)
+    #expect(await rig.api.calls.isEmpty)
+    #expect(rig.system.log.isEmpty)
+  }
+
+  @Test("a refused microphone is said in words and nothing is started")
+  func microphoneRefused() async throws {
+    let rig = rig(micAllowed: false)
+    await rig.model.start()
+
+    #expect(rig.model.phase == .idle)
+    #expect(rig.model.failure == CallWords.microphone)
+    #expect(await rig.api.calls.isEmpty)
+  }
+
+  @Test("no connection saved: the call says so")
+  func notConfigured() async throws {
+    let rig = rig(configured: false)
+    await rig.model.start()
+    #expect(rig.model.phase == .idle && rig.model.failure == CallWords.notConfigured)
+  }
+
+  @Test("no network at the start: said in words, the system's call is reported failed and the claim released")
+  func noNetwork() async throws {
+    let rig = rig()
+    await rig.api.enqueueFailure(.transport(.notConnectedToInternet), for: .startCall)
+
+    await rig.model.start()
+
+    #expect(rig.model.phase == .idle && !rig.model.showsFull)
+    #expect(rig.model.failure == CallWords.start(APIError.transport(.notConnectedToInternet)))
+    #expect(rig.system.log == ["start", "ended.failed"])
+    #expect(rig.media.isClosed)
+    #expect(rig.opened.ids.isEmpty, "a call that never began opens no conversation")
+  }
+
+  @Test("a call already running on the server is a 409 in words")
+  func serverBusy() async throws {
+    let rig = rig()
+    _ = try await rig.api.startCall(StartCallRequest(transport: CallTransport()))
+
+    await rig.model.start()
+
+    #expect(rig.model.phase == .idle)
+    #expect(rig.model.failure?.isEmpty == false)
+    #expect(rig.model.failure != CallWords.start(APIError.transport(.notConnectedToInternet)))
+  }
+
+  @Test("the system refusing the call is said in words")
+  func systemRefuses() async throws {
+    let rig = rig()
+    rig.system.refusesStart = true
+    await rig.model.start()
+    #expect(rig.model.phase == .idle && rig.model.failure == CallWords.systemRefused)
+    #expect(await rig.api.calls.isEmpty)
+  }
+
+  @Test("the server's cap ends the call and says the limit with its time")
+  func capReached() async throws {
+    let rig = rig()
+    await rig.model.start()
+    #expect(await waitForCondition { rig.model.phase == .live })
+    let id = try #require(await rig.api.callRecords.keys.first)
+
+    await rig.api.endCall(id: id, reason: .maxDuration)
+    rig.model.handle(CallEvent(id: id, state: .ended, reason: .maxDuration))
+
+    #expect(await waitForCondition { rig.model.phase == .idle })
+    #expect(rig.model.failure == CallWords.cap(.maxDuration, limits: CallLimits(maxSeconds: 1800, idleSeconds: 180)))
+    #expect(rig.model.failure?.contains("30") == true)
+    #expect(rig.system.log.last == "ended")
+    await waitForCondition { !rig.opened.ids.isEmpty }
+    #expect(rig.opened.ids.count == 1, "the conversation with what was said opens all the same")
+  }
+
+  @Test("silence ends the call after the idle time")
+  func idleEnds() async throws {
+    let rig = rig()
+    await rig.model.start()
+    #expect(await waitForCondition { rig.model.phase == .live })
+    let id = try #require(await rig.api.callRecords.keys.first)
+
+    rig.model.handle(CallEvent(id: id, state: .ended, reason: .idle))
+
+    #expect(await waitForCondition { rig.model.phase == .idle })
+    #expect(rig.model.failure == CallWords.cap(.idle, limits: CallLimits(maxSeconds: 1800, idleSeconds: 180)))
+    #expect(rig.model.failure?.contains("3") == true)
+  }
+
+  @Test("a lost media path ends the call as failed")
+  func mediaLost() async throws {
+    let rig = rig()
+    await rig.model.start()
+    #expect(await waitForCondition { rig.model.phase == .live })
+
+    rig.media.lose()
+
+    #expect(await waitForCondition { rig.model.phase == .idle })
+    #expect(rig.model.failure == CallWords.lost)
+    #expect(rig.system.log.last == "ended.failed")
+  }
+
+  @Test("a media path that never connects ends the call after the time limit")
+  func neverConnects() async throws {
+    let api = FakeAPIClient()
+    let system = FakeCallSystem()
+    let media = FakeCallMedia(connectsAfter: nil)
+    let model = CallModel(
+      api: api, system: system, makeMedia: { media }, isConfigured: { true }, requestPermission: { true },
+      isRecording: { false }, log: { _, _ in }, pollInterval: .milliseconds(10), connectTimeout: .milliseconds(100))
+
+    await model.start()
+
+    #expect(await waitForCondition { model.phase == .idle })
+    #expect(model.failure == CallWords.noConnection)
+  }
+
+  @Test("the progress line and the last sentence come with the server's events")
+  func activityAndSentence() async throws {
+    let rig = rig()
+    await rig.api.setCallScript(
+      .init(owner: "Wie sieht mein Tag aus?", voice: "Zwei Termine.", activity: "Ich schaue in den Kalender"))
+    let events = rig.api.events()
+    let following = Task { await rig.model.observe(events) }
+    defer { following.cancel() }
+
+    await rig.model.start()
+
+    #expect(await waitForCondition { rig.model.activity == "Ich schaue in den Kalender" })
+    #expect(await waitForCondition { rig.model.sentence?.text == "Zwei Termine." })
+    #expect(rig.model.sentence?.speaker == .hermes)
+    await rig.model.end()
+    await waitForCondition { rig.model.phase == .idle }
+    #expect(rig.model.activity == nil && rig.model.sentence == nil)
+  }
+
+  @Test("a take is refused while a call runs, and the call holds the capture claim")
+  func takeRefusedDuringACall() async throws {
+    let root = CompositionRoot(arguments: ["-IrisFakeCapture"], credentials: InMemoryCredentialStore())
+    await root.call.start()
+    #expect(root.call.isActive)
+    #expect(root.takeController.captureActive, "a spoken reply waits for the call as it does for a take")
+
+    await root.take.start(mode: .hermes)
+
+    #expect(root.take.failure == String(localized: StartMemoError.callRunning.localizedStringResource))
+    #expect(root.take.isActive == false)
+    await root.call.end()
+    await waitForCondition { !root.call.isActive }
+    #expect(!root.call.isActive)
+    #expect(root.takeController.captureActive == false)
+  }
+
+  @Test("the Hermes-anrufen intent starts a call through the composition root")
+  func intentStartsACall() async throws {
+    let root = CompositionRoot(arguments: ["-IrisFakeCapture"], credentials: InMemoryCredentialStore())
+    #expect(CallIntents.handler === root)
+
+    _ = try await CallHermesIntent().perform()
+
+    #expect(root.call.isActive)
+    #expect(root.call.showsFull)
+    await root.call.end()
+    await waitForCondition { !root.call.isActive }
+    #expect(!root.call.isActive)
+  }
+}

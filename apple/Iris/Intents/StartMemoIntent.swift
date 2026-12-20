@@ -64,6 +64,8 @@ enum StartMemoError: Error, CustomLocalizedStringResourceConvertible {
   case backgroundStartRefused
   /// The microphone would not start in the foreground either.
   case recordingFailed
+  /// A call with Hermes runs: a take and a call never run together.
+  case callRunning
 
   var localizedStringResource: LocalizedStringResource {
     switch self {
@@ -73,6 +75,7 @@ enum StartMemoError: Error, CustomLocalizedStringResourceConvertible {
     case .queueUnavailable: "Iris cannot open its outbox right now, so it cannot record."
     case .backgroundStartRefused: "iOS did not let Iris start recording in the background. Open Iris and try again."
     case .recordingFailed: "Iris could not start the microphone."
+    case .callRunning: "You are on a call with Hermes. End it before you record."
     }
   }
 }

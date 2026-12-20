@@ -28,6 +28,11 @@ let fixtureTypes: [String: RoundTrip] = [
   "asks.create.response": roundTrip(Ask.self),
   "asks.detail.response": roundTrip(Ask.self),
   "asks.list.query": roundTrip(ListAsksQuery.self),
+  "calls.detail.response": roundTrip(CallDetail.self),
+  "calls.end.response": roundTrip(VoiceCall.self),
+  "calls.start.request": roundTrip(StartCallRequest.self),
+  "calls.start.response": roundTrip(StartCallResponse.self),
+  "events.call-updated": roundTrip(CallEvent.self),
   "asks.list.response": roundTrip(AskList.self),
   "asks.outcome.response": roundTrip(Ask.self),
   "asks.withdraw.response": roundTrip(Ask.self),
@@ -99,12 +104,8 @@ let fixtureTypes: [String: RoundTrip] = [
 /// - `asks.create.request`, `asks.outcome.request` and `pins.put.request` (`POST /v1/asks`, `POST /v1/asks/:id/outcome`, `PUT /v1/pins/:key`):
 ///   sent by agents, never by an app. `asks.detail.query` is the agents' long poll; the app learns of an answer from `ask.updated`.
 /// - `posts.create.*` (`POST /v1/posts`): sent by agents, never by an app; the app reads a post through the thread and memo routes.
-/// - `calls.*` and `events.call-updated` (`/v1/calls`, the `call.updated` event): the server's side of a call landed first; the app's
-///   call model decodes them with the call screen, and these names move into `fixtureTypes` then.
 let decodedElsewhere: Set<String> = [
   "posts.create.request", "posts.create.response",
-  "calls.start.request", "calls.start.response", "calls.detail.response", "calls.end.response",
-  "events.call-updated",
   "telemetry.request", "telemetry.response", "notify.request", "notify.response",
   "asks.create.request", "asks.detail.query", "asks.outcome.request", "pins.put.request",
 ]

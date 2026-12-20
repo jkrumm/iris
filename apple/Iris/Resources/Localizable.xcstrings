@@ -1,6 +1,414 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Call" : {
+      "comment" : "Call failure alert title",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anruf"
+          }
+        }
+      }
+    },
+    "Call Hermes" : {
+      "comment" : "Starts a call with Hermes: the thread's toolbar button, the record row's round button, the intent",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hermes anrufen"
+          }
+        }
+      }
+    },
+    "Starts a voice call with Hermes in a new conversation." : {
+      "comment" : "Accessibility hint of the call button",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet ein Sprachgespräch mit Hermes in einer neuen Unterhaltung."
+          }
+        }
+      }
+    },
+    "A recording is running. Stop it before you call Hermes." : {
+      "comment" : "Call refused: a take holds the microphone",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Aufnahme läuft. Beende sie, bevor du Hermes anrufst."
+          }
+        }
+      }
+    },
+    "Iris needs the microphone to call Hermes. Allow it in Settings." : {
+      "comment" : "Call failure: microphone access refused",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris braucht das Mikrofon, um Hermes anzurufen. Erlaube es in den Einstellungen."
+          }
+        }
+      }
+    },
+    "Iris could not prepare the audio for the call." : {
+      "comment" : "Call failure: the audio session",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris konnte das Audio für den Anruf nicht vorbereiten."
+          }
+        }
+      }
+    },
+    "The phone did not start the call. Another call may be running." : {
+      "comment" : "Call failure: CallKit refused the outgoing call",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das iPhone hat den Anruf nicht gestartet. Vielleicht läuft schon ein anderer Anruf."
+          }
+        }
+      }
+    },
+    "The call did not connect. Try again." : {
+      "comment" : "Call failure: the media did not connect in time",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Anruf kam nicht zustande. Versuche es noch einmal."
+          }
+        }
+      }
+    },
+    "The connection was lost, so the call ended." : {
+      "comment" : "Call failure: the media path is gone",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Verbindung ist abgebrochen, der Anruf wurde beendet."
+          }
+        }
+      }
+    },
+    "No network. Check your connection and try again." : {
+      "comment" : "Call failure: no network",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Netz. Prüfe deine Verbindung und versuche es noch einmal."
+          }
+        }
+      }
+    },
+    "A call is already running on your server." : {
+      "comment" : "Call failure: the server's one call is taken",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf deinem Server läuft schon ein Anruf."
+          }
+        }
+      }
+    },
+    "That conversation is gone." : {
+      "comment" : "Call failure: the conversation was deleted",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Unterhaltung gibt es nicht mehr."
+          }
+        }
+      }
+    },
+    "Calls are not available on your server right now." : {
+      "comment" : "Call failure: the server refused",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anrufe sind auf deinem Server gerade nicht verfügbar."
+          }
+        }
+      }
+    },
+    "The call could not be started." : {
+      "comment" : "Call failure: anything else",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Anruf konnte nicht gestartet werden."
+          }
+        }
+      }
+    },
+    "The call ended at the limit of %lld minutes." : {
+      "comment" : "Call ended at the server's longest duration",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The call ended at the limit of %lld minutes."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The call ended at the limit of %lld minutes."
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Der Anruf endete am Limit von %lld Minute."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Der Anruf endete am Limit von %lld Minuten."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "The call ended after %lld minutes of silence." : {
+      "comment" : "Call ended after the server's idle time",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The call ended after %lld minutes of silence."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The call ended after %lld minutes of silence."
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Der Anruf endete nach %lld Minute Stille."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Der Anruf endete nach %lld Minuten Stille."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "The call was cut off." : {
+      "comment" : "Call ended by the server or the voice provider",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Anruf wurde unterbrochen."
+          }
+        }
+      }
+    },
+    "Connecting…" : {
+      "comment" : "Call status while the line opens",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinde …"
+          }
+        }
+      }
+    },
+    "Listening" : {
+      "comment" : "Call status while nobody speaks",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hört zu"
+          }
+        }
+      }
+    },
+    "On hold" : {
+      "comment" : "Call status while a telephone call holds the line",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gehalten"
+          }
+        }
+      }
+    },
+    "Ending…" : {
+      "comment" : "Call status while the call is being ended",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beende …"
+          }
+        }
+      }
+    },
+    "You" : {
+      "comment" : "Call: the label of what the owner said last",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du"
+          }
+        }
+      }
+    },
+    "Mute" : {
+      "comment" : "Call control",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stummschalten"
+          }
+        }
+      }
+    },
+    "Unmute" : {
+      "comment" : "Call control",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stummschaltung aus"
+          }
+        }
+      }
+    },
+    "Speaker" : {
+      "comment" : "Call control: plays the voice on the loudspeaker",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lautsprecher"
+          }
+        }
+      }
+    },
+    "Turn speaker off" : {
+      "comment" : "Call control: back to the earpiece or the headset",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lautsprecher aus"
+          }
+        }
+      }
+    },
+    "End call" : {
+      "comment" : "Call control",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anruf beenden"
+          }
+        }
+      }
+    },
+    "Opens the call" : {
+      "comment" : "Call bar hint",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet den Anruf"
+          }
+        }
+      }
+    },
+    "You are on a call with Hermes. End it before you record." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du telefonierst gerade mit Hermes. Beende den Anruf, bevor du aufnimmst."
+          }
+        }
+      }
+    },
+    "Iris is not ready to call yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris ist noch nicht bereit für Anrufe."
+          }
+        }
+      }
+    },
+    "Iris could not start the call. The app says why." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris konnte den Anruf nicht starten. Die App sagt, warum."
+          }
+        }
+      }
+    },
+    "Start a voice call with Hermes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet ein Sprachgespräch mit Hermes."
+          }
+        }
+      }
+    },
     "A topic with this name already exists." : {
       "comment" : "Topic name error",
       "localizations" : {

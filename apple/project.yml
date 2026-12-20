@@ -43,6 +43,11 @@ packages:
   KeyboardShortcuts:
     url: https://github.com/sindresorhus/KeyboardShortcuts
     exactVersion: 3.1.0
+  # The iPhone's voice calls: Google's libwebrtc as a checksummed binary xcframework, built unmodified (docs/apple-app.md §Calls).
+  # Pinned exactly: a call is the only code that links it, and a new major moves the audio unit under CallKit.
+  WebRTC:
+    url: https://github.com/stasel/WebRTC.git
+    exactVersion: 159.0.0
   # The Mac's updater (TDD §5 "Updates"). 2.9.6 fixed a local privilege escalation, so never below it; the release script takes
   # `generate_appcast` / `sign_update` from this package's artifact bundle, so tools and framework always match.
   Sparkle:
@@ -92,6 +97,7 @@ targets:
       - package: IrisCapture
       - package: IrisUI
       - package: IrisTelemetry
+      - package: WebRTC
       - target: IrisWidgets
       - target: IrisNotifications
       - target: IrisShare

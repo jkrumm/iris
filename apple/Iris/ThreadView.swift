@@ -30,6 +30,7 @@ struct ThreadView: View {
   @Environment(\.scenePhase) private var scenePhase
   @Environment(ConversationRouter.self) private var router: ConversationRouter?
   @Environment(ConversationPresence.self) private var presence: ConversationPresence?
+  @Environment(CallModel.self) private var call: CallModel?
   /// Counts the keyboard requests of a link or notification (the reply bar focuses its field on each).
   @State private var keyboardRequest = 0
   /// The source the plus button of the reply bar chose; `attachmentSources` takes it up.
@@ -128,6 +129,18 @@ struct ThreadView: View {
     .navigationBarTitleDisplayMode(.inline)
     .toolbarVisibility(.hidden, for: .tabBar)
     .toolbar {
+      // A phone glyph calls Hermes in this conversation; a transcript is no conversation with Hermes.
+      if let call, let threadID = model.threadID, model.detail?.thread.kind != "transcript" {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button(
+            String(localized: "Call Hermes", comment: "Toolbar button that starts a call in this conversation"),
+            systemImage: "phone"
+          ) {
+            Task { await call.start(conversationID: threadID) }
+          }
+          .accessibilityIdentifier("thread.call")
+        }
+      }
       ToolbarItem(placement: .topBarTrailing) {
         Button(
           String(localized: "Details", comment: "Toolbar button that opens a memo's details"),

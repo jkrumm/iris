@@ -1,6 +1,57 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Call Hermes" : {
+      "comment" : "Starts a call with Hermes: the thread's toolbar button, the record row's round button, the intent",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hermes anrufen"
+          }
+        }
+      }
+    },
+    "You are on a call with Hermes. End it before you record." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du telefonierst gerade mit Hermes. Beende den Anruf, bevor du aufnimmst."
+          }
+        }
+      }
+    },
+    "Iris is not ready to call yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris ist noch nicht bereit für Anrufe."
+          }
+        }
+      }
+    },
+    "Iris could not start the call. The app says why." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris konnte den Anruf nicht starten. Die App sagt, warum."
+          }
+        }
+      }
+    },
+    "Start a voice call with Hermes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet ein Sprachgespräch mit Hermes."
+          }
+        }
+      }
+    },
     "Another reply is still loading. Try again in a moment." : {
       "localizations" : {
         "de" : {

@@ -484,6 +484,9 @@ final class HistoryModel {
     case .memoDelta, .memoActivity:
       // Live reply text and tool activity: no list row shows it (an open conversation does), the final `memo.updated` carries the result.
       publish(event)
+    case .callUpdated:
+      // A call's progress: the call model follows it from the published stream.
+      publish(event)
     }
   }
 

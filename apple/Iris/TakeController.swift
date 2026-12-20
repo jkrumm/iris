@@ -28,6 +28,8 @@ final class TakeController {
   private var captureClaim = 0
   /// `false` when the engine recorder could not be built: nothing can record.
   let canRecord: Bool
+  /// A call with Hermes runs: a take and a call never run together, so a start is refused with one line. Set by the composition root.
+  var callRunning: () -> Bool = { false }
   /// The start in flight: a second start while it runs joins it instead of racing it (the Control and the record button
   /// pressed together, a double tap), so the two calls yield one take.
   private var starting: Task<MemoID, any Error>?
@@ -136,6 +138,7 @@ final class TakeController {
   }
 
   private func begin(mode: MemoMode, threadID: String?, topicID: String?, activityFirst: Bool) async throws -> MemoID {
+    guard !callRunning() else { throw StartMemoError.callRunning }
     guard isConfigured() else { throw StartMemoError.notConfigured }
     guard canRecord else { throw StartMemoError.queueUnavailable }
     guard await requestPermission() else { throw StartMemoError.microphoneDenied }

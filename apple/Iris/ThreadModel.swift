@@ -321,7 +321,7 @@ final class ThreadModel {
       // A post landed in this conversation (or the mark moved): a post that arrives while it is open is read from the server.
       guard update.id == threadID else { return }
       if update.unread > unread { await load() }
-    case .memoUpdated, .memoDone, .pinUpdated:
+    case .memoUpdated, .memoDone, .pinUpdated, .callUpdated:
       return
     }
   }

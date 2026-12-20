@@ -296,3 +296,19 @@ public struct URLSessionAPIClient: APIClient {
     return APIError.transport(.unknown)
   }
 }
+
+// MARK: CallAPI
+
+extension URLSessionAPIClient: CallAPI {
+  public func startCall(_ request: StartCallRequest) async throws -> StartCallResponse {
+    try await decode(StartCallResponse.self, from: makeJSONRequest("POST", ["v1", "calls"], body: request))
+  }
+
+  public func endCall(id: String) async throws -> VoiceCall {
+    try await decode(VoiceCall.self, from: makeRequest("POST", ["v1", "calls", id, "end"]))
+  }
+
+  public func call(id: String) async throws -> CallDetail {
+    try await decode(CallDetail.self, from: makeRequest("GET", ["v1", "calls", id]))
+  }
+}

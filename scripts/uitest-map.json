@@ -30,7 +30,7 @@
         "apple/Iris/RecordRow.swift",
         "apple/Packages/IrisUI/Sources/IrisUI/Components/RecordButtons.swift"
       ],
-      "classes": ["ModesUITests", "AgentsUITests"]
+      "classes": ["ModesUITests", "AgentsUITests", "CallUITests"]
     },
     {
       "name": "a take or a text ends in its conversation",
@@ -158,6 +158,20 @@
       "name": "a UI test file runs its own classes",
       "paths": ["apple/Tests/UITests/CaptureUITests.swift"],
       "classes": ["CaptureUITests"]
+    },
+    {
+      "name": "voice calls: the model, the screen and bar, the entry points, the WebRTC and CallKit adapters",
+      "paths": [
+        "apple/Iris/Call*.swift",
+        "apple/Iris/WebRTCCallMedia.swift",
+        "apple/Iris/IrisShortcuts.swift",
+        "apple/Iris/Intents/CallHermesIntent.swift",
+        "apple/Iris/TakeController.swift",
+        "apple/Packages/IrisUI/Sources/IrisUI/Components/CallScreen.swift",
+        "apple/Packages/IrisCore/Sources/IrisCore/Models/Calls.swift",
+        "apple/Tests/UITests/CallUITests.swift"
+      ],
+      "classes": ["CallUITests", "TakeUITests"]
     },
     {
       "name": "a UI test file runs its own classes",

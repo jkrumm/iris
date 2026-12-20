@@ -30,10 +30,13 @@ public struct RecordButtonItem {
 public struct RecordButtons: View {
   let primary: RecordButtonItem
   let secondaries: [RecordButtonItem]
+  let round: RecordButtonItem?
 
-  public init(primary: RecordButtonItem, secondaries: [RecordButtonItem]) {
+  /// - Parameter round: one more button at the right end, always a glass circle with its glyph only (the call button).
+  public init(primary: RecordButtonItem, secondaries: [RecordButtonItem], round: RecordButtonItem? = nil) {
     self.primary = primary
     self.secondaries = secondaries
+    self.round = round
   }
 
   public var body: some View {
@@ -53,6 +56,7 @@ public struct RecordButtons: View {
       ForEach(secondaries, id: \.identifier) { item in
         button(item, showsTitle: showsSecondaryTitles, isPrimary: false)
       }
+      if let round { button(round, showsTitle: false, isPrimary: false) }
     }
   }
 
