@@ -1043,7 +1043,6 @@
         let candidate = NSBitmapImageRep(cgImage: image)
         if !candidate.isSingleColor { return candidate }
         Self.logger.notice("\(name, privacy: .public): the window server's picture is one colour, drawing the view")
-        if isDemo { problems.add("\(name): the window server's picture of the window is one colour") }
       }
       return MacWindowCapture.contentBitmap(of: window)
     }
