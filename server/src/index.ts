@@ -10,6 +10,8 @@ import { createSqliteTopicStore } from "./adapters/sqlite-topics.js";
 import { createTopicService } from "./topic/service.js";
 import { createPinService } from "./pin/service.js";
 import { createSqlitePostStore } from "./adapters/sqlite-posts.js";
+import { createSqliteCallStore } from "./adapters/sqlite-calls.js";
+import { createCallService, type CallService } from "./call/service.js";
 import { createPostService } from "./post/service.js";
 import { createSqliteDeviceStore } from "./adapters/sqlite-devices.js";
 import { createApp } from "./app.js";
@@ -109,7 +111,11 @@ const server = await lifecycle.boot("composition", () => {
     clock,
     referrers: documentReferrers({ store, assets: ports.assets, asks, pins }),
   });
+  // The calls need the memo service, which needs the handlers, which need the calls' turns: the turns are read through this.
+  const callStore = createSqliteCallStore({ db });
+  let calls: CallService | undefined;
   const handlers = createStepHandlers({
+    calls: { taskOf: (memoId) => calls?.turns.taskOf(memoId) ?? null },
     store,
     audio,
     replyAssets,
@@ -148,8 +154,19 @@ const server = await lifecycle.boot("composition", () => {
     replyAsks,
     presets,
     topics,
+    callMessages: (threadId) => callStore.threadMessages(threadId),
   });
   replyAsks.answerWith(memos);
+  const liveCalls = createCallService({
+    store: callStore,
+    door: ports.live,
+    memos,
+    memoStore: store,
+    pins,
+    progress,
+    clock,
+  });
+  calls = liveCalls;
   const posts = createPostService({
     store: createSqlitePostStore({ db, clock }),
     memos: store,
@@ -188,6 +205,7 @@ const server = await lifecycle.boot("composition", () => {
     asks,
     pins,
     posts,
+    calls: liveCalls,
     topics,
     media,
     images,
@@ -199,6 +217,7 @@ const server = await lifecycle.boot("composition", () => {
     closing: closing.signal,
     inflight: createBusyCount({
       stepsRunning: () => runner.inflightIds().length,
+      calls: () => liveCalls.liveCount(),
       store,
       clock,
     }),
@@ -208,6 +227,7 @@ const server = await lifecycle.boot("composition", () => {
     closing,
     degraded,
     runner,
+    calls: liveCalls,
     notifyLifecycle,
     purger,
     replyAssets,
@@ -215,8 +235,18 @@ const server = await lifecycle.boot("composition", () => {
     askSweeper,
   };
 });
-const { app, closing, degraded, runner, notifyLifecycle, purger, replyAssets, relay, askSweeper } =
-  server;
+const {
+  app,
+  closing,
+  degraded,
+  runner,
+  calls: liveCalls,
+  notifyLifecycle,
+  purger,
+  replyAssets,
+  relay,
+  askSweeper,
+} = server;
 
 await lifecycle.boot("listener", () => app.listen({ port: env.PORT, hostname: env.HOST }));
 log("server.start", { port: env.PORT, host: env.HOST, degraded });
@@ -230,6 +260,8 @@ lifecycle.onDrain("new work", () => {
   replyAssets.stop();
   notifyLifecycle.stop();
 });
+// A live call ends before the event streams close: its entry gets its length and no new Hermes task starts.
+lifecycle.onDrain("calls", () => liveCalls.stop());
 lifecycle.onDrain("event streams", () => closing.abort());
 lifecycle.onDrain("listener", async () => {
   // A long poll (`/result`) can outlast the bound: it is cut, and the client polls again.
@@ -238,9 +270,13 @@ lifecycle.onDrain("listener", async () => {
 });
 lifecycle.onDrain("work", async () => {
   const drained = await Promise.race([
-    Promise.all([runner.idle(), notifyLifecycle.idle(), purger.idle(), replyAssets.idle()]).then(
-      () => true,
-    ),
+    Promise.all([
+      runner.idle(),
+      notifyLifecycle.idle(),
+      purger.idle(),
+      replyAssets.idle(),
+      liveCalls.idle(),
+    ]).then(() => true),
     Bun.sleep(DRAIN_DEADLINE_MS).then(() => false),
   ]);
   // A step or push is still running: closing the DB would only turn its completion into an error.
@@ -259,6 +295,8 @@ await lifecycle.boot("schedules", () => {
   askSweeper.start();
   // The ask pushes: a reminder pass every 15 s, one per open ask 30 minutes before its fallback or expiry (notify/asks.ts).
   notifyLifecycle.start();
+  // A call a crash left live is ended (its length is the clock's) and its door session closed.
+  liveCalls.recover().catch((err: unknown) => log("call.recover_failed", { error: String(err) }));
   // Resume memos that were mid-pipeline when the process stopped; never blocks the boot.
   runner.driveAll().catch((err: unknown) => log("runner.drive_all_failed", { error: String(err) }));
   // Replies from before the Mermaid renders (or whose render was lost) get their assets: at most BACKFILL_LIMIT memos

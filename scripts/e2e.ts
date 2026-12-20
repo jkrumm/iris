@@ -8,7 +8,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { FAKE_ARTIFACTS } from "../server/src/ports/fakes.js";
+import { FAKE_ARTIFACTS, FAKE_CALL_QUESTION } from "../server/src/ports/fakes.js";
 
 const ROOT = dirname(import.meta.dir);
 const HEALTH_DEADLINE_MS = 20_000;
@@ -712,6 +712,99 @@ async function probePosts(base: string) {
   out("e2e: posts ok");
 }
 
+interface CallDetailWire {
+  call: {
+    id: string;
+    conversationId: string;
+    state: string;
+    reason: string | null;
+    seconds: number | null;
+  };
+  messages: { role: string; content: string }[];
+}
+
+/**
+ * A whole call against the fake live door: it asks one question and delegates it, the fake Hermes answers it as a turn of the call's
+ * conversation (mode call, the call so far in front), the voice model's echo of the result is the call's second message, and after
+ * the hang-up the conversation reads as a chat with the call as one entry.
+ */
+async function probeCall(base: string) {
+  const call = (path: string, init: RequestInit = {}) =>
+    fetch(`${base}/v1${path}`, {
+      ...init,
+      headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+    });
+  const startRes = await call("/calls", {
+    method: "POST",
+    body: JSON.stringify({ transport: { type: "websocket" }, language: "de" }),
+  });
+  assert(startRes.status === 201, `POST /calls 201 (got ${startRes.status})`);
+  const started = (await startRes.json()) as { id: string; conversationId: string; state: string };
+  assert(started.state === "live", "the call is live");
+  const second = await call("/calls", {
+    method: "POST",
+    body: JSON.stringify({ transport: { type: "websocket" } }),
+  });
+  assert(second.status === 409, `a second call is 409 (got ${second.status})`);
+
+  const detail = async () => (await (await call(`/calls/${started.id}`)).json()) as CallDetailWire;
+  const deadline = Date.now() + 20_000;
+  let seen = await detail();
+  while (!seen.messages.some((m) => m.role === "voice") && Date.now() < deadline) {
+    await Bun.sleep(100);
+    seen = await detail();
+  }
+  const owner = seen.messages.find((m) => m.role === "owner");
+  const voice = seen.messages.find((m) => m.role === "voice");
+  assert(
+    owner?.content === FAKE_CALL_QUESTION,
+    `the caller's question is stored (got ${owner?.content})`,
+  );
+  assert(
+    voice?.content.includes("Das Telefongespräch bisher") &&
+      voice.content.includes(FAKE_CALL_QUESTION),
+    "the turn carried the call so far and its result reached the voice model",
+  );
+
+  const ended = await call(`/calls/${started.id}/end`, { method: "POST" });
+  const record = (await ended.json()) as CallDetailWire["call"];
+  assert(
+    ended.status === 200 && record.state === "ended" && record.reason === "client",
+    "the hang-up ends the call",
+  );
+  assert(record.seconds !== null && record.seconds >= 0, "the call has a length");
+
+  const thread = (await (await call(`/threads/${started.conversationId}`)).json()) as {
+    memos: { kind?: string; state: string; summary: { headline: string } | null }[];
+    messages: { role: string; content: string }[];
+  };
+  const entry = thread.memos.find((memo) => memo.kind === "call");
+  assert(
+    entry?.summary?.headline.startsWith("Anruf, "),
+    `the call is one entry with its length (got ${entry?.summary?.headline})`,
+  );
+  assert(
+    thread.memos.length === 2,
+    `the call and its turn are the conversation's memos (got ${thread.memos.length})`,
+  );
+  const contents = thread.messages.map((m) => `${m.role}:${m.content.slice(0, 20)}`);
+  assert(
+    thread.messages.filter((m) => m.content === FAKE_CALL_QUESTION).length === 2 &&
+      thread.messages.some(
+        (m) => m.role === "assistant" && m.content.includes("Das Telefongespräch bisher"),
+      ),
+    `the conversation reads as a chat: the call's speech, the turn and its reply (got ${contents.join(" | ")})`,
+  );
+  const next = await call("/calls", {
+    method: "POST",
+    body: JSON.stringify({ transport: { type: "websocket" } }),
+  });
+  assert(next.status === 201, `a new call can start after the hang-up (got ${next.status})`);
+  const nextId = ((await next.json()) as { id: string }).id;
+  await call(`/calls/${nextId}/end`, { method: "POST" });
+  out("e2e: call ok");
+}
+
 async function main() {
   dataDir = await mkdtemp(join(tmpdir(), "iris-e2e-"));
   const port = freePort();
@@ -756,6 +849,7 @@ async function main() {
   await probeTranscribe(base);
   await probeGist(base);
   await probePosts(base);
+  await probeCall(base);
 }
 
 async function cleanup() {

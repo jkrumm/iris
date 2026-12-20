@@ -8,6 +8,7 @@ import {
   isOptionalStep,
   isTerminal,
   MEMO_STATES,
+  mergeByTime,
   nextStep,
   normalizeActions,
   normalizeKind,
@@ -18,6 +19,7 @@ import {
   stepsOf,
   type MemoState,
   type Step,
+  type ThreadMessage,
 } from "./memo.js";
 
 describe("transition table", () => {
@@ -70,6 +72,42 @@ describe("helpers", () => {
   it("stepsFrom lists the step and everything after it in the full timeline", () => {
     expect(stepsFrom("act")).toEqual(["act", "summarize", "notify"]);
     expect(stepsFrom("transcribe")).toEqual(["transcribe", "route", "act", "summarize", "notify"]);
+  });
+});
+
+describe("mergeByTime", () => {
+  const message = (content: string, createdAt: string): ThreadMessage => ({
+    memoId: "m",
+    role: "user",
+    content,
+    createdAt,
+  });
+
+  it("places each added message before the first later one and never reorders the base", () => {
+    const base = [message("a", "10:00"), message("b", "10:05"), message("c", "10:10")];
+    const extra = [
+      message("x", "09:59"),
+      message("y", "10:02"),
+      message("z", "10:03"),
+      message("w", "10:20"),
+    ];
+
+    expect(mergeByTime(base, extra).map((m) => m.content)).toEqual([
+      "x",
+      "a",
+      "y",
+      "z",
+      "b",
+      "c",
+      "w",
+    ]);
+    expect(mergeByTime(base, [])).toBe(base);
+  });
+
+  it("puts a message of the same instant before the turn it led to", () => {
+    const merged = mergeByTime([message("turn", "10:00")], [message("call", "10:00")]);
+
+    expect(merged.map((m) => m.content)).toEqual(["call", "turn"]);
   });
 });
 

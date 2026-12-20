@@ -422,4 +422,35 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE threads ADD COLUMN read_seq INTEGER NOT NULL DEFAULT 0;
   CREATE UNIQUE INDEX threads_conversation ON threads (sender, conversation) WHERE conversation IS NOT NULL;
   `,
+  // Calls (`src/call/`): a live voice session. A call is a memo row (kind `call`, the call's one entry in its conversation) plus this
+  // row; its own speech is `call_messages`, and `call_tasks` names the Hermes turns it handed out (with the exchanges that go in front).
+  `
+  CREATE TABLE calls (
+    memo_id TEXT PRIMARY KEY REFERENCES memos (id) ON DELETE CASCADE,
+    device TEXT NOT NULL,
+    language TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('live', 'ended')),
+    reason TEXT,
+    seconds REAL,
+    cost_usd REAL,
+    door_session TEXT,
+    started_at TEXT NOT NULL,
+    ended_at TEXT
+  );
+  CREATE INDEX calls_live ON calls (state) WHERE state = 'live';
+  CREATE TABLE call_messages (
+    call_id TEXT NOT NULL REFERENCES calls (memo_id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('owner', 'voice')),
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (call_id, seq)
+  );
+  CREATE TABLE call_tasks (
+    memo_id TEXT PRIMARY KEY,
+    call_id TEXT NOT NULL REFERENCES calls (memo_id) ON DELETE CASCADE,
+    preface TEXT,
+    created_at TEXT NOT NULL
+  );
+  `,
 ];

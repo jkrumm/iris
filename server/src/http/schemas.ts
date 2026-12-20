@@ -1,3 +1,4 @@
+import { CALL_REASONS } from "../call/call.js";
 import { POST_NOTIFY } from "../post/post.js";
 import { t } from "elysia";
 import {
@@ -842,3 +843,63 @@ export const Post = t.Object({
 
 /** `thread.updated` on `GET /events`: a post landed in a conversation or its read mark moved; clients refetch it. */
 export const ThreadEventPayload = t.Object({ id: t.String(), unread: Int });
+
+// ── Calls ────────────────────────────────────────────────────────────────────
+
+const CallReason = t.UnionEnum([...CALL_REASONS]);
+const CallLanguageEnum = t.UnionEnum(["de", "en"]);
+
+/**
+ * `POST /v1/calls`: starts a live voice call. Send exactly one of `offer` (the phone's SDP offer: the audio then flows between the
+ * phone and the provider) and `transport` (`{type: "websocket"}`: a session with no media path, for runs without a phone). `conversationId`
+ * continues that conversation (404 when unknown); without it a new conversation begins, whose id is the call's. `language` is the
+ * device's: English when it starts with `en`, German otherwise.
+ */
+export const StartCallBody = t.Object({
+  offer: t.Optional(t.String({ minLength: 1, maxLength: 100_000 })),
+  transport: t.Optional(t.Object({ type: t.Literal("websocket") })),
+  conversationId: t.Optional(t.String({ minLength: 1, maxLength: 64 })),
+  language: t.Optional(t.String({ minLength: 2, maxLength: 16 })),
+});
+
+/**
+ * One call. `id` is also the id of the call's entry in the conversation (a memo of kind `call`, whose headline carries the length),
+ * and `conversationId` the conversation its speech and its Hermes turns are in (`GET /threads/:id`). `seconds` and `endedAt` are null
+ * while it is live; `reason` says why it ended.
+ */
+export const Call = t.Object({
+  id: t.String(),
+  conversationId: t.String(),
+  state: t.UnionEnum(["live", "ended"]),
+  language: CallLanguageEnum,
+  startedAt: t.String(),
+  endedAt: Nullable(t.String()),
+  seconds: Nullable(Int),
+  reason: Nullable(CallReason),
+});
+
+/** The answer to `POST /v1/calls`: the call, the SDP answer of a WebRTC call and the door's caps in seconds (a call that reaches one ends with that reason). */
+export const StartedCall = t.Object({
+  ...Call.properties,
+  answer: t.Optional(t.String()),
+  limits: t.Object({ maxSeconds: Int, idleSeconds: Int }),
+});
+
+/** What the caller said (`owner`) and what the voice model said (`voice`), in order. */
+export const CallMessage = t.Object({
+  role: t.UnionEnum(["owner", "voice"]),
+  content: t.String(),
+  createdAt: t.String(),
+});
+
+export const CallDetail = t.Object({ call: Call, messages: t.Array(CallMessage) });
+
+export const CallIdParams = t.Object({ id: t.String({ minLength: 1, maxLength: 64 }) });
+
+/** `call.updated` on `GET /events`: the call started, said something, got a progress line from Hermes or ended; `activity` is that line (null when none). */
+export const CallEventPayload = t.Object({
+  id: t.String(),
+  state: t.UnionEnum(["live", "ended"]),
+  reason: Nullable(CallReason),
+  activity: Nullable(t.String()),
+});

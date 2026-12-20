@@ -21,6 +21,7 @@ import type { AudioStore } from "../ports/audio.js";
 import type { DeliveryProgress, Destination } from "../ports/destination.js";
 import type { StoredImage } from "../ports/images.js";
 import type { Notifier } from "../ports/notifier.js";
+import type { CallTurns } from "../call/service.js";
 import { postsPreface, turnContext } from "../post/post.js";
 import type { Images } from "../media/images.js";
 import type { Summarizer } from "../ports/summarizer.js";
@@ -81,6 +82,8 @@ export function createStepHandlers(deps: {
   images?: Pick<Images, "read"> | undefined;
   /** The topics: the first turn's triage call is offered their names and may name one, which becomes a suggestion; absent, no names go out. */
   topics?: Pick<TopicService, "choices" | "suggest"> | undefined;
+  /** The turns a live call handed to Hermes: they run in mode `call` with the call's exchanges in front, and the voice reads their reply while the call is on. */
+  calls?: CallTurns | undefined;
 }): Partial<Record<HandlerStep, StepHandler>> {
   const {
     store,
@@ -95,6 +98,7 @@ export function createStepHandlers(deps: {
     presets,
     images,
     topics,
+    calls,
   } = deps;
 
   // Turns into one Hermes session run one at a time (a session's key is its thread id, else the opening memo's id): a second memo for the same thread waits for the first's reply, up
@@ -144,6 +148,8 @@ export function createStepHandlers(deps: {
       const transcript = required(memo.transcript, "transcript", "act");
       // A reply into a thread goes to the Hermes session that holds it.
       const threadId = continuedThread(memo);
+      // A task of a live call: Hermes is told so, and what was said on the call goes in front of it.
+      const callTask = calls?.taskOf(memo.id) ?? null;
       // Read inside the thread's queue (below), so an answer queued behind another does not repeat what that one carried.
       const conversation = () =>
         threadId
@@ -170,16 +176,20 @@ export function createStepHandlers(deps: {
         const stored = threadId ? store.getThread(threadId)?.preset : undefined;
         const running = stored == null ? presets?.default : presets?.get(stored);
         const context = conversation();
+        const preface = [
+          context && context.posts.length > 0 ? postsPreface(context.posts) : null,
+          callTask?.preface ?? null,
+        ].filter((part): part is string => part !== null);
         // A session still to be opened runs on whatever this turn names: there is nothing to switch.
         const switchModel =
           !context?.openSession && Boolean(threadId && asked) && running?.id !== asked?.id;
         const answer = await destination.deliver({
           memoId: memo.id,
           transcript,
-          mode: memo.mode,
+          mode: callTask ? "call" : memo.mode,
           ...(threadId && { threadId }),
           ...(context?.openSession && { openSession: true }),
-          ...(context && context.posts.length > 0 && { preface: postsPreface(context.posts) }),
+          ...(preface.length > 0 && { preface: preface.join("\n\n") }),
           ...(asked && { model: requestOf(asked) }),
           ...(switchModel && { switchModel: true }),
           ...(pictures.length > 0 && { images: pictures }),
@@ -287,6 +297,8 @@ export function createStepHandlers(deps: {
   };
 
   handlers.notify = async ({ memo }: { memo: Memo }) => {
+    // The voice of a live call reads this reply aloud: a push would say it twice. After a hang-up the push is the reply's delivery.
+    if (calls?.taskOf(memo.id)?.live) return {};
     // The headline: triage's, else the one Hermes put in its block, else the start of what was said (nothing is stored).
     const summary: Summary =
       memo.summary ??

@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "call": {
+      "properties": {
+        "conversationId": {
+          "type": "string"
+        },
+        "endedAt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "language": {
+          "enum": [
+            "de",
+            "en"
+          ],
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "client",
+                "max_duration",
+                "idle",
+                "provider",
+                "sideband_lost",
+                "shutdown",
+                "error"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startedAt": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "live",
+            "ended"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "conversationId",
+        "state",
+        "language",
+        "startedAt",
+        "endedAt",
+        "seconds",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "messages": {
+      "items": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "voice"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "call",
+    "messages"
+  ],
+  "title": "calls.detail.response",
+  "type": "object"
+}

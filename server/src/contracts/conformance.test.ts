@@ -85,7 +85,12 @@ function conforms(params: {
 }
 
 /** The manifest's schema for `route` at the response's status; reads and checks the JSON body. */
-async function conformingBody(params: { route: string; res: Response; fixtures?: string[] }) {
+async function conformingBody(params: {
+  route: string;
+  res: Response;
+  fixtures?: string[];
+  optional?: string[];
+}) {
   const { route, res } = params;
   const entry = manifest.routes.find((r) => routeKey(r) === route);
   const body = entry?.responses[String(res.status)];
@@ -96,6 +101,7 @@ async function conformingBody(params: { route: string; res: Response; fixtures?:
     schema: body.schema,
     value: await res.json(),
     ...(params.fixtures && { fixtures: params.fixtures }),
+    ...(params.optional && { optional: params.optional }),
   }) as Record<string, unknown>;
 }
 
@@ -579,6 +585,51 @@ describe("flows: posts conform", () => {
   });
 });
 
+describe("flows: calls conform", () => {
+  it("accepts every request fixture, and a call, its detail, its end and a second start conform", async () => {
+    const { app } = testApp();
+    const post = await call(app, {
+      method: "POST",
+      path: "/v1/posts",
+      json: { from: "R", body: "Hi." },
+    });
+    const { conversationId } = (await post.json()) as { conversationId: string };
+    for (const f of fixturesOf("calls.start.request")) {
+      const json = { ...(f.value as Record<string, unknown>) };
+      if ("conversationId" in json) json["conversationId"] = conversationId;
+      const res = await call(app, { method: "POST", path: "/v1/calls", json });
+      expect([f.stem, res.status]).toEqual([f.stem, 201]);
+      const started = (await res.json()) as { id: string };
+      await call(app, { method: "POST", path: `/v1/calls/${started.id}/end` });
+    }
+
+    const res = await call(app, { method: "POST", path: "/v1/calls", json: { offer: "v=0" } });
+    const started = await conformingBody({
+      route: "POST /v1/calls",
+      res,
+      optional: ["answer"],
+    });
+    const id = String(started["id"]);
+    const again = await call(app, { method: "POST", path: "/v1/calls", json: { offer: "v=0" } });
+    expect(again.status).toBe(409);
+    expect(await conformingBody({ route: "POST /v1/calls", res: again })).toMatchObject({
+      error: "conflict",
+    });
+    await conformingBody({
+      route: "GET /v1/calls/:id",
+      res: await call(app, { path: `/v1/calls/${id}` }),
+      optional: ["messages"],
+    });
+    await conformingBody({
+      route: "POST /v1/calls/:id/end",
+      res: await call(app, { method: "POST", path: `/v1/calls/${id}/end` }),
+    });
+    const missing = await call(app, { path: "/v1/calls/nope" });
+    expect(missing.status).toBe(404);
+    await conformingBody({ route: "GET /v1/calls/:id", res: missing });
+  });
+});
+
 describe("flows: every error shape conforms", () => {
   it("a reply with a Mermaid block carries replyBlocks on the detail and the list, and the assets route serves them", async () => {
     const assets = fakeAssetStore();
@@ -972,6 +1023,15 @@ describe("GET /v1/events", () => {
       json: fixture("pins.put.request").value,
     });
     await record(app);
+    const started = await call(app, {
+      method: "POST",
+      path: "/v1/calls",
+      json: fixture("calls.start.request.websocket").value,
+    });
+    await call(app, {
+      method: "POST",
+      path: `/v1/calls/${((await started.json()) as { id: string }).id}/end`,
+    });
     await call(app, {
       method: "POST",
       path: "/v1/posts",

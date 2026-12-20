@@ -4,6 +4,7 @@ import { requestSpan } from "basalt-server/elysia";
 import { Elysia } from "elysia";
 import { autoHead } from "elysia/auto-head";
 import type { AskService } from "./ask/service.js";
+import type { CallService } from "./call/service.js";
 import type { Images } from "./media/images.js";
 import type { PinService } from "./pin/service.js";
 import type { PostService } from "./post/service.js";
@@ -14,6 +15,7 @@ import type { MemoService } from "./memo/service.js";
 import type { TopicService } from "./topic/service.js";
 import { artifactRoutes } from "./http/artifacts.js";
 import { askRoutes } from "./http/asks.js";
+import { callRoutes } from "./http/calls.js";
 import { deviceAuth, requestDevice } from "./http/auth.js";
 import { deviceRoutes } from "./http/devices.js";
 import { pinRoutes } from "./http/pins.js";
@@ -54,6 +56,8 @@ export interface AppDeps {
   pins?: PinService | undefined;
   /** Unset: `/v1/posts` and `/v1/threads/:id/read` answer 503 and the event stream carries no `thread.updated`. */
   posts?: PostService | undefined;
+  /** Unset: `/v1/calls` answers 503 and the event stream carries no `call.updated`. */
+  calls?: CallService | undefined;
   /** Unset: `/v1/topics` answers 503. */
   topics?: TopicService | undefined;
   /** Uploaded images: unset, `POST /v1/uploads` answers 503 and `iris-image:` references are served as they are. */
@@ -82,7 +86,7 @@ export function createApp(deps: AppDeps) {
   const auth = deviceAuth(deps.deviceTokens);
   const { memos, stats, devices, media, telemetry, notifier, asks, pins, images, presets, topics } =
     deps;
-  const { posts } = deps;
+  const { posts, calls } = deps;
   return new Elysia()
     .use(requestSpan({ ignorePaths: ["/health"] }))
     .use(httpErrors((request) => requestDevice(deps.deviceTokens, request) !== null))
@@ -102,6 +106,7 @@ export function createApp(deps: AppDeps) {
         .use(presetRoutes({ presets, auth }))
         .use(threadRoutes({ memos, posts, auth }))
         .use(postRoutes({ posts, auth }))
+        .use(callRoutes({ calls, auth }))
         .use(artifactRoutes({ memos, auth }))
         .use(deviceRoutes({ devices, memos, presence: deps.presence, auth }))
         .use(notifyRoutes({ notifier, auth }))
@@ -118,6 +123,7 @@ export function createApp(deps: AppDeps) {
             asks,
             pins,
             posts,
+            calls,
             auth,
             progress: deps.progress,
             closing: deps.closing,

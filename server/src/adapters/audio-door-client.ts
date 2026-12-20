@@ -11,6 +11,8 @@ export interface AudioDoorClientOptions {
   /** The `iris` line of the door's caller-token file. */
   token: string;
   fetch?: typeof fetch;
+  /** Opens a WebSocket with request headers (Bun's constructor option); tests pass a fake. */
+  connect?: (url: string, headers: Record<string, string>) => WebSocket;
 }
 
 export interface AudioDoorRequest {
@@ -30,6 +32,11 @@ export interface AudioDoorResponse {
 
 export interface AudioDoorClient {
   post(request: AudioDoorRequest): Promise<AudioDoorResponse>;
+  /**
+   * Opens the WebSocket of `path` with the bearer: a path that starts with `/` is taken from the door's origin (the `attach_url` the
+   * door answers is one), any other under the base. The caller waits for `open` and owns the socket.
+   */
+  connect(path: string): WebSocket;
 }
 
 /**
@@ -40,6 +47,8 @@ export interface AudioDoorClient {
 export function createAudioDoorClient(opts: AudioDoorClientOptions): AudioDoorClient {
   const doFetch = opts.fetch ?? fetch;
   const base = opts.baseUrl.replace(/\/+$/, "");
+  const doConnect =
+    opts.connect ?? ((url, headers) => new WebSocket(url, { headers }) as unknown as WebSocket);
 
   return {
     async post({ path, body, headers, timeoutMs }) {
@@ -51,6 +60,11 @@ export function createAudioDoorClient(opts: AudioDoorClientOptions): AudioDoorCl
         signal: AbortSignal.timeout(timeoutMs),
       });
       return { res, runId: res.headers.get(RUN_ID_HEADER) };
+    },
+    connect(path) {
+      const url = new URL(path.startsWith("/") ? path : `${base}/${path}`, base);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      return doConnect(url.toString(), { authorization: `Bearer ${opts.token}` });
     },
   };
 }

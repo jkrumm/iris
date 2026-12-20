@@ -274,6 +274,10 @@ logs: ## Bounded tail (last $(LINES) lines) of the production logs, then exits (
 smoke: ## Send a real German recording end to end (IRIS_URL=https://iris.mini.<domain> AUDIO=<file>); needs the mini
 	@./scripts/smoke.sh
 
+.PHONY: smoke-call
+smoke-call: ## A call on a second server with the real audio door (its recorded replay, no spend) and the real Hermes; needs the mini
+	secrets-run run --env-file=.env.local.tpl --env-file=.env.mini.tpl -- bun scripts/call-smoke.ts
+
 .PHONY: e2e
 e2e: ## Pipeline end to end against a fake-booted server
 	bun scripts/e2e.ts

@@ -13,6 +13,7 @@ import type { PresetRequest } from "../memo/presets.js";
 import type {
   Delivery,
   DeliveryMeta,
+  DeliveryMode,
   DeliveryProgress,
   Destination,
 } from "../ports/destination.js";
@@ -81,8 +82,16 @@ function chatMessage(params: { transcript: string; images: readonly StoredImage[
   ];
 }
 
+/**
+ * Sent instead of `IRIS_SYSTEM_MESSAGE` for a task of a live call: the message is what the call's voice model took from the owner, and
+ * the iris skill's call reference (its `Mode: call` line) says how to answer, spoken part first.
+ */
+export const IRIS_CALL_SYSTEM_MESSAGE =
+  "This turn comes from Iris: the owner is on a live voice call, and the message is a task its voice model took from him (German or English, speech-to-text errors likely). Follow the iris skill, which is already loaded in your system prompt, and its call reference, then end your reply with exactly one ```iris block.\nMode: call";
+
 /** The `system_message` of a turn in `mode`. */
-export function systemMessage(mode: MemoMode): string {
+export function systemMessage(mode: DeliveryMode): string {
+  if (mode === "call") return IRIS_CALL_SYSTEM_MESSAGE;
   const picked = PICKED[mode];
   return picked === undefined
     ? IRIS_SYSTEM_MESSAGE

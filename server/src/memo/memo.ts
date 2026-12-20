@@ -388,6 +388,23 @@ export function threadMessages(turns: { memo: Memo; repliedAt: string | null }[]
   });
 }
 
+/**
+ * Places `extra` (oldest first) among `base` by time: each goes before the first message of `base` that is not earlier (at the same
+ * instant a call's speech comes first: it led to the turn), so the order of `base` is never changed, only added to. Both lists are returned as they are when `extra` is empty.
+ */
+export function mergeByTime(base: ThreadMessage[], extra: ThreadMessage[]): ThreadMessage[] {
+  if (extra.length === 0) return base;
+  const merged = [...base];
+  let from = 0;
+  for (const message of extra) {
+    let at = merged.findIndex((m, i) => i >= from && m.createdAt >= message.createdAt);
+    if (at === -1) at = merged.length;
+    merged.splice(at, 0, message);
+    from = at + 1;
+  }
+  return merged;
+}
+
 function spokenMessages(memo: Memo, repliedAt: string | null): ThreadMessage[] {
   return [
     ...(memo.transcript && memo.transcript.trim() !== ""

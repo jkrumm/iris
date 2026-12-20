@@ -1,0 +1,666 @@
+import { describe, expect, it } from "bun:test";
+import { until } from "basalt-server/test";
+import { createReplyAssets } from "../memo/reply-assets.js";
+import { createReplyProgress } from "../memo/progress.js";
+import { fakeAudio } from "../memo/test-support.js";
+import { call, PHONE, testApp } from "../http/test-support.js";
+import { createStepHandlers } from "../pipeline/steps.js";
+import type { Delivery, Destination } from "../ports/destination.js";
+import {
+  fakeAssetStore,
+  fakeDestination,
+  fakeDiagramRenderer,
+  fakeLiveDoor,
+  fakeNotifier,
+  fakeSummarizer,
+  type FakeLiveDoor,
+} from "../ports/fakes.js";
+import { LiveDoorError, type LiveEvent } from "../ports/live.js";
+
+interface Gate {
+  params: Parameters<Destination["deliver"]>[0];
+  release(reply: string): void;
+  fail(error: Error): void;
+}
+
+/** A Hermes whose turns end when the test says so, each reporting one tool step first. */
+function gatedHermes(steps: string[] = ["Looking at the calendar"]) {
+  const inner = fakeDestination({ sessionPerMemo: true });
+  const gates: Gate[] = [];
+  const destination: Destination = {
+    async deliver(params) {
+      steps.forEach((title, i) => {
+        params.onProgress?.({
+          type: "step",
+          step: { step: i + 1, tool: "calendar", state: "started", title },
+        });
+      });
+      const reply = await new Promise<string>((release, fail) => {
+        gates.push({
+          params,
+          release,
+          fail: (error) => fail(error),
+        });
+      });
+      const delivery: Delivery = await inner.deliver(params);
+      return { ...delivery, replyText: reply };
+    },
+  };
+  return { destination, gates, calls: () => gates.map((gate) => gate.params) };
+}
+
+function setup(options: { live?: FakeLiveDoor | false; steps?: string[]; flushMs?: number } = {}) {
+  const hermes = gatedHermes(options.steps);
+  const pushes = fakeNotifier();
+  const assets = fakeAssetStore();
+  const progress = createReplyProgress({ intervalMs: 0 });
+  const live = options.live ?? fakeLiveDoor({ echo: false });
+  const ctx = testApp({
+    assets,
+    progress,
+    live,
+    ...(options.flushMs !== undefined && { callFlushMs: options.flushMs }),
+    handlers: (store, { replyAsks, callTurns }) =>
+      createStepHandlers({
+        store,
+        audio: fakeAudio(),
+        destination: hermes.destination,
+        summarizer: fakeSummarizer(),
+        notifier: pushes,
+        progress,
+        calls: callTurns,
+        replyAssets: createReplyAssets({
+          store,
+          assets,
+          renderer: fakeDiagramRenderer(),
+          onCommitted: replyAsks.sync,
+        }),
+      }),
+  });
+  return { ...ctx, hermes, pushes, fake: live === false ? undefined : live };
+}
+
+type Setup = ReturnType<typeof setup>;
+
+const WEBSOCKET = { transport: { type: "websocket" } };
+
+interface Started {
+  id: string;
+  conversationId: string;
+  state: string;
+  language: string;
+  answer?: string;
+  limits: { maxSeconds: number; idleSeconds: number };
+}
+
+const start = (ctx: Setup, json: Record<string, unknown> = WEBSOCKET, headers = PHONE) =>
+  call(ctx.app, { method: "POST", path: "/v1/calls", headers, json });
+
+async function started(ctx: Setup, json: Record<string, unknown> = WEBSOCKET) {
+  const res = await start(ctx, json);
+  expect(res.status).toBe(201);
+  return (await res.json()) as Started;
+}
+
+const end = (ctx: Setup, id: string) =>
+  call(ctx.app, { method: "POST", path: `/v1/calls/${id}/end` });
+
+interface CallBody {
+  id: string;
+  state: string;
+  seconds: number | null;
+  reason: string | null;
+  endedAt: string | null;
+}
+interface DetailBody {
+  call: CallBody;
+  messages: { role: string; content: string }[];
+}
+const detail = async (ctx: Setup, id: string) =>
+  (await (await call(ctx.app, { path: `/v1/calls/${id}` })).json()) as DetailBody;
+
+const hear = (ctx: Setup, delta: string) =>
+  ctx.fake?.emit({ type: "session.input_transcript.delta", delta, start_ms: 0, end_ms: 1 });
+const speak = (ctx: Setup, delta: string) =>
+  ctx.fake?.emit({ type: "session.output_transcript.delta", delta, start_ms: 0, end_ms: 1 });
+const delegate = (ctx: Setup, id: string) =>
+  ctx.fake?.emit({
+    type: "session.delegation.created",
+    delegation: { id, type: "delegation", target: "client" },
+    offset_ms: 1000,
+  });
+
+const commentaries = (ctx: Setup, delegationId?: string): LiveEvent[] =>
+  (ctx.fake?.sent ?? []).filter(
+    (event) =>
+      event.type === "session.commentary.append" &&
+      (delegationId === undefined || event["delegation_id"] === delegationId),
+  );
+const contents = (events: LiveEvent[]) => events.map((event) => String(event["content"]));
+
+interface ThreadBody {
+  thread: { title: string };
+  memos: {
+    id: string;
+    kind?: string;
+    state: string;
+    summary: { headline: string } | null;
+    replyArtifacts?: { kind: string }[];
+  }[];
+  messages: { role: string; content: string; memoId: string }[];
+}
+const thread = async (ctx: Setup, id: string) =>
+  (await (await call(ctx.app, { path: `/v1/threads/${id}` })).json()) as ThreadBody;
+
+describe("POST /v1/calls", () => {
+  it("creates a session with the voice model's instructions and attaches the sideband", async () => {
+    const ctx = setup();
+    const body = await started(ctx);
+
+    expect(body).toMatchObject({ state: "live", language: "de", conversationId: body.id });
+    expect(body.answer).toBeUndefined();
+    expect(body.limits).toEqual({ maxSeconds: 1800, idleSeconds: 180 });
+    expect(ctx.fake?.created).toHaveLength(1);
+    expect(ctx.fake?.created[0]?.transport).toEqual({ type: "websocket" });
+    expect(ctx.fake?.created[0]?.instructions).toContain("Hermes");
+    expect(ctx.fake?.created[0]?.instructions).toContain("delegierst");
+    expect(ctx.fake?.attached()).toBe(true);
+    // The call is one entry of a new conversation.
+    const entry = await thread(ctx, body.conversationId);
+    expect(entry.memos).toEqual([
+      expect.objectContaining({ id: body.id, kind: "call", state: "notified" }),
+    ]);
+    expect(entry.memos[0]?.summary?.headline).toBe("Anruf läuft");
+  });
+
+  it("hands the phone's offer to the door and returns its answer; English by the device's language", async () => {
+    const ctx = setup();
+    const body = await started(ctx, { offer: "v=0 offer", language: "en-GB" });
+
+    expect(body.answer).toBe("v=0 fake-answer");
+    expect(body.language).toBe("en");
+    expect(ctx.fake?.created[0]?.transport).toEqual({ type: "webrtc", sdp: "v=0 offer" });
+    expect(ctx.fake?.created[0]?.instructions).toContain("You are the voice of Hermes");
+  });
+
+  it("starts with the pins and the last messages of the conversation it continues", async () => {
+    const ctx = setup();
+    ctx.pins.put({
+      key: "today",
+      input: {
+        title: "Heute",
+        from: "script",
+        summary: "Zwei Termine",
+        content: { format: "markdown", content: "# Termine\n- 10:00 Zahnarzt" },
+      },
+    });
+    const post = await call(ctx.app, {
+      method: "POST",
+      path: "/v1/posts",
+      json: { from: "Reports", body: "Die Woche ist da." },
+    });
+    const { conversationId } = (await post.json()) as { conversationId: string };
+    ctx.clock.advance(1000);
+
+    const body = await started(ctx, { ...WEBSOCKET, conversationId });
+
+    expect(body.conversationId).toBe(conversationId);
+    const instructions = ctx.fake?.created[0]?.instructions ?? "";
+    expect(instructions).toContain("### Heute (gerade eben)");
+    expect(instructions).toContain("10:00 Zahnarzt");
+    expect(instructions).toContain("Reports: Die Woche ist da.");
+    // The call joins the conversation as one more entry.
+    const entry = await thread(ctx, conversationId);
+    expect(entry.memos.map((memo) => memo.kind ?? null)).toEqual([null, "call"]);
+  });
+
+  it("is 404 for an unknown conversation and creates nothing", async () => {
+    const ctx = setup();
+    const res = await start(ctx, { ...WEBSOCKET, conversationId: "missing" });
+
+    expect(res.status).toBe(404);
+    expect(ctx.fake?.created).toHaveLength(0);
+  });
+
+  it("allows one call at a time", async () => {
+    const ctx = setup();
+    const first = await started(ctx);
+    const second = await start(ctx);
+
+    expect(second.status).toBe(409);
+    expect(((await second.json()) as { message: string }).message).toContain("already running");
+    expect(ctx.fake?.created).toHaveLength(1);
+    await end(ctx, first.id);
+    expect((await start(ctx)).status).toBe(201);
+  });
+
+  it("refuses a body with both or neither of offer and transport", async () => {
+    const ctx = setup();
+    expect((await start(ctx, { offer: "v=0", ...WEBSOCKET })).status).toBe(400);
+    expect((await start(ctx, {})).status).toBe(400);
+    expect((await start(ctx, { ...WEBSOCKET, extra: 1 })).status).toBe(400);
+    expect(ctx.fake?.created).toHaveLength(0);
+  });
+
+  it("answers 503 without a door, and when the door fails or is busy", async () => {
+    expect((await start(setup({ live: false }))).status).toBe(503);
+    const down = setup({
+      live: fakeLiveDoor({ failCreate: new LiveDoorError("unavailable", "down") }),
+    });
+    expect((await start(down)).status).toBe(503);
+    const busy = setup({ live: fakeLiveDoor({ failCreate: new LiveDoorError("busy", "taken") }) });
+    expect((await start(busy)).status).toBe(409);
+    const refused = setup({
+      live: fakeLiveDoor({ failCreate: new LiveDoorError("rejected", "bad offer") }),
+    });
+    expect((await start(refused, { offer: "x" })).status).toBe(400);
+  });
+
+  it("closes the session and leaves no call behind when the sideband cannot open", async () => {
+    const ctx = setup({
+      live: fakeLiveDoor({ failAttach: new LiveDoorError("sideband", "no sideband") }),
+    });
+    const res = await start(ctx);
+
+    expect(res.status).toBe(503);
+    expect(ctx.fake?.closed).toEqual(["live_fake_1"]);
+    expect(ctx.store.listMemos({ limit: 10 }).memos).toEqual([]);
+    // The server is free for the next call.
+    ctx.live?.created.splice(0);
+    expect(ctx.calls.liveCount()).toBe(0);
+  });
+
+  it("needs a device token", async () => {
+    const ctx = setup();
+    const res = await ctx.app.handle(
+      new Request("http://iris.test/v1/calls", { method: "POST", body: "{}" }),
+    );
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("a delegation", () => {
+  it("becomes one Hermes turn in the call's conversation and its result is returned once", async () => {
+    const ctx = setup();
+    const body = await started(ctx);
+    hear(ctx, "Wie wird das ");
+    hear(ctx, "Wetter morgen?");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the Hermes turn");
+
+    const turn = ctx.hermes.calls()[0];
+    expect(turn).toMatchObject({
+      mode: "call",
+      transcript: "Wie wird das Wetter morgen?",
+      threadId: body.conversationId,
+      openSession: true,
+    });
+    expect(turn?.preface).toContain("## Das Telefongespräch bisher");
+    expect(turn?.preface).toContain("Er: Wie wird das Wetter morgen?");
+
+    ctx.hermes.gates[0]?.release(
+      'Morgen regnet es bis neun.\n\n```iris\n{"kind":"answer","headline":"Wetter"}\n```',
+    );
+    await until(
+      () => contents(commentaries(ctx, "d1")).some((c) => c.includes("regnet")),
+      "the result",
+    );
+    await ctx.runner.idle();
+
+    const results = contents(commentaries(ctx, "d1")).filter((c) => c.includes("regnet"));
+    expect(results).toHaveLength(1);
+    expect(results[0]).toContain("Morgen regnet es bis neun.");
+    // The call's own speech and the turn are one conversation: a push for the turn would say it twice.
+    const entry = await thread(ctx, body.conversationId);
+    expect(entry.messages.map((m) => [m.role, m.content])).toEqual([
+      ["user", "Wie wird das Wetter morgen?"],
+      ["user", "Wie wird das Wetter morgen?"],
+      ["assistant", expect.stringContaining("Morgen regnet es bis neun.")],
+    ]);
+    expect(ctx.pushes.calls).toHaveLength(0);
+  });
+
+  it("forwards Hermes's steps as progress: the first said aloud, the later ones silent", async () => {
+    const ctx = setup({ steps: ["Looking at the calendar", "Reading mail"] });
+    await started(ctx);
+    hear(ctx, "Was steht an?");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the Hermes turn");
+    await until(() => ctx.fake?.sent.length === 2, "two progress lines");
+
+    expect(ctx.fake?.sent).toEqual([
+      {
+        type: "session.commentary.append",
+        delegation_id: "d1",
+        content: "Looking at the calendar",
+      },
+      { type: "session.thinking.append", delegation_id: "d1", content: "Reading mail" },
+    ]);
+  });
+
+  it("stores a fence of the reply as an artifact of the conversation and says so", async () => {
+    const ctx = setup();
+    const body = await started(ctx);
+    hear(ctx, "Wie steht die Fabrik?");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the Hermes turn");
+    ctx.hermes.gates[0]?.release(
+      'Die Fabrik läuft.\n\n```iris-show\n{"type":"stat","items":[{"label":"Offen","value":3}]}\n```',
+    );
+    await until(() => commentaries(ctx, "d1").length === 2, "the result");
+
+    const [, result] = contents(commentaries(ctx, "d1"));
+    expect(result).toContain("Die Fabrik läuft.");
+    expect(result).toContain("im Gespräch");
+    expect(result).not.toContain("iris-show");
+    await ctx.runner.idle();
+    const entry = await thread(ctx, body.conversationId);
+    const turn = entry.memos.find((memo) => memo.kind !== "call");
+    expect(turn?.replyArtifacts).toEqual([expect.objectContaining({ kind: "show" })]);
+  });
+
+  it("queues a second task while one runs, announces it and returns each result once, in order", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    hear(ctx, "Was steht an?");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the first turn");
+    hear(ctx, "Und die Mails?");
+    delegate(ctx, "d2");
+    await until(() => commentaries(ctx, "d2").length === 1, "the announcement");
+
+    expect(contents(commentaries(ctx, "d2"))[0]).toContain("kommt danach dran");
+    expect(ctx.hermes.gates).toHaveLength(1);
+
+    ctx.hermes.gates[0]?.release("Zwei Termine.");
+    await until(() => ctx.hermes.gates.length === 2, "the second turn");
+    expect(ctx.hermes.calls()[1]?.transcript).toBe("Und die Mails?");
+    expect(contents(commentaries(ctx, "d2")).some((c) => c.includes("läuft jetzt"))).toBe(true);
+    ctx.hermes.gates[1]?.release("Keine neuen Mails.");
+    await until(
+      () => contents(commentaries(ctx, "d2")).some((c) => c.includes("Keine neuen Mails")),
+      "the second result",
+    );
+
+    expect(contents(commentaries(ctx, "d1"))).toEqual(["Zwei Termine."]);
+    expect(
+      contents(commentaries(ctx, "d2")).filter((c) => c.includes("Keine neuen Mails")),
+    ).toHaveLength(1);
+  });
+
+  it("asks the caller to repeat a task that never reached the server", async () => {
+    const ctx = setup();
+    await started(ctx);
+    delegate(ctx, "d1");
+    await until(() => commentaries(ctx, "d1").length === 1, "the answer");
+
+    expect(contents(commentaries(ctx, "d1"))[0]).toContain("noch einmal");
+    expect(ctx.hermes.gates).toHaveLength(0);
+  });
+
+  it("tells the voice model when Hermes fails", async () => {
+    const ctx = setup();
+    await started(ctx);
+    hear(ctx, "Mach etwas.");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the turn");
+    ctx.hermes.gates[0]?.fail(new Error("hermes down"));
+    await until(() => commentaries(ctx, "d1").length === 2, "the failure");
+
+    expect(contents(commentaries(ctx, "d1")).at(-1)).toContain("nicht erledigen");
+  });
+
+  it("ignores a delegation that is not the client's", async () => {
+    const ctx = setup();
+    await started(ctx);
+    hear(ctx, "Frage");
+    ctx.fake?.emit({
+      type: "session.delegation.created",
+      delegation: { id: "d1", type: "delegation", target: "responses" },
+    });
+    await Bun.sleep(20);
+
+    expect(ctx.hermes.gates).toHaveLength(0);
+    expect(ctx.fake?.sent).toEqual([]);
+  });
+});
+
+describe("the call's speech", () => {
+  it("is stored as messages of the conversation, owner and voice, in order", async () => {
+    const ctx = setup();
+    const body = await started(ctx);
+    ctx.clock.advance(1000);
+    hear(ctx, "Hallo ");
+    hear(ctx, "Hermes.");
+    speak(ctx, "Hallo, ");
+    speak(ctx, "wie kann ich helfen?");
+    ctx.clock.advance(1000);
+    hear(ctx, "Danke, nichts.");
+    await end(ctx, body.id);
+
+    expect((await detail(ctx, body.id)).messages).toEqual([
+      expect.objectContaining({ role: "owner", content: "Hallo Hermes." }),
+      expect.objectContaining({ role: "voice", content: "Hallo, wie kann ich helfen?" }),
+      expect.objectContaining({ role: "owner", content: "Danke, nichts." }),
+    ]);
+    // Afterwards it reads as a chat: the owner as user, the voice as assistant.
+    expect(
+      (await thread(ctx, body.conversationId)).messages.map((m) => [m.role, m.memoId]),
+    ).toEqual([
+      ["user", body.id],
+      ["assistant", body.id],
+      ["user", body.id],
+    ]);
+  });
+
+  it("is stored once the speaker pauses, while the call goes on", async () => {
+    const ctx = setup({ flushMs: 10 });
+    const body = await started(ctx);
+    hear(ctx, "Hallo ");
+    hear(ctx, "Hermes.");
+    await until(() => ctx.calls.get(body.id).messages.length === 1, "the pause");
+
+    expect(ctx.calls.get(body.id).messages).toEqual([
+      expect.objectContaining({ role: "owner", content: "Hallo Hermes." }),
+    ]);
+    expect(ctx.calls.get(body.id).call.state).toBe("live");
+  });
+
+  it("is placed among the turns of the conversation by time", async () => {
+    const ctx = setup({ steps: [] });
+    const body = await started(ctx);
+    hear(ctx, "Erste Frage");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the turn");
+    ctx.clock.advance(1000);
+    ctx.hermes.gates[0]?.release("Erste Antwort.");
+    await until(() => commentaries(ctx, "d1").length === 1, "the result");
+    ctx.clock.advance(1000);
+    speak(ctx, "Das war die Antwort.");
+    await end(ctx, body.id);
+
+    expect((await thread(ctx, body.conversationId)).messages.map((m) => m.content)).toEqual([
+      "Erste Frage",
+      "Erste Frage",
+      "Erste Antwort.",
+      "Das war die Antwort.",
+    ]);
+  });
+});
+
+describe("the end of a call", () => {
+  it("is the caller's hang-up: the door closes, the entry says how long, repeating changes nothing", async () => {
+    const ctx = setup({ live: fakeLiveDoor({ echo: false, closeSeconds: 135 }) });
+    const body = await started(ctx);
+    const events: unknown[] = [];
+    ctx.calls.subscribe((event) => events.push(event));
+
+    const first = await end(ctx, body.id);
+    const again = await end(ctx, body.id);
+
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({
+      id: body.id,
+      state: "ended",
+      reason: "client",
+      seconds: 135,
+    });
+    expect(((await again.json()) as CallBody).endedAt).not.toBeNull();
+    expect(ctx.fake?.closed).toEqual(["live_fake_1"]);
+    const entry = await thread(ctx, body.conversationId);
+    expect(entry.memos[0]?.summary?.headline).toBe("Anruf, 2:15 Min.");
+    expect(events).toEqual([{ id: body.id, state: "ended", reason: "client", activity: null }]);
+    expect(ctx.calls.liveCount()).toBe(0);
+    expect((await end(ctx, "missing")).status).toBe(404);
+  });
+
+  it.each([
+    ["max_duration", "max_duration"],
+    ["idle", "idle"],
+    ["provider", "provider"],
+    ["something-new", "error"],
+  ])("follows the door's cap: %s ends the call as %s", async (doorReason, reason) => {
+    const ctx = setup();
+    const body = await started(ctx);
+    ctx.fake?.emit({
+      type: "session.closed",
+      usage: { seconds: 1800 },
+      agw: { reason: doorReason },
+    });
+    await until(() => ctx.calls.liveCount() === 0, "the end");
+
+    expect((await detail(ctx, body.id)).call).toMatchObject({ state: "ended", reason });
+    expect(ctx.fake?.closed).toEqual(["live_fake_1"]);
+  });
+
+  it("is the loss of the sideband, with the length of the clock when the door has none", async () => {
+    const ctx = setup();
+    const body = await started(ctx);
+    ctx.clock.advance(90_000);
+    ctx.fake?.dropSideband();
+    await until(() => ctx.calls.liveCount() === 0, "the end");
+
+    expect((await detail(ctx, body.id)).call).toMatchObject({
+      state: "ended",
+      reason: "sideband_lost",
+      seconds: 90,
+    });
+  });
+
+  it("lets a Hermes turn still running finish: its reply lands in the conversation with a push", async () => {
+    const ctx = setup();
+    const body = await started(ctx);
+    hear(ctx, "Was steht an?");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the turn");
+
+    await end(ctx, body.id);
+    ctx.hermes.gates[0]?.release("Zwei Termine.");
+    await ctx.runner.idle();
+
+    // Nothing is said to the voice model once the call is over, and the reply is announced like any turn.
+    expect(contents(commentaries(ctx, "d1"))).toEqual(["Looking at the calendar"]);
+    const entry = await thread(ctx, body.conversationId);
+    expect(entry.messages.at(-1)).toMatchObject({ role: "assistant", content: "Zwei Termine." });
+    expect(ctx.pushes.calls).toHaveLength(1);
+  });
+
+  it("drops a task that was still queued at the hang-up", async () => {
+    const ctx = setup({ steps: [] });
+    const body = await started(ctx);
+    hear(ctx, "Erstens");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the turn");
+    hear(ctx, "Zweitens");
+    delegate(ctx, "d2");
+    await until(() => commentaries(ctx, "d2").length === 1, "the announcement");
+    await end(ctx, body.id);
+    ctx.hermes.gates[0]?.release("Eins.");
+    await ctx.runner.idle();
+    await ctx.calls.idle();
+
+    expect(ctx.hermes.gates).toHaveLength(1);
+  });
+
+  it("ends the live call when the server drains and closes one an earlier process left", async () => {
+    const ctx = setup();
+    const body = await started(ctx);
+    await ctx.calls.stop();
+    expect((await detail(ctx, body.id)).call.reason).toBe("shutdown");
+
+    // A crash left a call live in the record.
+    const stale = ctx.store.getMemo(body.id);
+    expect(stale).not.toBeNull();
+    ctx.db
+      .query("UPDATE calls SET state = 'live', reason = NULL, seconds = NULL WHERE memo_id = ?")
+      .run(body.id);
+    await ctx.calls.recover();
+    expect((await detail(ctx, body.id)).call).toMatchObject({ state: "ended", reason: "shutdown" });
+  });
+});
+
+describe("a purged conversation", () => {
+  it("takes the call's rows with it", async () => {
+    const ctx = setup();
+    const body = await started(ctx);
+    hear(ctx, "Hallo");
+    await end(ctx, body.id);
+    ctx.store.markDeleted({ id: body.id, at: ctx.clock.now().toISOString() });
+    expect(ctx.store.purge(body.id)).toBe(true);
+
+    const rows = (table: string) =>
+      ctx.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}`).get()?.n;
+    expect([rows("calls"), rows("call_messages"), rows("call_tasks")]).toEqual([0, 0, 0]);
+    expect((await call(ctx.app, { path: `/v1/calls/${body.id}` })).status).toBe(404);
+  });
+});
+
+describe("GET /v1/calls/:id", () => {
+  it("is 404 for an unknown call", async () => {
+    const ctx = setup();
+    expect((await call(ctx.app, { path: "/v1/calls/missing" })).status).toBe(404);
+  });
+});
+
+describe("GET /v1/events", () => {
+  it("carries call.updated for a call, its progress line and its end", async () => {
+    const ctx = setup();
+    const res = await call(ctx.app, { path: "/v1/events" });
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    const pump = (async () => {
+      for (;;) {
+        const part = await reader.read();
+        if (part.done) return;
+        text += decoder.decode(part.value);
+      }
+    })();
+
+    const body = await started(ctx);
+    hear(ctx, "Was steht an?");
+    delegate(ctx, "d1");
+    await until(() => text.includes("Looking at the calendar"), "the progress line");
+    await end(ctx, body.id);
+    await until(() => text.includes('"state":"ended"'), "the end");
+    await reader.cancel();
+    await pump;
+
+    const updates = [...text.matchAll(/event: call\.updated\ndata: (.+)\n/g)].map((m) =>
+      JSON.parse(m[1] ?? "{}"),
+    );
+    expect(updates[0]).toEqual({ id: body.id, state: "live", reason: null, activity: null });
+    expect(updates).toContainEqual({
+      id: body.id,
+      state: "live",
+      reason: null,
+      activity: "Looking at the calendar",
+    });
+    expect(updates.at(-1)).toEqual({
+      id: body.id,
+      state: "ended",
+      reason: "client",
+      activity: null,
+    });
+  });
+});

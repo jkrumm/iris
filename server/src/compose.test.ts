@@ -169,6 +169,7 @@ describe("compose", () => {
       "device-tokens",
       "transcribe",
       "act",
+      "calls",
       "summarize",
       "speech",
       "factory",
@@ -191,6 +192,7 @@ describe("compose", () => {
       "factory",
       "imageNormalizer",
       "imageStore",
+      "live",
       "speaker",
       "speechCache",
       "summarizer",
@@ -212,27 +214,34 @@ describe("compose", () => {
       FACTORY_READ_TOKEN: "factory-read",
       FACTORY_CONSOLE_URL: "https://console.example.com",
     });
-    const { transcriber, destination, summarizer, speaker, factory } = composed.ports;
-    for (const port of [transcriber, destination, summarizer, speaker, factory]) {
+    const { transcriber, destination, summarizer, speaker, factory, live } = composed.ports;
+    for (const port of [transcriber, destination, summarizer, speaker, factory, live]) {
       expect(port).toBeDefined();
     }
     expect(composed.degraded).toEqual([]);
     expect(composed.notifierKind).toBe("log");
   });
 
-  it("the audio door needs both its URL and its token, else transcribe and speech are degraded", () => {
+  it("the audio door needs both its URL and its token, else transcribe, speech and calls are degraded", () => {
     const url = "http://127.0.0.1:1/v1";
     for (const env of [{ AUDIO_DOOR_URL: url }, { AUDIO_DOOR_TOKEN: "t" }]) {
       const { ports, degraded } = build(env).composed;
-      expect([ports.transcriber, ports.speaker]).toEqual([undefined, undefined]);
+      expect([ports.transcriber, ports.speaker, ports.live]).toEqual([
+        undefined,
+        undefined,
+        undefined,
+      ]);
       expect(degraded).toContain("transcribe");
       expect(degraded).toContain("speech");
+      expect(degraded).toContain("calls");
     }
     const both = build({ AUDIO_DOOR_URL: url, AUDIO_DOOR_TOKEN: "t" }).composed;
     expect(both.ports.transcriber).toBeDefined();
     expect(both.ports.speaker).toBeDefined();
+    expect(both.ports.live).toBeDefined();
     expect(both.degraded).not.toContain("transcribe");
     expect(both.degraded).not.toContain("speech");
+    expect(both.degraded).not.toContain("calls");
   });
 
   it("the agent-workflows host needs both its URL and its secret, else summarize is degraded", () => {

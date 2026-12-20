@@ -36,6 +36,9 @@ export interface Delivery {
   meta?: DeliveryMeta;
 }
 
+/** How a turn reached Iris: the owner's pick on a memo, or `call` for a task the voice model of a live call handed over. */
+export type DeliveryMode = MemoMode | "call";
+
 /** The one place a memo goes: Hermes decides what it is and acts. */
 export interface Destination {
   /**
@@ -53,7 +56,7 @@ export interface Destination {
   deliver(params: {
     memoId: string;
     transcript: string;
-    mode: MemoMode;
+    mode: DeliveryMode;
     threadId?: string;
     model?: PresetRequest;
     switchModel?: boolean;

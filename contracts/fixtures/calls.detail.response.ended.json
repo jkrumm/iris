@@ -1,0 +1,29 @@
+{
+  "call": {
+    "id": "7f3a1c2e-5b8d-4e61-9a0f-2c4d6e8a1b3c",
+    "conversationId": "0b9e4d7a-3c15-4f28-8d6b-1a2f3e4d5c6b",
+    "state": "ended",
+    "language": "de",
+    "startedAt": "2026-12-19T21:04:11.000Z",
+    "endedAt": "2026-12-19T21:06:26.000Z",
+    "seconds": 135,
+    "reason": "client"
+  },
+  "messages": [
+    {
+      "role": "owner",
+      "content": "Wie sieht mein Tag aus?",
+      "createdAt": "2026-12-19T21:04:20.000Z"
+    },
+    {
+      "role": "voice",
+      "content": "Einen Moment, ich frage nach.",
+      "createdAt": "2026-12-19T21:04:24.000Z"
+    },
+    {
+      "role": "voice",
+      "content": "Du hast heute zwei Termine, die Übersicht steht im Gespräch.",
+      "createdAt": "2026-12-19T21:04:39.000Z"
+    }
+  ]
+}

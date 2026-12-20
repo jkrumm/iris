@@ -8,6 +8,15 @@ import type { ImageNormalizer, ImageStore, ImageType, StoredImage } from "./imag
 import type { DiagramRenderer, RenderedDiagram } from "./diagram.js";
 import type { Delivery, DeliveryMeta, Destination } from "./destination.js";
 import type { FactoryArtifacts, FactoryDocument } from "./factory-artifacts.js";
+import {
+  LiveDoorError,
+  type LiveClosed,
+  type LiveDoor,
+  type LiveEvent,
+  type LiveSession,
+  type LiveTransport,
+  type SidebandHandlers,
+} from "./live.js";
 import type { Notifier } from "./notifier.js";
 import type { Speaker, Speech, SpeechCache } from "./speaker.js";
 import type { Summarization, Summarizer } from "./summarizer.js";
@@ -456,4 +465,103 @@ export function fakeFactoryArtifacts(
     },
     consoleUrl: (id) => `https://console.example/artifacts/${id}`,
   };
+}
+
+/** What the fake live door's scripted call says (`make e2e`): the owner asks one question and the voice model delegates it. */
+export const FAKE_CALL_QUESTION = "Wie ist der Stand der Fabrik?";
+export const FAKE_CALL_SCRIPT: readonly LiveEvent[] = [
+  { type: "session.input_transcript.delta", delta: FAKE_CALL_QUESTION, start_ms: 0, end_ms: 1800 },
+  {
+    type: "session.delegation.created",
+    delegation: { id: "deleg_fake_1", type: "delegation", target: "client" },
+    offset_ms: 1900,
+  },
+];
+
+export interface FakeLiveDoor extends LiveDoor {
+  /** The sessions created, in order. */
+  created: { transport: LiveTransport; instructions: string }[];
+  /** What the server sent over the sideband, in order. */
+  sent: LiveEvent[];
+  /** The ids closed through `close`. */
+  closed: string[];
+  /** The provider says `event` on the attached sideband (nothing when none is attached). */
+  emit(event: LiveEvent): void;
+  /** The sideband goes away without the server asking. */
+  dropSideband(): void;
+  attached(): boolean;
+}
+
+/**
+ * Stands for the audio door's live routes: a session is `live_fake_<n>`; `script` is what the provider says once the sideband is
+ * attached (`gapMs` apart); like the door's loopback, commentary the server sends comes back as the model's speech. `closeSeconds` is the
+ * length the door reports on close. `failCreate` and `failAttach` make that call throw.
+ */
+export function fakeLiveDoor(
+  options: {
+    script?: readonly LiveEvent[];
+    gapMs?: number;
+    echo?: boolean;
+    closeSeconds?: number | null;
+    failCreate?: LiveDoorError;
+    failAttach?: LiveDoorError;
+  } = {},
+): FakeLiveDoor {
+  const { script = [], gapMs = 5, echo = true } = options;
+  let sessions = 0;
+  let handlers: SidebandHandlers | null = null;
+  const door: FakeLiveDoor = {
+    created: [],
+    sent: [],
+    closed: [],
+    async create(params) {
+      if (options.failCreate) throw options.failCreate;
+      door.created.push(params);
+      sessions += 1;
+      return {
+        id: `live_fake_${sessions}`,
+        answer: params.transport.type === "webrtc" ? "v=0 fake-answer" : null,
+        maxSeconds: 1800,
+        idleSeconds: 180,
+        attachPath: null,
+        runId: `run_fake_${sessions}`,
+      } satisfies LiveSession;
+    },
+    async attach(_session, given) {
+      if (options.failAttach) throw options.failAttach;
+      handlers = given;
+      const timers = script.map((event, i) => setTimeout(() => door.emit(event), gapMs * (i + 1)));
+      return {
+        send(event) {
+          door.sent.push(event);
+          if (echo && event.type === "session.commentary.append") {
+            const delta = typeof event["content"] === "string" ? event["content"] : "";
+            setTimeout(() => door.emit({ type: "session.output_transcript.delta", delta }), 0);
+          }
+        },
+        close() {
+          for (const timer of timers) clearTimeout(timer);
+          handlers = null;
+        },
+      };
+    },
+    async close(id) {
+      door.closed.push(id);
+      return {
+        reason: "client",
+        seconds: options.closeSeconds ?? null,
+        costUsd: null,
+      } satisfies LiveClosed;
+    },
+    emit(event) {
+      handlers?.onEvent(event);
+    },
+    dropSideband() {
+      const lost = handlers;
+      handlers = null;
+      lost?.onClose();
+    },
+    attached: () => handlers !== null,
+  };
+  return door;
 }

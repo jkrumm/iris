@@ -1,0 +1,14 @@
+{
+  "id": "7f3a1c2e-5b8d-4e61-9a0f-2c4d6e8a1b3c",
+  "conversationId": "7f3a1c2e-5b8d-4e61-9a0f-2c4d6e8a1b3c",
+  "state": "live",
+  "language": "en",
+  "startedAt": "2026-12-19T21:04:11.000Z",
+  "endedAt": null,
+  "seconds": null,
+  "reason": null,
+  "limits": {
+    "maxSeconds": 1800,
+    "idleSeconds": 180
+  }
+}

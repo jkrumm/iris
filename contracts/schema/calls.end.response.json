@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "conversationId": {
+      "type": "string"
+    },
+    "endedAt": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "id": {
+      "type": "string"
+    },
+    "language": {
+      "enum": [
+        "de",
+        "en"
+      ],
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "client",
+            "max_duration",
+            "idle",
+            "provider",
+            "sideband_lost",
+            "shutdown",
+            "error"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "seconds": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "startedAt": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "live",
+        "ended"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "conversationId",
+    "state",
+    "language",
+    "startedAt",
+    "endedAt",
+    "seconds",
+    "reason"
+  ],
+  "title": "calls.end.response",
+  "type": "object"
+}

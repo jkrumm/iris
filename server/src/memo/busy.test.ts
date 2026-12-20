@@ -45,6 +45,16 @@ describe("/health inflight counts a take in progress", () => {
     expect(await inflight()).toBe(0);
   });
 
+  it("counts a live call, so a restart waits for it", () => {
+    const { store, clock } = setup();
+    let live = 1;
+    const busy = createBusyCount({ stepsRunning: () => 1, store, clock, calls: () => live });
+
+    expect(busy()).toBe(2);
+    live = 0;
+    expect(busy()).toBe(1);
+  });
+
   it("adds the memos with a step running", async () => {
     const { store, clock } = setup();
     const busy = createBusyCount({ stepsRunning: () => 2, store, clock });

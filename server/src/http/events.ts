@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import type { AskService } from "../ask/service.js";
+import type { CallService } from "../call/service.js";
 import type { PinService } from "../pin/service.js";
 import type { PostService } from "../post/service.js";
 import { isResultReady } from "../memo/memo.js";
@@ -7,7 +8,7 @@ import type { ReplyProgress } from "../memo/progress.js";
 import type { MemoService } from "../memo/service.js";
 import { log } from "../telemetry/log.js";
 import type { deviceAuth } from "./auth.js";
-import { activityJson, deltaJson, eventJson } from "./serialize.js";
+import { activityJson, callEventJson, deltaJson, eventJson } from "./serialize.js";
 
 const DEFAULT_KEEPALIVE_MS = 15_000;
 
@@ -18,7 +19,8 @@ const noop = (_reason?: string) => {};
  * state is result-ready, plus a keepalive comment. While `act` runs, the progress bus adds `memo.delta`
  * (the reply text so far, in coalesced pieces with `attempt` and `seq`) and `memo.activity` (a tool Hermes started). `ask.updated`
  * `{id, state}` says an ask was created, closed or got an outcome; `pin.updated` `{key}` that a pin was created, replaced or deleted.
- * `thread.updated` `{id, unread}` says a post landed in a conversation or its read mark moved.
+ * `thread.updated` `{id, unread}` says a post landed in a conversation or its read mark moved. `call.updated` `{id, state, reason, activity}` says a
+ * live call started, said something, got a progress line from Hermes (`activity`) or ended.
  * There is no replay: a reconnecting client refetches the list (and a memo's `partialReply`). Unsubscribe and timer cleanup run exactly
  * once, whether the client cancels the stream or the request aborts.
  *
@@ -33,6 +35,7 @@ export function eventRoutes(params: {
   asks?: AskService | undefined;
   pins?: PinService | undefined;
   posts?: PostService | undefined;
+  calls?: CallService | undefined;
   keepaliveMs?: number | undefined;
   /** Aborted when the server drains: every open stream ends and the client reconnects. */
   closing?: AbortSignal | undefined;
@@ -44,6 +47,7 @@ export function eventRoutes(params: {
     asks,
     pins,
     posts,
+    calls,
     closing,
     keepaliveMs = DEFAULT_KEEPALIVE_MS,
   } = params;
@@ -96,6 +100,9 @@ export function eventRoutes(params: {
         const unsubscribePosts = posts?.subscribe(({ threadId, unread }) => {
           send(`event: thread.updated\ndata: ${JSON.stringify({ id: threadId, unread })}\n\n`);
         });
+        const unsubscribeCalls = calls?.subscribe((event) => {
+          send(`event: call.updated\ndata: ${JSON.stringify(callEventJson(event))}\n\n`);
+        });
         const timer = setInterval(() => send(": keepalive\n\n"), keepaliveMs);
         const onAbort = () => cleanup("abort");
         const onClosing = () => cleanup("shutdown");
@@ -109,6 +116,7 @@ export function eventRoutes(params: {
           unsubscribeAsks?.();
           unsubscribePins?.();
           unsubscribePosts?.();
+          unsubscribeCalls?.();
           clearInterval(timer);
           request.signal.removeEventListener("abort", onAbort);
           closing?.removeEventListener("abort", onClosing);

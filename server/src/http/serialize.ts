@@ -1,4 +1,6 @@
 import type { Ask } from "../ask/ask.js";
+import type { CallEvent, StartedCall } from "../call/service.js";
+import type { CallMessage, CallRecord } from "../call/store.js";
 import { kindOf, type PinView } from "../pin/pin.js";
 import type { MemoEvent } from "../memo/events.js";
 import {
@@ -235,4 +237,46 @@ export const topicJson = (topic: TopicView) => ({
   order: topic.order,
   count: topic.count,
   lastActivityAt: topic.lastActivityAt,
+});
+
+export const callJson = (call: CallRecord) => ({
+  id: call.id,
+  conversationId: call.conversationId,
+  state: call.state,
+  language: call.language,
+  startedAt: call.startedAt,
+  endedAt: call.endedAt,
+  seconds: call.seconds === null ? null : Math.round(call.seconds),
+  reason: call.reason,
+});
+
+export const startedCallJson = ({ record, answer, limits }: StartedCall) => ({
+  ...callJson(record),
+  ...(answer !== null && { answer }),
+  limits: {
+    maxSeconds: Math.round(limits.maxSeconds),
+    idleSeconds: Math.round(limits.idleSeconds),
+  },
+});
+
+export const callDetailJson = ({
+  call,
+  messages,
+}: {
+  call: CallRecord;
+  messages: CallMessage[];
+}) => ({
+  call: callJson(call),
+  messages: messages.map((message) => ({
+    role: message.role,
+    content: message.content,
+    createdAt: message.createdAt,
+  })),
+});
+
+export const callEventJson = (event: CallEvent) => ({
+  id: event.id,
+  state: event.state,
+  reason: event.reason,
+  activity: event.activity,
 });

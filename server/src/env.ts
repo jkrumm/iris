@@ -40,6 +40,8 @@ export const Env = z.object({
   // required for `transcribe` and `speech` to register.
   AUDIO_DOOR_URL: z.preprocess(emptyToUndefined, bearerUrl("AUDIO_DOOR_URL").optional()),
   AUDIO_DOOR_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+  // Smoke runs only: the door replays recorded live events instead of calling the provider (`x-agw-live-loopback`), so a call costs nothing.
+  AUDIO_DOOR_LIVE_LOOPBACK: z.preprocess(emptyToUndefined, z.stringbool().default(false)),
   // The agent-workflows host (`triage`, the summarize step): `http://127.0.0.1:7791` on the mini, and its bearer
   // (`op://mini/agent-workflows/API_SECRET`). Both are required for it to register.
   AGW_URL: z.preprocess(emptyToUndefined, bearerUrl("AGW_URL").optional()),

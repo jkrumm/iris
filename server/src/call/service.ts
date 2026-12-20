@@ -1,0 +1,655 @@
+import { configured, MemoError } from "../memo/errors.js";
+import type { MemoService } from "../memo/service.js";
+import type { MemoState } from "../memo/memo.js";
+import type { ReplyProgress } from "../memo/progress.js";
+import type { MemoStore } from "../memo/store.js";
+import type { PinService } from "../pin/service.js";
+import type { Clock } from "../ports/clock.js";
+import {
+  LiveDoorError,
+  type LiveDoor,
+  type LiveEvent,
+  type LiveSession,
+  type LiveTransport,
+  type Sideband,
+} from "../ports/live.js";
+import { log } from "../telemetry/log.js";
+import {
+  callHeadline,
+  failedCommentary,
+  languageOf,
+  messagesContext,
+  pinsContext,
+  queuedCommentary,
+  reasonOf,
+  resultCommentary,
+  sessionInstructions,
+  startedCommentary,
+  taskPreface,
+  taskText,
+  unclearCommentary,
+  type CallLanguage,
+  type CallReason,
+} from "./call.js";
+import type { CallMessage, CallRecord, CallStore } from "./store.js";
+
+/** The frame a client sees on `GET /events`: the call's state and, while Hermes works, the line of what it is doing. */
+export interface CallEvent {
+  id: string;
+  state: "live" | "ended";
+  reason: CallReason | null;
+  /** What Hermes is doing now, in plain words; null when nothing runs. */
+  activity: string | null;
+}
+export type CallListener = (event: CallEvent) => void;
+
+export interface StartedCall {
+  record: CallRecord;
+  /** The SDP answer of a WebRTC call; null for a websocket one. */
+  answer: string | null;
+  limits: { maxSeconds: number; idleSeconds: number };
+}
+
+/** What the `act` step needs of a call's Hermes turn: the exchanges in front of it, and whether the call is still on (the voice reads the result then, so no push). */
+export interface CallTurns {
+  taskOf(memoId: string): { preface: string | null; live: boolean } | null;
+}
+
+export interface CallService {
+  /** Starts a call: a live session at the door, its sideband attached for the call's life. One call at a time. */
+  start(params: {
+    device: string;
+    /** The phone's SDP offer (WebRTC). */
+    offer?: string | undefined;
+    /** A session with no media path, for runs without a phone (`make e2e`, the smoke). */
+    websocket?: boolean | undefined;
+    /** Continues this conversation (404 when unknown). */
+    conversationId?: string | undefined;
+    /** The device's language; English when it says so, else German. */
+    language?: string | undefined;
+  }): Promise<StartedCall>;
+  /** Ends a call; repeatable (the stored record again). 404 for an unknown call. */
+  end(id: string): Promise<CallRecord>;
+  get(id: string): { call: CallRecord; messages: CallMessage[] };
+  /** 1 while a call is on or starting: what /health counts as busy, so a restart waits. */
+  liveCount(): number;
+  readonly turns: CallTurns;
+  subscribe(listener: CallListener): () => void;
+  /** Closes the calls an earlier process left live (boot). */
+  recover(): Promise<void>;
+  /** Drain: ends the live call so no new turn starts. */
+  stop(): Promise<void>;
+  /** Resolves once the call's endings and task loops are over. */
+  idle(): Promise<void>;
+}
+
+/** The states in which a memo's reply is stored: the voice does not wait for summarize or notify. */
+const REPLIED: ReadonlySet<MemoState> = new Set(["acted", "summarized", "notified"]);
+const DEFAULT_SETTLE_MS = 800;
+const DEFAULT_PROGRESS_GAP_MS = 3_000;
+const DEFAULT_FLUSH_MS = 1_500;
+
+interface Task {
+  delegationId: string | null;
+  text: string;
+  /** The task waited behind another and was announced. */
+  queued: boolean;
+  /** The voice model was already told something (said aloud) about this task's progress. */
+  spoke: boolean;
+}
+
+interface Active {
+  record: CallRecord;
+  language: CallLanguage;
+  sessionId: string;
+  sideband: Sideband | null;
+  /** Events that arrived before the call row was stored. */
+  backlog: LiveEvent[] | null;
+  /** The speaker of the run being collected, and what that speaker has said since the other spoke. */
+  side: "owner" | "voice" | null;
+  run: string;
+  /** What the caller said since a delegation last took it: the next task's text. */
+  heard: string;
+  /** Stores the run after a pause in the speech. */
+  flushTimer: ReturnType<typeof setTimeout> | undefined;
+  queue: Task[];
+  running: boolean;
+  activity: string | null;
+  lastProgressAt: number;
+  lastProgress: string;
+  timers: Set<ReturnType<typeof setTimeout>>;
+  ending: Promise<CallRecord> | null;
+  /** Resolves when the call starts ending: a task waiting for Hermes stops waiting. */
+  over: Promise<"ended">;
+  markOver: () => void;
+  work: Set<Promise<unknown>>;
+}
+
+const mapDoorError = (err: unknown): never => {
+  if (!(err instanceof LiveDoorError)) throw err;
+  switch (err.kind) {
+    case "busy":
+      throw new MemoError("conflict", "the audio door already holds a live session");
+    case "rejected":
+      throw new MemoError("bad_request", "the audio door refused the call");
+    default:
+      throw new MemoError("unavailable", "the audio door could not open the call");
+  }
+};
+
+export function createCallService(deps: {
+  store: CallStore;
+  /** Absent: starting a call is 503 `unavailable`. */
+  door: LiveDoor | undefined;
+  memos: Pick<MemoService, "createTextMemo" | "getThread" | "subscribe">;
+  memoStore: Pick<MemoStore, "getMemo">;
+  /** Absent: a call starts without the pins. */
+  pins?: Pick<PinService, "list"> | undefined;
+  /** Absent: Hermes's tool steps are not forwarded. */
+  progress?: Pick<ReplyProgress, "subscribe"> | undefined;
+  clock: Clock;
+  newId?: () => string;
+  /** How long after a delegation the caller's transcript is read, since it can lag the event; tests set 0. */
+  settleMs?: number;
+  /** The least time between two progress lines to the voice model. */
+  progressGapMs?: number;
+  /** A speaker's run is stored as a message once it has been quiet this long, so the conversation shows it while the call goes on. */
+  flushMs?: number;
+}): CallService {
+  const { store, door, memos, memoStore, pins, progress, clock } = deps;
+  const newId = deps.newId ?? (() => crypto.randomUUID());
+  const settleMs = deps.settleMs ?? DEFAULT_SETTLE_MS;
+  const progressGapMs = deps.progressGapMs ?? DEFAULT_PROGRESS_GAP_MS;
+  const flushMs = deps.flushMs ?? DEFAULT_FLUSH_MS;
+  const listeners = new Set<CallListener>();
+  let active: Active | undefined;
+  let starting = false;
+  const lingering = new Set<Promise<unknown>>();
+
+  /** Asks the door to close a session nobody holds a record of; a failure is the door's caps' to settle. */
+  const closeQuietly = (sessionId: string) => {
+    void door?.close(sessionId).catch((err: unknown) => {
+      log("call.door_close_failed", { error: String(err) });
+    });
+  };
+
+  const now = () => clock.now();
+  const iso = () => now().toISOString();
+
+  const publish = (event: CallEvent) => {
+    for (const listener of Array.from(listeners)) {
+      try {
+        listener(event);
+      } catch (err) {
+        log("call.listener_error", { call_id: event.id, error: String(err) });
+      }
+    }
+  };
+  const announce = (call: Active, ended?: CallRecord) =>
+    publish({
+      id: call.record.id,
+      state: ended ? "ended" : "live",
+      reason: ended?.reason ?? null,
+      activity: ended ? null : call.activity,
+    });
+
+  const send = (call: Active, event: LiveEvent) => {
+    try {
+      call.sideband?.send(event);
+    } catch (err) {
+      log("call.send_failed", { call_id: call.record.id, type: event.type, error: String(err) });
+    }
+  };
+  const say = (call: Active, delegationId: string | null, content: string) =>
+    send(call, { type: "session.commentary.append", delegation_id: delegationId, content });
+  const think = (call: Active, delegationId: string | null, content: string) =>
+    send(call, { type: "session.thinking.append", delegation_id: delegationId, content });
+
+  const track = (call: Active, work: Promise<unknown>) => {
+    const settled = work.catch((err: unknown) =>
+      log("call.work_failed", { call_id: call.record.id, error: String(err) }),
+    );
+    call.work.add(settled);
+    lingering.add(settled);
+    void settled.finally(() => {
+      call.work.delete(settled);
+      lingering.delete(settled);
+    });
+  };
+
+  // ── What the call hears ────────────────────────────────────────────────────
+
+  /** Stores the run being collected as one message of the call's own speech. */
+  const flushRun = (call: Active) => {
+    const content = call.run.replace(/\s+/g, " ").trim();
+    call.run = "";
+    if (content === "" || call.side === null) return;
+    store.addMessage({ callId: call.record.id, role: call.side, content, at: iso() });
+    announce(call);
+  };
+
+  const hear = (call: Active, side: "owner" | "voice", delta: unknown) => {
+    if (typeof delta !== "string" || delta === "") return;
+    if (call.side !== side) {
+      flushRun(call);
+      call.side = side;
+    }
+    call.run += delta;
+    if (side === "owner") call.heard += delta;
+    clearTimeout(call.flushTimer);
+    call.flushTimer = setTimeout(() => flushRun(call), flushMs);
+    call.timers.add(call.flushTimer);
+  };
+
+  // ── A task: one Hermes turn in the call's conversation ─────────────────────
+
+  /** Resolves `ok` once the memo's reply is stored, `failed` when its pipeline failed; relays the turn's tool steps meanwhile. */
+  const awaitReply = (call: Active, memoId: string, task: Task) => {
+    let settle: (outcome: "ok" | "failed") => void = () => undefined;
+    const done = new Promise<"ok" | "failed">((resolve) => {
+      settle = resolve;
+    });
+    const check = () => {
+      const memo = memoStore.getMemo(memoId);
+      if (!memo) return;
+      if (memo.state === "failed") settle("failed");
+      else if (REPLIED.has(memo.state) && memo.replyText !== null) settle("ok");
+    };
+    const offMemo = memos.subscribe((event) => {
+      if (event.id === memoId) check();
+    });
+    const offProgress = progress?.subscribe((event) => {
+      if (event.type === "activity" && event.id === memoId && event.state === "started") {
+        relay(call, task, event.title);
+      }
+    });
+    return {
+      done,
+      check,
+      stop: () => {
+        offMemo();
+        offProgress?.();
+      },
+    };
+  };
+
+  /** What Hermes is doing, in plain words: the first line of a task is said, later ones only inform; at most one every `progressGapMs`. */
+  const relay = (call: Active, task: Task, title: string) => {
+    call.activity = title;
+    announce(call);
+    const at = now().getTime();
+    if (
+      title === call.lastProgress ||
+      (call.lastProgressAt !== 0 && at - call.lastProgressAt < progressGapMs)
+    ) {
+      return;
+    }
+    call.lastProgressAt = at;
+    call.lastProgress = title;
+    if (task.spoke) think(call, task.delegationId, title);
+    else say(call, task.delegationId, title);
+    task.spoke = true;
+  };
+
+  const runTask = async (call: Active, task: Task) => {
+    const callId = call.record.id;
+    const memoId = newId();
+    flushRun(call);
+    store.addTask({
+      memoId,
+      callId,
+      preface: taskPreface(store.messages(callId), call.language),
+      at: iso(),
+    });
+    const waiting = awaitReply(call, memoId, task);
+    try {
+      memos.createTextMemo({
+        id: memoId,
+        mode: "hermes",
+        device: call.record.device,
+        startedAt: iso(),
+        text: task.text,
+        threadId: call.record.conversationId,
+      });
+    } catch (err) {
+      waiting.stop();
+      log("call.task_failed", { call_id: callId, memo_id: memoId, error: String(err) });
+      say(call, task.delegationId, failedCommentary(call.language));
+      return;
+    }
+    log("call.task", { call_id: callId, memo_id: memoId, queued: task.queued });
+    waiting.check();
+    try {
+      const outcome = await Promise.race([waiting.done, call.over]);
+      // The call is over: the turn finishes by itself and its reply lands in the conversation with a push.
+      if (outcome === "ended") return;
+      call.activity = null;
+      announce(call);
+      const reply = memoStore.getMemo(memoId)?.replyText ?? null;
+      if (outcome === "failed" || reply === null) {
+        say(call, task.delegationId, failedCommentary(call.language));
+        return;
+      }
+      say(call, task.delegationId, resultCommentary(reply, call.language));
+    } finally {
+      waiting.stop();
+    }
+  };
+
+  const drain = async (call: Active) => {
+    if (call.running) return;
+    call.running = true;
+    try {
+      for (let task = call.queue.shift(); task; task = call.queue.shift()) {
+        if (call.ending) return;
+        if (task.queued) say(call, task.delegationId, startedCommentary(call.language));
+        await runTask(call, task);
+      }
+    } finally {
+      call.running = false;
+    }
+  };
+
+  /** The model delegated: the event names the delegation, never the task, so the task is what the caller said since the last one. */
+  const delegate = (call: Active, event: LiveEvent) => {
+    const delegation = event["delegation"] as { id?: unknown; target?: unknown } | undefined;
+    if (delegation?.target !== undefined && delegation.target !== "client") {
+      log("call.delegation_ignored", {
+        call_id: call.record.id,
+        target: typeof delegation.target === "string" ? delegation.target : "unknown",
+      });
+      return;
+    }
+    const delegationId = typeof delegation?.id === "string" ? delegation.id : null;
+    const take = () => {
+      flushRun(call);
+      const text = taskText(call.heard);
+      call.heard = "";
+      if (call.ending) return;
+      if (text === "") {
+        say(call, delegationId, unclearCommentary(call.language));
+        return;
+      }
+      const queued = call.running || call.queue.length > 0;
+      call.queue.push({ delegationId, text, queued, spoke: false });
+      if (queued) say(call, delegationId, queuedCommentary(call.language));
+      track(call, drain(call));
+    };
+    if (settleMs <= 0) return take();
+    const timer = setTimeout(() => {
+      call.timers.delete(timer);
+      take();
+    }, settleMs);
+    call.timers.add(timer);
+  };
+
+  // ── The call's life ────────────────────────────────────────────────────────
+
+  const finish = (call: Active, reason: CallReason, doorSeconds?: number): Promise<CallRecord> => {
+    if (call.ending) return call.ending;
+    call.markOver();
+    for (const timer of call.timers) clearTimeout(timer);
+    call.timers.clear();
+    call.ending = (async () => {
+      flushRun(call);
+      call.side = null;
+      const closed = await door?.close(call.sessionId).catch((err: unknown) => {
+        log("call.door_close_failed", { call_id: call.record.id, error: String(err) });
+        return null;
+      });
+      call.sideband?.close();
+      const elapsed = Math.max(0, (now().getTime() - Date.parse(call.record.startedAt)) / 1000);
+      const seconds = closed?.seconds ?? doorSeconds ?? elapsed;
+      const record =
+        store.end({
+          id: call.record.id,
+          at: iso(),
+          reason,
+          seconds,
+          costUsd: closed?.costUsd ?? null,
+          headline: callHeadline(call.language, seconds),
+        }) ?? call.record;
+      if (active === call) active = undefined;
+      log("call.ended", { call_id: record.id, reason, seconds: Math.round(seconds) });
+      announce(call, record);
+      return record;
+    })();
+    lingering.add(call.ending);
+    void call.ending.finally(() => lingering.delete(call.ending as Promise<CallRecord>));
+    return call.ending;
+  };
+
+  const onEvent = (call: Active, event: LiveEvent) => {
+    if (call.backlog) {
+      call.backlog.push(event);
+      return;
+    }
+    switch (event.type) {
+      case "session.input_transcript.delta":
+        hear(call, "owner", event["delta"]);
+        return;
+      case "session.output_transcript.delta":
+        hear(call, "voice", event["delta"]);
+        return;
+      case "session.delegation.created":
+        delegate(call, event);
+        return;
+      case "session.closed": {
+        const account = event["agw"] as { reason?: string } | undefined;
+        const usage = event["usage"] as { seconds?: unknown } | undefined;
+        void finish(
+          call,
+          reasonOf(account?.reason ?? "provider"),
+          typeof usage?.seconds === "number" ? usage.seconds : undefined,
+        );
+        return;
+      }
+      case "error":
+        log("call.provider_error", { call_id: call.record.id });
+        return;
+      default:
+    }
+  };
+
+  const start: CallService["start"] = async (params) => {
+    const live = configured(door, "calls");
+    if (active || starting) {
+      const since = active ? ` since ${active.record.startedAt}` : "";
+      throw new MemoError("conflict", `a call is already running${since}: end it first`);
+    }
+    starting = true;
+    try {
+      if ((params.offer === undefined) === (params.websocket !== true)) {
+        throw new MemoError(
+          "bad_request",
+          "send exactly one of offer (an SDP offer) and transport",
+        );
+      }
+      const language = languageOf(params.language);
+      const thread =
+        params.conversationId === undefined ? null : memos.getThread(params.conversationId);
+      if (thread && thread.thread.kind === "transcript") {
+        throw new MemoError("conflict", "a transcript cannot be continued by a call");
+      }
+      const instructions = sessionInstructions({
+        language,
+        pins: pinsContext({ pins: pins?.list() ?? [], now: now(), language }),
+        messages: thread ? messagesContext(thread.messages, language) : "",
+      });
+      const transport: LiveTransport =
+        params.offer === undefined ? { type: "websocket" } : { type: "webrtc", sdp: params.offer };
+      let session: LiveSession;
+      try {
+        session = await live.create({ transport, instructions });
+      } catch (err) {
+        return mapDoorError(err);
+      }
+
+      const id = newId();
+      let markOver: () => void = () => undefined;
+      const over = new Promise<"ended">((resolve) => {
+        markOver = () => resolve("ended");
+      });
+      const call: Active = {
+        record: {
+          id,
+          conversationId: params.conversationId ?? id,
+          device: params.device,
+          language,
+          state: "live",
+          startedAt: iso(),
+          endedAt: null,
+          seconds: null,
+          reason: null,
+        },
+        language,
+        sessionId: session.id,
+        sideband: null,
+        backlog: [],
+        side: null,
+        run: "",
+        heard: "",
+        flushTimer: undefined,
+        queue: [],
+        running: false,
+        activity: null,
+        lastProgressAt: 0,
+        lastProgress: "",
+        timers: new Set(),
+        ending: null,
+        over,
+        markOver,
+        work: new Set(),
+      };
+      const abandon = (err: unknown): never => {
+        call.sideband?.close();
+        closeQuietly(session.id);
+        if (err instanceof LiveDoorError) return mapDoorError(err);
+        throw err;
+      };
+      try {
+        call.sideband = await live.attach(session, {
+          onEvent: (event) => onEvent(call, event),
+          onClose: () => {
+            if (!call.ending && !call.backlog) void finish(call, "sideband_lost");
+            else if (call.backlog) call.backlog.push({ type: "sideband.closed" });
+          },
+        });
+      } catch (err) {
+        return abandon(err);
+      }
+      try {
+        call.record = store.begin({
+          id,
+          device: params.device,
+          language,
+          threadId: params.conversationId ?? null,
+          headline: callHeadline(language, null),
+          sessionId: session.id,
+          at: call.record.startedAt,
+        });
+      } catch (err) {
+        return abandon(err);
+      }
+      active = call;
+      const backlog = call.backlog ?? [];
+      call.backlog = null;
+      for (const event of backlog) {
+        if (event.type === "sideband.closed") void finish(call, "sideband_lost");
+        else onEvent(call, event);
+      }
+      log("call.started", {
+        call_id: id,
+        conversation_id: call.record.conversationId,
+        language,
+        transport: transport.type,
+        continued: params.conversationId !== undefined,
+      });
+      announce(call);
+      return {
+        record: call.record,
+        answer: session.answer,
+        limits: { maxSeconds: session.maxSeconds, idleSeconds: session.idleSeconds },
+      };
+    } finally {
+      starting = false;
+    }
+  };
+
+  return {
+    start,
+
+    async end(id) {
+      const record = store.get(id);
+      if (!record) throw new MemoError("not_found", `call ${id} not found`);
+      if (record.state === "ended") return record;
+      if (active?.record.id === id) return finish(active, "client");
+      // Live in the record but not in this process: a crash left it. Close it now.
+      return closeStale(record, "shutdown", null);
+    },
+
+    get(id) {
+      const call = store.get(id);
+      if (!call) throw new MemoError("not_found", `call ${id} not found`);
+      return { call, messages: store.messages(id) };
+    },
+
+    liveCount: () => (active || starting ? 1 : 0),
+
+    turns: {
+      taskOf(memoId) {
+        const task = store.taskOf(memoId);
+        if (!task) return null;
+        const call = active?.record.id === task.callId ? active : undefined;
+        return { preface: task.preface, live: call !== undefined && call.ending === null };
+      },
+    },
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+
+    async recover() {
+      for (const { record, sessionId } of store.listLive()) {
+        if (active?.record.id === record.id) continue;
+        await closeStale(record, "shutdown", sessionId);
+      }
+    },
+
+    async stop() {
+      if (active) await finish(active, "shutdown");
+    },
+
+    async idle() {
+      while (lingering.size > 0) await Promise.allSettled(lingering);
+    },
+  };
+
+  /** Ends a call this process does not hold (an earlier process died): the door is asked to close, the length is the clock's. */
+  async function closeStale(record: CallRecord, reason: CallReason, sessionId: string | null) {
+    const closed =
+      door && sessionId !== null
+        ? await door.close(sessionId).catch((err: unknown) => {
+            log("call.door_close_failed", { call_id: record.id, error: String(err) });
+            return null;
+          })
+        : null;
+    const seconds =
+      closed?.seconds ?? Math.max(0, (now().getTime() - Date.parse(record.startedAt)) / 1000);
+    const ended = store.end({
+      id: record.id,
+      at: iso(),
+      reason,
+      seconds,
+      costUsd: closed?.costUsd ?? null,
+      headline: callHeadline(record.language, seconds),
+    });
+    const result = ended ?? record;
+    log("call.ended", { call_id: record.id, reason, seconds: Math.round(seconds), stale: true });
+    publish({ id: record.id, state: "ended", reason: result.reason, activity: null });
+    return result;
+  }
+}

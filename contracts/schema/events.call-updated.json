@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "activity": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "id": {
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "client",
+            "max_duration",
+            "idle",
+            "provider",
+            "sideband_lost",
+            "shutdown",
+            "error"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "live",
+        "ended"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "state",
+    "reason",
+    "activity"
+  ],
+  "title": "events.call-updated",
+  "type": "object"
+}

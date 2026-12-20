@@ -134,8 +134,9 @@ export function turnContext(params: {
   const since = earlier.findLastIndex(answered) + 1;
   return {
     posts: earlier.slice(since).filter((turn) => turn.from !== null),
+    // A post and a call's entry stand in a conversation Hermes has not seen: its session may not exist yet.
     openSession:
-      turns.some((turn) => turn.from !== null) &&
+      turns.some((turn) => turn.from !== null || turn.kind === "call") &&
       !turns.some((turn) => turn.id !== memoId && answered(turn)),
   };
 }

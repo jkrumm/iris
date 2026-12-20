@@ -436,6 +436,75 @@
     },
     {
       "method": "POST",
+      "path": "/v1/calls",
+      "auth": "bearer",
+      "request": {
+        "mediaType": "application/json",
+        "schema": "calls.start.request"
+      },
+      "responses": {
+        "201": {
+          "mediaType": "application/json",
+          "schema": "calls.start.response"
+        },
+        "400": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "409": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/calls/:id",
+      "auth": "bearer",
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "calls.detail.response"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/v1/calls/:id/end",
+      "auth": "bearer",
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "calls.end.response"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "POST",
       "path": "/v1/devices/register",
       "auth": "bearer",
       "request": {
@@ -1153,6 +1222,10 @@
         {
           "name": "thread.updated",
           "schema": "events.thread-updated"
+        },
+        {
+          "name": "call.updated",
+          "schema": "events.call-updated"
         }
       ]
     }

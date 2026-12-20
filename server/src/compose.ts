@@ -12,6 +12,7 @@ import { createFactoryArtifacts } from "./adapters/factory-artifacts.js";
 import { createAgwSummarizer } from "./adapters/agw.js";
 import { createAudioDoorClient } from "./adapters/audio-door-client.js";
 import { createAudioDoorSpeaker } from "./adapters/audio-door-speaker.js";
+import { createAudioDoorLive } from "./adapters/live-door.js";
 import { createAudioDoorTranscriber, ffmpegCombiner } from "./adapters/audio-door.js";
 import { createHermesDestination } from "./adapters/hermes.js";
 import { createSqliteStatsStore } from "./adapters/sqlite-stats.js";
@@ -22,14 +23,17 @@ import type { AudioCombiner } from "./ports/audio.js";
 import type { Clock } from "./ports/clock.js";
 import type { DeviceStore } from "./ports/devices.js";
 import type { Destination } from "./ports/destination.js";
+import type { LiveDoor } from "./ports/live.js";
 import type { FactoryArtifacts } from "./ports/factory-artifacts.js";
 import {
   FAKE_ARTIFACTS,
+  FAKE_CALL_SCRIPT,
   fakeAssetStore,
   fakeDiagramRenderer,
   fakeDestination,
   fakeFactoryArtifacts,
   fakeImageStore,
+  fakeLiveDoor,
   fakeNotifier,
   fakeSpeaker,
   fakeSpeechCache,
@@ -60,6 +64,7 @@ export type ComposeEnv = Partial<
     | "OTEL_EXPORTER_OTLP_AUTH_SCHEME"
     | "AUDIO_DOOR_URL"
     | "AUDIO_DOOR_TOKEN"
+    | "AUDIO_DOOR_LIVE_LOOPBACK"
     | "AGW_URL"
     | "AGW_API_SECRET"
     | "HERMES_URL"
@@ -98,6 +103,8 @@ const fakePorts = () => ({
     result: { summary: { headline: "Notiz", detail: "Details", spoken: "Gesprochen." } },
   }),
   factory: fakeFactoryArtifacts(),
+  // A call that asks one question and delegates it, so `make e2e` runs a whole call.
+  live: fakeLiveDoor({ script: FAKE_CALL_SCRIPT }),
   notifier: fakeNotifier(),
   speaker: fakeSpeaker({ result: { bytes: MP3_FRAME } }),
   speechCache: fakeSpeechCache(),
@@ -172,6 +179,15 @@ export function compose(deps: {
             baseUrl: env.HERMES_URL,
             token: env.HERMES_TOKEN,
             toolLabels: env.IRIS_TOOL_LABELS,
+          })
+        : undefined,
+    ),
+    // Live voice calls (`src/call/`) ride the audio door's live routes; without the door, `POST /v1/calls` is 503.
+    live: choose<LiveDoor>("calls", fakes?.live, () =>
+      audioDoor
+        ? createAudioDoorLive({
+            client: audioDoor,
+            loopback: env.AUDIO_DOOR_LIVE_LOOPBACK === true,
           })
         : undefined,
     ),

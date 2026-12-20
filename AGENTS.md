@@ -50,6 +50,7 @@ Traps live in the directory they bite, so a trap you meet while working goes int
 Skills in `.claude/skills/` load by their descriptions; `.claude/rules/swift.md` is the generic Swift rule. Nested files:
 
 - `server/AGENTS.md`: changing server code, the pipeline, an adapter, a route or push. It points at `docs/server-design.md` (pipeline behaviour, module map), `docs/server-replies-push.md` (Mermaid and artifact replies, APNs, relay) and `docs/http-api.md` (every route with its codes).
+- `server/src/call/AGENTS.md`: changing a live call (the sideband, a task handed to Hermes, the voice model's instructions).
 - `contracts/AGENTS.md`: editing a fixture, a schema or the manifest.
 - `web/AGENTS.md`: changing the artifact page. Reasoning, CSP and measurements: `docs/web-renderer.md`.
 - `apple/AGENTS.md`: any Apple work. Then `apple/Packages/IrisCapture/AGENTS.md` for capture and the outbox (`docs/apple-capture.md`), `apple/Packages/IrisUI/AGENTS.md` for shared views, spacing and artifacts, `apple/IrisMac/AGENTS.md` for the Mac app (`docs/mac-app.md`). iPhone screens: `docs/apple-app.md`.

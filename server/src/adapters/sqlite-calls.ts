@@ -1,0 +1,157 @@
+import type { Database } from "bun:sqlite";
+import type { CallLanguage, CallReason } from "../call/call.js";
+import type { CallMessage, CallRecord, CallStore } from "../call/store.js";
+import type { ThreadMessage } from "../memo/memo.js";
+import { inheritFavorite, inheritTopic } from "./sqlite.js";
+
+interface CallRow {
+  memo_id: string;
+  thread_id: string;
+  device: string;
+  language: string;
+  state: string;
+  reason: string | null;
+  seconds: number | null;
+  door_session: string | null;
+  started_at: string;
+  ended_at: string | null;
+}
+
+const CALL_SELECT = `SELECT c.memo_id, m.thread_id, c.device, c.language, c.state, c.reason, c.seconds, c.door_session,
+  c.started_at, c.ended_at FROM calls c JOIN memos m ON m.id = c.memo_id`;
+
+const toRecord = (row: CallRow): CallRecord => ({
+  id: row.memo_id,
+  conversationId: row.thread_id,
+  device: row.device,
+  language: row.language as CallLanguage,
+  state: row.state === "live" ? "live" : "ended",
+  startedAt: row.started_at,
+  endedAt: row.ended_at,
+  seconds: row.seconds,
+  reason: row.reason as CallReason | null,
+});
+
+/** Calls over the memo database, whose store has migrated it. A call is a memo row (its entry in the conversation) plus these rows. */
+export function createSqliteCallStore({ db }: { db: Database }): CallStore {
+  const get = (id: string) => {
+    const row = db.query<CallRow, [string]>(`${CALL_SELECT} WHERE c.memo_id = ?`).get(id);
+    return row ? toRecord(row) : null;
+  };
+
+  const begin = db.transaction((params: Parameters<CallStore["begin"]>[0]): CallRecord => {
+    const { id, device, language, threadId, headline, sessionId, at } = params;
+    const thread = threadId ?? id;
+    // The thread row first: the search index reads its title when the memo lands.
+    if (threadId === null) {
+      db.query(
+        `INSERT INTO threads (id, kind, title, created_at, updated_at, last_memo_id) VALUES (?, 'hermes', ?, ?, ?, ?)`,
+      ).run(thread, headline, at, at, id);
+    } else {
+      db.query("UPDATE threads SET updated_at = ?, last_memo_id = ? WHERE id = ?").run(
+        at,
+        id,
+        thread,
+      );
+    }
+    db.query(
+      `INSERT INTO memos (id, mode, device, started_at, state, kind, summary_json, thread_id, created_at, updated_at)
+       VALUES (?, 'hermes', ?, ?, 'notified', 'call', ?, ?, ?, ?)`,
+    ).run(id, device, at, JSON.stringify({ headline, detail: "", spoken: "" }), thread, at, at);
+    inheritFavorite(db, { id, threadId: threadId ?? undefined });
+    inheritTopic(db, { id, threadId: threadId ?? undefined });
+    db.query(
+      `INSERT INTO calls (memo_id, device, language, state, door_session, started_at) VALUES (?, ?, ?, 'live', ?, ?)`,
+    ).run(id, device, language, sessionId, at);
+    const record = get(id);
+    if (!record) throw new Error("the call row was not stored");
+    return record;
+  });
+
+  const end = db.transaction((params: Parameters<CallStore["end"]>[0]): CallRecord | null => {
+    const { id, at, reason, seconds, costUsd, headline } = params;
+    const result = db
+      .query(
+        `UPDATE calls SET state = 'ended', reason = ?, seconds = ?, cost_usd = ?, ended_at = ?
+         WHERE memo_id = ? AND state = 'live'`,
+      )
+      .run(reason, seconds, costUsd, at, id);
+    if (result.changes === 0) return null;
+    db.query("UPDATE memos SET summary_json = ?, updated_at = ? WHERE id = ?").run(
+      JSON.stringify({ headline, detail: "", spoken: "" }),
+      at,
+      id,
+    );
+    db.query(
+      "UPDATE threads SET updated_at = ? WHERE id = (SELECT thread_id FROM memos WHERE id = ?)",
+    ).run(at, id);
+    return get(id);
+  });
+
+  return {
+    begin,
+    get,
+    end,
+
+    listLive() {
+      return db
+        .query<CallRow, []>(`${CALL_SELECT} WHERE c.state = 'live' ORDER BY c.started_at`)
+        .all()
+        .map((row) => ({ record: toRecord(row), sessionId: row.door_session }));
+    },
+
+    addMessage({ callId, role, content, at }) {
+      db.query(
+        `INSERT INTO call_messages (call_id, seq, role, content, created_at)
+         VALUES (?, COALESCE((SELECT max(seq) FROM call_messages WHERE call_id = ?), 0) + 1, ?, ?, ?)`,
+      ).run(callId, callId, role, content, at);
+    },
+
+    messages(callId) {
+      return db
+        .query<{ role: "owner" | "voice"; content: string; created_at: string }, [string]>(
+          "SELECT role, content, created_at FROM call_messages WHERE call_id = ? ORDER BY seq",
+        )
+        .all(callId)
+        .map((row): CallMessage => ({
+          role: row.role,
+          content: row.content,
+          createdAt: row.created_at,
+        }));
+    },
+
+    threadMessages(threadId) {
+      return db
+        .query<
+          { call_id: string; role: "owner" | "voice"; content: string; created_at: string },
+          [string]
+        >(
+          `SELECT cm.call_id, cm.role, cm.content, cm.created_at FROM call_messages cm
+           JOIN memos m ON m.id = cm.call_id
+           WHERE m.thread_id = ? AND m.deleted_at IS NULL ORDER BY cm.created_at, cm.call_id, cm.seq`,
+        )
+        .all(threadId)
+        .map((row): ThreadMessage => ({
+          memoId: row.call_id,
+          role: row.role === "owner" ? "user" : "assistant",
+          content: row.content,
+          createdAt: row.created_at,
+        }));
+    },
+
+    addTask({ memoId, callId, preface, at }) {
+      db.query(
+        "INSERT OR REPLACE INTO call_tasks (memo_id, call_id, preface, created_at) VALUES (?, ?, ?, ?)",
+      ).run(memoId, callId, preface, at);
+    },
+
+    taskOf(memoId) {
+      const row = db
+        .query<{ call_id: string; preface: string | null }, [string]>(
+          "SELECT call_id, preface FROM call_tasks WHERE memo_id = ?",
+        )
+        .get(memoId);
+      return row ? { callId: row.call_id, preface: row.preface } : null;
+    },
+  };
+}

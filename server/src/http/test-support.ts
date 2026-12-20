@@ -4,6 +4,8 @@ import { createAskService, type AskService } from "../ask/service.js";
 import { createSqlitePinStore } from "../adapters/sqlite-pins.js";
 import { createPinService } from "../pin/service.js";
 import { createSqlitePostStore } from "../adapters/sqlite-posts.js";
+import { createSqliteCallStore } from "../adapters/sqlite-calls.js";
+import { createCallService, type CallService, type CallTurns } from "../call/service.js";
 import { createPostService } from "../post/service.js";
 import { createReplyAssets } from "../memo/reply-assets.js";
 import { createSqliteTopicStore } from "../adapters/sqlite-topics.js";
@@ -29,6 +31,8 @@ import {
   fakeCombiner,
   fakeDiagramRenderer,
   fakeImageStore,
+  fakeLiveDoor,
+  type FakeLiveDoor,
   fakeNotifier,
   fakeSpeaker,
   fakeSpeechCache,
@@ -52,7 +56,13 @@ export function testApp(
       | Partial<Record<HandlerStep, StepHandler>>
       | ((
           store: MemoStore,
-          ctx: { asks: AskService; replyAsks: ReplyAsks; topics: TopicService },
+          ctx: {
+            asks: AskService;
+            replyAsks: ReplyAsks;
+            topics: TopicService;
+            /** The calls' turns, for `createStepHandlers({ calls })`: read through, the service is built after the handlers. */
+            callTurns: CallTurns;
+          },
         ) => Partial<Record<HandlerStep, StepHandler>>);
     maxSegmentBytes?: number;
     sseKeepaliveMs?: number;
@@ -76,6 +86,10 @@ export function testApp(
     otlp?: ReturnType<typeof fakeOtlpExporter>;
     /** `false` leaves the telemetry relay unconfigured (503). */
     telemetry?: false;
+    /** The audio door's live routes; default a fake with no script, `false` leaves calls unconfigured (503). */
+    live?: FakeLiveDoor | false;
+    /** How long a speaker of a call is quiet before the run is stored as a message; default the service's. */
+    callFlushMs?: number;
   } = {},
 ) {
   const { store, clock, db } = testStore();
@@ -112,9 +126,12 @@ export function testApp(
   const asks = createAskService({ store: createSqliteAskStore({ db }), devices, clock });
   const replyAsks = createReplyAsks({ asks, store });
   const topics = createTopicService({ store: createSqliteTopicStore({ db }), clock });
+  const callStore = createSqliteCallStore({ db });
+  let calls: CallService | undefined;
+  const callTurns: CallTurns = { taskOf: (memoId) => calls?.turns.taskOf(memoId) ?? null };
   const handlers =
     typeof options.handlers === "function"
-      ? options.handlers(store, { asks, replyAsks, topics })
+      ? options.handlers(store, { asks, replyAsks, topics, callTurns })
       : (options.handlers ?? {});
   const runner = createRunner({ store, handlers, events, clock });
   const memos = createMemoService({
@@ -128,9 +145,23 @@ export function testApp(
     replyAsks,
     presets: options.presets,
     topics,
+    callMessages: (threadId) => callStore.threadMessages(threadId),
   });
   replyAsks.answerWith(memos);
   const pins = createPinService({ store: createSqlitePinStore({ db }), clock });
+  const live = options.live === false ? undefined : (options.live ?? fakeLiveDoor());
+  calls = createCallService({
+    store: callStore,
+    door: live,
+    memos,
+    memoStore: store,
+    pins,
+    progress,
+    clock,
+    settleMs: 0,
+    progressGapMs: 0,
+    ...(options.callFlushMs !== undefined && { flushMs: options.callFlushMs }),
+  });
   const combiner = options.combiner ?? fakeCombiner();
   const speaker = options.speaker === false ? undefined : (options.speaker ?? fakeSpeaker());
   const assets = options.assets ?? fakeAssetStore();
@@ -184,6 +215,7 @@ export function testApp(
     asks,
     pins,
     posts,
+    calls,
     topics,
     media,
     images,
@@ -210,6 +242,8 @@ export function testApp(
     replyAsks,
     pins,
     posts,
+    calls,
+    live,
     notifier,
     topics,
     combiner,

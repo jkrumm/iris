@@ -28,6 +28,7 @@ import {
   type ThreadMessage,
   picturesOnlyText,
   purgeAt,
+  mergeByTime,
   threadMessages,
   threadTitle,
 } from "./memo.js";
@@ -220,6 +221,8 @@ export function createMemoService(deps: {
   presets?: Presets | undefined;
   /** Files a new memo into the topic it names; absent, `topicId` is 503 `unavailable`. */
   topics?: Pick<TopicService, "assertExists" | "file"> | undefined;
+  /** A conversation's call speech as thread messages, which `getThread` places among the turns by time; absent, there are none. */
+  callMessages?: ((threadId: string) => ThreadMessage[]) | undefined;
 }): MemoService {
   const {
     store,
@@ -232,6 +235,7 @@ export function createMemoService(deps: {
     replyAsks,
     presets,
     topics,
+    callMessages,
   } = deps;
 
   /** 404 for a topic that does not exist, before anything is created: a replay of an existing memo never asks. */
@@ -671,8 +675,9 @@ export function createMemoService(deps: {
       if (!thread) throw new MemoError("not_found", `thread ${id} not found`);
       const memos = store.listThreadMemos(id);
       const replies = store.listThreadReplies(id);
-      const messages = threadMessages(
-        memos.map((memo) => ({ memo, repliedAt: replies.get(memo.id) ?? null })),
+      const messages = mergeByTime(
+        threadMessages(memos.map((memo) => ({ memo, repliedAt: replies.get(memo.id) ?? null }))),
+        callMessages?.(id) ?? [],
       );
       return { thread, memos, messages };
     },

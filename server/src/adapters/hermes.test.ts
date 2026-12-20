@@ -664,6 +664,15 @@ describe("systemMessage", () => {
     expect(systemMessage("journal")).toBe(`${IRIS_SYSTEM_MESSAGE}\nThe owner picked: Journal.`);
     expect(systemMessage("tab")).toBe(`${IRIS_SYSTEM_MESSAGE}\nThe owner picked: Tab.`);
   });
+
+  it("names mode call for a task of a live call, which the iris skill's call reference reads", () => {
+    const message = systemMessage("call");
+
+    expect(message).toContain("Mode: call");
+    expect(message).toContain("live voice call");
+    expect(message).toContain("```iris");
+    expect(message).not.toContain("voice memo");
+  });
 });
 
 const FENCE = (json: string) => "```iris\n" + json + "\n```";

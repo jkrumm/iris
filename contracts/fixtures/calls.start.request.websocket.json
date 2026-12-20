@@ -1,0 +1,6 @@
+{
+  "transport": {
+    "type": "websocket"
+  },
+  "language": "en"
+}
