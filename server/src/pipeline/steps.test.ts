@@ -1185,6 +1185,27 @@ describe("act with model presets", () => {
     expect(ctx.destination.calls[0]).toMatchObject({ switchModel: true });
   });
 
+  it("switches the model for a follow-up that runs before the opening turn's reply is committed", async () => {
+    const ctx = setup({ presets: testPresets() });
+    const opener = {
+      ...seedMemo(ctx.store, "transcribed"),
+      transcript: "first",
+      preset: "standard",
+    };
+    await ctx.handlers.act?.({ memo: opener });
+    const { memo: next } = ctx.store.createMemo({
+      id: crypto.randomUUID(),
+      mode: "auto",
+      device: "iphone",
+      startedAt: "2026-01-01T00:00:01.000Z",
+      threadId: opener.id,
+      preset: "smart",
+    });
+    await ctx.handlers.act?.({ memo: { ...next, transcript: "second" } });
+    expect(ctx.destination.calls[1]).toMatchObject({ threadId: opener.id, switchModel: true });
+    expect(ctx.destination.calls[1]).not.toHaveProperty("openSession");
+  });
+
   it("records the preset it ran on as the thread's current one", async () => {
     const ctx = setup({ presets: testPresets() });
     const memo = memoOn(ctx, { preset: "thorough", threadPreset: "standard" });

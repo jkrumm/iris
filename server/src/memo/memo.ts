@@ -303,7 +303,7 @@ export type MemoColumnPatch = Partial<
 
 /**
  * The thread a memo was created to continue, else null. A fresh memo's session is named after the memo, so its `threadId`
- * equals its id once `act` ran and says nothing about what the client asked for.
+ * equals its id once its `act` turn started and says nothing about what the client asked for.
  */
 export function continuedThread(memo: Pick<Memo, "id" | "threadId">): string | null {
   return memo.threadId !== null && memo.threadId !== memo.id ? memo.threadId : null;

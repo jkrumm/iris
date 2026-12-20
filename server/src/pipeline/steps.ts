@@ -211,7 +211,8 @@ export function createStepHandlers(deps: {
           ...(current && { onProgress: (p: DeliveryProgress) => current.onProgress(p) }),
         });
         current?.finish(answer.replyText);
-        if (threadId) delivered.add(memo.id);
+        // The opening turn too: a follow-up queued behind it must count it as answered before its reply is committed.
+        delivered.add(memo.id);
         return answer;
       };
       try {

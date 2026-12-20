@@ -17,7 +17,7 @@ enum TypedReplyResult: Equatable {
 /// makes the screen call ``load()`` again; when the reply lands, the pending turn turns into the answer in place.
 ///
 /// The server creates a thread record as the first memo's `act` turn starts, so a reply typed while the first memo is still before
-/// `act` is held on this device (shown as a turn waiting for the first answer) and sent as soon as the memo has a thread id.
+/// `act` is held on this device (shown as a turn waiting for Hermes to have the first message) and sent as soon as the memo has a thread id.
 @Observable
 final class ThreadModel {
   /// The memo the screen was opened on, as fresh as the last load.
@@ -164,10 +164,10 @@ final class ThreadModel {
   var threadID: String? { detail?.thread.id ?? anchor.threadId }
   /// The first memo is still on its way to `act`: a reply typed now is held.
   private var anchorIsRunning: Bool { !anchor.state.isResultReady }
-  /// A reply can be typed once the conversation has a thread, or will get one when the first answer lands.
+  /// A reply can be typed once the conversation has a thread, or will get one as the first turn starts.
   var canType: Bool { !anchor.isDeleted && (threadID != nil || anchorIsRunning) }
   var canRecordVoice: Bool { replyBar.isVoiceAvailable && threadID != nil }
-  /// Pictures need the conversation's thread to go into (a reply held for the first answer carries text only) and a send for them.
+  /// Pictures need the conversation's thread to go into (a reply held until then carries text only) and a send for them.
   var canAttach: Bool { sendPictures != nil && canType && threadID != nil }
 
   private func rebuild() {
@@ -187,7 +187,8 @@ final class ThreadModel {
           id: "held.pending", memoID: nil, date: nil,
           content: .pending(
             StepProgress(completed: 0, total: 0),
-            caption: String(localized: "Sends after the first answer", comment: "Pending turn of a held reply"))))
+            caption: String(
+              localized: "Sends once Hermes has the first message", comment: "Pending turn of a held reply"))))
     }
     if next != timeline { timeline = next }
   }

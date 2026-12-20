@@ -2520,12 +2520,12 @@
         }
       }
     },
-    "Sends after the first answer" : {
+    "Sends once Hermes has the first message" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wird nach der ersten Antwort gesendet"
+            "value" : "Wird gesendet, sobald Hermes die erste Nachricht hat"
           }
         }
       }

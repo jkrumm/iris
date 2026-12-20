@@ -164,7 +164,7 @@ const memoFields = {
   // What the speaker said or asked, at most 240 characters, in the transcript's language; written with the summary only when the
   // transcript is longer than 400 characters, null otherwise (show the transcript whole) and null on memos from before it existed.
   transcriptGist: Nullable(t.String()),
-  // Present once the memo belongs to a Hermes session (chat or not): set when `act` ran in it, or at creation for a memo that
+  // Present once the memo belongs to a Hermes session (chat or not): set as its `act` turn starts, or at creation for a memo that
   // continues a thread; omitted, never null, otherwise. A transcribe memo carries it once it is a part of a continued transcript
   // (the first memo's id, on the first memo too).
   threadId: t.Optional(t.String()),
