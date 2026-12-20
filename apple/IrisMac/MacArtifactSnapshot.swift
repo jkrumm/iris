@@ -92,10 +92,10 @@
       try? await Task.sleep(for: .seconds(2))
     }
 
-    /// What `overlayWebContent` laid over the window (the caller removes it again) and, in window points, where a page is blank.
+    /// What `overlayWebContent` laid over the window (the caller removes it again) and the pages it found nothing to show for.
     struct WebContent {
       var overlays: [NSImageView] = []
-      var blank: [CGRect] = []
+      var problems: [String] = []
     }
 
     /// Less of a page than this is its padding, which is one colour whatever the page holds.
@@ -124,10 +124,14 @@
         let configuration = WKSnapshotConfiguration()
         configuration.rect = shown
         let image = try? await web.takeSnapshot(configuration: configuration)
-        if shown.height >= Self.judgedHeight, Self.isBlank(image) { result.blank.append(web.convert(shown, to: nil)) }
+        let place = "the web view shown at \(web.convert(shown, to: nil).debugDescription)"
         guard let image else {
           Self.artifactLogger.error("a web view gave no snapshot")
+          result.problems.append("\(place) gave no snapshot")
           continue
+        }
+        if shown.height >= Self.judgedHeight, Self.isBlank(image) {
+          result.problems.append("\(place) is blank in its own snapshot")
         }
         Self.artifactLogger.notice(
           "web view snapshot \(image.size.width, privacy: .public) x \(image.size.height, privacy: .public)")
@@ -156,8 +160,8 @@
       return shown
     }
 
-    private static func isBlank(_ image: NSImage?) -> Bool {
-      guard let pixels = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return true }
+    private static func isBlank(_ image: NSImage) -> Bool {
+      guard let pixels = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return true }
       return NSBitmapImageRep(cgImage: pixels).isSingleColor
     }
 

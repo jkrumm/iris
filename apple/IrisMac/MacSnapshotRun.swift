@@ -1015,7 +1015,7 @@
       if isDemo { try? await Task.sleep(for: .seconds(4)) }
       let web = await overlayWebContent(in: window)
       let rep = capture(window, as: name, chrome: chrome, sheet: sheet)
-      if isDemo { await inspectIslands(in: window, blank: web.blank, as: name) }
+      if isDemo { await inspectIslands(in: window, webProblems: web.problems, as: name) }
       for overlay in web.overlays { overlay.removeFromSuperview() }
       let occluded = !window.occlusionState.contains(.visible)
       Self.logger.notice(
@@ -1048,10 +1048,10 @@
       return MacWindowCapture.contentBitmap(of: window)
     }
 
-    /// A demo picture shows content or the run says it did not: no page may be blank where the window shows it (`blank`, from the
-    /// web views' own snapshots), every island must have reported a height of a pixel or more, and `diagnostics-<name>.txt`
+    /// A demo picture shows content or the run says it did not: no page may be blank where the window shows it (`webProblems`, from
+    /// the web views' own snapshots), every island must have reported a height of a pixel or more, and `diagnostics-<name>.txt`
     /// records what each page holds (the sizes it measured, its canvases) next to what the host holds for it.
-    private func inspectIslands(in window: NSWindow, blank: [CGRect], as name: String) async {
+    private func inspectIslands(in window: NSWindow, webProblems: [String], as name: String) async {
       var lines: [String] = [
         "window \(window.title.isEmpty ? "-" : window.title) visible=\(window.isVisible) key=\(window.isKeyWindow) "
           + "occlusionVisible=\(window.occlusionState.contains(.visible)) onScreen=\(window.screen != nil) "
@@ -1065,9 +1065,7 @@
               + "loading=\(web.isLoading)")
         }
       }
-      for area in blank {
-        problems.add("\(name): the web view shown at \(area.debugDescription) is blank in its own snapshot")
-      }
+      for problem in webProblems { problems.add("\(name): \(problem)") }
       for status in ArtifactIslandLedger.statuses() {
         lines.append("island \(status)")
         if let problem = status.problem(grace: 8) { problems.add("\(name): island \(status.id) \(problem)") }
