@@ -45,9 +45,18 @@ final class FakeCallSystem: CallSystem {
   var refusesStart = false
   /// What reached the system, in order, for a test to read.
   private(set) var log: [String] = []
+  /// `start` waits for `releaseStart()`, as the system does while its call screen opens.
+  var holdsStart = false
+  private var startGate: CheckedContinuation<Void, Never>?
+
+  func releaseStart() {
+    startGate?.resume()
+    startGate = nil
+  }
 
   func start(id: UUID, name: String) async throws {
     log.append("start")
+    if holdsStart { await withCheckedContinuation { startGate = $0 } }
     if refusesStart { throw CallSystemError.refused }
     handler?.systemAudioChanged(isActive: true)
   }

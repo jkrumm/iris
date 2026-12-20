@@ -172,12 +172,18 @@ final class CallModel: CallSystemHandler {
     }
     do {
       try await system.start(id: id, name: CallWords.name)
-      systemStarted = true
     } catch {
+      guard epoch == self.epoch else { return }
       await finish(.failure(CallWords.systemRefused))
       return
     }
-    guard epoch == self.epoch else { return }
+    // An End that came while the system call was opening has already finished the model; the system's call is ended here, or it
+    // would stay on the Lock Screen with nothing behind it.
+    guard epoch == self.epoch else {
+      system.reportEnded(id: id, failed: false)
+      return
+    }
+    systemStarted = true
     do {
       let offer = try await media.makeOffer()
       let response = try await api.startCall(
@@ -367,17 +373,8 @@ final class CallModel: CallSystemHandler {
     let uuid = callUUID
     let claim = audioClaim
     let limits = limits
-    var ended = started
-    switch ending {
-    case .server(let reason):
-      if var stored = started {
-        stored.state = .ended
-        stored.reason = reason
-        ended = stored
-      }
-    case .user, .system, .failure:
-      if let started { ended = (try? await api.endCall(id: started.id)) ?? started }
-    }
+    // The screen, the system's call and the capture claim go first: a server that cannot be reached (the network is why a call
+    // is lost) must not hold the Lock Screen's call, the next take or the next call for the length of a request.
     if let uuid, systemStarted {
       switch ending {
       case .system: break
@@ -385,9 +382,6 @@ final class CallModel: CallSystemHandler {
       case .user, .server: system.reportEnded(id: uuid, failed: false)
       }
     }
-    log(
-      "call.end",
-      ["reason": .string(ended?.reason?.rawValue ?? Self.name(of: ending)), "seconds": .int(ended?.seconds ?? 0)])
     reset()
     phase = .idle
     showsFull = false
@@ -398,6 +392,17 @@ final class CallModel: CallSystemHandler {
     case .server(let reason): failure = CallWords.cap(reason, limits: limits)
     case .user, .system: break
     }
+    var ended = started
+    switch ending {
+    case .server(let reason):
+      ended?.state = .ended
+      ended?.reason = reason
+    case .user, .system, .failure:
+      if let started { ended = (try? await api.endCall(id: started.id)) ?? started }
+    }
+    log(
+      "call.end",
+      ["reason": .string(ended?.reason?.rawValue ?? Self.name(of: ending)), "seconds": .int(ended?.seconds ?? 0)])
     switch ending {
     case .failure: break
     case .user, .system, .server:

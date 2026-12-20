@@ -317,4 +317,37 @@ struct CallModelTests {
     await waitForCondition { !root.call.isActive }
     #expect(!root.call.isActive)
   }
+
+  @Test("End while the system call opens ends that call too, and a failure of the stale start finishes nothing")
+  func endDuringTheSystemStart() async throws {
+    let rig = rig()
+    rig.system.holdsStart = true
+    let starting = Task { await rig.model.start() }
+    #expect(await waitForCondition { rig.system.log == ["start"] })
+
+    await rig.model.end()
+    #expect(rig.model.phase == .idle)
+    rig.system.releaseStart()
+    await starting.value
+
+    #expect(rig.system.log == ["start", "ended"], "the system's call is not left on the Lock Screen")
+    #expect(await rig.api.calls.isEmpty, "no server call was started")
+    #expect(rig.model.phase == .idle)
+  }
+
+  @Test("a lost server does not hold the call's teardown: the screen, the system and the claim go first")
+  func endDoesNotWaitForTheServer() async throws {
+    let rig = rig()
+    await rig.model.start()
+    #expect(await waitForCondition { rig.model.phase == .live })
+    let gate = await rig.api.hold(.endCall)
+
+    let lost = Task { rig.media.lose() }
+    #expect(await waitForCondition { rig.model.phase == .idle })
+    #expect(rig.system.log.last == "ended.failed")
+    #expect(rig.model.failure == CallWords.lost)
+    #expect(await waitUntilHeld(gate))
+    gate.release()
+    await lost.value
+  }
 }
