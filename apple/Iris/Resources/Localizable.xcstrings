@@ -919,16 +919,6 @@
         }
       }
     },
-    "Conversation" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unterhaltung"
-          }
-        }
-      }
-    },
     "Copied" : {
       "localizations" : {
         "de" : {
@@ -1103,6 +1093,16 @@
         }
       }
     },
+    "New chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Chat"
+          }
+        }
+      }
+    },
     "New topic" : {
       "comment" : "Title of the new topic form",
       "localizations" : {
@@ -1198,6 +1198,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Themen suchen"
+          }
+        }
+      }
+    },
+    "Sending…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird gesendet…"
           }
         }
       }
@@ -1363,6 +1373,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transkripte"
+          }
+        }
+      }
+    },
+    "Voice message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprachnachricht"
+          }
+        }
+      }
+    },
+    "Waiting for the current reply" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf die laufende Antwort"
           }
         }
       }

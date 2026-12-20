@@ -159,6 +159,81 @@ describe("the steps of a turn on the wire", () => {
   });
 });
 
+describe("a follow-up while the opening turn runs", () => {
+  /** A Hermes whose first turn waits until `release`, or fails with it. */
+  function gated() {
+    const hermes = fakeDestination({ sessionPerMemo: true });
+    const gate = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    let turns = 0;
+    const destination = {
+      calls: hermes.calls,
+      async deliver(params: Parameters<typeof hermes.deliver>[0]) {
+        if (turns++ === 0) {
+          started.resolve();
+          await gate.promise;
+        }
+        return hermes.deliver(params);
+      },
+    };
+    const ctx = testApp({
+      hermes: true,
+      handlers: (store) =>
+        createStepHandlers({ store, audio: fakeAudio(), destination, notifier: fakeNotifier() }),
+    });
+    return { ...ctx, hermes, gate, started };
+  }
+
+  const send = async (ctx: ReturnType<typeof gated>, json: Record<string, unknown>) => {
+    const id = newId();
+    const res = await call(ctx.app, {
+      method: "POST",
+      path: "/v1/memos/text",
+      headers: PHONE,
+      json: { id, mode: "chat", startedAt: START, ...json },
+    });
+    return { id, status: res.status };
+  };
+
+  it("has its thread as the turn starts, and takes the follow-up behind it", async () => {
+    const ctx = gated();
+    const first = await send(ctx, { text: "what is a mutex?" });
+    await ctx.started.promise;
+
+    const open = (await (await call(ctx.app, { path: `/v1/threads/${first.id}` })).json()) as {
+      memos: { threadId: string }[];
+      messages: { role: string }[];
+    };
+    expect(open.memos.map((m) => m.threadId)).toEqual([first.id]);
+    expect(open.messages.map((m) => m.role)).toEqual(["user"]);
+
+    const second = await send(ctx, { text: "and a semaphore?", threadId: first.id });
+    expect(second.status).toBe(202);
+    expect(ctx.hermes.calls).toHaveLength(0);
+
+    ctx.gate.resolve();
+    await ctx.runner.idle();
+    expect(ctx.hermes.calls.map((c) => [c.memoId, c.threadId, c.openSession])).toEqual([
+      [first.id, undefined, undefined],
+      [second.id, first.id, undefined],
+    ]);
+  });
+
+  it("opens the session for the follow-up when the opening turn failed", async () => {
+    const ctx = gated();
+    const first = await send(ctx, { text: "what is a mutex?" });
+    await ctx.started.promise;
+    const second = await send(ctx, { text: "and a semaphore?", threadId: first.id });
+
+    ctx.gate.reject(new Error("hermes down"));
+    await ctx.runner.idle();
+    expect(ctx.store.getMemo(first.id)?.state).toBe("failed");
+    expect(ctx.hermes.calls).toEqual([
+      expect.objectContaining({ memoId: second.id, threadId: first.id, openSession: true }),
+    ]);
+  });
+});
+
 describe("GET /v1/threads/:id", () => {
   it("returns the thread, its memos oldest first and the conversation built from them", async () => {
     const ctx = setup();

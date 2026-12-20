@@ -224,6 +224,7 @@ targets:
       # The chat (owner feedback on the Mac app): the conversation's turns, the typed-memo composer model, the fake pipeline a
       # typed memo walks under `-IrisFakeData`, and the reply images' loader are the iPhone's, compiled in as they are.
       - Iris/ComposerModel.swift
+      - Iris/OutgoingMemo.swift
       - Iris/FakeCaptureSupport.swift
       - Iris/ReplyAssetLoading.swift
       # The activity line of a running answer ("Using terminal"): the iPhone's wording.

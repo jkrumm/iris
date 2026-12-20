@@ -28,7 +28,9 @@ final class TypedMemoUITests: IrisUITestCase {
     XCTAssertTrue(send.isHittable)
     send.tap()
 
-    // The sheet closes and the new memo is the top row of History.
+    // The sheet closes into the memo's conversation; Back is History, with the new memo as its top row.
+    XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["thread.view"], timeout: 10))
+    app.navigationBars.buttons.element(boundBy: 0).tap()
     XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["history.list"], timeout: 10))
     let row = historyRow(containing: "Order a router", in: app)
     XCTAssertTrue(waitForPresence(row, timeout: 10))

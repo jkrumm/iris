@@ -273,6 +273,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
     }
     let history = history
     queue.onSent = { history.insert($0) }
+    let router = router
+    take.onConversation = { router.start($0) }
     // Hide and unhide of one memo must reach History in the order they happened (a discard, then its delete settling): one
     // stream, one consumer, instead of a task per call.
     let (hiddenChanges, hiddenChanged) = AsyncStream.makeStream(of: HiddenChange.self)

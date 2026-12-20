@@ -81,9 +81,12 @@ final class CaptureUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(send, timeout: 10))
     send.tap()
 
-    // The first attempt fails: the sheet closes with a note, and the memo is not in History yet.
-    XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["history.toast"], timeout: 10))
+    // The first attempt fails: the sheet closes into the conversation, which says the memo is still on its way, and the memo is
+    // not in History yet.
+    XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["thread.view"], timeout: 10))
     XCTAssertTrue(waitForAbsence(send, timeout: 10))
+    app.navigationBars.buttons.element(boundBy: 0).tap()
+    XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["history.list"], timeout: 10))
     XCTAssertTrue(waitForAbsence(historyRow(containing: "Queued while offline", in: app), timeout: 2))
 
     // Settings shows it in the outbox, failed, with retry and discard.

@@ -212,6 +212,38 @@ final class AgentsDemoUITests: IrisUITestCase {
     shot("topic-open")
   }
 
+  /// Speaking to Hermes ends in the conversation: right after the take, while the reply streams, and done. This scene runs on the
+  /// app's own fakes, not on the demo server, because a hosted simulator records no speech; its transcript and reply are the fake's.
+  @MainActor
+  func testTake() throws {
+    // Skips like the other scenes without the walk; its server stays unused.
+    try XCTSkipIf((environment["IRIS_DEMO_SERVER"] ?? "").isEmpty, "this class runs under make demo-apple")
+    XCUIDevice.shared.appearance = config.hasSuffix("dark") ? .dark : .light
+    let app = XCUIApplication()
+    // Slow enough that each of the three moments stays on screen while its picture is taken.
+    app.launchArguments = SampleClock.arguments + ["-IrisFakeStepMs", "20000"]
+    start(app)
+    let record = element("record.start", in: app)
+    XCTAssertTrue(waitForPresence(record, timeout: 30), "the app is up")
+    record.tap()
+    let stop = element("take.stop", in: app)
+    XCTAssertTrue(waitForPresence(stop, timeout: 30))
+    sleep(3)
+    stop.tap()
+
+    XCTAssertTrue(waitForPresence(element("thread.view", in: app), timeout: 30), "the take ends in its conversation")
+    sleep(2)
+    shot("take-sent")
+    XCTAssertTrue(waitForPresence(element("thread.turn.streaming", in: app), timeout: 90), "the reply streams in")
+    shot("take-streaming")
+    let done = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "fake answer"))
+      .firstMatch
+    XCTAssertTrue(waitForAbsence(element("thread.turn.streaming", in: app), timeout: 90))
+    XCTAssertTrue(waitForPresence(done, timeout: 30), "the reply is there")
+    sleep(2)
+    shot("take-done")
+  }
+
   @MainActor
   func testEmpty() throws {
     let app = try launch()

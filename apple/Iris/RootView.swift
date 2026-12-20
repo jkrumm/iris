@@ -44,6 +44,9 @@ struct RootView: View {
   @State private var selection: Section
   /// The composer the record row's Text button opens.
   @State private var composer: ComposerRequest?
+  /// The composer sheet or the take screen is on screen, its dismissal included.
+  @State private var isSheetUp = false
+  @State private var isTakeCoverUp = false
   private let launchScreen: LaunchScreen?
   /// The screens pushed on History's stack.
   @State private var historyPath: [Memo] = []
@@ -110,19 +113,23 @@ struct RootView: View {
       }
     }
     .tint(Theme.Accent.tint)
-    .sheet(item: $composer) { request in
+    .sheet(item: $composer, onDismiss: sheetClosed) { request in
       BuiltOnce(make: { makeComposer(request) }) { composer in
-        ComposerView(model: composer, onSent: { history.insert($0) }, onQueued: { history.didQueue() })
+        ComposerView(
+          model: composer, onSent: { history.insert($0) }, onQueued: { history.didQueue() },
+          onConversation: { router.start($0) })
       }
       .id(request.id)
+      .onAppear { isSheetUp = true }
     }
     .environment(router)
     .environment(presence)
     // A take continues as a compact banner under each screen's navigation bar (`takeBanner()`); tapping it brings the
     // take screen back.
     .environment(take)
-    .fullScreenCover(isPresented: $take.showsFull) {
+    .fullScreenCover(isPresented: $take.showsFull, onDismiss: takeCoverClosed) {
       TakeView(model: take)
+        .onAppear { isTakeCoverUp = true }
     }
     .alert(
       String(localized: "Recording", comment: "Take failure alert title"),
@@ -142,6 +149,8 @@ struct RootView: View {
     .modifier(WhatsNewModifier(presenter: whatsNew, isCalm: { isCalmForWhatsNew }))
     // A link, a notification or the Live Activity wants a conversation. A running take is left alone; the composer sheet goes.
     .task(id: router.pending?.id) { await openPendingConversation() }
+    // Speaking or typing to Hermes ends in the conversation; Back is the History list.
+    .onChange(of: router.started?.id) { openStartedConversation() }
     // A question's notification wants its card in the Agents tab.
     .task(id: router.pendingAsk?.id) { await openPendingAsk() }
     // A conversation that opens takes the screen: the sheet is not stacked over it.
@@ -168,6 +177,26 @@ struct RootView: View {
     selection = .history
     historyPath = [opened.memo]
     router.startVoiceReply(opened, start: startReplyByVoice)
+  }
+
+  private func sheetClosed() {
+    isSheetUp = false
+    openStartedConversation()
+  }
+
+  private func takeCoverClosed() {
+    isTakeCoverUp = false
+    openStartedConversation()
+  }
+
+  /// Pushes only once no sheet or take screen is left: SwiftUI drops the navigation title of a screen pushed while one is still
+  /// closing. Whichever closes last calls this again.
+  private func openStartedConversation() {
+    guard !isSheetUp, !isTakeCoverUp, !take.showsFull, let memo = router.takeStarted() else { return }
+    composer = nil
+    whatsNew?.dismiss()
+    selection = .history
+    historyPath = [memo]
   }
 
   /// Opens the Agents tab on the ask a notification named: its card is shown in full, and the list is read again, since the ask may

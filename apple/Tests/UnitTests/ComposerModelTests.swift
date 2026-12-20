@@ -110,6 +110,21 @@ struct ComposerModelTests {
     #expect(await client.memos[firstID]?.memo.transcript == "Router bestellen")
   }
 
+  @Test("a Hermes memo opens its conversation, queued included; a text that is only saved opens none")
+  func opensTheConversation() async throws {
+    let (composer, _) = model()
+    composer.text = "Router bestellen"
+    await client.enqueueFailure(.transport(.notConnectedToInternet), for: .createTextMemo)
+    #expect(await composer.send() == .queued)
+    #expect(composer.conversation?.id == firstID)
+    #expect(composer.conversation?.transcript == "Router bestellen")
+    #expect(composer.conversation?.isOutgoing == true)
+
+    composer.text = "Nur speichern"
+    _ = await composer.send(mode: .transcribe)
+    #expect(composer.conversation == nil)
+  }
+
   @Test("a reply into a thread continues that thread")
   func replyContinuesTheThread() async throws {
     let request = ComposerRequest.reply(toThread: "thread-1")

@@ -33,6 +33,17 @@
       "classes": ["ModesUITests", "AgentsUITests"]
     },
     {
+      "name": "a take or a text ends in its conversation",
+      "paths": [
+        "apple/Iris/RootView.swift",
+        "apple/Iris/ConversationRouter.swift",
+        "apple/Iris/OutgoingMemo.swift",
+        "apple/Iris/FakeCaptureSupport.swift",
+        "apple/Tests/UITests/ConversationStartUITests.swift"
+      ],
+      "classes": ["ConversationStartUITests"]
+    },
+    {
       "name": "topics: the picker, the topic's screen, filing",
       "paths": ["apple/Iris/Topic*.swift", "apple/Iris/HistoryModel+Topics.swift"],
       "classes": ["TopicsUITests"]

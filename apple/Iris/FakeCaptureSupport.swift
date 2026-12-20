@@ -38,6 +38,8 @@ actor FakePipeline {
   private let client: FakeAPIClient
   private let step: Duration
   private var tasks: [String: Task<Void, Never>] = [:]
+  /// The newest run of each conversation: a later one's `act` waits for it, as the server runs one turn of a thread at a time.
+  private var lanes: [String: Task<Void, Never>] = [:]
 
   init(client: FakeAPIClient, step: Duration = .milliseconds(1_200)) {
     self.client = client
@@ -46,10 +48,12 @@ actor FakePipeline {
 
   /// Walks `memoID` to `notified`. A typed memo is created already transcribed (and keeps its own words as the transcript),
   /// so it only has the act and the answer ahead of it. A transcribe memo has no act and no answer: its text is all there is.
-  func run(_ memoID: String, typed: Bool = false) {
+  func run(_ memoID: String, typed: Bool = false) async {
+    let lane = (try? await client.memo(id: memoID).memo.threadId) ?? memoID
     guard tasks[memoID] == nil else { return }
+    let ahead = lanes[lane]
     // Owned by `tasks`; cancelled with the pipeline.
-    tasks[memoID] = Task { [client, step] in
+    let turn = Task { [client, step] in
       if let memo = try? await client.memo(id: memoID).memo, memo.mode == .transcribe {
         await Self.transcribeOnly(memoID, typed: typed, step: step, client: client)
         return
@@ -69,6 +73,8 @@ actor FakePipeline {
       for (state, transcript, reply) in typed ? text : voice {
         // The step before `acted` is `act` running: tools start and the reply streams in a burst just before it ends.
         if state == .acted {
+          await ahead?.value
+          try? await client.openThread(memoID)
           await Self.streamAct(memoID, answer: answer, step: step, client: client)
         } else {
           try? await Task.sleep(for: step)
@@ -77,6 +83,8 @@ actor FakePipeline {
         try? await client.advance(memoID, to: state, transcript: transcript, replyText: reply)
       }
     }
+    tasks[memoID] = turn
+    lanes[lane] = turn
   }
 
   /// The pipeline of a transcribe memo: the transcript, then done. A part that continues a transcript has its own words, so the

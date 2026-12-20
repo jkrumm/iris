@@ -199,6 +199,9 @@ final class TakeController {
     await outbox.detach(key)
   }
 
+  /// The memo of a take as the server answered for it; `nil` while it has not.
+  func createdMemo(_ memoID: MemoID) async -> Memo? { await outbox.created.memo(id: memoID.wireID) }
+
   /// Ends the take: the memo is finished in the outbox. `nil` when there is none, or nothing was said.
   @discardableResult
   func stop(source: String = "app", ifMemo memoID: String? = nil) async throws -> TakeResult? {

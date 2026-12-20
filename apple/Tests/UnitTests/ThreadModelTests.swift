@@ -171,21 +171,39 @@ struct ThreadModelTests {
     #expect(!Memo.title("Rechnung", repeats: "Plan für Freitag, Rechnung"))
   }
 
-  @Test("the head is dropped when the title is the first message or its clipped start")
-  func headOnlyForADifferentTitle() async {
-    let first = memo("a", age: 100, reply: "Hi")
-    let thread = await openedOn([first])
-    #expect(thread.title == first.rowHeadline && !thread.showsTitle, "the title is the message")
+  @Test("the title is Hermes' headline of the first turn, and New chat while that turn has none")
+  func titleOfTheConversation() async {
+    let running = memo("a", age: 10, state: .transcribed, inThread: false)
+    #expect(model(anchor: running).title == "New chat")
 
+    var answered = memo("a", age: 100, reply: "Hi")
+    answered.summary = MemoSummary(headline: "Weekly plan", detail: "", spoken: "")
+    let follow = memo("b", age: 10, state: .transcribed)
+    let thread = await openedOn([answered, follow])
     await thread.load()
-    #expect(thread.title == "Title" && thread.showsTitle, "the server's own title says something else")
+    #expect(thread.title == "Weekly plan")
+  }
 
-    let long = Memo(
-      id: "b", mode: .hermes, device: "iphone", startedAt: MemoFactory.now, state: .notified,
-      transcript: String(repeating: "word ", count: 30), threadId: nil, isTyped: true, createdAt: MemoFactory.now,
-      updatedAt: MemoFactory.now)
-    let clipped = model(anchor: long)
-    #expect(clipped.title.hasSuffix("…") && !clipped.showsTitle, "a clipped start of the message repeats it too")
+  @Test("a recording is a message before its transcript, under the id the transcript takes")
+  func recordingBeforeItsTranscript() {
+    let id = MemoID()
+    let thread = model(anchor: .outgoingTake(id, startedAt: MemoFactory.now))
+    #expect(thread.turns.map(\.id) == ["\(id.wireID).user", "\(id.wireID).pending"])
+    #expect(thread.turns.first?.content == .user("Voice message"))
+    #expect(thread.turns.last?.content == .pending(thread.anchor.stepProgress, caption: "Sending…"))
+    #expect(thread.canType)
+  }
+
+  @Test("a message sent while a reply is written says it waits for that reply")
+  func waitsForTheCurrentReply() async {
+    let first = memo("a", age: 100, state: .transcribed)
+    let second = memo("b", age: 10, state: .transcribed)
+    let thread = await openedOn([first, second])
+    await thread.load()
+    let captions = thread.turns.compactMap { turn in
+      if case .pending(_, let caption) = turn.content { caption } else { nil }
+    }
+    #expect(captions == [first.pendingCaption, "Waiting for the current reply"])
   }
 
   @Test(

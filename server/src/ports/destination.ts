@@ -42,7 +42,8 @@ export type DeliveryMode = MemoMode | "call";
 /** The one place a memo goes: Hermes decides what it is and acts. */
 export interface Destination {
   /**
-   * Hands the transcript to the destination and waits for its reply. `mode` is the owner's pick as the app sent it (the
+   * Hands the transcript to the destination and waits for its reply. A turn without `threadId` opens a session named after the
+   * memo: `act` opens that thread before it calls, so the `thread` a delivery reports for it has the memo's id. `mode` is the owner's pick as the app sent it (the
    * destination turns `chat`, `journal` and `tab` into one hint line). `threadId` delivers into that existing session
    * instead of creating one. `onProgress` is told about the turn while it runs; a throwing callback never breaks the delivery.
    * `model` is what the turn asks for (a preset's request); absent, nothing is asked and the destination runs its own default. A

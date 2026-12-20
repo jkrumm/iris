@@ -152,7 +152,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
   public var summary: MemoSummary?
   /// What the speaker said or asked (at most 240 characters, the transcript's language); the server writes it only for a transcript over 400 characters, `null` otherwise and on memos from before it existed.
   public var transcriptGist: String?
-  /// The Hermes session (chat or not) the memo belongs to: set when `act` ran in it, or at creation for a memo that continues
+  /// The Hermes session (chat or not) the memo belongs to: set as its `act` turn starts, or at creation for a memo that continues
   /// a thread (`CreateMemoRequest.threadId`); omitted (never `null`) otherwise.
   public var threadId: String?
   /// The model preset (`GET /v1/presets`) the memo's turn ran on or will run on; omitted (never `null`) when the server has no presets.

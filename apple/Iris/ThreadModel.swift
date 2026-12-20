@@ -16,7 +16,7 @@ enum TypedReplyResult: Equatable {
 /// it cannot, the screen shows the anchor's own turns. A `memo.updated` event for the anchor or any memo of the thread
 /// makes the screen call ``load()`` again; when the reply lands, the pending turn turns into the answer in place.
 ///
-/// The server creates a thread record at the first memo's `act`, so a reply typed while the first memo is still before
+/// The server creates a thread record as the first memo's `act` turn starts, so a reply typed while the first memo is still before
 /// `act` is held on this device (shown as a turn waiting for the first answer) and sent as soon as the memo has a thread id.
 @Observable
 final class ThreadModel {
@@ -129,7 +129,17 @@ final class ThreadModel {
     heldReplies.hand(text, anchor: anchor, preset: wirePreset)
   }
 
-  var title: String { detail?.thread.title ?? anchor.rowHeadline }
+  /// The navigation title: Hermes' headline of the first turn, and "New chat" until that turn has one. A finished conversation
+  /// that never got one keeps the thread's own title, as does one an agent's post opened.
+  var title: String {
+    if detail == nil, let title = anchor.conversation?.title { return title }
+    let first = memos.first ?? anchor
+    if let headline = first.summary?.headline { return headline }
+    if first.from == nil, !first.state.isTerminal {
+      return String(localized: "New chat", comment: "Title of a conversation before its first answer has a headline")
+    }
+    return detail?.thread.title ?? anchor.rowHeadline
+  }
 
   /// The posts of this conversation after the read mark, as of the last load.
   var unread: Int { detail?.thread.unread ?? 0 }
@@ -150,12 +160,6 @@ final class ThreadModel {
     }
   }
 
-  /// The head shows the title unless it only repeats the first message: a title that is the first message, or its clipped start,
-  /// says what the first bubble below already says.
-  var showsTitle: Bool {
-    guard let first = memos.first?.plainTranscript else { return true }
-    return !Memo.title(title, repeats: first)
-  }
   var memoIDs: [String] { detail?.memos.map(\.id) ?? [anchor.id] }
   var threadID: String? { detail?.thread.id ?? anchor.threadId }
   /// The first memo is still on its way to `act`: a reply typed now is held.
@@ -173,8 +177,9 @@ final class ThreadModel {
       } else {
         ([anchor] + sentMemos).flatMap { ConversationTimeline.entries(of: $0) }
       }
-    var next = LiveConversation.turns(of: entries, live: &live)
+    var next = LiveConversation.turns(of: Self.withRecordings(entries), live: &live)
     turnCount = next.count { if case .user = $0.content { true } else { false } }
+    next = captioned(next)
     if let held {
       next.append(ConversationTurn(id: "held.user", memoID: nil, date: nil, content: .user(held)))
       next.append(
@@ -185,6 +190,45 @@ final class ThreadModel {
             caption: String(localized: "Sends after the first answer", comment: "Pending turn of a held reply"))))
     }
     if next != timeline { timeline = next }
+  }
+
+  /// A recording is in the conversation as sent before its transcript exists: a message that names it, under the id the transcript then takes.
+  private static func withRecordings(_ entries: [ConversationEntry]) -> [ConversationEntry] {
+    var said = Set(entries.compactMap { if case .user = $0.kind { $0.memo.id } else { nil } })
+    return entries.flatMap { entry -> [ConversationEntry] in
+      let memo = entry.memo
+      guard !memo.isTyped, memo.from == nil, memo.mode == .hermes, said.insert(memo.id).inserted else { return [entry] }
+      let text = String(localized: "Voice message", comment: "A recording in a conversation before its transcript")
+      return [
+        ConversationEntry(id: "\(memo.id).user", memo: memo, date: memo.createdAt, kind: .user(text)), entry,
+      ]
+    }
+  }
+
+  /// A pending answer that waits says why: the memo has not reached the server yet, or an earlier reply is still being written
+  /// (the server runs one turn of a conversation at a time).
+  private func captioned(_ turns: [ConversationTurn]) -> [ConversationTurn] {
+    var busy = false
+    var queued: Set<String> = []
+    for memo in memos where memo.from == nil && !memo.isDeleted {
+      if busy { queued.insert(memo.id) }
+      if !memo.state.isResultReady, memo.replyText == nil { busy = true }
+    }
+    return turns.map { turn in
+      guard case .pending(let progress, _) = turn.content, let id = turn.memoID else { return turn }
+      let caption: String? =
+        if queued.contains(id) {
+          String(
+            localized: "Waiting for the current reply", comment: "Pending answer of a message sent while a reply runs")
+        } else if memo(id: id)?.isOutgoing == true {
+          String(localized: "Sending…", comment: "Pending answer of a memo the server does not have yet")
+        } else {
+          nil
+        }
+      guard let caption else { return turn }
+      return ConversationTurn(
+        id: turn.id, memoID: turn.memoID, date: turn.date, content: .pending(progress, caption: caption))
+    }
   }
 
   /// Every memo of the conversation, oldest first: the Details sheet steps through them.

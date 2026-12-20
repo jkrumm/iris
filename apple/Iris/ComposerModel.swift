@@ -34,6 +34,9 @@ final class ComposerModel {
   /// The preset the conversation runs on (a reply's composer); the owner of the screen sets it from the thread it shows.
   var conversationPreset: String?
   private(set) var isSending = false
+  /// The conversation the last send opened: the new memo of a Hermes send, a stand-in while it still waits in the outbox. `nil`
+  /// for a reply into a thread, a text that is only saved and a send that was refused.
+  private(set) var conversation: Memo?
   /// Why the last send was refused (the outbox could not be opened, or the server said no for good); the text stays. Cleared
   /// by the next send.
   private(set) var failure: String?
@@ -109,6 +112,7 @@ final class ComposerModel {
     guard canSend, mode == .hermes || (offersTranscribe && tray.isEmpty) else { return nil }
     isSending = true
     failure = nil
+    conversation = nil
     defer { isSending = false }
     let pictures = tray.take()
     let submission = TextSubmission(
@@ -132,6 +136,13 @@ final class ComposerModel {
     case .sent, .queued:
       // The next new memo starts at the default again; a reply keeps its pick, which is the conversation's preset from now on.
       if threadId == nil { chosenPreset = nil }
+      if threadId == nil, mode == .hermes {
+        if case .sent(let memo) = outcome {
+          conversation = memo
+        } else {
+          conversation = .outgoingText(submission)
+        }
+      }
       return outcome
     }
   }

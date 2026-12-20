@@ -109,6 +109,17 @@ export const STEP_INFO: Record<
     exhibit: "E",
     order: 7.65,
   },
+  "take-sent": {
+    title: "Right after a take: the app is in its conversation, the message as sent",
+    exhibit: "F",
+    order: 11,
+  },
+  "take-streaming": {
+    title: "That conversation while the reply streams in",
+    exhibit: "F",
+    order: 11.1,
+  },
+  "take-done": { title: "That conversation with the reply done", exhibit: "F", order: 11.2 },
   verlauf: { title: "Verlauf: the conversation's row", exhibit: "F", order: 7.8 },
   "posts-chats": {
     title:

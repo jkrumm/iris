@@ -27,6 +27,14 @@ final class ConversationRouter {
     let voice: Bool
   }
 
+  /// A conversation this device just started (a take that ended, a text that was sent): the root pushes it at once.
+  struct Started: Equatable, Identifiable {
+    let id: Int
+    let memo: Memo
+  }
+
+  /// The newest conversation started here; the root takes it with `takeStarted()`.
+  private(set) var started: Started?
   /// The request waiting to be resolved.
   private(set) var pending: Request?
   /// The ask waiting to be opened in the Agents tab.
@@ -45,6 +53,19 @@ final class ConversationRouter {
   func open(_ link: ConversationLink) {
     counter += 1
     pending = Request(id: counter, link: link)
+  }
+
+  /// Opens the conversation of a memo this device just created, without reading it first: the server may not have it yet.
+  func start(_ memo: Memo) {
+    counter += 1
+    started = Started(id: counter, memo: memo)
+    log("ui.route", ["memo": .string(memo.id), "started": true])
+  }
+
+  /// The conversation waiting to be pushed, once.
+  func takeStarted() -> Memo? {
+    defer { started = nil }
+    return started?.memo
   }
 
   /// Opens the ask in the Agents tab (a notification's tap, its voice button, an answer that could not be given there). The root

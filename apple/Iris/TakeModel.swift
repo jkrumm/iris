@@ -26,6 +26,9 @@ final class TakeModel {
   /// The full take screen is up (otherwise a running take shows as the banner).
   var showsFull = false
   var showsInputPicker = false
+  /// Told of the new conversation a take of this screen became: a Hermes take that continues no thread, ended and sent here. A
+  /// stop from the Live Activity or an intent does not move the app.
+  @ObservationIgnored var onConversation: (Memo) -> Void = { _ in }
   private(set) var isEnding = false
   /// How many takes have opened since launch, a thread's hold-to-talk included: a spoken reply that waited on a download
   /// sees that one opened and closed meanwhile.
@@ -254,9 +257,16 @@ final class TakeModel {
     guard isActive, !isEnding else { return }
     isEnding = true
     defer { isEnding = false }
+    // Read before the stop: the session is idle after it.
+    let opens = opensConversation
     do {
-      if try await controller.stop() == nil {
+      guard let take = try await controller.stop() else {
         failure = String(localized: "Nothing was recorded.", comment: "Take failure")
+        return
+      }
+      if opens {
+        onConversation(
+          await controller.createdMemo(take.memoID) ?? .outgoingTake(take.memoID, startedAt: take.startedAt))
       }
     } catch CaptureError.recordingFailed(let reason) {
       logger.error("take lost, the recorder failed: \(reason, privacy: .public)")
@@ -265,6 +275,11 @@ final class TakeModel {
       logger.error("take not stopped: \(String(describing: error), privacy: .public)")
       failure = String(localized: "Iris could not stop the recording.", comment: "Take failure")
     }
+  }
+
+  private var opensConversation: Bool {
+    guard let request = state.request else { return false }
+    return MemoMode(rawValue: request.mode) != .transcribe && request.threadID == nil && request.holdToTalk != true
   }
 
   /// Drops the take; nothing is sent, and the server is told to delete a memo it already created.

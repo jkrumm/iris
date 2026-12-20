@@ -8,14 +8,20 @@ struct ComposerView: View {
   @State private var model: ComposerModel
   private let onSent: (Memo) -> Void
   private let onQueued: () -> Void
+  /// Told of the conversation a Hermes send opened, after `onSent` / `onQueued`.
+  private let onConversation: (Memo) -> Void
   @Environment(\.dismiss) private var dismiss
   /// The source the plus button chose; `attachmentSources` takes it up.
   @State private var attachmentRequest: AttachmentSource?
 
-  init(model: ComposerModel, onSent: @escaping (Memo) -> Void, onQueued: @escaping () -> Void = {}) {
+  init(
+    model: ComposerModel, onSent: @escaping (Memo) -> Void, onQueued: @escaping () -> Void = {},
+    onConversation: @escaping (Memo) -> Void = { _ in }
+  ) {
     _model = State(initialValue: model)
     self.onSent = onSent
     self.onQueued = onQueued
+    self.onConversation = onConversation
   }
 
   var body: some View {
@@ -178,6 +184,7 @@ struct ComposerView: View {
     case .queued: onQueued()
     case .refused, .stalled: return
     }
+    if let conversation = model.conversation { onConversation(conversation) }
     dismiss()
   }
 }

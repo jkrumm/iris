@@ -123,7 +123,7 @@ struct ThreadView: View {
     }
     // Solid behind the status bar and the inline navigation bar: scrolled text never ghosts through the glass.
     .statusBarScrim()
-    .navigationTitle(String(localized: "Conversation", comment: "Navigation title of a thread"))
+    .navigationTitle(model.title)
     .reportsScreen("thread")
     .navigationBarTitleDisplayMode(.inline)
     .toolbarVisibility(.hidden, for: .tabBar)
@@ -224,22 +224,12 @@ struct ThreadView: View {
 
   // MARK: Sections
 
-  /// The title once, with one quiet line under it (rounds and day). No chip: the bar above already says it is a conversation. A
-  /// title that repeats the first message is left out.
+  /// One quiet line under the bar's title: the rounds and the day.
   @ViewBuilder private var header: some View {
-    if model.showsTitle {
-      VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
-        Text(verbatim: model.title)
-          .themeFont(.title3, weight: .semibold)
-          .foregroundStyle(Theme.Ink.primary)
-          .fixedSize(horizontal: false, vertical: true)
-          .accessibilityAddTraits(.isHeader)
-        if let line = metaLine {
-          Text(verbatim: line)
-            .themeFont(.footnote)
-            .foregroundStyle(Theme.Ink.muted)
-        }
-      }
+    if let line = metaLine {
+      Text(verbatim: line)
+        .themeFont(.footnote)
+        .foregroundStyle(Theme.Ink.muted)
     }
   }
 

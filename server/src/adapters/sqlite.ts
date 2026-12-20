@@ -579,6 +579,18 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
   /** Reply assets awaiting their reply's commit, by memo (`MemoStore.stageReplyAssets`). */
   const stagedAssets = new Map<string, StagedReplyAssets>();
 
+  const openThread = db.transaction(
+    ({ memoId, thread }: Parameters<MemoStore["openThread"]>[0]): boolean => {
+      const at = stamp();
+      const moved = db
+        .query("UPDATE memos SET thread_id = ? WHERE id = ? AND thread_id IS NULL")
+        .run(thread.id, memoId);
+      if (moved.changes === 0) return false;
+      upsertThread(memoId, at, thread);
+      return true;
+    },
+  );
+
   const completeStep = db.transaction(
     (input: Parameters<MemoStore["completeStep"]>[0]): boolean => {
       const { id, step, from, to, usage, costUsd, patch } = input;
@@ -721,6 +733,7 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
 
   const memoStore: Omit<MemoStore, keyof ThreadStore> = {
     startTranscriptThread,
+    openThread,
 
     createMemo: db.transaction(({ id, mode, device, startedAt, threadId, preset }) => {
       const at = stamp();

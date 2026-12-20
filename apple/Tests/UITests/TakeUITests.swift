@@ -37,11 +37,13 @@ final class TakeUITests: IrisUITestCase {
     open.tap()
     XCTAssertTrue(waitForPresence(element(app, "take.screen"), timeout: 10))
 
-    // Stop: the take ends and sends; neither the screen nor the banner stays.
+    // Stop: the take ends and sends; neither the screen nor the banner stays, and the app is in its conversation.
     element(app, "take.stop").tap()
     XCTAssertTrue(waitForAbsence(element(app, "take.screen"), timeout: 15))
     XCTAssertTrue(waitForAbsence(element(app, "take.banner"), timeout: 15))
-    XCTAssertTrue(waitForPresence(element(app, "history.list"), timeout: 2))
+    XCTAssertTrue(waitForPresence(element(app, "thread.view"), timeout: 10))
+    app.navigationBars.buttons.element(boundBy: 0).tap()
+    XCTAssertTrue(waitForPresence(element(app, "history.list"), timeout: 10))
     XCTAssertTrue(waitForPresence(element(app, "record.start"), timeout: 10), "the record control is back")
   }
 

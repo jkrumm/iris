@@ -59,6 +59,8 @@ export interface StepContext {
    * behind whoever has it) before the wrapped promise settles. Outside `driveAll` it just awaits.
    */
   whileWaiting?: <T>(wait: Promise<T>) => Promise<T>;
+  /** The handler wrote something clients should see before the step ends: publishes a flag-change `memo.updated`. */
+  changed?: () => void;
 }
 
 export type StepHandler = (ctx: StepContext) => Promise<StepResult>;
@@ -209,7 +211,7 @@ export function createRunner(deps: {
     for (let tries = 1; ; tries++) {
       try {
         return await withSpan(`memo.${step}`, { memo_id: memo.id, step, attempt: tries }, () =>
-          handler({ memo, whileWaiting }),
+          handler({ memo, whileWaiting, changed: () => publish(memo.id, step, true) }),
         );
       } catch (err) {
         if (err instanceof Stopped) return null;

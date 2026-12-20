@@ -187,6 +187,16 @@ public actor FakeAPIClient: APIClient {
     if state.isResultReady { eventContinuation.yield(.memoDone(event)) }
   }
 
+  /// What the server does as a memo's turn starts: a memo without a thread opens its own, so a follow-up can continue it while the
+  /// reply streams, and `memo.updated` is emitted. An unknown id is a 404.
+  public func openThread(_ id: String) throws {
+    guard var detail = memos[id] else { throw notFound("memo not found") }
+    guard detail.memo.threadId == nil else { return }
+    detail.memo.threadId = id
+    store(detail)
+    eventContinuation.yield(.memoUpdated(MemoEvent(id: id, state: detail.memo.state, at: now())))
+  }
+
   /// Stores an ask as if the server already had it.
   public func seed(_ ask: Ask) {
     askRecords[ask.id] = ask

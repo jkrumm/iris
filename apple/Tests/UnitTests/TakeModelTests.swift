@@ -45,6 +45,34 @@ extension CaptureHandlerSuites {
       #expect(await waitFor { await root.fakeLiveActivity?.handedOver == true }, "the memo reaches the server")
     }
 
+    @Test("a Hermes take ended here opens its conversation; a Transcribe take and a reply into a thread do not")
+    func opensTheConversation() async throws {
+      let (root, follower) = make()
+      defer { follower.cancel() }
+      let take = root.take
+      var opened: [Memo] = []
+      take.onConversation = { opened.append($0) }
+
+      await take.start()
+      #expect(await waitFor { take.isActive })
+      let id = take.state.memoID?.wireID
+      await take.stop()
+      #expect(await waitFor { !take.isActive })
+      #expect(opened.map(\.id) == [id])
+      #expect(opened.first?.mode == .hermes)
+
+      await take.start(mode: .transcribe)
+      #expect(await waitFor { take.isActive })
+      await take.stop()
+      #expect(await waitFor { !take.isActive })
+
+      await take.start(mode: .hermes, threadID: "thread-1")
+      #expect(await waitFor { take.isActive })
+      await take.stop()
+      #expect(await waitFor { !take.isActive })
+      #expect(opened.count == 1)
+    }
+
     @Test("a picture added while the take records is queued with it and goes up before the take is completed")
     func picturesDuringATake() async throws {
       let (root, follower) = make()

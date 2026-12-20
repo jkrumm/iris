@@ -13,9 +13,10 @@ import type {
   StepRecord,
   Thread,
   Conversation,
+  ThreadUpsert,
 } from "./memo.js";
 
-/** The read side of threads; the rows are written by `act` (`MemoPatch.thread`). */
+/** The read side of threads; the rows are written by `act` (`openThread` when its turn begins, `MemoPatch.thread` with its reply). */
 export interface ThreadStore {
   getThread(id: string): Thread | null;
   /**
@@ -44,6 +45,12 @@ export interface MemoStore extends ThreadStore {
    * memo's `thread_id` to it. Idempotent: an existing thread stays as it is. False when the memo does not exist.
    */
   startTranscriptThread(params: { id: string; title: string }): boolean;
+  /**
+   * Opens the thread of a memo that starts its own session, as its turn begins: one transaction writes the thread row and sets
+   * the memo's `thread_id`, so a follow-up sent while the turn runs can continue it. False (and nothing written) when the memo
+   * already has a thread.
+   */
+  openThread(params: { memoId: string; thread: ThreadUpsert }): boolean;
   /**
    * Idempotent on `id`: an existing memo is returned untouched with `created: false`. `threadId` names the thread the new
    * memo continues (the service has checked it exists); it is ignored for an existing memo.

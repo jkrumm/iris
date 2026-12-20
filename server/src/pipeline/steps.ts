@@ -8,6 +8,7 @@ import {
   type Memo,
   needsGist,
   runsAct,
+  threadTitle,
   TRANSCRIBE_ROUTE,
   type Summary,
 } from "../memo/memo.js";
@@ -144,7 +145,7 @@ export function createStepHandlers(deps: {
 
   // Without Hermes there is nothing to hand the memo to: it waits at `transcribed` until one is configured.
   if (destination) {
-    handlers.act = async ({ memo, whileWaiting }) => {
+    handlers.act = async ({ memo, whileWaiting, changed }) => {
       const transcript = required(memo.transcript, "transcript", "act");
       // A reply into a thread goes to the Hermes session that holds it.
       const threadId = continuedThread(memo);
@@ -170,6 +171,20 @@ export function createStepHandlers(deps: {
       const deliver = async () => {
         const current = progress?.begin(memo.id);
         turn = current;
+        // A memo that opens its session gets its thread as the turn starts (a destination names that session after the memo),
+        // so a follow-up sent while the reply streams continues it and waits behind this turn in the queue.
+        if (memo.threadId === null) {
+          const opened = store.openThread({
+            memoId: memo.id,
+            thread: {
+              id: memo.id,
+              kind: "hermes",
+              title: threadTitle(transcript),
+              ...(asked && { preset: asked.id }),
+            },
+          });
+          if (opened) changed?.();
+        }
         // The session runs on the preset of its latest turn; a thread from before presets ran on the default. Read here, inside the
         // thread's queue, so it is the turn ahead's.
         // A stored id the configuration dropped names no known model, so it always locks.
