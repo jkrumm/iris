@@ -126,6 +126,8 @@
         var image = try? await web.takeSnapshot(configuration: configuration)
         // A page that finished loading can still be unpainted on a loaded host: ask again before calling it blank.
         for _ in 0..<3 where shown.height >= Self.judgedHeight && image.map(Self.isBlank) == true {
+          // WebKit paints nothing into a window it thinks occluded: bring this one to the front before asking again.
+          window.orderFrontRegardless()
           try? await Task.sleep(for: .seconds(3))
           image = try? await web.takeSnapshot(configuration: configuration)
         }
