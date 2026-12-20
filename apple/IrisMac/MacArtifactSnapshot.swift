@@ -103,7 +103,7 @@
 
     /// WebKit does not paint into a window it considers occluded (the mini's headless display) and a host with no GPU composites
     /// no web content, so a picture of a window holds nothing of it. The web view's own `takeSnapshot` renders on demand, once the
-    /// page has loaded. The snapshot of the part the window shows (`shownRect`) goes into the web view's parent, just above it: what
+    /// page has loaded. The snapshot of the whole web view goes into the web view's parent, just above it (the window clips what it shows, `shownRect`): what
     /// covers the web view (a preview's fade, the composer) still covers the snapshot.
     func overlayWebContent(in window: NSWindow) async -> WebContent {
       var result = WebContent()
@@ -142,8 +142,19 @@
         }
         Self.artifactLogger.notice(
           "web view snapshot \(image.size.width, privacy: .public) x \(image.size.height, privacy: .public)")
-        let overlay = NSImageView(frame: parent.convert(shown, from: web))
-        overlay.image = image
+        // The whole page goes over the web view, and the window, its scroll views and the clips show the part they show: a picture of
+        // only the shown part came out blank where the page lies above or below the window. The check above judges that part.
+        let whole = WKSnapshotConfiguration()
+        whole.rect = web.bounds
+        let overlay: NSImageView
+        if let picture = try? await web.takeSnapshot(configuration: whole) {
+          overlay = NSImageView(frame: web.frame)
+          overlay.image = picture
+        } else {
+          // No whole picture: the shown part only, at its own size, so nothing is stretched.
+          overlay = NSImageView(frame: parent.convert(shown, from: web))
+          overlay.image = image
+        }
         overlay.imageScaling = .scaleAxesIndependently
         parent.addSubview(overlay, positioned: .above, relativeTo: web)
         result.overlays.append(overlay)
