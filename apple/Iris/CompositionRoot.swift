@@ -148,7 +148,9 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler {
           uploader: ObservedSegmentUploader(
             FakePipelineUploader(
               base: APIOutboxUploader(client: fake, created: created),
-              pipeline: FakePipeline(client: fake, step: Self.fakePipelineStep(arguments)))),
+              pipeline: FakePipeline(
+                client: fake, step: Self.fakePipelineStep(arguments),
+                holdsForFollowUp: arguments.contains("-IrisFakeHoldForFollowUp")))),
           // No automatic retry within a test: a queued item stays queued until "retry now". 30 s was not enough, a hosted
           // runner spent that long between two queries.
           policy: OutboxPolicy(baseDelay: 3600, maxDelay: 3600), events: DeviceLogCaptureEvents(),

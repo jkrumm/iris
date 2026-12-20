@@ -37,13 +37,18 @@ final class FakeMicrophone {
 actor FakePipeline {
   private let client: FakeAPIClient
   private let step: Duration
+  private let holdsForFollowUp: Bool
+  private var followedUp: Set<String> = []
   private var tasks: [String: Task<Void, Never>] = [:]
   /// The newest run of each conversation: a later one's `act` waits for it, as the server runs one turn of a thread at a time.
   private var lanes: [String: Task<Void, Never>] = [:]
 
-  init(client: FakeAPIClient, step: Duration = .milliseconds(1_200)) {
+  /// - Parameter holdsForFollowUp: `-IrisFakeHoldForFollowUp`: the first turn of a conversation is not done until a
+  ///   second one has queued behind it, so a UI test sends its follow-up into a running reply however slow the runner is.
+  init(client: FakeAPIClient, step: Duration = .milliseconds(1_200), holdsForFollowUp: Bool = false) {
     self.client = client
     self.step = step
+    self.holdsForFollowUp = holdsForFollowUp
   }
 
   /// Walks `memoID` to `notified`. A typed memo is created already transcribed (and keeps its own words as the transcript),
@@ -52,8 +57,9 @@ actor FakePipeline {
     let lane = (try? await client.memo(id: memoID).memo.threadId) ?? memoID
     guard tasks[memoID] == nil else { return }
     let ahead = lanes[lane]
+    if ahead != nil { followedUp.insert(lane) }
     // Owned by `tasks`; cancelled with the pipeline.
-    let turn = Task { [client, step] in
+    let turn = Task { [self, client, step] in
       if let memo = try? await client.memo(id: memoID).memo, memo.mode == .transcribe {
         await Self.transcribeOnly(memoID, typed: typed, step: step, client: client)
         return
@@ -77,6 +83,7 @@ actor FakePipeline {
           try? await client.openThread(memoID)
           await Self.streamAct(memoID, answer: answer, step: step, client: client)
         } else {
+          if state == .notified, ahead == nil { await waitForFollowUp(in: lane) }
           try? await Task.sleep(for: step)
         }
         guard !Task.isCancelled else { return }
@@ -85,6 +92,11 @@ actor FakePipeline {
     }
     tasks[memoID] = turn
     lanes[lane] = turn
+  }
+
+  private func waitForFollowUp(in lane: String) async {
+    guard holdsForFollowUp else { return }
+    while !followedUp.contains(lane), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
   }
 
   /// The pipeline of a transcribe memo: the transcript, then done. A part that continues a transcript has its own words, so the

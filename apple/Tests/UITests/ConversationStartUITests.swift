@@ -3,10 +3,10 @@ import XCTest
 /// Speaking or typing to Hermes ends in that conversation and stays there, on the fake stack.
 final class ConversationStartUITests: IrisUITestCase {
   @MainActor
-  private func launch() -> XCUIApplication {
+  private func launch(_ arguments: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
-    // A slow fake server: the running turn has to outlive what a loaded runner takes to type a follow-up.
-    app.launchArguments = SampleClock.arguments + ["-IrisFakeStepMs", "12000"]
+    // A slow fake server: the running turn has to stay on screen long enough for a loaded runner to see it.
+    app.launchArguments = SampleClock.arguments + ["-IrisFakeStepMs", "12000"] + arguments
     start(app)
     XCTAssertTrue(waitForPresence(element(app, "history.list"), timeout: 10))
     return app
@@ -70,15 +70,17 @@ final class ConversationStartUITests: IrisUITestCase {
 
   @MainActor
   func testAMessageSentWhileTheReplyRunsWaitsThenRunsInTheSameConversation() {
-    let app = launch()
+    // The first reply ends only after the follow-up is sent: typing it takes a loaded runner longer than any fixed step.
+    let app = launch(["-IrisFakeHoldForFollowUp"])
     take(app, with: "record.start")
     XCTAssertTrue(waitForPresence(element(app, "thread.view"), timeout: 10))
     // The turn runs: its steps are on screen.
     XCTAssertTrue(waitForPresence(element(app, "thread.turn.activity"), timeout: 60))
 
     typeReply("And the Friday standup?", in: app)
-    XCTAssertTrue(waitForPresence(app.staticTexts["And the Friday standup?"], timeout: 10))
+    // The caption first: it lasts one step from here, the message stays.
     XCTAssertTrue(waitForPresence(text(app, containing: "Waiting for the current reply"), timeout: 10))
+    XCTAssertTrue(waitForPresence(app.staticTexts["And the Friday standup?"], timeout: 10))
 
     XCTAssertTrue(waitForPresence(text(app, containing: "fake answer to your message"), timeout: 90))
     XCTAssertTrue(waitForPresence(element(app, "thread.view"), timeout: 2), "still the same conversation")
