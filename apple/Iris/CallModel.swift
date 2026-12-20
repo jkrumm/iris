@@ -65,6 +65,8 @@ final class CallModel: CallSystemHandler {
   @ObservationIgnored private let log: (String, [String: AttributeValue]) -> Void
   @ObservationIgnored private let pollInterval: Duration
   @ObservationIgnored private let connectTimeout: Duration
+  /// How long the conversation waits for the server's record of the end before it opens anyway.
+  @ObservationIgnored private let endTimeout: Duration
 
   @ObservationIgnored private var media: (any CallMedia)?
   @ObservationIgnored private var call: VoiceCall?
@@ -90,7 +92,8 @@ final class CallModel: CallSystemHandler {
     now: @escaping () -> Date = { Date() },
     language: @escaping () -> String = { Locale.preferredLanguages.first ?? "de" },
     log: @escaping (String, [String: AttributeValue]) -> Void = { DeviceLog.shared.event($0, $1) },
-    pollInterval: Duration = .milliseconds(120), connectTimeout: Duration = .seconds(20)
+    pollInterval: Duration = .milliseconds(120), connectTimeout: Duration = .seconds(20),
+    endTimeout: Duration = .seconds(3)
   ) {
     self.api = api
     self.system = system
@@ -106,6 +109,7 @@ final class CallModel: CallSystemHandler {
     self.log = log
     self.pollInterval = pollInterval
     self.connectTimeout = connectTimeout
+    self.endTimeout = endTimeout
     system.handler = self
   }
 
@@ -392,13 +396,15 @@ final class CallModel: CallSystemHandler {
     case .server(let reason): failure = CallWords.cap(reason, limits: limits)
     case .user, .system: break
     }
+    // A call that starts meanwhile owns the screen: this one's conversation is not pushed under it.
+    let mine = epoch
     var ended = started
     switch ending {
     case .server(let reason):
       ended?.state = .ended
       ended?.reason = reason
     case .user, .system, .failure:
-      if let started { ended = (try? await api.endCall(id: started.id)) ?? started }
+      if let started { ended = await endOnServer(started) }
     }
     log(
       "call.end",
@@ -406,7 +412,24 @@ final class CallModel: CallSystemHandler {
     switch ending {
     case .failure: break
     case .user, .system, .server:
-      if let ended { await openConversation(ended.conversationId) }
+      if let ended, mine == epoch { await openConversation(ended.conversationId) }
+    }
+  }
+
+  /// The server's end of the call, for the conversation's sake (its entry gets its length and its speech): the call as the server
+  /// answers, or as it was when the server does not answer within `endTimeout`. The request itself goes on.
+  private func endOnServer(_ call: VoiceCall) async -> VoiceCall {
+    let api = api
+    let timeout = endTimeout
+    return await withTaskGroup(of: VoiceCall?.self) { group in
+      group.addTask { try? await api.endCall(id: call.id) }
+      group.addTask {
+        try? await Task.sleep(for: timeout)
+        return nil
+      }
+      let first = await group.next() ?? nil
+      group.cancelAll()
+      return first ?? call
     }
   }
 

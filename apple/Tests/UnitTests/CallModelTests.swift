@@ -34,7 +34,8 @@ struct CallModelTests {
     let model = CallModel(
       api: api, system: system, makeMedia: { media }, isConfigured: { configured },
       requestPermission: { micAllowed }, isRecording: { isRecording }, openConversation: { id in opened.record(id) },
-      language: { "de-DE" }, log: { _, _ in }, pollInterval: .milliseconds(10), connectTimeout: .seconds(5))
+      language: { "de-DE" }, log: { _, _ in }, pollInterval: .milliseconds(10), connectTimeout: .seconds(5),
+      endTimeout: .milliseconds(200))
     return Rig(model: model, api: api, system: system, media: media, opened: opened)
   }
 
@@ -349,5 +350,36 @@ struct CallModelTests {
     #expect(await waitUntilHeld(gate))
     gate.release()
     await lost.value
+  }
+
+  @Test("a hung server holds the conversation back only for the end timeout, and a new call is not pushed under")
+  func conversationOpensAfterTheTimeout() async throws {
+    let rig = rig()
+    await rig.model.start()
+    #expect(await waitForCondition { rig.model.phase == .live })
+    let gate = await rig.api.hold(.endCall)
+
+    await rig.model.end()
+    #expect(await waitForCondition { !rig.opened.ids.isEmpty }, "it opens without the server's answer")
+    #expect(rig.model.phase == .idle)
+    gate.release()
+  }
+
+  @Test("a call that starts while the old one waits for the server does not get the old conversation pushed")
+  func newCallWinsOverAnOldConversation() async throws {
+    let rig = rig()
+    await rig.model.start()
+    #expect(await waitForCondition { rig.model.phase == .live })
+    let gate = await rig.api.hold(.endCall)
+
+    let ending = Task { await rig.model.end() }
+    #expect(await waitForCondition { rig.model.phase == .idle })
+    await rig.model.start()
+    gate.release()
+    await ending.value
+
+    #expect(rig.opened.ids.isEmpty)
+    #expect(rig.model.isActive)
+    await rig.model.end()
   }
 }
