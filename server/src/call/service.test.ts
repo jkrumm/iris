@@ -214,6 +214,27 @@ describe("POST /v1/calls", () => {
     expect(entry.memos.map((memo) => memo.kind ?? null)).toEqual([null, "call"]);
   });
 
+  it("titles the conversation it begins with the word for a call, not with its running state", async () => {
+    const ctx = setup();
+    const body = await started(ctx);
+    await end(ctx, body.id);
+
+    expect((await thread(ctx, body.conversationId)).thread.title).toBe("Anruf");
+  });
+
+  it("is no memo of the owner for /v1/stats", async () => {
+    const ctx = setup();
+    const body = await started(ctx);
+    await end(ctx, body.id);
+    const stats = (await (await call(ctx.app, { path: "/v1/stats" })).json()) as {
+      perDay: unknown[];
+      costPerKind: unknown[];
+    };
+
+    expect(stats.perDay).toEqual([]);
+    expect(stats.costPerKind).toEqual([]);
+  });
+
   it("is 404 for an unknown conversation and creates nothing", async () => {
     const ctx = setup();
     const res = await start(ctx, { ...WEBSOCKET, conversationId: "missing" });

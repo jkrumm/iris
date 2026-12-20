@@ -16,6 +16,7 @@ import {
 import { log } from "../telemetry/log.js";
 import {
   callHeadline,
+  callTitle,
   failedCommentary,
   languageOf,
   messagesContext,
@@ -544,6 +545,7 @@ export function createCallService(deps: {
           device: params.device,
           language,
           threadId: params.conversationId ?? null,
+          title: callTitle(language),
           headline: callHeadline(language, null),
           sessionId: session.id,
           at: call.record.startedAt,

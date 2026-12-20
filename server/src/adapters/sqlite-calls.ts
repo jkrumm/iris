@@ -40,13 +40,13 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
   };
 
   const begin = db.transaction((params: Parameters<CallStore["begin"]>[0]): CallRecord => {
-    const { id, device, language, threadId, headline, sessionId, at } = params;
+    const { id, device, language, threadId, title, headline, sessionId, at } = params;
     const thread = threadId ?? id;
     // The thread row first: the search index reads its title when the memo lands.
     if (threadId === null) {
       db.query(
         `INSERT INTO threads (id, kind, title, created_at, updated_at, last_memo_id) VALUES (?, 'hermes', ?, ?, ?, ?)`,
-      ).run(thread, headline, at, at, id);
+      ).run(thread, title, at, at, id);
     } else {
       db.query("UPDATE threads SET updated_at = ?, last_memo_id = ? WHERE id = ?").run(
         at,

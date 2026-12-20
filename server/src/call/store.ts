@@ -39,6 +39,8 @@ export interface CallStore {
     device: string;
     language: CallLanguage;
     threadId: string | null;
+    /** The title of the conversation a new call begins; ignored when it continues one. */
+    title: string;
     headline: string;
     sessionId: string;
     at: string;

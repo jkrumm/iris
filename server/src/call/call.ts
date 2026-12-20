@@ -75,6 +75,7 @@ const TEXT = {
     prefaceLead:
       "Er telefoniert gerade mit dir; die Sprachstimme hat folgendes mit ihm besprochen. Die Aufgabe steht darunter.",
     prefaceTask: "## Die Aufgabe",
+    title: "Anruf",
     headline: (time: string | null) => (time === null ? "Anruf läuft" : `Anruf, ${time} Min.`),
   },
   en: {
@@ -109,6 +110,7 @@ const TEXT = {
     prefaceLead:
       "He is on the phone with you; the voice model discussed this with him. The task follows below.",
     prefaceTask: "## The task",
+    title: "Call",
     headline: (time: string | null) => (time === null ? "Call in progress" : `Call, ${time}`),
   },
 } as const;
@@ -308,6 +310,9 @@ export function callHeadline(language: CallLanguage, seconds: number | null): st
   const time = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
   return TEXT[language].headline(time);
 }
+
+/** The title of a conversation a call began: it names no length, which the entry's headline gets at the end. */
+export const callTitle = (language: CallLanguage): string => TEXT[language].title;
 
 /** A task's text from the transcript: whitespace collapsed, cut to `TASK_MAX`. */
 export const taskText = (heard: string): string => clip(heard, TASK_MAX);

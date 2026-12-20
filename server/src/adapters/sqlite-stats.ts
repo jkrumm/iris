@@ -21,8 +21,9 @@ export function median(sorted: number[]): number {
 /** Kinds alphabetically, the memos with none (`null`) first. */
 const compareKinds = (x: string | null, y: string | null) => (x ?? "").localeCompare(y ?? "");
 
-/** A memo the owner made: a post is an agent's message, not a take. */
-const OWN_MEMO = "NOT EXISTS (SELECT 1 FROM posts p WHERE p.memo_id = memos.id)";
+/** A memo the owner made: a post is an agent's message and a call's entry a record of a call, not a take. */
+const OWN_MEMO = `NOT EXISTS (SELECT 1 FROM posts p WHERE p.memo_id = memos.id)
+  AND NOT EXISTS (SELECT 1 FROM calls c WHERE c.memo_id = memos.id)`;
 
 /** Stats over the same database as the memo store. Days are the server's local days (the process time zone). */
 export function createSqliteStatsStore(params: { db: Database; clock: Clock }): StatsStore {
@@ -95,7 +96,7 @@ export function createSqliteStatsStore(params: { db: Database; clock: Clock }): 
         .query<{ kind: string | null; costUsd: number; memos: number }, [string]>(
           `SELECT m.kind AS kind, COALESCE(SUM(s.cost_usd), 0) AS costUsd, COUNT(DISTINCT m.id) AS memos
            FROM memos m LEFT JOIN memo_steps s ON s.memo_id = m.id
-           WHERE m.created_at >= ? AND ${OWN_MEMO.replace("memos.id", "m.id")} GROUP BY m.kind ORDER BY m.kind`,
+           WHERE m.created_at >= ? AND ${OWN_MEMO.replaceAll("memos.id", "m.id")} GROUP BY m.kind ORDER BY m.kind`,
         )
         .all(since)
         // Summed floats carry binary noise (0.1 + 0.2); micro-dollars are finer than any bill.
