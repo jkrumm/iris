@@ -139,6 +139,12 @@ public final class ArtifactIslandBudget {
     visible.suffix(maxLive).contains(id)
   }
 
+  /// Whether the island `id` holds a web view now: one the budget lets live, and any island with no snapshot under `key` yet. Its web
+  /// view takes that snapshot once the payload renders, so an island the budget never let live is not an empty space on screen.
+  public func showsWebView(_ id: String, snapshotKey key: String) -> Bool {
+    isLive(id) || snapshots[key] == nil
+  }
+
   /// How many islands are live.
   public var liveCount: Int { min(visible.count, maxLive) }
 

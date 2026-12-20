@@ -615,7 +615,7 @@ A reply's `iris-show` and `iris-doc` fences (server: "Reply artifacts") are show
   card (title or "Document", format, size); a tap opens the viewer, no island inline.
 - **At most three live islands per conversation** (`ArtifactIslandBudget`, `\.artifactIslandBudget`, owned by the conversation screen). An island counts while it is on screen
   (`onScrollVisibilityChange`); the three most recently shown are live, any other one is the snapshot it took after its last render (`WebPage.exported(as: .image)`, per
-  color scheme) at its last height, and comes back live when it scrolls in again. Before a first snapshot it is an empty frame of its cached height.
+  color scheme) at its last height, and comes back live when it scrolls in again. Before a first snapshot it holds its web view (over the budget) until the first render makes that snapshot.
 - **Failure.** A file that fails to load, a file that is not what its kind says (not a JSON object, not UTF-8), a page that fails to load, and a spec the renderer refuses (it
   answers with its one notice, `p.notice[role=status]`, checked by the host after each render) show the fence as code with "Could not show this. Tap to retry." (`ArtifactStore.retry`).
 - **HTML documents** never reach the bundled renderer: the island serves the document itself as its inline page (`ArtifactEntry.html`, `iris-artifact://doc/page`) under the

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import SwiftUI
 import Testing
@@ -99,6 +100,23 @@ struct ArtifactContentTests {
     #expect(!budget.isLive("d"))
     budget.setVisible("a", true)
     #expect(budget.isLive("a") && budget.liveCount == 3)
+  }
+
+  @Test("An island over the budget with no snapshot yet holds a web view; its snapshot ends that")
+  func budgetFirstSnapshot() throws {
+    let budget = ArtifactIslandBudget()
+    for id in ["a", "b", "c", "d"] { budget.setVisible(id, true) }
+    #expect(!budget.isLive("a"))
+    #expect(budget.showsWebView("a", snapshotKey: "a/light"))
+    budget.store(try #require(Self.pixel()), for: "a/light")
+    #expect(!budget.showsWebView("a", snapshotKey: "a/light"))
+    #expect(budget.showsWebView("a", snapshotKey: "a/dark"))
+  }
+
+  private static func pixel() -> CGImage? {
+    CGContext(
+      data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
   }
 
   @Test(

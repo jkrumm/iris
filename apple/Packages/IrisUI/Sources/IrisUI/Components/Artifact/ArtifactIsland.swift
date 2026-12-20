@@ -380,6 +380,9 @@ final class ArtifactIsland {
         return
       }
       await self?.refreshHeight()
+      // An HTML document has no payload to render: its loaded page is its one render, so it takes its snapshot as a bundled island does.
+      guard let island = self, case .html = island.entry else { return }
+      island.renderCount += 1
     }
   }
 

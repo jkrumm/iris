@@ -63,7 +63,7 @@ struct IslandArtifactCard: View {
 }
 
 /// The live island of a loaded artifact with no frame: its web view while the conversation's budget lets it hold one, else the
-/// snapshot it left (or an empty space of its last height). `onHeight` hears the page's measured height.
+/// snapshot it left. `onHeight` hears the page's measured height.
 ///
 /// The shown/not-shown tracking sits on a container that stays when the island and its stand-in trade places, never on the view the
 /// swap replaces.
@@ -82,7 +82,7 @@ struct ArtifactIslandContent: View {
 
   var body: some View {
     ZStack(alignment: .top) {
-      if budget?.isLive(islandID) ?? true {
+      if budget?.showsWebView(islandID, snapshotKey: snapshotID) ?? true {
         ArtifactWebView(
           entry: artifact.entry, payloadJSON: artifact.payloadJSON ?? "null", id: islandID, allowsFullscreen: false,
           bare: true, onHeight: onHeight, onRefused: { isRefused = true },
@@ -97,7 +97,7 @@ struct ArtifactIslandContent: View {
     .onDisappear { budget?.setVisible(islandID, false, viewer: viewer, from: "disappear:") }
   }
 
-  /// The snapshot of the island at its last height, or an empty space of that height until there is one.
+  /// The snapshot of the island at its last height; an island is stood in for only once it has one.
   @ViewBuilder private var standIn: some View {
     let height = ArtifactHeightCache.height(for: islandID) ?? ArtifactIsland.placeholderHeight
     if let image = budget?.snapshot(for: snapshotID) {
@@ -107,8 +107,6 @@ struct ArtifactIslandContent: View {
         .frame(maxWidth: .infinity, alignment: .top)
         .frame(height: height, alignment: .top)
         .accessibilityIdentifier("artifact.snapshot")
-    } else {
-      Color.clear.frame(height: height)
     }
   }
 }
