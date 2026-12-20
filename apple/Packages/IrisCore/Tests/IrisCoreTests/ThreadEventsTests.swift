@@ -9,7 +9,7 @@ struct ThreadEventsTests {
 
   @Test("thread.updated decodes to the conversation and what is unread now")
   func decodes() throws {
-    let data = String(decoding: Contracts.fixtureData("events.thread-updated"), as: UTF8.self)
+    let data = try String(decoding: Contracts.fixtureData("events.thread-updated"), as: UTF8.self)
     let event = try ServerEvent.decode(SSEEvent(event: "thread.updated", data: data))
     #expect(event == .threadUpdated(ThreadEvent(id: threadID, unread: 1)))
   }
