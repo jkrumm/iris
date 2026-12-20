@@ -54,6 +54,11 @@ test-packages: ## swift test per package, then the Prose benchmark on its own (m
 	@$(APPLE) sh -c 'for p in $(PACKAGES); do echo "== $$p"; (cd $(APPLE_DIR)/Packages/$$p && swift test --jobs $(SWIFT_JOBS) --skip $(BENCH_TEST)) || exit 1; done; \
 	  echo "== IrisUI benchmark"; cd $(APPLE_DIR)/Packages/IrisUI && swift test --jobs $(SWIFT_JOBS) --filter $(BENCH_TEST)'
 
+.PHONY: build-package
+build-package: ## swift build of one package and its tests (PKG=IrisUI), 2 jobs in the Apple slot: the compile check, never a bare swift build
+	$(if $(filter $(PKG),$(PACKAGES)),,$(error usage: make build-package PKG=<one of: $(PACKAGES)>))
+	@$(APPLE) sh -c 'cd $(APPLE_DIR)/Packages/$(PKG) && swift build --build-tests --jobs $(SWIFT_JOBS)'
+
 .PHONY: build-apple
 build-apple: generate ## xcodebuild build of every app scheme (Iris incl. both extensions on the simulator, IrisMac)
 	@$(APPLE) $(MAKE) --no-print-directory _build-apple
