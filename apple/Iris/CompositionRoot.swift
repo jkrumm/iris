@@ -622,7 +622,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     arguments: [String], fake: FakeAPIClient?, production: ReconfigurableAPIClient?, take: TakeModel,
     controller: TakeController, openConversation: @escaping CallModel.OpenConversation
   ) -> CallModel {
-    let isRecording: () -> Bool = { [take] in take.isCapturing }
+    // The claim too: it is set the moment a take starts, before the session's first snapshot says it is capturing.
+    let isRecording: () -> Bool = { [take, controller] in take.isCapturing || controller.captureActive }
     let claim: () -> Int = { [controller] in controller.claimCapture() }
     let release: (Int) async -> Void = { [controller] in await controller.releaseCapture($0) }
     if let fake {

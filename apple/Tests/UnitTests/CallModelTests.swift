@@ -418,6 +418,17 @@ struct CallModelTests {
 }
 
 extension CallModelTests {
+  @Test("a call is refused from the moment a take claims the audio, before it captures")
+  func refusedWhileATakeStarts() async throws {
+    let root = CompositionRoot(arguments: ["-IrisFakeCapture"], credentials: InMemoryCredentialStore())
+    root.takeController.claimCapture()
+
+    await root.call.start()
+
+    #expect(!root.call.isActive)
+    #expect(root.call.failure == CallWords.recordingRuns)
+  }
+
   @Test("a new call forgets what an earlier one failed with")
   func newCallClearsTheOldFailure() async throws {
     let rig = rig()
