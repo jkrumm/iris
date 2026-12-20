@@ -98,7 +98,7 @@ export function groupReplyBlocks(assets: readonly ReplyAsset[]): ReplyBlock[] {
 export interface ReplyArtifact {
   /** The asset id of the file. */
   id: string;
-  /** Zero-based position among the reply's fences of the same kind, in document order, counting invalid ones. */
+  /** Zero-based position among the reply's fences of the same kind, in document order, counting invalid ones. A factory view is a `show` stored from an `iris-doc` fence and keeps that fence's position. */
   index: number;
   kind: "show" | "doc";
   title: string | null;

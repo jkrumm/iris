@@ -119,7 +119,7 @@ async function readCapped(res: Response, limit: number) {
  * more read of the same artifact's figures (`GET /v1/artifacts/:id/view`, same token, same caps; the view's spec in the
  * first answer is not used). A document over `maxBytes`
  * is `tooLarge` (its title, its size, no content); a body that outgrows twice `maxBytes` plus the envelope is cut off and
- * answers `tooLarge` without a title. Unknown, forbidden, unreachable, slow, not markdown or html: null. A failure logs
+ * answers `tooLarge` without a title. Unknown, forbidden, unreachable, slow, not markdown, html or a view: null. A failure logs
  * its reason (a status or a name), never the token, the content or a response body. `id` is validated by the fence
  * parser; nothing else goes into the path.
  */
