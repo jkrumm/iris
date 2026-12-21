@@ -23,6 +23,8 @@ const MODEL_RATES: Readonly<Record<string, TokenRate>> = {
     cacheReadPerM: 0.01,
     cacheWritePerM: 0.125,
   },
+  "claude-sonnet-5-6": { inputPerM: 2, outputPerM: 10, cacheReadPerM: 0.1, cacheWritePerM: 2.5 },
+  "claude-opus-5-6": { inputPerM: 4, outputPerM: 20, cacheReadPerM: 0.2, cacheWritePerM: 5 },
   "claude-sonnet-5-5": { inputPerM: 2, outputPerM: 10, cacheReadPerM: 0.1, cacheWritePerM: 2.5 },
   "claude-opus-5-5": { inputPerM: 4, outputPerM: 20, cacheReadPerM: 0.2, cacheWritePerM: 5 },
 };
