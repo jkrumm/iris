@@ -45,3 +45,17 @@ steps:
   check:
     make: check
     remote: false
+
+about:
+  title: "Iris"
+  line: "Native iPhone and Mac voice dictation for your Hermes agent."
+  text: "Speak a memo, the agent acts on it and reports back. It can ask you questions with options and a deadline."
+  state: personal
+  group: product
+  topics: [voice-dictation, speech-to-text, ios, macos, swift, ai-agents, bun, elysia]
+  uses: [basalt-ui]
+  facts:
+    - "Records on iPhone or Mac in 10-second segments, so a crash loses at most 10 seconds."
+    - "The server transcribes the memo, hands it to an agent, summarizes and notifies you."
+    - "Your own agent connects over HTTP: asks, pins and pictures."
+  show: true
