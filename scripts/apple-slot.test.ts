@@ -58,6 +58,7 @@ function start(body: string, env: Record<string, string> = {}) {
       APPLE_WAIT_LOG: join(dir, "wait.log"),
       IRIS_APPLE_MEMO: join(dir, "memo"),
       FACTORY_ROLE: "lead",
+      IRIS_APPLE_FAILS: "99", // the worktree budget has its own describe below
       RC: "0",
       ...env,
     } as Record<string, string>,
@@ -197,5 +198,53 @@ describe("apple-slot memo of a failed run", () => {
   it("leaves a session without FACTORY_ROLE alone", async () => {
     await run(65, { FACTORY_ROLE: "" });
     expect(await run(65, { FACTORY_ROLE: "" })).toMatchObject({ code: 65, runs: 2 });
+  });
+});
+
+describe("apple-slot failed-run budget of a worktree", () => {
+  const budget = { IRIS_APPLE_FAILS: "1" };
+
+  it("refuses any further run once the worktree spent its failed run, after a code change too", async () => {
+    expect(await run(65, budget)).toMatchObject({ code: 65, runs: 1 });
+    writeFileSync(join(repo, "a.swift"), "let a = 2\n");
+    const again = await run(65, budget, "other");
+    expect(again).toMatchObject({ code: 76, runs: 1 });
+    expect(again.out).toContain("already spent");
+    expect(again.out).toContain("boom");
+  });
+
+  it("refuses a passing command as well: the budget is the worktree's, not the command's", async () => {
+    await run(65, budget);
+    expect(await run(0, budget, "other")).toMatchObject({ code: 76, runs: 1 });
+  });
+
+  it("counts a failed run only: a pass leaves the budget whole", async () => {
+    expect(await run(0, budget)).toMatchObject({ code: 0, runs: 1 });
+    expect(await run(65, budget)).toMatchObject({ code: 65, runs: 2 });
+  });
+
+  it("does not count a missing slot (75), a signal, no simulator device (70) or no command (127)", async () => {
+    for (const rc of [75, 143, 70, 127]) await run(rc, budget);
+    expect(await run(65, budget, "other")).toMatchObject({ code: 65, runs: 4 });
+  });
+
+  it("allows IRIS_APPLE_FAILS failed runs", async () => {
+    const two = { IRIS_APPLE_FAILS: "2" };
+    await run(65, two);
+    writeFileSync(join(repo, "a.swift"), "let a = 2\n");
+    expect(await run(65, two)).toMatchObject({ code: 65, runs: 2 });
+    writeFileSync(join(repo, "a.swift"), "let a = 3\n");
+    expect(await run(65, two)).toMatchObject({ code: 76, runs: 2 });
+  });
+
+  it("runs with IRIS_APPLE_RERUN=1 and a pass gives the budget back", async () => {
+    await run(65, budget);
+    expect(await run(0, { ...budget, IRIS_APPLE_RERUN: "1" })).toMatchObject({ code: 0, runs: 2 });
+    expect(await run(65, budget)).toMatchObject({ code: 65, runs: 3 });
+  });
+
+  it("leaves a session without FACTORY_ROLE alone", async () => {
+    await run(65, { ...budget, FACTORY_ROLE: "" });
+    expect(await run(65, { ...budget, FACTORY_ROLE: "" })).toMatchObject({ code: 65, runs: 2 });
   });
 });
