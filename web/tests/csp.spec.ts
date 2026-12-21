@@ -123,7 +123,7 @@ test.describe("no inline style under the policy", () => {
     // The rendered math still has its layout styles (applied through CSSOM).
     expect(
       await page
-        .locator(".katex .strut")
+        .locator(".katex .katex-strut")
         .first()
         .evaluate((el) => (el as HTMLElement).style.height),
     ).not.toBe("");
