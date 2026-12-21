@@ -31,6 +31,16 @@ describe("what the apps are walked through", () => {
     }
   });
 
+  test("every iPhone run is in group a or b: the walk and the empty tab in a, the rest in b", () => {
+    for (const run of IOS_RUNS) expect(["a", "b"]).toContain(run.group);
+    expect(
+      IOS_RUNS.filter((run) => run.group === "a").map((run) => `${run.config} ${run.test}`),
+    ).toEqual(["de-light testWalk", "de-dark testWalk", "de-large testWalk", "de-light testEmpty"]);
+    for (const config of ["de-light", "de-dark"] as const) {
+      expect(IOS_RUNS.some((run) => run.config === config && run.group === "b")).toBe(true);
+    }
+  });
+
   test("every configuration the UI test knows is run, the walk in each", () => {
     expect(IOS_RUNS.filter((run) => run.test === "testWalk").map((run) => run.config)).toEqual([
       "de-light",

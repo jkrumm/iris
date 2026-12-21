@@ -40,15 +40,18 @@ jobs:
     runs-on: xcode-27
     # Build 20 + walk 80 + the rest; each step has its own limit, so a stuck one still leaves the upload. A part that wedges frees its runner
     # after 105 minutes: the first simulator boot takes up to 8 min and a scene 3 to 14 min on a runner at load 200, and the 6 or 7 scenes of a
-    # scheme did not fit 45 (de-light and de-dark both ended at that limit on master), nor 60 once testCall joined the walk. Not more parts: the other parts and the Apple jobs wait
+    # scheme did not fit 45 (de-light and de-dark both ended at that limit on master), nor 60 once testCall joined the walk, so de-light and
+    # de-dark each run as two jobs (`--group a`: the walk and the empty tab; `--group b`: the rest). The other parts and the Apple jobs wait
     # for the same few runners.
     timeout-minutes: 105
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { part: de-light, kind: ios, args: "--scene de-light" }
-          - { part: de-dark, kind: ios, args: "--scene de-dark" }
+          - { part: de-light-a, kind: ios, args: "--scene de-light --group a" }
+          - { part: de-light-b, kind: ios, args: "--scene de-light --group b" }
+          - { part: de-dark-a, kind: ios, args: "--scene de-dark --group a" }
+          - { part: de-dark-b, kind: ios, args: "--scene de-dark --group b" }
           - { part: de-large, kind: ios, args: "--scene de-large" }
           - { part: mac, kind: mac, args: "--only mac" }
     steps:
@@ -116,7 +119,7 @@ jobs:
           pattern: demo-apps-*
           path: .artifacts/demo-apps-parts
       - name: Merge the parts
-        run: bun scripts/demo-apps.ts merge --out .artifacts/demo-apps --expect de-light,de-dark,de-large,mac .artifacts/demo-apps-parts/demo-apps-*
+        run: bun scripts/demo-apps.ts merge --out .artifacts/demo-apps --expect de-light-a,de-light-b,de-dark-a,de-dark-b,de-large,mac .artifacts/demo-apps-parts/demo-apps-*
       # After a broken run too: the page then says what broke and shows the picture where it stopped.
       - name: The page
         if: always()

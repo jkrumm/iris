@@ -17,7 +17,7 @@
  * adds them to the demo page. The script exits non-zero when any run or step broke, after writing what it has (a failed run leaves the
  * picture of where it stopped).
  *
- * In CI the walk runs as one matrix job per part (`--scene de-light`, `--scene de-dark`, `--scene de-large`, `--only mac`), each on its own
+ * In CI the walk runs as one matrix job per part (`--scene de-light --group a|b`, `--scene de-dark --group a|b`, `--scene de-large`, `--only mac`), each on its own
  * runner, and `merge` puts the parts together for the page.
  *
  * Hosted CI renders, not the mini: the app builds are the Makefile target's (`make demo-apple` builds first), and it refuses outside CI.
@@ -80,6 +80,8 @@ interface IosRun {
   config: "de-light" | "de-dark" | "de-large";
   /** What the server holds before the app starts. */
   seed: "agents" | "pictures" | "topics" | "previews" | "posts" | "none";
+  /** The part of its configuration this run is in: `a` (the walk and the empty tab) or `b` (the rest), one job each. */
+  group: "a" | "b";
   /** The steps the test attaches when it passes. */
   steps: string[];
 }
@@ -92,22 +94,34 @@ const CALL_STEPS = ["call-idle", "call-working", "call-minimized"];
 const PREVIEW_STEPS = ["previews-thread", "previews-row", "previews-clipped", "previews-gallery"];
 
 export const IOS_RUNS: IosRun[] = [
-  { test: "testWalk", config: "de-light", seed: "agents", steps: WALK },
-  { test: "testWalk", config: "de-dark", seed: "agents", steps: WALK },
-  { test: "testWalk", config: "de-large", seed: "agents", steps: WALK },
-  { test: "testEmpty", config: "de-light", seed: "none", steps: ["empty"] },
-  { test: "testPictures", config: "de-light", seed: "pictures", steps: PICTURE_STEPS },
-  { test: "testPictures", config: "de-dark", seed: "pictures", steps: PICTURE_STEPS },
-  { test: "testTopics", config: "de-light", seed: "topics", steps: ["topics-chips", "topic-open"] },
-  { test: "testTopics", config: "de-dark", seed: "topics", steps: ["topics-chips", "topic-open"] },
-  { test: "testPreviews", config: "de-light", seed: "previews", steps: PREVIEW_STEPS },
-  { test: "testPreviews", config: "de-dark", seed: "previews", steps: PREVIEW_STEPS },
-  { test: "testPosts", config: "de-light", seed: "posts", steps: POSTS_STEPS },
-  { test: "testPosts", config: "de-dark", seed: "posts", steps: POSTS_STEPS },
-  { test: "testTake", config: "de-light", seed: "none", steps: TAKE_STEPS },
-  { test: "testTake", config: "de-dark", seed: "none", steps: TAKE_STEPS },
-  { test: "testCall", config: "de-light", seed: "none", steps: CALL_STEPS },
-  { test: "testCall", config: "de-dark", seed: "none", steps: CALL_STEPS },
+  { test: "testWalk", config: "de-light", seed: "agents", group: "a", steps: WALK },
+  { test: "testWalk", config: "de-dark", seed: "agents", group: "a", steps: WALK },
+  { test: "testWalk", config: "de-large", seed: "agents", group: "a", steps: WALK },
+  { test: "testEmpty", config: "de-light", seed: "none", group: "a", steps: ["empty"] },
+  { test: "testPictures", config: "de-light", seed: "pictures", group: "b", steps: PICTURE_STEPS },
+  { test: "testPictures", config: "de-dark", seed: "pictures", group: "b", steps: PICTURE_STEPS },
+  {
+    test: "testTopics",
+    config: "de-light",
+    seed: "topics",
+    group: "b",
+    steps: ["topics-chips", "topic-open"],
+  },
+  {
+    test: "testTopics",
+    config: "de-dark",
+    seed: "topics",
+    group: "b",
+    steps: ["topics-chips", "topic-open"],
+  },
+  { test: "testPreviews", config: "de-light", seed: "previews", group: "b", steps: PREVIEW_STEPS },
+  { test: "testPreviews", config: "de-dark", seed: "previews", group: "b", steps: PREVIEW_STEPS },
+  { test: "testPosts", config: "de-light", seed: "posts", group: "b", steps: POSTS_STEPS },
+  { test: "testPosts", config: "de-dark", seed: "posts", group: "b", steps: POSTS_STEPS },
+  { test: "testTake", config: "de-light", seed: "none", group: "b", steps: TAKE_STEPS },
+  { test: "testTake", config: "de-dark", seed: "none", group: "b", steps: TAKE_STEPS },
+  { test: "testCall", config: "de-light", seed: "none", group: "b", steps: CALL_STEPS },
+  { test: "testCall", config: "de-dark", seed: "none", group: "b", steps: CALL_STEPS },
 ];
 
 export const MAC_PICTURES = [
@@ -145,6 +159,8 @@ interface Options {
   only?: "ios" | "mac";
   /** Run only the iPhone scenes whose label contains this (`testEmpty`, `de-dark`); with it the Mac does not run. */
   scene?: string;
+  /** Run only the iPhone scenes of this group (`a` or `b`, see IosRun). */
+  group?: string;
   /** Set once the simulator is booted: the destination that points at it. */
   booted?: string;
   /** The simulator's id, looked up once: a wedged CoreSimulator no longer lists its devices. */
@@ -635,11 +651,14 @@ function writeOnStop(options: Options, collected: Collected) {
 export async function demoApps(options: Options): Promise<Collected> {
   await rm(options.out, { recursive: true, force: true });
   await mkdir(options.out, { recursive: true });
-  const { scene: wanted } = options;
+  const { scene: wanted, group } = options;
   const iosRuns =
     options.only === "mac"
       ? []
-      : IOS_RUNS.filter((iosRun) => !wanted || sceneLabel(iosRun).includes(wanted));
+      : IOS_RUNS.filter(
+          (iosRun) =>
+            (!wanted || sceneLabel(iosRun).includes(wanted)) && (!group || iosRun.group === group),
+        );
   const withMac = options.only !== "ios" && !wanted;
   const collected: Collected = {
     shots: [],
@@ -740,8 +759,13 @@ if (import.meta.main) {
       retry: { type: "string" },
       only: { type: "string" },
       scene: { type: "string" },
+      group: { type: "string" },
     },
   });
+  if (values.group !== undefined && values.group !== "a" && values.group !== "b") {
+    process.stderr.write("demo-apps: --group is a or b\n");
+    process.exit(2);
+  }
   if (values.only !== undefined && values.only !== "ios" && values.only !== "mac") {
     process.stderr.write("demo-apps: --only is ios or mac\n");
     process.exit(2);
@@ -755,6 +779,7 @@ if (import.meta.main) {
     ...(values.retry ? { retry: values.retry } : {}),
     ...(values.only ? { only: values.only } : {}),
     ...(values.scene ? { scene: values.scene } : {}),
+    ...(values.group ? { group: values.group } : {}),
   });
   for (const problem of collected.problems) process.stderr.write(`demo-apps: ${problem}\n`);
   process.stdout.write(
