@@ -224,8 +224,9 @@ describe("apple-slot failed-run budget of a worktree", () => {
   });
 
   it("does not count a missing slot (75), a signal, no simulator device (70) or no command (127)", async () => {
-    for (const rc of [75, 143, 70, 127]) await run(rc, budget);
-    expect(await run(65, budget, "other")).toMatchObject({ code: 65, runs: 4 });
+    // one tag each: the same command on the same tree would meet the tree memo before the budget
+    for (const rc of [75, 143, 70, 127]) await run(rc, budget, "rc" + rc);
+    expect(await run(65, budget, "other")).toMatchObject({ code: 65, runs: 5 });
   });
 
   it("allows IRIS_APPLE_FAILS failed runs", async () => {
