@@ -1,5 +1,5 @@
 // DEV ONLY. Mirrors what the host emits (apple/Packages/IrisUI/Sources/IrisUI/Components/Artifact/ArtifactTheme.swift),
-// with the resolved values of BasaltTokens.generated.swift (basalt-ui 3.36.0). theme.test.ts compares every value to it. The real host sets these on <html> itself and
+// with the resolved values of BasaltTokens.generated.swift (basalt-ui 3.42.0). theme.test.ts compares every value to it. The real host sets these on <html> itself and
 // never sends `vars`; the harness and the tests do. theme.test.ts fails when the key set drifts from ArtifactTheme.swift.
 import type { Scheme, Theme } from "../payload";
 
@@ -35,8 +35,8 @@ const dark: typeof light = {
   "--iris-divider": "rgba(255, 255, 255, 0.08)",
   "--iris-ink": "rgb(229, 229, 233)",
   "--iris-ink-2": "rgb(221, 221, 225)",
-  "--iris-muted": "rgb(212, 212, 216)",
-  "--iris-faint": "rgb(167, 167, 170)",
+  "--iris-muted": "rgb(182, 182, 185)",
+  "--iris-faint": "rgb(161, 161, 165)",
   "--iris-accent": "rgb(162, 195, 240)",
   "--iris-accent-fill": "rgb(67, 116, 166)",
   "--iris-on-accent": "rgb(255, 255, 255)",

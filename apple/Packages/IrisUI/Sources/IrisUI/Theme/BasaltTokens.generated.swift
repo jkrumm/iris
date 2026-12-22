@@ -1,5 +1,5 @@
 // GENERATED FILE. DO NOT EDIT.
-// Source: basalt-ui 3.41.0 (the `--basalt-*` tokens, read via `basalt-ui/tokens`).
+// Source: basalt-ui 3.42.0 (the `--basalt-*` tokens, read via `basalt-ui/tokens`).
 // Regenerate: cd apple/tools && bun install --frozen-lockfile && bun gen-theme.ts
 // CI gate:    cd apple/tools && bun gen-theme.ts --check
 
@@ -18,7 +18,7 @@ struct ColorPair: Equatable, Sendable {
 }
 
 enum BasaltTokens {
-  static let basaltVersion = "3.41.0"
+  static let basaltVersion = "3.42.0"
 
   enum Colors {
     static let surfaceBg = ColorPair(
@@ -47,10 +47,10 @@ enum BasaltTokens {
       dark: RGBA(red: 0.866667, green: 0.866667, blue: 0.882353, alpha: 1.0))
     static let muted = ColorPair(
       light: RGBA(red: 0.321569, green: 0.321569, blue: 0.333333, alpha: 1.0),
-      dark: RGBA(red: 0.831373, green: 0.831373, blue: 0.847059, alpha: 1.0))
+      dark: RGBA(red: 0.713725, green: 0.713725, blue: 0.72549, alpha: 1.0))
     static let faint = ColorPair(
       light: RGBA(red: 0.396078, green: 0.396078, blue: 0.411765, alpha: 1.0),
-      dark: RGBA(red: 0.654902, green: 0.654902, blue: 0.666667, alpha: 1.0))
+      dark: RGBA(red: 0.631373, green: 0.631373, blue: 0.647059, alpha: 1.0))
     static let accent = ColorPair(
       light: RGBA(red: 0.262745, green: 0.454902, blue: 0.65098, alpha: 1.0),
       dark: RGBA(red: 0.635294, green: 0.764706, blue: 0.941176, alpha: 1.0))
