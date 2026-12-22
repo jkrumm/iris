@@ -1,33 +1,18 @@
 name: demo-apps
 # The real iPhone app (simulator) and the real Mac app against the demo server, a picture at each step, one page with the pictures of the
-# server scenarios (make demo-apple, then make demo APPS=...). Never a required check: it runs when apple/** or web/** changed on master, on
-# demand, and on a pull request only when the demo's own files changed (so a change to the demo proves itself). Hosted CI renders, not the mini.
+# server scenarios (make demo-apple, then make demo APPS=...). Never a required check, so no push or pull request starts it: it runs nightly
+# and on demand (the account runs 5 macOS jobs at once, and this one holds 6). A change to the demo proves itself by
+# `gh workflow run demo-apps.yml --ref <branch>`. Hosted CI renders, not the mini.
 on:
-  push:
-    branches: [master]
-    paths:
-      - "apple/**"
-      - "!apple/*.md"
-      - "!apple/**/*.md"
-      - "web/**"
-      - "!web/**/*.md"
-      - ".github/workflows/demo-apps.yml"
-  pull_request:
-    branches: [master]
-    paths:
-      - ".github/workflows/demo-apps.yml"
-      - "scripts/demo-apps.ts"
-      - "scripts/demo/apps.ts"
-      - "apple/Iris/DemoConnection.swift"
-      - "apple/IrisMac/MacSnapshotRun.swift"
-      - "apple/Tests/UITests/AgentsDemoUITests.swift"
+  schedule:
+    - cron: "47 3 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A running demo is never cancelled by a push: one waits behind it, and a newer push replaces the one that waits, so the next run takes the
-# newest commit. (A run that never started shows as cancelled; that is the replaced one.)
+# A running demo is never cancelled: a second run of the same ref waits behind it, and a newer one replaces the one that waits (which then
+# shows as cancelled).
 concurrency:
   group: demo-apps-${{ github.ref }}
   cancel-in-progress: false
@@ -70,7 +55,7 @@ jobs:
       # Right after the build, not at the end: a walk that breaks must not throw the build away (the cache is saved only from a run that
       # got this far, and this workflow once never did).
       - uses: ./.github/actions/apple
-        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() }}
         with: { step: save, name: "demo-apps-${{ matrix.kind }}" }
       # Each scene has its own limit in scripts/demo-apps.ts; this one is the part as a whole. When it fires the script writes its manifest
       # with the scene it stopped in and the scenes it never reached, and the step is red.
@@ -81,14 +66,7 @@ jobs:
       - name: Stop the simulators
         if: always()
         timeout-minutes: 3
-        run: |
-          killall -9 xcodebuild xctest IrisUITests-Runner 2>/dev/null || true
-          xcrun simctl shutdown all &
-          pid=$!
-          for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || exit 0; sleep 2; done
-          echo "simctl shutdown did not return: killing the simulator services"
-          kill -9 "$pid" || true
-          killall -9 xcodebuild xctest IrisUITests-Runner Iris IrisMac Simulator com.apple.CoreSimulator.CoreSimulatorService launchd_sim 2>/dev/null || true
+        run: scripts/sim-stop
       - name: Upload the pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

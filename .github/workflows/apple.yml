@@ -2,10 +2,10 @@ name: apple
 on:
   push:
     branches: [master]
-    paths: ["apple/**", "!apple/*.md", "!apple/**/*.md", "contracts/**", ".swift-format", "apple/Makefile.mk", "package.json", ".github/workflows/apple.yml", ".github/actions/apple/**", "scripts/uitest-*", "scripts/apple-slot", "scripts/xcb-retry", "scripts/mac-shot-check.ts"]
+    paths: ["apple/**", "!apple/*.md", "!apple/**/*.md", "contracts/**", ".swift-format", "apple/Makefile.mk", "package.json", ".github/workflows/apple.yml", ".github/actions/apple/**", "scripts/uitest-*", "scripts/apple-slot", "scripts/sim-slim", "scripts/sim-stop", "scripts/xcb-retry", "scripts/mac-shot-check.ts"]
   pull_request:
     branches: [master]
-    paths: ["apple/**", "!apple/*.md", "!apple/**/*.md", "contracts/**", ".swift-format", "apple/Makefile.mk", "package.json", ".github/workflows/apple.yml", ".github/actions/apple/**", "scripts/uitest-*", "scripts/apple-slot", "scripts/xcb-retry", "scripts/mac-shot-check.ts"]
+    paths: ["apple/**", "!apple/*.md", "!apple/**/*.md", "contracts/**", ".swift-format", "apple/Makefile.mk", "package.json", ".github/workflows/apple.yml", ".github/actions/apple/**", "scripts/uitest-*", "scripts/apple-slot", "scripts/sim-slim", "scripts/sim-stop", "scripts/xcb-retry", "scripts/mac-shot-check.ts"]
   # Nightly: the full UI suite, which a push or PR runs only in part (uitest job).
   schedule:
     - cron: "17 2 * * *"
@@ -104,8 +104,9 @@ jobs:
   uitest:
     needs: uitest-select
     runs-on: xcode-27
-    # A shard takes about 30 minutes. The job's 75 minutes cover setup, its UI-test step (stops at 60, below) and the log upload after it. The 120 that sized one serial job of every class is gone with it.
-    timeout-minutes: 75
+    # A shard takes about 30 minutes. The job's 90 minutes cover setup, the slimming (15 at most), its UI-test step (stops at 60, below) and the
+    # 5 minutes of stop and log upload after it.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.uitest-select.outputs.matrix) }}
@@ -117,6 +118,14 @@ jobs:
           bun-version-file: package.json
       - uses: ./.github/actions/apple
         with: { step: setup, name: uitest }
+      # The runner has 7 GB and a stock simulator holds about 11 GiB, so it swapped at a load average of 400 to 800: xcodebuild sat before the
+      # first test, and app launches and UI queries ran past their 4 minutes. scripts/sim-slim disables the services no test touches.
+      - name: Slim the simulator
+        timeout-minutes: 15
+        continue-on-error: true
+        env:
+          SIM_SLIM_WAIT: 600
+        run: scripts/sim-slim
       - name: UI tests
         id: uitests
         # A stalled shard is cut off by the job limit, and a cancelled job uploads no log. 60 minutes ends this step first, so its log is kept.
@@ -136,12 +145,34 @@ jobs:
       - uses: ./.github/actions/apple
         if: github.event_name != 'pull_request' && matrix.name == '1'
         with: { step: save, name: uitest }
-      - name: Upload results on failure
+      # From here to the end of a red or stalled shard: at most 5 minutes (2 + 2 + 1), inside the job's limit.
+      - name: Stop the simulators
         if: always() && steps.uitests.outcome != 'success'
+        timeout-minutes: 2
+        run: scripts/sim-stop
+      - name: Upload the log
+        if: always() && steps.uitests.outcome != 'success'
+        timeout-minutes: 2
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: uitest-diagnostics-${{ matrix.name }}
-          path: |
-            ${{ runner.temp }}/uitest.log
-            apple/.dd.noindex/Logs/Test
+          path: ${{ runner.temp }}/uitest.log
+          if-no-files-found: warn
+      # The result bundles are for a test that failed on its own. A stalled runner gets through the log only.
+      - name: Was it a failed test
+        id: red
+        if: always() && steps.uitests.outcome != 'success'
+        timeout-minutes: 1
+        run: |
+          log="$RUNNER_TEMP/uitest.log"
+          if grep -Fq '** TEST FAILED **' "$log" && ! grep -Eq 'xcb-retry: (no output|ran past)|exceeded execution time allowance' "$log"; then
+            echo "test=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload the test results
+        if: always() && steps.red.outputs.test == 'true'
+        timeout-minutes: 10
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: uitest-results-${{ matrix.name }}
+          path: apple/.dd.noindex/Logs/Test
           if-no-files-found: warn

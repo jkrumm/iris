@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# sim-stop — end every test run and simulator of a hosted runner after a red or stalled step. It kills by name, so CI only.
+# A stalled runner left these running, and the upload and checkout steps after it then took 8 to 17 minutes and met the job limit.
+set -u
+
+[[ -n "${CI:-}" ]] || { echo "sim-stop: CI only, it would kill every Xcode run on this machine" >&2; exit 2; }
+
+killall -9 xcodebuild xctest IrisUITests-Runner 2>/dev/null || true
+xcrun simctl shutdown all &
+pid=$!
+for _ in $(seq 20); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
+if kill -0 "$pid" 2>/dev/null; then
+  echo "sim-stop: simctl shutdown did not return: killing the simulator services"
+  kill -9 "$pid" 2>/dev/null || true
+fi
+killall -9 xcodebuild xctest IrisUITests-Runner Iris IrisMac Simulator com.apple.CoreSimulator.CoreSimulatorService launchd_sim 2>/dev/null || true
