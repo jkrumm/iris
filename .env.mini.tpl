@@ -21,5 +21,6 @@ APNS_TOPIC=com.jkrumm.iris
 
 # Model presets (`server/src/memo/presets.ts`, `GET /v1/presets`): what a memo can ask Hermes for. One line of JSON, exactly one
 # default; every model must already be listed under the gateway provider in Hermes's config.yaml. Unset: no presets, Hermes gets no
-# model request. A change here needs a server restart.
-IRIS_MODEL_PRESETS=[{"id":"standard","label":"Standard","detail":"Schnell, für den Alltag","provider":"gateway-anthropic","model":"claude-haiku-5-5","effort":"high","default":true},{"id":"klug","label":"Klug","detail":"Stärkeres Modell für schwierigere Fragen","provider":"gateway-anthropic","model":"claude-sonnet-5-6","effort":"medium"},{"id":"gruendlich","label":"Gründlich","detail":"Stärkeres Modell, denkt länger nach","provider":"gateway-anthropic","model":"claude-sonnet-5-6","effort":"high"}]
+# model request. A change here needs a server restart. A preset that moves to another model takes a new id: a conversation stored on
+# the old id then locks the new model on its next turn, where the same id would keep the old model.
+IRIS_MODEL_PRESETS=[{"id":"alltag","label":"Standard","detail":"Schnell, für den Alltag","provider":"gateway-anthropic","model":"claude-sonnet-5-6","effort":"low","default":true},{"id":"klug","label":"Klug","detail":"Denkt länger nach, für schwierigere Fragen","provider":"gateway-anthropic","model":"claude-sonnet-5-6","effort":"medium"},{"id":"gruendlich","label":"Gründlich","detail":"Denkt am längsten nach","provider":"gateway-anthropic","model":"claude-sonnet-5-6","effort":"high"}]
