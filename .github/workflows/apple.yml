@@ -158,7 +158,7 @@ jobs:
           name: uitest-diagnostics-${{ matrix.name }}
           path: ${{ runner.temp }}/uitest.log
           if-no-files-found: warn
-      # The result bundles are for a test that failed on its own. A stalled runner gets through the log only.
+      # The result bundles are for a test that failed in a run with no stall. A shard that stalled at all, retry included, uploads the log only.
       - name: Was it a failed test
         id: red
         if: always() && steps.uitests.outcome != 'success'
