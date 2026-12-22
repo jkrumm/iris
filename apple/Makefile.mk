@@ -21,7 +21,9 @@ XCB        := $(XCB_NICE) xcodebuild -project $(APPLE_DIR)/Iris.xcodeproj -deriv
 # bare in CI); `APPLE_SIM` also shuts every simulator down when the job ends. Test runners are capped: one worker, one destination, 2 build jobs.
 APPLE      := scripts/apple-slot
 APPLE_SIM  := scripts/apple-slot --sim
-XCB_TEST   := -parallel-testing-enabled NO -maximum-parallel-testing-workers 1
+# On the mini a red run collects no sysdiagnose: `simctl diagnose` holds the Apple lock and two cores for up to 10 minutes after the
+# last test, and RECORD=1 is always red. CI keeps Xcode's default.
+XCB_TEST   := -parallel-testing-enabled NO -maximum-parallel-testing-workers 1 $(if $(CI),,-collect-test-diagnostics never)
 # UI tests in CI: a UI test (XCTest; IrisTests is Swift Testing, which the flags do not reach) that has not finished in 4 minutes is stopped and named (the healthy ones take 20 to 130 s on a runner), instead of holding
 # the job until its limit. xcb-retry runs a run whose only failures are such timeouts once more.
 XCB_UITEST := $(XCB_TEST) $(if $(CI),-test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240)
