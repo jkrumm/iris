@@ -111,16 +111,16 @@ final class AgentsDemoUITests: IrisUITestCase {
     row.tap()
     let pictures = element("thread.turn.pictures", in: app)
     XCTAssertTrue(waitForPresence(pictures, timeout: 30), "the turn shows its pictures")
-    // The thread opens at its end and builds its cells as they scroll in: the pictures sit at the top, so the test scrolls up to them.
+    // The thread opens at its end, and a picture cell is built only once it scrolls in. The pictures' container exists at once,
+    // so it is scrolled into the clear band, and its first picture is waited for (no probe loop of whole-screen swipes).
+    pictures.scrollIntoClearBand(of: app, app: app)
     let picture = element("thread.turn.picture", in: app)
-    var scrolls = 0
-    while scrolls < 10, presence(of: picture, within: 3) != true {
-      app.swipeDown()
-      scrolls += 1
-    }
     XCTAssertTrue(waitForPresence(picture, timeout: 30), "the first picture is there")
-    // The three downloads finish one after the other.
-    sleep(5)
+    // A picture still downloading is a spinner under its label; a loaded one is a button under the same label. All three wait.
+    for position in 1...3 {
+      let loaded = app.buttons.matching(NSPredicate(format: "label == %@", "Bild \(position) von 3")).firstMatch
+      XCTAssertTrue(waitForPresence(loaded, timeout: 30), "picture \(position) of 3 has loaded")
+    }
     shot("pictures")
 
     // The memo's details (the model and the steps, which the sheet opens unfolded): the toolbar's info button.
