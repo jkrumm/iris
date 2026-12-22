@@ -24,6 +24,7 @@ concurrency:
 # on a new manifest is cold and the next is warm.
 jobs:
   check-apple:
+    if: false
     # Public repo: the hosted Xcode 27 image (TDD D14), same Xcode major as the mini.
     # Fall back to `macos-26` (Xcode 26.6, no iOS 27-only APIs) only if this label queues for more than 30 min.
     runs-on: xcode-27
@@ -51,6 +52,7 @@ jobs:
           if-no-files-found: warn
 
   snapshots:
+    if: false
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -109,7 +111,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.uitest-select.outputs.matrix) }}
+      matrix: { name: [stock, slim] }
     name: uitest (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -121,6 +123,7 @@ jobs:
       # The runner has 7 GB and a stock simulator holds about 11 GiB, so it swapped at a load average of 400 to 800: xcodebuild sat before the
       # first test, and app launches and UI queries ran past their 4 minutes. scripts/sim-slim disables the services no test touches.
       - name: Slim the simulator
+        if: matrix.name == 'slim'
         timeout-minutes: 15
         continue-on-error: true
         env:
@@ -128,20 +131,17 @@ jobs:
         run: scripts/sim-slim
       - name: UI tests
         id: uitests
-        # A stalled shard is cut off by the job limit, and a cancelled job uploads no log. 60 minutes ends this step first, so its log is kept.
-        timeout-minutes: 60
-        env:
-          # Not ONLY or UNIT: make reads those names from the environment as its own filters.
-          CLASSES: ${{ matrix.only }}
-          WITH_UNIT: ${{ matrix.unit }}
-          # A run silent for 5 minutes is stopped and retried once (scripts/xcb-retry). A stall before the first test has no per-test limit.
-          XCB_STALL_SECONDS: 300
-          # The whole run, retry included, stops at 55 minutes so the step can upload its log (scripts/xcb-retry).
-          XCB_MAX_SECONDS: 3300
+        timeout-minutes: 12
         run: |
-          set -o pipefail
-          echo "UI tests: ${WITH_UNIT:+IrisTests + }$CLASSES"
-          make uitest ONLY="$CLASSES" UNIT="$WITH_UNIT" 2>&1 | tee "$RUNNER_TEMP/uitest.log"
+          {
+            sysctl -n hw.memsize hw.ncpu
+            xcrun simctl boot "iPhone 17"; xcrun simctl bootstatus "iPhone 17" -b >/dev/null
+            echo booted
+            while true; do
+              echo "$(uptime) | swap $(sysctl -n vm.swapusage) | sim $(ps -axo rss=,command= | awk '/RuntimeRoot|CoreSimulator\/Devices/ && !/awk/ {n++; s+=$1} END {printf "%d processes, %.2f GiB", n, s/1048576}')"
+              sleep 30
+            done
+          } 2>&1 | tee "$RUNNER_TEMP/uitest.log"
       - uses: ./.github/actions/apple
         if: github.event_name != 'pull_request' && matrix.name == '1'
         with: { step: save, name: uitest }
