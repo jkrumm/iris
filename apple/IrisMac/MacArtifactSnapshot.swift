@@ -121,6 +121,8 @@
       for web in webViews {
         let shown = Self.shownRect(of: web)
         guard !shown.isEmpty, let parent = web.superview else { continue }
+        // Text the page has not painted yet is a blank picture: wait for the page to show text before the snapshot.
+        await Self.awaitText(web)
         // The whole web view is the picture; the blank check judges the band of it that the window shows.
         let configuration = WKSnapshotConfiguration()
         configuration.rect = web.bounds
@@ -189,6 +191,16 @@
       ).integral
       guard let part = pixels.cropping(to: rect) else { return nil }
       return NSImage(cgImage: part, size: shown.size)
+    }
+
+    /// Waits (up to 10 s) until the page shows text: a page whose text has not been painted yet is blank in its snapshot.
+    private static func awaitText(_ web: WKWebView) async {
+      for _ in 0..<33 {
+        let script = "document.body ? document.body.innerText.trim().length : 0"
+        let length = (try? await web.evaluateJavaScript(script)) as? Int ?? 0
+        if length > 0 { return }
+        try? await Task.sleep(for: .milliseconds(300))
+      }
     }
 
     private static func isBlankBand(_ picture: NSImage?, shown: CGRect, in bounds: CGRect) -> Bool {

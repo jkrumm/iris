@@ -1059,9 +1059,12 @@
       if let content = window.contentView {
         for web in Self.webViews(in: content) {
           let shown = web.convert(Self.shownRect(of: web), to: nil)
+          let script = "document.body ? document.body.innerText.trim().length : -1"
+          let text = (try? await web.evaluateJavaScript(script)) as? Int ?? -2
           lines.append(
             "web view \(web.convert(web.bounds, to: nil).debugDescription) shown=\(shown.debugDescription) "
-              + "loading=\(web.isLoading)")
+              + "loading=\(web.isLoading) flipped=\(web.isFlipped) bounds=\(web.bounds.debugDescription) "
+              + "shownInView=\(Self.shownRect(of: web).debugDescription) text=\(text)")
         }
       }
       for problem in webProblems { problems.add("\(name): \(problem)") }
