@@ -311,8 +311,8 @@ struct CallModelTests {
   func intentStartsACall() async throws {
     let root = CompositionRoot(arguments: ["-IrisFakeCapture"], credentials: InMemoryCredentialStore())
     #expect(CallIntents.handler === root)
-    await root.call.refreshOffer()
 
+    // As on a cold launch: nothing has asked the server yet.
     _ = try await CallHermesIntent().perform()
 
     #expect(root.call.isActive)

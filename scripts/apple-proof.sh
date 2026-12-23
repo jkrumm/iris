@@ -26,7 +26,7 @@ MAC_TIMEOUT=${MAC_TIMEOUT:-240}
 APP_BUNDLE=com.jkrumm.iris
 DD=apple/.dd.noindex
 # Capped like apple/Makefile.mk's test runners: 2 build jobs (an uncapped cold build of both schemes peaked at a 1-minute load of 408 on 12 cores), low priority.
-XCB=(nice -n 10 xcodebuild -project apple/Iris.xcodeproj -derivedDataPath "$DD" CODE_SIGNING_ALLOWED=NO -jobs "${SWIFT_JOBS:-2}"
+XCB=(nice -n 10 xcodebuild -packageAuthorizationProvider netrc -project apple/Iris.xcodeproj -derivedDataPath "$DD" CODE_SIGNING_ALLOWED=NO -jobs "${SWIFT_JOBS:-2}"
   IDEBuildOperationMaxNumberOfConcurrentCompileTasks="${SWIFT_JOBS:-2}" SWIFT_COMPILATION_MODE=incremental)
 MAC_EXPECTED=(menu menu-dark menu-ask window-all window-all-dark window-shell window-shell-dark speaker-menu window-thread window-chat-mermaid window-details window-details-dark window-details-longest window-details-longest-dark window-details-failed window-delete-dialog window-details-thread window-running window-steps window-streaming window-filtered window-new window-composer window-sent tooltip-icon tooltip-icon-dark tooltip-disabled tooltip-disabled-dark tooltip-shortcut tooltip-shortcut-dark tooltip-long-de tooltip-long-de-dark
   window-answered window-transcript settings-connection settings-connection-dark settings-recording settings-general settings-general-update window-unreachable window-update sidebar-connected sidebar-unreachable onboarding recording recording-refused artifact-island artifact-island-dark

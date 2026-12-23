@@ -617,6 +617,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
 
   /// Hermes anrufen: a new call. The call screen is the answer; a refusal is the alert of the root, and the intent says so too.
   func startCallFromIntent() async throws {
+    // A cold launch performs the intent before `start()` has asked: a stored "no" is checked again first.
+    if !call.isOffered && !call.isActive { await call.refreshOffer() }
     guard call.isOffered || call.isActive else {
       call.failure = CallWords.notAvailable
       throw CallIntentError.notAvailable
