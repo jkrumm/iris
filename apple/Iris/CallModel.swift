@@ -40,6 +40,8 @@ final class CallModel: CallSystemHandler {
   static let activityLifetime: TimeInterval = 8
 
   private(set) var phase = Phase.idle
+  /// The server takes calls: the call buttons are drawn and the intent starts one. The last answer, until a newer one.
+  private(set) var isOffered = false
   /// The full call screen is up (otherwise a running call shows as the bar).
   var showsFull = false
   private(set) var isMuted = false
@@ -58,6 +60,8 @@ final class CallModel: CallSystemHandler {
   @ObservationIgnored private let system: any CallSystem
   @ObservationIgnored private let makeMedia: @MainActor () -> any CallMedia
   @ObservationIgnored private let isConfigured: () -> Bool
+  @ObservationIgnored private let serverKey: () -> String?
+  @ObservationIgnored private let offers: any CallOfferStore
   @ObservationIgnored private let requestPermission: @Sendable () async -> Bool
   @ObservationIgnored private let isRecording: () -> Bool
   @ObservationIgnored private let claimAudio: () -> Int
@@ -97,7 +101,8 @@ final class CallModel: CallSystemHandler {
     language: @escaping () -> String = { Locale.preferredLanguages.first ?? "de" },
     log: @escaping (String, [String: AttributeValue]) -> Void = { DeviceLog.shared.event($0, $1) },
     pollInterval: Duration = .milliseconds(120), connectTimeout: Duration = .seconds(20),
-    endTimeout: Duration = .seconds(3)
+    endTimeout: Duration = .seconds(3), serverKey: @escaping () -> String? = { nil },
+    offers: any CallOfferStore = InMemoryCallOfferStore()
   ) {
     self.api = api
     self.system = system
@@ -114,6 +119,9 @@ final class CallModel: CallSystemHandler {
     self.pollInterval = pollInterval
     self.connectTimeout = connectTimeout
     self.endTimeout = endTimeout
+    self.serverKey = serverKey
+    self.offers = offers
+    isOffered = serverKey().map { offers.isOffered(server: $0) } ?? false
     system.handler = self
   }
 
@@ -138,6 +146,28 @@ final class CallModel: CallSystemHandler {
   }
 
   // MARK: Actions
+
+  /// Asks the server whether it takes calls (at launch and on every return to the foreground). A 404 is a server without the
+  /// route, so no calls; any other failure keeps the last answer.
+  func refreshOffer() async {
+    guard let server = serverKey() else {
+      isOffered = false
+      return
+    }
+    isOffered = offers.isOffered(server: server)
+    let answer: Bool
+    do {
+      answer = try await api.capabilities().calls
+    } catch APIError.unexpectedStatus(404), APIError.server(404, _) {
+      answer = false
+    } catch {
+      return
+    }
+    // The connection changed while the question was out: the answer belongs to the old server.
+    guard server == serverKey() else { return }
+    offers.save(answer, server: server)
+    isOffered = answer
+  }
 
   /// Starts a call that continues `conversationID`, or a new conversation. Refused with a line when a take runs, nothing is
   /// connected or the microphone is refused. A start while a call runs only opens its screen.
@@ -476,6 +506,10 @@ enum CallWords {
 
   static var notConfigured: String {
     String(localized: "Connect Iris to your server in Settings first.", comment: "Call refused: no server saved")
+  }
+
+  static var notAvailable: String {
+    String(localized: "Calls are not available yet.", comment: "Call refused: the server takes no calls")
   }
 
   static var recordingRuns: String {

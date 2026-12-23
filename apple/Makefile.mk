@@ -16,7 +16,9 @@ export SWIFT_JOBS
 XCB_NICE   := $(if $(CI),,nice -n 10)
 XCB_CAP    := $(if $(CI),,IDEBuildOperationMaxNumberOfConcurrentCompileTasks=$(SWIFT_JOBS))
 DD         := $(CURDIR)/$(APPLE_DIR)/.dd.noindex
-XCB        := $(XCB_NICE) xcodebuild -project $(APPLE_DIR)/Iris.xcodeproj -derivedDataPath $(DD) CODE_SIGNING_ALLOWED=NO -jobs $(SWIFT_JOBS) $(XCB_CAP)
+# Every package here is public: netrc, so package resolution never waits on a Keychain prompt nobody answers (headless, holding the Apple lock).
+XCB_AUTH   := -packageAuthorizationProvider netrc
+XCB        := $(XCB_NICE) xcodebuild -project $(APPLE_DIR)/Iris.xcodeproj -derivedDataPath $(DD) CODE_SIGNING_ALLOWED=NO -jobs $(SWIFT_JOBS) $(XCB_CAP) $(XCB_AUTH)
 # Machine budget (reset row 7b): every heavy Apple job runs through scripts/apple-slot (the Apple lock + the factory test slot on the mini,
 # bare in CI); `APPLE_SIM` also shuts every simulator down when the job ends. Test runners are capped: one worker, one destination, 2 build jobs.
 APPLE      := scripts/apple-slot
@@ -90,7 +92,7 @@ SNAPSHOT_LOCALE := -testLanguage en -testRegion US
 
 .PHONY: snapshots
 snapshots: ## IrisUI snapshot tests on the pinned simulator, in the app build's derived data so Textual compiles once (RECORD=1 re-records the references)
-	@$(APPLE_SIM) sh -c 'cd $(APPLE_DIR)/Packages/IrisUI && TEST_RUNNER_RECORD=$(RECORD) $(XCB_RETRY) $(XCB_NICE) xcodebuild test -scheme IrisUI -destination "$(SIM_DEST)" -derivedDataPath $(DD) -jobs $(SWIFT_JOBS) $(XCB_CAP) $(XCB_TEST) $(SNAPSHOT_LOCALE)'
+	@$(APPLE_SIM) sh -c 'cd $(APPLE_DIR)/Packages/IrisUI && TEST_RUNNER_RECORD=$(RECORD) $(XCB_RETRY) $(XCB_NICE) xcodebuild test -scheme IrisUI -destination "$(SIM_DEST)" -derivedDataPath $(DD) -jobs $(SWIFT_JOBS) $(XCB_CAP) $(XCB_AUTH) $(XCB_TEST) $(SNAPSHOT_LOCALE)'
 
 .PHONY: uitest
 uitest: generate ## XCUITest flows on the pinned simulator (-IrisFakeCapture); ONLY="<Class>[/<test>] ..." runs those (UNIT=1 adds IrisTests); the full suite is CI's: refused locally

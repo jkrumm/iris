@@ -120,6 +120,12 @@ export const STEP_INFO: Record<
     order: 11.1,
   },
   "take-done": { title: "That conversation with the reply done", exhibit: "F", order: 11.2 },
+  "call-row-off": {
+    title: "The record row while the server takes no calls",
+    exhibit: "F",
+    order: 11.24,
+  },
+  "call-row-on": { title: "The record row with the call button", exhibit: "F", order: 11.26 },
   "call-idle": { title: "A call with Hermes before anything is said", exhibit: "F", order: 11.3 },
   "call-working": {
     title: "That call while Hermes works: the line of what it does and the last sentence",

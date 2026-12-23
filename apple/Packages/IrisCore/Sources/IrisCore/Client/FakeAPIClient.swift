@@ -57,7 +57,7 @@ public actor FakeAPIClient: APIClient {
     case registerDevice, setActivityToken, setPresence, stats
     case listAsks, ask, answerAsk, listPins, pin, artifacts, presets
     case listTopics, createTopic, updateTopic, deleteTopic, fileMemo, unfileMemo
-    case startCall, endCall, callDetail
+    case startCall, endCall, callDetail, capabilities
   }
 
   /// A response a test holds back. The call runs against the fake's state at once; only its answer waits.
@@ -118,6 +118,8 @@ public actor FakeAPIClient: APIClient {
   /// What the next call says and does, for a UI test or a preview: the owner's sentence, the voice's answer and the line of what
   /// Hermes does, all stored and sent `delay` after the call starts, as the server's progress is.
   public var callScript: CallScript?
+  /// What `capabilities()` answers; the fake server offers calls unless a test says otherwise.
+  public private(set) var capabilitiesAnswer = Capabilities(calls: true)
 
   private let now: @Sendable () -> Date
   private var failures: [Endpoint: [APIError]] = [:]
@@ -1059,6 +1061,14 @@ public actor FakeAPIClient: APIClient {
 extension FakeAPIClient: CallAPI {
   /// Answers like the server: one live call at a time (409), a conversation that is not there is a 404, and an offer's call gets an
   /// answer. The fake's conversation of a new call is the call's own id.
+  public func setCallsOffered(_ offered: Bool) {
+    capabilitiesAnswer = Capabilities(calls: offered)
+  }
+
+  public func capabilities() async throws -> Capabilities {
+    try await respond(.capabilities) { capabilitiesAnswer }
+  }
+
   public func startCall(_ request: StartCallRequest) async throws -> StartCallResponse {
     calls.append(.startCall(request))
     return try await respond(.startCall) {

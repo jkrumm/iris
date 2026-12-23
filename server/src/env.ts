@@ -49,6 +49,9 @@ export const Env = z.object({
   // The Hermes API server and its key: the one destination, where every memo but a `transcribe` one goes. Both are required for `act` to register.
   HERMES_URL: z.preprocess(emptyToUndefined, z.url().optional()),
   HERMES_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+  // Whether a voice call is offered and started: `on` or `off`. Off while the voice provider refuses a live session, so no app
+  // draws a call button that can only fail. `GET /v1/capabilities` tells the apps, and `POST /v1/calls` is 503 while off.
+  IRIS_CALLS: z.preprocess(emptyToUndefined, z.enum(["on", "off"]).default("off")),
   // The software factory's read of an artifact (`iris-doc artifact=<id>`): its server on this machine (`http://127.0.0.1:7793`), its
   // read token (`op://mini/software-factory/FACTORY_READ_TOKEN`) and the Console's base for the "Open in the Console" link. All three
   // are required for the `factory` port to register.

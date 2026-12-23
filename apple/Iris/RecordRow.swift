@@ -9,7 +9,7 @@ struct RecordRow: View {
   let onCompose: () -> Void
   /// The topic a take started here is filed in (a topic's screen); `nil` files nothing.
   var topicID: String?
-  /// The call model behind the round button at the end of the row; `nil` leaves the row as three buttons.
+  /// The call model behind the round button at the end of the row; `nil`, or a server that takes no calls, leaves three buttons.
   var call: CallModel?
 
   var body: some View {
@@ -39,8 +39,9 @@ struct RecordRow: View {
             localized: "Opens the composer to type a memo.", comment: "Accessibility hint of the Text record button"),
           identifier: "record.text", action: onCompose),
       ],
-      round: call.map { call in
-        RecordButtonItem(
+      round: call.flatMap { call in
+        guard call.isOffered else { return nil }
+        return RecordButtonItem(
           title: String(localized: "Call Hermes", comment: "Title of the record row's round button that starts a call"),
           systemImage: "phone.fill",
           accessibilityLabel: String(

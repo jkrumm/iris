@@ -88,6 +88,8 @@ export function testApp(
     telemetry?: false;
     /** The audio door's live routes; default a fake with no script, `false` leaves calls unconfigured (503). */
     live?: FakeLiveDoor | false;
+    /** `false` is `IRIS_CALLS=off`; default on. */
+    callsOn?: false;
     /** How long a speaker of a call is quiet before the run is stored as a message; default the service's. */
     callFlushMs?: number;
   } = {},
@@ -216,6 +218,7 @@ export function testApp(
     pins,
     posts,
     calls,
+    callsOn: options.callsOn !== false,
     topics,
     media,
     images,

@@ -255,10 +255,19 @@ final class AgentsDemoUITests: IrisUITestCase {
     try XCTSkipIf((environment["IRIS_DEMO_SERVER"] ?? "").isEmpty, "this class runs under make demo-apple")
     XCUIDevice.shared.appearance = config.hasSuffix("dark") ? .dark : .light
     let app = XCUIApplication()
+    // A server that takes no calls: the row with three buttons.
+    app.launchArguments = SampleClock.arguments + ["-IrisFakeNoCalls"]
+    start(app)
+    XCTAssertTrue(waitForPresence(element("record.start", in: app), timeout: 30), "the app is up")
+    sleep(3)
+    shot("call-row-off")
+    app.terminate()
     app.launchArguments = SampleClock.arguments + ["-IrisFakeCallScript", "-IrisFakeCallDelay", "12"]
     start(app)
     let call = element("record.call", in: app)
     XCTAssertTrue(waitForPresence(call, timeout: 30), "the app is up")
+    sleep(2)
+    shot("call-row-on")
     call.tap()
     XCTAssertTrue(waitForPresence(element("call.screen", in: app), timeout: 30))
     sleep(3)

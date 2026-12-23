@@ -64,6 +64,7 @@ import {
   UpdateTopicBody,
   UploadResponse,
   WhoamiResponse,
+  Capabilities,
 } from "../http/schemas.js";
 import {
   AlertPayload,
@@ -143,6 +144,7 @@ export const CONTRACT_SCHEMAS: Record<string, TSchema> = {
   "stats.response": StatsResponse,
   "health.response": HealthResponse,
   "whoami.response": WhoamiResponse,
+  "capabilities.response": Capabilities,
   error: ErrorBody,
   "error.missing-segments": UnprocessableError,
   "error.too-large": TooLargeError,

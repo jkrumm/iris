@@ -130,7 +130,7 @@ struct ThreadView: View {
     .toolbarVisibility(.hidden, for: .tabBar)
     .toolbar {
       // A phone glyph calls Hermes in this conversation; a transcript is no conversation with Hermes.
-      if let call, let threadID = model.threadID, model.detail?.thread.kind != "transcript" {
+      if let call, call.isOffered, let threadID = model.threadID, model.detail?.thread.kind != "transcript" {
         ToolbarItem(placement: .topBarTrailing) {
           Button(
             String(localized: "Call Hermes", comment: "Toolbar button that starts a call in this conversation"),

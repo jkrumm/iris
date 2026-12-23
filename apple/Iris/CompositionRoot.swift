@@ -386,6 +386,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   /// Fakes: seeds the sample memos. Then, when there is a connection: loads the list and follows the server's events
   /// until the app's task is cancelled. After a connection change Settings and Stats reload too.
   func start() async {
+    // On its own task in production: a slow answer holds nothing else back.
+    if mode == .production { Task { await call.refreshOffer() } }
     if simulatesOffline, let fakeAPI {
       for endpoint in [FakeAPIClient.Endpoint.createTextMemo, .createMemo] {
         await fakeAPI.enqueueFailure(.transport(.notConnectedToInternet), for: endpoint)
@@ -405,6 +407,9 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       // `-IrisFakeCallScript`: the next call hears a sentence, answers it and shows a progress line (the call screen's pictures).
       // `-IrisFakeCallDelay <s>` holds the script back, so a picture can be taken of the call before it.
       let arguments = ProcessInfo.processInfo.arguments
+      // `-IrisFakeNoCalls`: the fake server takes no calls. Read before `-IrisStartCall` below asks.
+      if arguments.contains("-IrisFakeNoCalls") { await fakeAPI.setCallsOffered(false) }
+      await call.refreshOffer()
       if arguments.contains("-IrisFakeCallScript") {
         let seconds = arguments.firstIndex(of: "-IrisFakeCallDelay")
           .flatMap { arguments.indices.contains($0 + 1) ? Double(arguments[$0 + 1]) : nil }
@@ -612,6 +617,10 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
 
   /// Hermes anrufen: a new call. The call screen is the answer; a refusal is the alert of the root, and the intent says so too.
   func startCallFromIntent() async throws {
+    guard call.isOffered || call.isActive else {
+      call.failure = CallWords.notAvailable
+      throw CallIntentError.notAvailable
+    }
     await call.start()
     if call.failure != nil { throw CallIntentError.notStarted }
   }
@@ -639,13 +648,14 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       return CallModel(
         api: fake, system: FakeCallSystem(), makeMedia: { FakeCallMedia(levels: levels) }, isConfigured: { true },
         requestPermission: { !micDenied }, isRecording: isRecording, claimAudio: claim, releaseAudio: release,
-        openConversation: openConversation)
+        openConversation: openConversation, serverKey: { "fake" })
     }
     return CallModel(
       api: production ?? ReconfigurableAPIClient(credentials: nil), system: CallKitSystem(),
       makeMedia: { WebRTCCallMedia() }, isConfigured: { production?.serverKey != nil },
       requestPermission: { await AVAudioApplication.requestRecordPermission() }, isRecording: isRecording,
-      claimAudio: claim, releaseAudio: release, openConversation: openConversation)
+      claimAudio: claim, releaseAudio: release, openConversation: openConversation,
+      serverKey: { production?.serverKey }, offers: UserDefaultsCallOfferStore())
   }
 
   // MARK: PlaybackIntentHandler
@@ -688,6 +698,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   func foregrounded() async {
     liveActivity.snapshot(reason: "foreground")
     guard mode == .production, isConfigured else { return }
+    Task { await call.refreshOffer() }
     await outbox.resume()
     await reportOutboxRecovery()
     // The stream says so only once it is back; without a connection the Agents tab marks what it shows as old now.

@@ -57,6 +57,8 @@ export interface CallTurns {
 }
 
 export interface CallService {
+  /** An audio door is configured, so a call can be opened. */
+  readonly connectable: boolean;
   /** Starts a call: a live session at the door, its sideband attached for the call's life. One call at a time. */
   start(params: {
     device: string;
@@ -579,6 +581,7 @@ export function createCallService(deps: {
   };
 
   return {
+    connectable: door !== undefined,
     start,
 
     async end(id) {

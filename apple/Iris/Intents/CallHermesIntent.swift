@@ -28,11 +28,13 @@ enum CallIntents {
 enum CallIntentError: Error, CustomLocalizedStringResourceConvertible {
   case appNotReady
   case notStarted
+  case notAvailable
 
   var localizedStringResource: LocalizedStringResource {
     switch self {
     case .appNotReady: "Iris is not ready to call yet."
     case .notStarted: "Iris could not start the call. The app says why."
+    case .notAvailable: "Calls are not available yet."
     }
   }
 }

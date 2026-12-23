@@ -817,6 +817,7 @@ async function main() {
     env: {
       ...process.env,
       IRIS_FAKES: "1",
+      IRIS_CALLS: "on",
       HOST: "127.0.0.1",
       PORT: String(port),
       IRIS_DATA: dataDir,

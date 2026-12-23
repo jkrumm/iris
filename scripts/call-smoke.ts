@@ -82,6 +82,7 @@ async function main() {
       APNS_TOPIC: "",
       OTEL_EXPORTER_OTLP_ENDPOINT: "",
       IRIS_FAKES: "",
+      IRIS_CALLS: "on",
     },
   });
   void capture(server.stdout as ReadableStream<Uint8Array>);

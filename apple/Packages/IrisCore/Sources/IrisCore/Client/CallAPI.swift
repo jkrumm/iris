@@ -2,6 +2,8 @@ import Foundation
 
 /// The call routes (`/v1/calls`), a port of their own so the app's call model needs nothing else of the client.
 public protocol CallAPI: Sendable {
+  /// `GET /v1/capabilities`: whether a call can be offered. A server older than the route answers 404.
+  func capabilities() async throws -> Capabilities
   /// `POST /v1/calls`: starts the one live call of the server. 409 `conflict` when one runs already, 503 when calls are not
   /// configured or the voice provider could not open the session, 404 for a conversation that is gone.
   func startCall(_ request: StartCallRequest) async throws -> StartCallResponse

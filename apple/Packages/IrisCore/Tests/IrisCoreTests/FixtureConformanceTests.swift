@@ -28,6 +28,7 @@ let fixtureTypes: [String: RoundTrip] = [
   "asks.create.response": roundTrip(Ask.self),
   "asks.detail.response": roundTrip(Ask.self),
   "asks.list.query": roundTrip(ListAsksQuery.self),
+  "capabilities.response": roundTrip(Capabilities.self),
   "calls.detail.response": roundTrip(CallDetail.self),
   "calls.end.response": roundTrip(VoiceCall.self),
   "calls.start.request": roundTrip(StartCallRequest.self),

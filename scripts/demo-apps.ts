@@ -90,7 +90,7 @@ const WALK = ["agents-open", "pins", "answered", "outcome", "report"];
 const PICTURE_STEPS = ["verlauf", "pictures", "details"];
 const POSTS_STEPS = ["posts-chats", "posts-thread"];
 const TAKE_STEPS = ["take-sent", "take-streaming", "take-done"];
-const CALL_STEPS = ["call-idle", "call-working", "call-minimized"];
+const CALL_STEPS = ["call-row-off", "call-row-on", "call-idle", "call-working", "call-minimized"];
 const PREVIEW_STEPS = ["previews-thread", "previews-row", "previews-clipped", "previews-gallery"];
 
 export const IOS_RUNS: IosRun[] = [

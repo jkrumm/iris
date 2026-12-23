@@ -379,6 +379,16 @@
         }
       }
     },
+    "Calls are not available yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anrufe sind noch nicht verfügbar."
+          }
+        }
+      }
+    },
     "Iris is not ready to call yet." : {
       "localizations" : {
         "de" : {

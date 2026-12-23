@@ -477,6 +477,12 @@ describe("flows: every response conforms", () => {
     await conformingBody({ route: "DELETE /v1/memos/:id", res: gone });
   });
 
+  it("capabilities", async () => {
+    const { app } = testApp({ handlers: handlers() });
+    const res = await call(app, { path: "/v1/capabilities" });
+    expect(await conformingBody({ route: "GET /v1/capabilities", res })).toEqual({ calls: true });
+  });
+
   it("devices, stats, health and whoami", async () => {
     const { app } = testApp({ handlers: handlers() });
     for (const f of contracts.fixtures.filter((x) => x.schema === "devices.register.request")) {

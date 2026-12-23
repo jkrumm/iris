@@ -25,6 +25,16 @@ struct CallsTests {
     #expect(event == .callUpdated(CallEvent(id: callID, state: .ended, reason: .client)))
   }
 
+  @Test("capabilities: GET /v1/capabilities says whether a call is offered")
+  func capabilities() async throws {
+    let server = StubServer { _ in try .json(200, fixture: "capabilities.response.on") }
+
+    #expect(try await server.makeClient().capabilities() == Capabilities(calls: true))
+
+    let request = try #require(server.request)
+    #expect(request.method == "GET" && request.url.path == "/v1/capabilities")
+  }
+
   @Test("startCall: POST /v1/calls with the offer and the language, the answer comes back")
   func startCall() async throws {
     let server = StubServer { _ in try .json(201, fixture: "calls.start.response") }

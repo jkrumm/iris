@@ -33,6 +33,17 @@
       }
     },
     {
+      "method": "GET",
+      "path": "/v1/capabilities",
+      "auth": "bearer",
+      "responses": {
+        "200": {
+          "mediaType": "application/json",
+          "schema": "capabilities.response"
+        }
+      }
+    },
+    {
       "method": "POST",
       "path": "/v1/memos",
       "auth": "bearer",

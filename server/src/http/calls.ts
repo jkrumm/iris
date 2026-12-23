@@ -22,6 +22,8 @@ const START_KEYS = ["offer", "transport", "conversationId", "language"];
  */
 export function callRoutes(deps: {
   calls: CallService | undefined;
+  /** Off: no call is started. A call already running can still be read and ended. */
+  callsOn: boolean;
   auth: ReturnType<typeof deviceAuth>;
 }) {
   const { auth } = deps;
@@ -42,6 +44,7 @@ export function callRoutes(deps: {
         },
       },
       async ({ body, device, set }) => {
+        if (!deps.callsOn) throw new MemoError("unavailable", "calls are switched off");
         const calls = configured(deps.calls, "calls");
         if ((body.offer === undefined) === (body.transport === undefined)) {
           throw new MemoError("bad_request", "send exactly one of offer and transport");

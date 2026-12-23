@@ -300,6 +300,10 @@ public struct URLSessionAPIClient: APIClient {
 // MARK: CallAPI
 
 extension URLSessionAPIClient: CallAPI {
+  public func capabilities() async throws -> Capabilities {
+    try await decode(Capabilities.self, from: makeRequest("GET", ["v1", "capabilities"]))
+  }
+
   public func startCall(_ request: StartCallRequest) async throws -> StartCallResponse {
     try await decode(StartCallResponse.self, from: makeJSONRequest("POST", ["v1", "calls"], body: request))
   }

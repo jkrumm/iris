@@ -206,6 +206,7 @@ const server = await lifecycle.boot("composition", () => {
     pins,
     posts,
     calls: liveCalls,
+    callsOn: env.IRIS_CALLS === "on",
     topics,
     media,
     images,

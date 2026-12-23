@@ -81,8 +81,25 @@ final class CallUITests: IrisUITestCase {
   }
 
   @MainActor
+  func testAServerWithoutCallsDrawsNoButtonAndTheIntentSaysSo() {
+    let app = launch(["-IrisFakeNoCalls", "-IrisStartCall"])
+    let alert = app.alerts.firstMatch
+    XCTAssertTrue(waitForPresence(alert, timeout: 15))
+    XCTAssertTrue(alert.staticTexts["Calls are not available yet."].exists)
+    gesture { alert.buttons["OK"].tap() }
+    XCTAssertTrue(waitForPresence(element(app, "record.start"), timeout: 10))
+    XCTAssertTrue(waitForAbsence(element(app, "record.call"), timeout: 2))
+    XCTAssertTrue(waitForAbsence(element(app, "call.screen"), timeout: 2), "no call started")
+
+    revealRow(containing: "How the step runner retries a failed step", in: app).tap()
+    XCTAssertTrue(waitForPresence(element(app, "thread.details"), timeout: 10))
+    XCTAssertTrue(waitForAbsence(element(app, "thread.call"), timeout: 2))
+  }
+
+  @MainActor
   func testMuteSpeakerAndATakeRefusedDuringACall() {
     let app = launch()
+    XCTAssertTrue(waitForPresence(element(app, "record.call"), timeout: 10))
     gesture { element(app, "record.call").tap() }
     XCTAssertTrue(waitForPresence(element(app, "call.screen"), timeout: 10))
 
@@ -114,6 +131,7 @@ final class CallUITests: IrisUITestCase {
   @MainActor
   func testARefusedMicrophoneIsSaidInWords() {
     let app = launch(["-IrisFakeCallMicDenied"])
+    XCTAssertTrue(waitForPresence(element(app, "record.call"), timeout: 10))
     gesture { element(app, "record.call").tap() }
     let alert = app.alerts.firstMatch
     XCTAssertTrue(waitForPresence(alert, timeout: 10))

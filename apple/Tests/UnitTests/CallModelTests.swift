@@ -311,6 +311,7 @@ struct CallModelTests {
   func intentStartsACall() async throws {
     let root = CompositionRoot(arguments: ["-IrisFakeCapture"], credentials: InMemoryCredentialStore())
     #expect(CallIntents.handler === root)
+    await root.call.refreshOffer()
 
     _ = try await CallHermesIntent().perform()
 
@@ -319,6 +320,45 @@ struct CallModelTests {
     await root.call.end()
     await waitForCondition { !root.call.isActive }
     #expect(!root.call.isActive)
+  }
+
+  @Test("the intent on a server that takes no calls says so and starts none")
+  func intentWithoutCalls() async throws {
+    let root = CompositionRoot(arguments: ["-IrisFakeCapture"], credentials: InMemoryCredentialStore())
+    await root.fakeAPI?.setCallsOffered(false)
+    await root.call.refreshOffer()
+
+    await #expect(throws: CallIntentError.notAvailable) { _ = try await CallHermesIntent().perform() }
+
+    #expect(!root.call.isActive)
+    #expect(root.call.failure == CallWords.notAvailable)
+    let calls = await root.fakeAPI?.calls ?? []
+    #expect(!calls.contains { if case .startCall = $0 { true } else { false } })
+  }
+
+  @Test("the offer follows the server, survives a launch, and a 404 is no calls while another failure keeps the answer")
+  func offerFollowsTheServer() async throws {
+    let api = FakeAPIClient()
+    let offers = InMemoryCallOfferStore()
+    func model(server: String = "a") -> CallModel {
+      CallModel(
+        api: api, system: FakeCallSystem(), makeMedia: { FakeCallMedia() }, isConfigured: { true },
+        requestPermission: { true }, isRecording: { false }, log: { _, _ in }, serverKey: { server }, offers: offers)
+    }
+    let first = model()
+    #expect(!first.isOffered, "nothing is offered before the server has said so")
+    await first.refreshOffer()
+    #expect(first.isOffered)
+    #expect(model().isOffered, "the last answer is there at the next launch")
+    #expect(!model(server: "b").isOffered)
+
+    await api.enqueueFailure(.transport(.notConnectedToInternet), for: .capabilities)
+    await first.refreshOffer()
+    #expect(first.isOffered)
+    await api.enqueueFailure(.unexpectedStatus(404), for: .capabilities)
+    await first.refreshOffer()
+    #expect(!first.isOffered)
+    #expect(!model().isOffered)
   }
 
   @Test("End while the system call opens ends that call too, and a failure of the stale start finishes nothing")
@@ -449,6 +489,8 @@ private actor SlowEndAPI: CallAPI {
   private(set) var cancelled: Bool?
 
   init(base: FakeAPIClient) { self.base = base }
+
+  func capabilities() async throws -> Capabilities { try await base.capabilities() }
 
   func startCall(_ request: StartCallRequest) async throws -> StartCallResponse { try await base.startCall(request) }
 

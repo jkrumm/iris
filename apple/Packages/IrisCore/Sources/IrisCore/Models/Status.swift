@@ -8,6 +8,16 @@ public struct Whoami: Codable, Hashable, Sendable {
   }
 }
 
+/// `GET /v1/capabilities`: what an app may offer right now.
+public struct Capabilities: Codable, Hashable, Sendable {
+  /// A voice call is switched on at the server and can be opened.
+  public var calls: Bool
+
+  public init(calls: Bool) {
+    self.calls = calls
+  }
+}
+
 public struct Health: Codable, Hashable, Sendable {
   public var status: HealthStatus
   /// The commit the server runs; absent from a server before the lifecycle body.

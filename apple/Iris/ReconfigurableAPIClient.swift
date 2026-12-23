@@ -125,6 +125,8 @@ nonisolated extension ReconfigurableAPIClient: CallAPI {
     return client
   }
 
+  func capabilities() async throws -> Capabilities { try await callClient().capabilities() }
+
   func startCall(_ request: StartCallRequest) async throws -> StartCallResponse {
     try await callClient().startCall(request)
   }

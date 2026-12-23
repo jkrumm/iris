@@ -29,7 +29,7 @@ import { notifyRoutes } from "./http/notify.js";
 import { threadRoutes } from "./http/threads.js";
 import { topicRoutes } from "./http/topics.js";
 import { uploadRoutes } from "./http/uploads.js";
-import { HealthResponse, WhoamiResponse } from "./http/schemas.js";
+import { Capabilities, HealthResponse, WhoamiResponse } from "./http/schemas.js";
 import { statsRoutes } from "./http/stats.js";
 import { telemetryRoutes } from "./http/telemetry.js";
 import type { DeviceStore } from "./ports/devices.js";
@@ -58,6 +58,8 @@ export interface AppDeps {
   posts?: PostService | undefined;
   /** Unset: `/v1/calls` answers 503 and the event stream carries no `call.updated`. */
   calls?: CallService | undefined;
+  /** `IRIS_CALLS` is `on`; unset, no call is offered and `POST /v1/calls` is 503. */
+  callsOn?: boolean | undefined;
   /** Unset: `/v1/topics` answers 503. */
   topics?: TopicService | undefined;
   /** Uploaded images: unset, `POST /v1/uploads` answers 503 and `iris-image:` references are served as they are. */
@@ -87,6 +89,7 @@ export function createApp(deps: AppDeps) {
   const { memos, stats, devices, media, telemetry, notifier, asks, pins, images, presets, topics } =
     deps;
   const { posts, calls } = deps;
+  const callsOn = deps.callsOn === true;
   return new Elysia()
     .use(requestSpan({ ignorePaths: ["/health"] }))
     .use(httpErrors((request) => requestDevice(deps.deviceTokens, request) !== null))
@@ -102,11 +105,14 @@ export function createApp(deps: AppDeps) {
       v1
         .use(auth)
         .get("/whoami", { response: WhoamiResponse }, ({ device }) => ({ device }))
+        .get("/capabilities", { response: Capabilities }, () => ({
+          calls: callsOn && calls?.connectable === true,
+        }))
         .use(memoRoutes({ memos, auth, progress: deps.progress, images }))
         .use(presetRoutes({ presets, auth }))
         .use(threadRoutes({ memos, posts, auth }))
         .use(postRoutes({ posts, auth }))
-        .use(callRoutes({ calls, auth }))
+        .use(callRoutes({ calls, callsOn, auth }))
         .use(artifactRoutes({ memos, auth }))
         .use(deviceRoutes({ devices, memos, presence: deps.presence, auth }))
         .use(notifyRoutes({ notifier, auth }))

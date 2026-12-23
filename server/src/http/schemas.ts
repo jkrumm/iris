@@ -500,6 +500,9 @@ export const HealthResponse = t.Object({
 
 export const WhoamiResponse = t.Object({ device: t.String() });
 
+/** `GET /v1/capabilities`: what an app may offer right now. `calls`: a voice call is switched on and can be opened. */
+export const Capabilities = t.Object({ calls: t.Boolean() });
+
 // ── Telemetry ────────────────────────────────────────────────────────────────
 
 const TraceId = t.String({ pattern: "^[0-9a-f]{32}$" });
