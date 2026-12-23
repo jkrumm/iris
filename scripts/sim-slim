@@ -4,7 +4,7 @@
 # On a stock iOS 27.0 iPhone 17 a boot is ~200 processes / ~11 GiB RSS (the posters alone ~4 GiB); slimmed it is a fraction.
 #
 # `launchctl disable` inside the device persists across boots, so the prep boots the device once, disables, and shuts it down.
-# Idempotent; a marker in the device's data dir (wiped by `simctl erase`) plus the host boot time skips it on later runs.
+# Idempotent; a marker in the device's data dir (wiped by `simctl erase`) plus the host's boot session id skips it on later runs.
 # Run by scripts/apple-slot --sim before the job; `make sim-slim` forces it (FORCE=1). Measure: `scripts/sim-slim --measure`.
 #
 #   sim-slim [--measure]   SIM_NAME (default "iPhone 17") and SIM_OS (default 27.0) pick the device, as in the Makefile.
@@ -84,7 +84,11 @@ if [[ "${1:-}" == "--measure" ]]; then
 fi
 
 marker="$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/.iris-sim-slim"
-stamp="v$version $(sysctl -n kern.boottime | sed -n 's/.*sec = \([0-9]*\).*/\1/p')"
+# kern.bootsessionuuid is fixed for one host boot. kern.boottime is not: its usec field moves while the host runs, so a stamp
+# built from it changed on every call and slimmed the device again before each step.
+boot="$(sysctl -n kern.bootsessionuuid)"
+[[ -n "$boot" ]] || { echo "sim-slim: kern.bootsessionuuid is empty; no boot stamp, so no slim" >&2; exit 1; }
+stamp="v$version $boot"
 if [[ "${FORCE:-}" != 1 && "$(cat "$marker" 2>/dev/null)" == "$stamp" ]]; then
   exit 0
 fi
