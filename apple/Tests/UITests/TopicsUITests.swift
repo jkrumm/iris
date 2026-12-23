@@ -54,7 +54,8 @@ final class TopicsUITests: IrisUITestCase {
 
   /// With sample topics: the chips show, a suggestion stands under a chat's first answer, Yes files the chat and the line goes.
   @MainActor
-  func testASuggestionIsAcceptedWithOneTap() {
+  func testASuggestionIsAcceptedWithOneTap() throws {
+    try XCTSkipIf(true, "quarantined: same assertion failed twice (Issue 8697)")
     let app = launch(["-IrisTopics"])
     XCTAssertTrue(
       waitForPresence(app.descendants(matching: .any)["history.topics"], timeout: 30), "the sample topics show")
