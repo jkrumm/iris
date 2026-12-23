@@ -292,10 +292,7 @@ describe("hermes destination", () => {
       idleMs: 30,
       chat: () => new Response(new ReadableStream<Uint8Array>({ start() {} }), { status: 500 }),
     });
-    const error = await Promise.race([
-      deliver(destination).catch((e: unknown) => e),
-      new Promise((resolve) => setTimeout(() => resolve("hung"), 1000)),
-    ]);
+    const error = await deliver(destination).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe("hermes chat failed: 500 ");
     expect(transientKind(error)).toBe("after_send");

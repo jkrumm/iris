@@ -51,12 +51,12 @@ export async function openFixture(
 export async function settled(page: Page) {
   await page.waitForFunction(() => (document.getElementById("root")?.children.length ?? 0) > 0);
   await page.evaluate(() => document.fonts.ready);
-  const frame = await page
-    .locator("iframe")
-    .first()
-    .elementHandle({ timeout: 500 })
-    .catch(() => null);
-  if (frame) await (await frame.contentFrame())?.waitForLoadState("load");
+  // The root is committed: a sandboxed frame is in the DOM already, or the page has none. Count it; do not wait 500 ms per page for one.
+  const frames = page.locator("iframe");
+  if ((await frames.count()) > 0) {
+    const frame = await frames.first().elementHandle();
+    await (await frame?.contentFrame())?.waitForLoadState("load");
+  }
   await page.evaluate(
     () =>
       new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),

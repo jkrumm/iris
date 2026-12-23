@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { SpanKind } from "basalt-server/telemetry";
+import { until } from "basalt-server/test";
 import { recorded } from "../telemetry/test-support.js";
 import { MemoError } from "./errors.js";
 import { createMemoEvents, type MemoEvent } from "./events.js";
@@ -501,12 +502,10 @@ describe("driveAll concurrency", () => {
     const ids = gates.map(() => seedMemo(store, "received").id);
 
     const all = runner.driveAll();
-    await Bun.sleep(0);
-    expect(started).toBe(3);
+    await until(() => started === 3, "three transcribes started");
     gates[0]?.resolve();
     gates[1]?.resolve();
-    await Bun.sleep(0);
-    expect(started).toBe(5);
+    await until(() => started === 5, "the two freed slots start the last two memos");
     for (const gate of gates) gate.resolve();
     await all;
 
@@ -549,6 +548,7 @@ describe("driveAll concurrency", () => {
 
   it("takes the slot back before a woken waiter goes on, keeping the bound of three", async () => {
     const busy = deferred();
+    const release = deferred();
     let active = 0;
     let peak = 0;
     const { store, runner } = setup({
@@ -556,7 +556,7 @@ describe("driveAll concurrency", () => {
         if (memo.device === "waiter") await (whileWaiting ?? ((wait) => wait))(busy.promise);
         active++;
         peak = Math.max(peak, active);
-        await Bun.sleep(5);
+        await release.promise;
         active--;
         return {};
       },
@@ -566,14 +566,16 @@ describe("driveAll concurrency", () => {
     for (let i = 0; i < 4; i++) seedMemo(store, "received", "plain");
 
     const all = runner.driveAll();
-    await Bun.sleep(0);
+    await until(() => active === 3, "three plain memos hold the slots behind the waiters");
     busy.resolve();
+    release.resolve();
     await all;
     expect(peak).toBeLessThanOrEqual(3);
   });
 
   it("keeps the bound and returns every slot when the same memos are driven by two driveAll calls", async () => {
     const busy = deferred();
+    const release = deferred();
     const gates: ReturnType<typeof deferred<void>>[] = [];
     let active = 0;
     let peak = 0;
@@ -591,7 +593,7 @@ describe("driveAll concurrency", () => {
         if (memo.device === "waiter") await (whileWaiting ?? ((wait) => wait))(busy.promise);
         active++;
         peak = Math.max(peak, active);
-        await Bun.sleep(5);
+        await release.promise;
         active--;
         return {};
       },
@@ -601,8 +603,9 @@ describe("driveAll concurrency", () => {
     for (let i = 0; i < 4; i++) seedMemo(store, "received", "plain");
 
     const both = Promise.all([runner.driveAll(), runner.driveAll()]);
-    await Bun.sleep(10);
+    await until(() => active === 3, "three plain memos hold the slots behind the waiters");
     busy.resolve();
+    release.resolve();
     await both;
     expect(peak).toBeLessThanOrEqual(3);
 
@@ -610,11 +613,9 @@ describe("driveAll concurrency", () => {
     phase = "second";
     for (let i = 0; i < 5; i++) seedMemo(store, "received", "plain");
     const next = runner.driveAll();
-    await Bun.sleep(10);
-    expect(started).toBe(3);
+    await until(() => started === 3, "three of the five new memos start");
     for (const gate of gates) gate.resolve();
-    await Bun.sleep(10);
-    expect(started).toBe(5);
+    await until(() => started === 5, "the two freed slots start the last two");
     for (const gate of gates) gate.resolve();
     await next;
   });
@@ -644,8 +645,10 @@ describe("idle", () => {
 
   it("waits for every in-flight memo, including a rejected one, and never throws", async () => {
     const gate = deferred();
+    let entered = false;
     const { store, clock, events, handlers } = setup({
       transcribe: async () => {
+        entered = true;
         await gate.promise;
         return {};
       },
@@ -663,7 +666,7 @@ describe("idle", () => {
 
     let idle = false;
     const waiting = runner.idle().then(() => (idle = true));
-    await Bun.sleep(0);
+    await until(() => entered, "the drive is in flight");
     expect(idle).toBe(false);
     gate.resolve();
     await waiting;
@@ -709,8 +712,7 @@ describe("stop", () => {
     });
     const ids = Array.from({ length: 5 }, () => seedMemo(store, "received").id);
     const all = runner.driveAll();
-    await Bun.sleep(0);
-    expect(started).toBe(3);
+    await until(() => started === 3, "three transcribes started");
 
     runner.stop();
     for (const gate of gates) gate.resolve();
@@ -739,13 +741,12 @@ describe("stop", () => {
     });
     for (const _ of gates) seedMemo(store, "received");
     const all = runner.driveAll();
-    await Bun.sleep(0);
+    await until(() => started === 3, "three of four memos start");
 
     let idle = false;
     const waiting = runner.idle().then(() => (idle = true));
     for (const gate of gates.slice(0, 3)) gate.resolve();
-    await Bun.sleep(0);
-    expect(started).toBe(4);
+    await until(() => started === 4, "the freed slot starts the last memo");
     expect(idle).toBe(false);
     gates[3]?.resolve();
     await waiting;
@@ -1056,8 +1057,10 @@ describe("automatic retries", () => {
   it("ends a wait behind another turn at stop(): the task never starts and the step stays running", async () => {
     const busy = deferred();
     let started = false;
+    let parked = false;
     const { store, runner } = setup({
       transcribe: async ({ whileWaiting }) => {
+        parked = true;
         await (whileWaiting ?? ((wait) => wait))(busy.promise);
         started = true;
         return {};
@@ -1065,7 +1068,7 @@ describe("automatic retries", () => {
     });
     const { id } = seedMemo(store, "received");
     const driving = runner.drive(id);
-    await Bun.sleep(0);
+    await until(() => parked, "the drive parks behind the busy turn");
     runner.stop();
     busy.resolve();
     await driving;

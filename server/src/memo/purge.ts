@@ -14,6 +14,18 @@ const PURGE_SWEEP_MS = 60_000;
 /** How often a pass also sweeps the uploaded images (it reads every document), besides the passes that purged a memo. */
 const IMAGE_SWEEP_MS = 10 * 60_000;
 
+/** The sweeper's repeating timer: `every` runs `tick` each `ms` until the returned function is called. */
+export interface PurgeTimer {
+  every(ms: number, tick: () => void): () => void;
+}
+
+const systemTimer: PurgeTimer = {
+  every(ms, tick) {
+    const id = setInterval(tick, ms);
+    return () => clearInterval(id);
+  },
+};
+
 export interface Purger {
   /** One pass: memos past `MEMO_RETENTION_MS` are soft-deleted, then every memo deleted at least `PURGE_AFTER_MS` ago loses its files, then its rows. Returns the purged ids. */
   sweep(): Promise<string[]>;
@@ -44,6 +56,8 @@ export function createPurger(deps: {
   /** Unset: no uploaded images to sweep. */
   images?: Pick<Images, "sweep"> | undefined;
   intervalMs?: number | undefined;
+  /** Unset: the process timer. Tests inject one they fire by hand. */
+  timer?: PurgeTimer | undefined;
 }): Purger {
   const {
     store,
@@ -54,9 +68,10 @@ export function createPurger(deps: {
     images,
     clock,
     intervalMs = PURGE_SWEEP_MS,
+    timer = systemTimer,
   } = deps;
   let lastImageSweep = Number.NEGATIVE_INFINITY;
-  let timer: ReturnType<typeof setInterval> | undefined;
+  let cancelTick: (() => void) | undefined;
   let running: Promise<string[]> | undefined;
 
   async function run(): Promise<string[]> {
@@ -113,13 +128,13 @@ export function createPurger(deps: {
   return {
     sweep,
     start() {
-      if (timer) return;
+      if (cancelTick) return;
       quietSweep();
-      timer = setInterval(quietSweep, intervalMs);
+      cancelTick = timer.every(intervalMs, quietSweep);
     },
     stop() {
-      if (timer) clearInterval(timer);
-      timer = undefined;
+      cancelTick?.();
+      cancelTick = undefined;
     },
     async idle() {
       await running?.catch(() => undefined);

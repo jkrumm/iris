@@ -103,7 +103,16 @@ test("a script and a remote image stay blocked, and nothing is requested from ou
     failed.set(request.url(), request.failure()?.errorText ?? ""),
   );
   await openDocument(page, "doc-hostile");
-  await page.waitForTimeout(300);
+  // The policy blocks the hostile script and image while the page loads: wait for those two reports, not for a fixed time.
+  await page.waitForLoadState("load");
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __violations: string[] }).__violations))
+    .toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^script-src/),
+        expect.stringMatching(/^img-src/),
+      ]),
+    );
   expect(await page.locator("#ran").count()).toBe(0);
   expect(await page.locator("#remote").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(
     0,

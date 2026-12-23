@@ -14,8 +14,25 @@ import {
 
 const bytes = new Uint8Array([1, 2, 3]);
 
+/** A repeating timer the test fires by hand: `fire()` runs the tick while it is armed. */
+function manualTimer() {
+  let tick: (() => void) | undefined;
+  return {
+    every(_ms: number, fn: () => void) {
+      tick = fn;
+      return () => {
+        tick = undefined;
+      };
+    },
+    fire() {
+      tick?.();
+    },
+  };
+}
+
 function setup() {
   const ctx = testStore();
+  const timer = manualTimer();
   const audio = fakeAudio();
   const speechCache = fakeSpeechCache();
   const assets = fakeAssetStore();
@@ -26,7 +43,7 @@ function setup() {
     assets,
     retention: createAudioRetention({ store: ctx.store, audio, clock: ctx.clock }),
     clock: ctx.clock,
-    intervalMs: 20,
+    timer,
   });
   /** A notified memo with a segment, a combined recording and speech, deleted now. */
   const deletedMemo = async () => {
@@ -39,7 +56,7 @@ function setup() {
     ctx.store.markDeleted({ id, at: ctx.clock.now().toISOString() });
     return id;
   };
-  return { ...ctx, audio, speechCache, assets, purger, deletedMemo };
+  return { ...ctx, audio, speechCache, assets, timer, purger, deletedMemo };
 }
 
 describe("image sweep", () => {
@@ -182,7 +199,7 @@ describe("sweep", () => {
 
 describe("a pass that cannot list", () => {
   it("rejects sweep() and the timer logs memo.sweep_failed, then keeps ticking", async () => {
-    const { store, clock, audio, speechCache } = setup();
+    const { store, clock, audio, speechCache, timer } = setup();
     let calls = 0;
     const failing = {
       ...store,
@@ -198,15 +215,18 @@ describe("a pass that cannot list", () => {
       assets: fakeAssetStore(),
       retention: createAudioRetention({ store: failing, audio, clock }),
       clock,
-      intervalMs: 20,
+      timer,
     });
     await expect(purger.sweep()).rejects.toThrow("db locked");
 
     const { lines } = await captureLogs(async () => {
       purger.start();
-      await Bun.sleep(60);
-      purger.stop();
       await purger.idle();
+      timer.fire();
+      await purger.idle();
+      timer.fire();
+      await purger.idle();
+      purger.stop();
     });
     const failed = lines.filter((l) => l["event"] === "memo.sweep_failed");
     expect(failed.length).toBeGreaterThanOrEqual(2);
@@ -217,7 +237,7 @@ describe("a pass that cannot list", () => {
 
 describe("start and stop", () => {
   it("sweeps on start and on every interval until stopped", async () => {
-    const { store, clock, purger, deletedMemo } = setup();
+    const { store, clock, timer, purger, deletedMemo } = setup();
     const early = await deletedMemo();
     clock.advance(PURGE_AFTER_MS);
     purger.start();
@@ -227,14 +247,14 @@ describe("start and stop", () => {
 
     const late = await deletedMemo();
     clock.advance(PURGE_AFTER_MS);
-    await Bun.sleep(60);
+    timer.fire();
     await purger.idle();
     expect(store.getMemo(late)).toBeNull();
 
     purger.stop();
     const after = await deletedMemo();
     clock.advance(PURGE_AFTER_MS);
-    await Bun.sleep(60);
+    timer.fire();
     await purger.idle();
     expect(store.getMemo(after)).not.toBeNull();
   });

@@ -1,3 +1,4 @@
+import { until } from "basalt-server/test";
 import { describe, expect, it } from "bun:test";
 import { legacyParkedMemo, markFailed, seedMemo, transition } from "../memo/test-support.js";
 import { call, fakeHandlers, MAC, PHONE, testApp } from "./test-support.js";
@@ -614,17 +615,9 @@ describe("GET /v1/memos/:id/result", () => {
       path: `/v1/memos/${id}/result?wait=600`,
       signal: controller.signal,
     });
-    await Bun.sleep(10);
-    expect(listenerCount()).toBe(1);
+    await until(() => listenerCount() === 1, "the wait registers its listener");
     controller.abort();
-    const outcome = await Promise.race([
-      pending.then(
-        (res) => res.status,
-        () => "aborted",
-      ),
-      Bun.sleep(1000).then(() => "stuck"),
-    ]);
-    expect(outcome).not.toBe("stuck");
+    await pending.catch(() => undefined);
     expect(listenerCount()).toBe(0);
   });
 });
