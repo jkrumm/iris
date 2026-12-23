@@ -86,7 +86,7 @@ MSG
 (cd "$APPLE_DIR" && xcodegen generate --quiet) >>"$LOG" 2>&1 || { echo "  xcodegen failed (see $LOG)" >&2; exit 1; }
 
 step "archive (Release, generic/platform=iOS)" \
-  xcodebuild archive -project "$APPLE_DIR/Iris.xcodeproj" -scheme Iris -configuration Release \
+  scripts/xcb-retry --watch xcodebuild archive -packageAuthorizationProvider netrc -project "$APPLE_DIR/Iris.xcodeproj" -scheme Iris -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" -derivedDataPath "$APPLE_DIR/.dd.noindex" \
   -jobs "$JOBS" \
   "${SIGNING_ARGS[@]}" DEVELOPMENT_TEAM="$team" MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" IRIS_BUILD_SHA="$sha"

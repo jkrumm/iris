@@ -18,6 +18,6 @@ else
 fi
 ent="$(entitlement_settings)"  # build settings, one per line; paths hold no spaces
 echo "  device build: signing=$DEVICE_SIGNING team=<resolved> entitlement overrides=$(printf %s "$ent" | grep -c .)"
-xcodebuild -project "$APPLE_DIR/Iris.xcodeproj" -scheme Iris -configuration Debug -derivedDataPath "$APPLE_DIR/.dd.noindex" \
+scripts/xcb-retry --watch xcodebuild -packageAuthorizationProvider netrc -project "$APPLE_DIR/Iris.xcodeproj" -scheme Iris -configuration Debug -derivedDataPath "$APPLE_DIR/.dd.noindex" \
   -destination "id=$dev" "${SIGNING_ARGS[@]}" \
   DEVELOPMENT_TEAM="$team" IRIS_BUILD_SHA="$(git rev-parse --short HEAD)" $ent build

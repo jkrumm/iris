@@ -8,6 +8,7 @@ import {
   rmSync,
   utimesSync,
   writeFileSync,
+  readdirSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,6 +23,10 @@ beforeEach(async () => {
   mkdirSync(join(repo, "scripts"), { recursive: true });
   copyFileSync(source, join(repo, "scripts", "apple-slot"));
   chmodSync(join(repo, "scripts", "apple-slot"), 0o755);
+  copyFileSync(
+    new URL("./xcb-retry", import.meta.url).pathname,
+    join(repo, "scripts", "xcb-retry"),
+  );
   writeFileSync(join(repo, "a.swift"), "let a = 1\n");
   // A stand-in for `factory slot run --name <n> -- <cmd>`: runs <cmd> (rc 75 is the real one's "no slot in time").
   mkdirSync(join(dir, "bin"));
@@ -248,4 +253,18 @@ describe("apple-slot failed-run budget of a worktree", () => {
     await run(65, { ...budget, FACTORY_ROLE: "" });
     expect(await run(65, { ...budget, FACTORY_ROLE: "" })).toMatchObject({ code: 65, runs: 2 });
   });
+});
+
+describe("apple-slot and a silent run", () => {
+  it("stops it with its children, frees the lock and remembers no failure", async () => {
+    // As under make: the watch's 74 becomes another exit code on the way up.
+    const hang = `"${repo}/scripts/xcb-retry" --watch bash -c 'echo start; sleep 60 & echo $! > "${dir}/child"; wait' || exit 2`;
+    const proc = start(hang, { XCB_STALL_SECONDS: "2", XCB_STALL_POLL: "1" });
+    expect(await proc.exited).toBe(74);
+    const child = Number(readFileSync(join(dir, "child"), "utf8").trim());
+    expect(() => process.kill(child, 0)).toThrow();
+    const memo = readdirSync(join(dir, "memo")).filter((f) => /\.(fail|rc|log|new)$/.test(f));
+    expect(memo).toEqual([]);
+    expect(await run(0, { APPLE_LOCK_WAIT: "1" })).toMatchObject({ code: 0, runs: 1 });
+  }, 30000);
 });

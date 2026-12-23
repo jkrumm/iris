@@ -153,7 +153,7 @@ mkdir -p "$UPLOAD"
 cp "$NOTES_TMP/history.json" "$NOTES_JSON"
 (cd "$APPLE_DIR" && xcodegen generate --spec project.yml >/dev/null)
 echo "  mac-release: xcodebuild -jobs $JOBS"
-xcodebuild archive -project "$APPLE_DIR/Iris.xcodeproj" -scheme IrisMac -configuration Release \
+scripts/xcb-retry --watch xcodebuild archive -packageAuthorizationProvider netrc -project "$APPLE_DIR/Iris.xcodeproj" -scheme IrisMac -configuration Release \
   -destination 'generic/platform=macOS' -archivePath "$ARCHIVE" -derivedDataPath "$DERIVED" \
   -jobs "$JOBS" \
   ${AUTH[@]+"${AUTH[@]}"} "${SIGN[@]}"

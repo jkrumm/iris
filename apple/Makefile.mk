@@ -13,7 +13,9 @@ SWIFT_DIRS := $(APPLE_DIR)/Iris $(APPLE_DIR)/IrisWidgets $(APPLE_DIR)/IrisNotifi
 SWIFT_JOBS ?= 2
 export SWIFT_JOBS
 # Load caps for runs on a shared machine (the mini), the same as scripts/apple-proof.sh: low priority and 2 concurrent compile tasks. CI (CI set) has a runner of its own.
-XCB_NICE   := $(if $(CI),,nice -n 10)
+# Locally every xcodebuild and swift run also has a stall watch: 10 silent minutes stop it and give the Apple lock back (scripts/xcb-retry).
+XCB_WATCH  := $(if $(CI),,$(CURDIR)/scripts/xcb-retry --watch)
+XCB_NICE   := $(if $(CI),,$(XCB_WATCH) nice -n 10)
 XCB_CAP    := $(if $(CI),,IDEBuildOperationMaxNumberOfConcurrentCompileTasks=$(SWIFT_JOBS))
 DD         := $(CURDIR)/$(APPLE_DIR)/.dd.noindex
 # Every package here is public: netrc, so package resolution never waits on a Keychain prompt nobody answers (headless, holding the Apple lock).
@@ -55,13 +57,13 @@ BENCH_TEST := ProseBenchmarkTests/benchmark
 
 .PHONY: test-packages
 test-packages: ## swift test per package, then the Prose benchmark on its own (macOS host; iOS-only snapshot tests run in `snapshots`)
-	@$(APPLE) sh -c 'for p in $(PACKAGES); do echo "== $$p"; (cd $(APPLE_DIR)/Packages/$$p && swift test --jobs $(SWIFT_JOBS) --skip $(BENCH_TEST)) || exit 1; done; \
-	  echo "== IrisUI benchmark"; cd $(APPLE_DIR)/Packages/IrisUI && swift test --jobs $(SWIFT_JOBS) --filter $(BENCH_TEST)'
+	@$(APPLE) sh -c 'for p in $(PACKAGES); do echo "== $$p"; (cd $(APPLE_DIR)/Packages/$$p && $(XCB_WATCH) swift test --disable-keychain --jobs $(SWIFT_JOBS) --skip $(BENCH_TEST)) || exit 1; done; \
+	  echo "== IrisUI benchmark"; cd $(APPLE_DIR)/Packages/IrisUI && $(XCB_WATCH) swift test --disable-keychain --jobs $(SWIFT_JOBS) --filter $(BENCH_TEST)'
 
 .PHONY: build-package
 build-package: ## swift build of one package and its tests (PKG=IrisUI), 2 jobs in the Apple slot: the compile check, never a bare swift build
 	$(if $(filter $(PKG),$(PACKAGES)),,$(error usage: make build-package PKG=<one of: $(PACKAGES)>))
-	@$(APPLE) sh -c 'cd $(APPLE_DIR)/Packages/$(PKG) && swift build --build-tests --jobs $(SWIFT_JOBS)'
+	@$(APPLE) sh -c 'cd $(APPLE_DIR)/Packages/$(PKG) && $(XCB_WATCH) swift build --disable-keychain --build-tests --jobs $(SWIFT_JOBS)'
 
 .PHONY: build-apple
 build-apple: generate ## xcodebuild build of every app scheme (Iris incl. both extensions on the simulator, IrisMac)

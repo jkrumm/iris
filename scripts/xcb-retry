@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # xcb-retry <cmd…> — run an xcodebuild test command; run it once more when it died of the hosted runner, not of a test.
+# xcb-retry --watch <cmd…> — the local form, for any Apple command: only the stall watch. A run that prints nothing for
+# XCB_STALL_SECONDS (600) is stopped with its process group, never retried, exits 74 and touches IRIS_APPLE_STALL_MARK,
+# which tells scripts/apple-slot not to remember it as a failed run of the tree (make turns the 74 into its own 2).
 #
 # Hosted `xcode-27` runners stall now and then, and the failure reads like a red suite: "Unable to find a device matching the provided
 # destination specifier" (CoreSimulator did not answer within xcodebuild's minute), "Early unexpected exit, operation never finished
@@ -15,10 +18,18 @@
 # In CI's UI-test step (XCB_STALL_SECONDS set) the retry resumes: every UI test that passed in the first run is passed to it as
 # -skip-testing, so a stall at minute 35 costs the tests that were left, not the 35 minutes again. It resumes only while a test is
 # unfinished (started without a pass); every other caller, and a run with nothing unfinished, reruns whole.
-# Used by the Makefile only when CI is set (`XCB_RETRY`); on the mini a stall is for a human to see. The exit code is the command's.
+# The retry is used by the Makefile only when CI is set (`XCB_RETRY`). The exit code is the command's.
 set -u
 
-[[ $# -gt 0 ]] || { echo "usage: xcb-retry <cmd…>" >&2; exit 2; }
+watch_only=0
+if [[ "${1:-}" == "--watch" ]]; then
+  watch_only=1
+  shift
+  XCB_STALL_SECONDS=${XCB_STALL_SECONDS:-600}
+  export NSUnbufferedIO=YES # a redirected xcodebuild holds its lines back, which reads as silence
+fi
+[[ $# -gt 0 ]] || { echo "usage: xcb-retry [--watch] <cmd…>" >&2; exit 2; }
+stalled=0
 
 infra='Unable to find a device matching the provided destination specifier|operation never finished bootstrapping|unable to connect to "com\.apple\.instruments\.deviceservice\.lockdown"|exceeded execution time allowance|no output for [0-9]+ seconds; stopping the run'
 own='✘ Test .* recorded an issue|: error: -\[[A-Za-z0-9_.]+ [A-Za-z0-9_]+\]'
@@ -38,9 +49,11 @@ run_watched() {
   tail -c +$((offset + 1)) -f "$log" &
   local mirror=$!
   set -m
-  "$@" >>"$log" 2>&1 &
+  "$@" >>"$log" 2>&1 </dev/null &
   local runner=$!
   set +m
+  # The run has a process group of its own, so a signal to ours would leave it (and the Apple lock) behind.
+  trap 'stop_run "$runner"; kill "$mirror" 2>/dev/null; exit 143' TERM INT HUP
   watch_idle "$runner" "$log"
   local rc=0
   wait "$runner" || rc=$?
@@ -77,9 +90,13 @@ dump_stall() {
 # XCB_MAX_SECONDS caps the whole invocation from the script's start, retries included, so the step ends and uploads its log
 # before its own limit. A run past the cap is not retried.
 watch_idle() {
-  local runner=$1 file=$2 poll=${XCB_STALL_POLL:-30} idle=0 last=-1 size
+  local runner=$1 file=$2 poll=${XCB_STALL_POLL:-30} idle=0 last=-1 size tick
   while kill -0 "$runner" 2>/dev/null; do
-    sleep "$poll"
+    # In 1 s steps, so a finished run is not held for the rest of the poll.
+    for ((tick = 0; tick < poll; tick++)); do
+      sleep 1
+      kill -0 "$runner" 2>/dev/null || return 0
+    done
     if (( ${XCB_MAX_SECONDS:-0} > 0 && SECONDS >= ${XCB_MAX_SECONDS:-0} )); then
       echo "xcb-retry: ran past ${XCB_MAX_SECONDS:-0} seconds; stopping the run" >> "$file"
       stop_run "$runner"
@@ -88,6 +105,7 @@ watch_idle() {
     size=$(wc -c < "$file")
     if [[ $size == "$last" ]]; then idle=$((idle + poll)); else idle=0; last=$size; fi
     if (( idle >= XCB_STALL_SECONDS )); then
+      stalled=1
       dump_stall "$runner" "$file"
       echo "xcb-retry: no output for $XCB_STALL_SECONDS seconds; stopping the run" >> "$file"
       stop_run "$runner"
@@ -103,6 +121,12 @@ passed_skips() {
 
 run_watched "$@"
 rc=$?
+if (( watch_only )); then
+  (( stalled )) || exit "$rc"
+  echo "xcb-retry: stopped a silent local run, not retrying (exit 74)" >&2
+  [[ -z "${IRIS_APPLE_STALL_MARK:-}" ]] || : > "$IRIS_APPLE_STALL_MARK"
+  exit 74
+fi
 (( rc == 0 )) && exit 0
 
 # A launch that never got its progress is what a timed-out test prints when the runner stalls: it is not the test's own failure.
