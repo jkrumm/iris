@@ -24,6 +24,8 @@ version=1
 # LaunchServices, media, keychain and the app extension stack stay: XCUITest and the app depend on them. com.apple.nanoregistryd
 # (and its nano* siblings) also stays: with it disabled the boot never completes (`bootstatus -b` hangs, so does xcodebuild); so does
 # the store stack (itunesstored, appstored, itunescloudd, ams*): with itunesstored disabled the boot does not finish either (bisected).
+# com.apple.sleepd stays: without it SpringBoard asks for it again thousands of times a second and logs each try, which took 2.6 cores
+# of the host for as long as a simulator was up (0.03 with it, 2026-12-23).
 labels=(
   # wallpaper posters, widgets, Spotlight, News
   com.apple.PosterBoard com.apple.contacts.postersyncd com.apple.chronod com.apple.corespotlightservice
@@ -56,7 +58,7 @@ labels=(
   com.apple.replicatord
   com.apple.appconduitd com.apple.revisiond com.apple.countryd com.apple.AssetCacheLocatorService com.apple.followupd
   com.apple.companionappd com.apple.brook.brookcompaniond com.apple.wcd com.apple.bulletindistributord com.apple.mobiletimerd
-  com.apple.sleepd com.apple.communicationtrustd com.apple.featureaccessd com.apple.localizationswitcherd
+  com.apple.communicationtrustd com.apple.featureaccessd com.apple.localizationswitcherd
   com.apple.GameController.gamecontrollerd com.apple.AuthenticationServicesCore.AuthenticationServicesAgent
 )
 
