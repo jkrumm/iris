@@ -12,6 +12,7 @@
 # Re-entrant: IRIS_APPLE_SLOT marks a running wrapper, so a make target called by another one (or by the release hook) runs bare.
 # Exit 75 = no slot or lock within the wait (APPLE_LOCK_WAIT seconds, default 1800 for the lock; FACTORY_SLOT_WAIT_MS for the slot).
 # Exit 74 = a command printed nothing for 10 minutes and was stopped (scripts/xcb-retry --watch); it is not a failed run of the tree.
+#           (Without a memo, outside factory sessions, the caller's own code comes through, e.g. make's 2.)
 # Exit 76 = a factory session asked for a run that already failed on this exact tree, or its worktree already spent its one failed run (see the memo block below).
 # Every run appends to APPLE_WAIT_LOG (default ~/Library/Logs/apple-slot.log): a `queued` line, then a `waited=<n>s` line once it holds the lock; a queued line with no waited line is a run that gave up (exit 75), died in the queue, or was refused by the memo (exit 76).
 set -u
@@ -46,8 +47,6 @@ if ! command -v factory >/dev/null 2>&1; then
 fi
 
 export IRIS_APPLE_SLOT=1
-export IRIS_APPLE_STALL_MARK="${TMPDIR:-/tmp}/apple-stall.$$"
-rm -f "$IRIS_APPLE_STALL_MARK"
 if (( sim )); then
   inner=("$0" --sim "$@")
 else
@@ -113,6 +112,9 @@ if [[ "${IRIS_APPLE_RERUN:-}" != 1 && -n "$(find "$memo_dir" -name "$key.rc" -mm
   } >&2
   exit 76
 fi
+# The watch touches this when it stops a run: make hides the 74 behind its own exit code.
+export IRIS_APPLE_STALL_MARK="${TMPDIR:-/tmp}/apple-stall.$$"
+rm -f "$IRIS_APPLE_STALL_MARK"
 "${slot[@]}" 2>&1 | tee "$memo_dir/$key.log.new"
 rc=${PIPESTATUS[0]}
 # A stopped silent run says nothing about the tree either, whatever make made of its exit code.
