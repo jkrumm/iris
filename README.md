@@ -10,9 +10,9 @@ Native iPhone and Mac voice dictation for your Hermes agent.
 Built with [Basalt UI](https://basalt-ui.com).
 <!-- about:end -->
 
-Talk to your phone and an AI agent acts on the memo and reports back.
+Speak a memo on your iPhone or Mac, and an AI agent acts on it and reports back. The agent is [Hermes](https://github.com/NousResearch/hermes-agent): Iris hands it each transcribed memo, and Hermes decides what the memo is and carries out the request.
 
-iPhone and Mac record in 10-second segments, so a crash loses at most 10 seconds. The server transcribes the memo, hands it to Hermes (the agent that acts), then summarizes and notifies you.
+iPhone and Mac record in 10-second segments, so a crash loses at most 10 seconds. The server transcribes the memo, hands it to Hermes, then summarizes and notifies you.
 
 A personal tool with one user, its owner; iPhone is internal TestFlight only.
 
