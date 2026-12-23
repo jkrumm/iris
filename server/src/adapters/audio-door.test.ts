@@ -343,10 +343,17 @@ while :; do i=$((i+1)); echo "out_time_us=$i"; /bin/sleep 0.05; done`,
 
 describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("ffmpegConcat (real ffmpeg)", () => {
   let dir: string;
+  const tmp = process.env["TMPDIR"];
+  // `os.tmpdir()` is shared by every process of this user; the leftover check needs one only this test writes.
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "iris-seg-"));
+    dir = await mkdtemp(join(tmp ?? "/tmp", "iris-seg-"));
+    process.env["TMPDIR"] = dir;
   });
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => {
+    if (tmp === undefined) delete process.env["TMPDIR"];
+    else process.env["TMPDIR"] = tmp;
+    return rm(dir, { recursive: true, force: true });
+  });
 
   it("joins two one-second segments into one ~2 s m4a and cleans up", async () => {
     const segments = [join(dir, "0.m4a"), join(dir, "1.m4a")];
@@ -361,8 +368,6 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("ffmpegConcat (re
         path,
       ]);
     }
-    const before = await concatDirs();
-
     const { result, spans } = await exportedSpans(() => ffmpegConcat(segments));
     const { bytes, seconds } = result;
 
@@ -382,7 +387,7 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("ffmpegConcat (re
     const text = new TextDecoder("latin1").decode(bytes);
     expect(text.indexOf("moov")).toBeGreaterThan(0);
     expect(text.indexOf("moov")).toBeLessThan(text.indexOf("mdat"));
-    expect(await concatDirs()).toEqual(before);
+    expect(await concatDirs()).toEqual([]);
   });
 
   it("names a missing segment", async () => {
@@ -393,11 +398,10 @@ describe.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))("ffmpegConcat (re
   it("includes the ffmpeg stderr tail on a non-zero exit and still cleans up", async () => {
     const garbage = join(dir, "garbage.m4a");
     await writeFile(garbage, "this is not audio");
-    const before = await concatDirs();
 
     const error = await ffmpegConcat([garbage]).catch((e: Error) => e);
 
     expect((error as Error).message).toMatch(/^ffmpeg exited with \d+: .+/s);
-    expect(await concatDirs()).toEqual(before);
+    expect(await concatDirs()).toEqual([]);
   });
 });
