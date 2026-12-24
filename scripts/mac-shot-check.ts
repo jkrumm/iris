@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import { isSingleColor } from "./proof-pictures";
 
 /** The sidebar entries every Mac window has, and the viewer the sample pins give. */
-export const EXPECTED = ["main-agents", "main-chats", "main-favorites", "main-archive", "viewer"];
+const EXPECTED = ["main-agents", "main-chats", "main-favorites", "main-archive", "viewer"];
 
 interface Manifest {
   version: string;

@@ -15,9 +15,9 @@ export const languageOf = (value: string | undefined): CallLanguage =>
 /** The pins in a call's context take at most this many bytes. */
 export const PIN_CONTEXT_MAX_BYTES = 6 * 1024;
 /** A call that continues a conversation starts with its last messages. */
-export const CONTEXT_MESSAGES = 10;
+const CONTEXT_MESSAGES = 10;
 /** A task goes to Hermes with the last exchanges of the call. */
-export const PREFACE_MESSAGES = 6;
+const PREFACE_MESSAGES = 6;
 /** One message of the context or the preface is cut to this many code points. */
 const MESSAGE_CLIP = 500;
 /** The voice model takes up to 500 tokens of commentary: a result is cut to this many code points. */
