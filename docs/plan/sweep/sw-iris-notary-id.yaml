@@ -1,0 +1,20 @@
+title: "A stopped notary wait can be resumed, and the slot script keeps no second log"
+kind: chore
+prio: 5
+after: [sw-iris-tool-edges, sw-iris-check-scope, sw-iris-ci-token-bumps]
+facts:
+  why: |-
+    A Mac release that is stopped while it waits for the notary never prints the id that RESUME_NOTARY_ID needs, so the submission is lost. scripts/apple-slot writes a log of waits that nothing reads; the factory records the same waits, and one of its tests sleeps 2 s for it.
+  what: |-
+    Read at 02c07b54 by the sweep of 2026-12-24 and judged by a second reader. Open each line again.
+    1. scripts/mac-release.sh:207-219 (submit --wait inside a substitution).
+    2. scripts/apple-slot:17 and :74-80, scripts/apple-slot.test.ts:107-122, AGENTS.md:29.
+  change: |-
+    1. Submit without --wait, print the id and the full resume command with RESUME_BUILD, then wait for that id with the timeout. Fail when no id comes back. The script runs under set -euo pipefail, so the reads of the answer are guarded. walkingpad-mac/scripts/sign.sh:65-75 does it this way.
+    2. The slot call becomes factory slot run --name iris-apple -- "${inner[@]}"; delete the log lines, the sentence in AGENTS.md and the test that counts the seconds.
+  acceptance: |-
+    The tests still hold the step name iris-apple and that exit 75 runs nothing. git grep apple-slot.log finds only docs/plan. bash -n passes; the notary path is proven only by the next release, and the ship says so. make check-fast passes.
+  decided: |-
+    No shared script for three repos: each copy differs in profile and layout, and a shared action would cost more than the 90 lines: the sweep's.
+  not: |-
+    A resumed submission never signs or builds again. notarytool stays outside xcb-retry. No release is started for a proof.
