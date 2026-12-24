@@ -7,7 +7,7 @@ description: Put Iris on the paired iPhone — make device (build, sign, install
 
 Hardware-only rows live in `docs/spikes/device-checklist.md`; spike briefs in `docs/spikes/`. Everything below ran on 2026-10-30 against the
 owner's iPhone 15 (`iPhone15,4`, iOS 26.6.1, Developer Mode on, paired over the CoreDevice network tunnel) unless a line says **unverified**.
-`make device`, `device-build` and `device-run` take the Apple slot themselves (`scripts/apple-slot`: the Apple lock + the factory test slot, one Apple job at a time on the mini); never type `lockf`. Locally: at most one targeted Apple run per change.
+`make device`, `device-build` and `device-run` take the Apple slot themselves (`scripts/apple-slot`: the factory's `apple` class slot, one Apple job at a time on the mini). Locally: at most one targeted Apple run per change.
 
 ```bash
 make device                                      # ran: generate, signed build, install, launch, screenshot -> .artifacts/device-<time>.png

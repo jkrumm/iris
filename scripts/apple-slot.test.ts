@@ -28,14 +28,20 @@ beforeEach(async () => {
     join(repo, "scripts", "xcb-retry"),
   );
   writeFileSync(join(repo, "a.swift"), "let a = 1\n");
-  // A stand-in for `factory slot run --name <n> -- <cmd>`: runs <cmd> (rc 75 is the real one's "no slot in time").
+  // A stand-in for `factory slot run --name <n> -- <cmd>`: notes <n>, waits SLOT_WAIT s for the grant, then runs <cmd>.
+  // SLOT_FULL=1 is the real one's "no slot in time": exit 75, <cmd> never runs.
   mkdirSync(join(dir, "bin"));
   writeFileSync(
     join(dir, "bin", "factory"),
-    '#!/usr/bin/env bash\nwhile [ "$1" != "--" ]; do shift; done; shift\nexec "$@"\n',
-    {
-      mode: 0o755,
-    },
+    [
+      "#!/usr/bin/env bash",
+      `echo "$4" >> "${dir}/names"`,
+      'while [ "$1" != "--" ]; do shift; done; shift',
+      'sleep "${SLOT_WAIT:-0}"',
+      '[ -z "${SLOT_FULL:-}" ] || exit 75',
+      'exec "$@"',
+    ].join("\n"),
+    { mode: 0o755 },
   );
   await git("init", "-q");
   await git("add", "-A");
@@ -51,7 +57,7 @@ function git(...args: string[]) {
   ).exited;
 }
 
-/** Starts `apple-slot bash -c <body>` with the test's repo, lock, memo, wait log and stand-in factory. */
+/** Starts `apple-slot bash -c <body>` with the test's repo, memo, wait log and stand-in factory. */
 function start(body: string, env: Record<string, string> = {}) {
   return Bun.spawn(["bash", join(repo, "scripts", "apple-slot"), "bash", "-c", body], {
     env: {
@@ -59,7 +65,6 @@ function start(body: string, env: Record<string, string> = {}) {
       PATH: `${join(dir, "bin")}:${Bun.env["PATH"]}`,
       CI: "",
       IRIS_APPLE_SLOT: "",
-      APPLE_LOCK: join(dir, "lock"),
       APPLE_WAIT_LOG: join(dir, "wait.log"),
       IRIS_APPLE_MEMO: join(dir, "memo"),
       FACTORY_ROLE: "lead",
@@ -94,47 +99,29 @@ function waitLog(): string[] {
   }
 }
 
-/** Resolves once the wait log holds the `waited=` line of this pid, i.e. the run holds the lock. */
-async function holdsLock(pid: number) {
-  for (let i = 0; i < 100; i++) {
-    if (waitLog().some((l) => l.includes("pid=" + pid + " waited="))) return;
-    await Bun.sleep(50);
-  }
-  throw new Error("pid " + pid + " never got the lock");
-}
-
 describe("apple-slot wait log", () => {
-  const onMac = Bun.which("lockf") !== null;
-
-  it.skipIf(!onMac)("logs queued, then waited=0s, for a run on a free lock", async () => {
+  it("queues for the factory's apple class and logs queued, then waited, once granted", async () => {
     const r = await run(0);
     expect(r.code).toBe(0);
-    expect(r.out).toMatch(/waited [01]s for the Apple lock/);
+    expect(r.out).toMatch(/waited [01]s for the Apple slot/);
+    expect(readFileSync(join(dir, "names"), "utf8")).toBe("iris-apple\n");
     const lines = waitLog();
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain("iris-apple pid=" + r.pid + " queued");
     expect(lines[1]).toMatch(new RegExp("iris-apple pid=" + r.pid + " waited=[01]s$"));
   });
 
-  it.skipIf(!onMac)("logs the seconds a run waited behind the lock holder", async () => {
-    const holder = start("sleep 2");
-    await holdsLock(holder.pid);
-    const second = await run(0, {}, "second");
-    await holder.exited;
-    const waited = waitLog().find((l) => l.includes("pid=" + second.pid + " waited="));
-    expect(waited).toMatch(/waited=([1-9]\d*)s$/);
+  it("counts the seconds until the slot is granted", async () => {
+    const r = await run(0, { SLOT_WAIT: "2" });
+    expect(r.code).toBe(0);
+    expect(waitLog()[1]).toMatch(/waited=[2-9]s$/);
   });
 
-  it.skipIf(!onMac)("leaves a queued line and no waited line for a run that gives up", async () => {
-    const holder = start("sleep 3");
-    await holdsLock(holder.pid);
-    const gave = await run(0, { APPLE_LOCK_WAIT: "1" }, "blocked");
-    await holder.exited;
-    expect(gave.code).toBe(75);
-    expect(gave.runs).toBe(0);
-    const mine = waitLog().filter((l) => l.includes("pid=" + gave.pid + " "));
-    expect(mine).toHaveLength(1);
-    expect(mine[0]).toContain("queued");
+  it("leaves a queued line and no waited line for a run that gets no slot", async () => {
+    const r = await run(0, { SLOT_FULL: "1" });
+    expect(r).toMatchObject({ code: 75, runs: 0 });
+    expect(waitLog()).toHaveLength(1);
+    expect(waitLog()[0]).toContain("queued");
   });
 });
 
@@ -256,7 +243,7 @@ describe("apple-slot failed-run budget of a worktree", () => {
 });
 
 describe("apple-slot and a silent run", () => {
-  it("stops it with its children, frees the lock and remembers no failure", async () => {
+  it("stops it with its children, frees the slot and remembers no failure", async () => {
     // As under make: the watch's 74 becomes another exit code on the way up.
     const hang = `"${repo}/scripts/xcb-retry" --watch bash -c 'echo start; sleep 60 & echo $! > "${dir}/child"; wait' || exit 2`;
     const proc = start(hang, { XCB_STALL_SECONDS: "2", XCB_STALL_POLL: "1" });
@@ -265,6 +252,6 @@ describe("apple-slot and a silent run", () => {
     expect(() => process.kill(child, 0)).toThrow();
     const memo = readdirSync(join(dir, "memo")).filter((f) => /\.(fail|rc|log|new)$/.test(f));
     expect(memo).toEqual([]);
-    expect(await run(0, { APPLE_LOCK_WAIT: "1" })).toMatchObject({ code: 0, runs: 1 });
+    expect(await run(0)).toMatchObject({ code: 0, runs: 1 });
   }, 30000);
 });

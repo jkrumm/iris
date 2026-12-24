@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # apple-slot [--sim] <cmd…> — run an Apple build or test inside the mini's machine budget (reset row 7b).
 #
-#   on the mini  `lockf` (one Apple job at a time: the factory's test slots default to two and are host-wide, not per name)
-#                then `factory slot run --name iris-apple` (the host's load budget; waits on contention, runs the command
-#                anyway only when the factory server is down)
+#   on the mini  `factory slot run --name iris-apple`: a name ending `-apple` is the factory's host-wide apple class, one holder at a time
+#                across repos, and the only guard (no lock file, dotfiles docs/apple-signing.md). While the factory server is down it falls
+#                back to host-local slots, which know no class. Called inside another slot, it runs under that one, without the class.
 #   elsewhere    (hosted CI, no `factory`): the bare command
 #
 # --sim   the command may boot a simulator: slim the pinned device first (scripts/sim-slim, once per device and host boot), and shut
 #         every simulator down when it ends, success or failure, inside the slot
 #         (KEEP_SIM=1 keeps it for the next step of a hands-on session; `make sim-down` ends it).
 # Re-entrant: IRIS_APPLE_SLOT marks a running wrapper, so a make target called by another one (or by the release hook) runs bare.
-# Exit 75 = no slot or lock within the wait (APPLE_LOCK_WAIT seconds, default 1800 for the lock; FACTORY_SLOT_WAIT_MS for the slot).
+# Exit 75 = no slot within the wait (FACTORY_SLOT_WAIT_MS, default 45 min).
 # Exit 74 = a command printed nothing for 10 minutes and was stopped (scripts/xcb-retry --watch); it is not a failed run of the tree.
 #           (Without a memo, outside factory sessions, the caller's own code comes through, e.g. make's 2.)
 # Exit 76 = a factory session asked for a run that already failed on this exact tree, or its worktree already spent its one failed run (see the memo block below).
-# Every run appends to APPLE_WAIT_LOG (default ~/Library/Logs/apple-slot.log): a `queued` line, then a `waited=<n>s` line once it holds the lock; a queued line with no waited line is a run that gave up (exit 75), died in the queue, or was refused by the memo (exit 76).
+# Every run appends to APPLE_WAIT_LOG (default ~/Library/Logs/apple-slot.log): a `queued` line, then a `waited=<n>s` line once the slot is granted; a queued line with no waited line is a run that gave up (exit 75), died in the queue, or was refused by the memo (exit 76).
 set -u
 
 sim=0
@@ -76,12 +76,8 @@ export APPLE_WAIT_FROM APPLE_WAIT_PID APPLE_WAIT_NAME APPLE_WAIT_LOG
 mkdir -p "$(dirname "$APPLE_WAIT_LOG")" 2>/dev/null
 echo "$(date -u +%FT%TZ) $APPLE_WAIT_NAME pid=$$ queued" 2>/dev/null >> "$APPLE_WAIT_LOG"
 # shellcheck disable=SC2016
-held='waited=$(( $(date +%s) - APPLE_WAIT_FROM )); echo "apple-slot: waited ${waited}s for the Apple lock" >&2; echo "$(date -u +%FT%TZ) $APPLE_WAIT_NAME pid=$APPLE_WAIT_PID waited=${waited}s" 2>/dev/null >> "$APPLE_WAIT_LOG"; exec "$@"'
-if command -v lockf >/dev/null 2>&1; then
-  slot=(lockf -t "${APPLE_LOCK_WAIT:-1800}" "${APPLE_LOCK:-/tmp/iris-apple.lock}" sh -c "$held" apple-slot factory slot run --name iris-apple -- "${inner[@]}")
-else
-  slot=(factory slot run --name iris-apple -- "${inner[@]}")
-fi
+held='waited=$(( $(date +%s) - APPLE_WAIT_FROM )); echo "apple-slot: waited ${waited}s for the Apple slot" >&2; echo "$(date -u +%FT%TZ) $APPLE_WAIT_NAME pid=$APPLE_WAIT_PID waited=${waited}s" 2>/dev/null >> "$APPLE_WAIT_LOG"; exec "$@"'
+slot=(factory slot run --name "$APPLE_WAIT_NAME" -- sh -c "$held" apple-slot "${inner[@]}")
 if [[ -z "$key" ]]; then
   exec "${slot[@]}"
 fi
@@ -91,7 +87,7 @@ find "$memo_dir" -type f -mmin +2880 -delete 2>/dev/null
 # A worktree has a budget of IRIS_APPLE_FAILS failed runs (default 1) per 24 h: the repo rule is one targeted Apple run per change, CI proves the rest,
 # and the loop "run, read the red, edit, run again" cost most of the failed Apple minutes (a lead's 8 red runs of one worktree, 2 of 30 and 20 minutes).
 # Once spent, every further run of that worktree is refused with the last log, whatever the command or the tree. Runs that say nothing about the code
-# (no slot or lock 75, a signal, 70 no simulator device, 127 no command) never count. IRIS_APPLE_RERUN=1 runs it anyway, only to reproduce a CI failure.
+# (no slot 75, a signal, 70 no simulator device, 127 no command) never count. IRIS_APPLE_RERUN=1 runs it anyway, only to reproduce a CI failure.
 wkey="$(printf '%s' "$root" | shasum | cut -c1-12)"
 fails="$(find "$memo_dir" -name "wt-$wkey-*.fail" -mmin -1440 2>/dev/null | wc -l | tr -d ' ')"
 if [[ "${IRIS_APPLE_RERUN:-}" != 1 ]] && (( fails >= ${IRIS_APPLE_FAILS:-1} )); then
@@ -120,7 +116,7 @@ rc=${PIPESTATUS[0]}
 # A stopped silent run says nothing about the tree either, whatever make made of its exit code.
 if (( rc != 0 )) && [[ -e "$IRIS_APPLE_STALL_MARK" ]]; then rc=74; fi
 rm -f "$IRIS_APPLE_STALL_MARK"
-# 75: no lock or slot in time; above 128: a signal. Neither says anything about the tree.
+# 75: no slot in time; above 128: a signal. Neither says anything about the tree.
 if (( rc == 0 )); then
   rm -f "$memo_dir/$key.rc" "$memo_dir/$key.log" "$memo_dir/$key.log.new" "$memo_dir"/wt-"$wkey"-*
 elif (( rc != 74 && rc != 75 && rc < 128 )); then

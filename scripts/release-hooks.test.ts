@@ -4,9 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const SCRIPT = join(import.meta.dir, "release-hooks.sh");
-const ready = Boolean(
-  Bun.which("zsh") && Bun.which("git") && Bun.which("jq") && Bun.which("lockf"),
-);
+const ready = Boolean(Bun.which("zsh") && Bun.which("git") && Bun.which("jq"));
 const HOUR = 3600;
 
 let dir: string;
@@ -56,7 +54,6 @@ function decide(sha: string, env: Record<string, string> = {}) {
       DRY_RUN: "1",
       RELEASE_HOME: home,
       APP_DIR: app,
-      APPLE_LOCK: join(dir, "apple.lock"),
       FACTORY_BIN: join(dir, "factory-stub"),
       ...env,
     },
@@ -64,7 +61,7 @@ function decide(sha: string, env: Record<string, string> = {}) {
   return r.stdout.toString() + r.stderr.toString();
 }
 
-// A stand-in for `factory slot run`: exits with <rc> (75 = no test slot free) without running the command.
+// A stand-in for `factory slot run`: exits with <rc> (75 = no slot free) without running the command.
 async function writeStub(rc: number) {
   const file = join(dir, "factory-stub");
   await writeFile(file, `#!/bin/sh\nexit ${rc}\n`);
@@ -100,7 +97,7 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     expect(starts(out, "mac")).toBe(1);
   });
 
-  it("starts whatever the hour: only the interval, the Apple lock and the slots gate", async () => {
+  it("starts whatever the hour: only the interval, the Apple slot gates", async () => {
     const base = await commit("apple/a.swift", "1");
     await setMarker("testflight", base, 13 * HOUR);
     await setMarker("mac-release", base, 13 * HOUR);
@@ -215,27 +212,22 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     expect(starts(decide(head), "testflight")).toBe(1);
   });
 
-  it("waits while the factory test slots are busy", async () => {
+  it("waits while no slot is free", async () => {
     const head = await commit("apple/a.swift", "1");
     await writeStub(75);
     const out = decide(head);
     expect(starts(out, "testflight")).toBe(0);
-    expect(out).toContain("the factory test slots are busy");
+    expect(out).toContain("the Apple slot or the factory test slots are busy");
   });
 
-  it("waits while the Apple lock is held", async () => {
+  it("asks for the apple class, so a running Apple job closes the gate", async () => {
     const head = await commit("apple/a.swift", "1");
-    const lock = join(dir, "apple.lock");
-    const holder = Bun.spawn(["lockf", lock, "sleep", "20"]);
-    try {
-      await Bun.sleep(300);
-      const out = decide(head);
-      expect(starts(out, "testflight")).toBe(0);
-      expect(out).toContain("the Apple lock is held");
-    } finally {
-      holder.kill();
-      await holder.exited;
-    }
+    // busy only for a name ending -apple, as the factory's class is
+    await writeFile(
+      join(dir, "factory-stub"),
+      '#!/bin/sh\ncase "$4" in *-apple) exit 75 ;; esac\nexit 0\n',
+    );
+    expect(starts(decide(head), "testflight")).toBe(0);
   });
 });
 
@@ -339,7 +331,6 @@ describe.skipIf(!ready || !Bun.which("perl"))("release-hooks start", () => {
           HOME: dir,
           RELEASE_HOME: home,
           APP_DIR: app,
-          APPLE_LOCK: join(dir, "apple.lock"),
           FACTORY_BIN: join(dir, "factory-stub"),
           JOBRUN_BIN: join(dir, "jobrun-stub"),
         },

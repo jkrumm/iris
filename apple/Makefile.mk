@@ -13,19 +13,19 @@ SWIFT_DIRS := $(APPLE_DIR)/Iris $(APPLE_DIR)/IrisWidgets $(APPLE_DIR)/IrisNotifi
 SWIFT_JOBS ?= 2
 export SWIFT_JOBS
 # Load caps for runs on a shared machine (the mini), the same as scripts/apple-proof.sh: low priority and 2 concurrent compile tasks. CI (CI set) has a runner of its own.
-# Locally every xcodebuild and swift run also has a stall watch: 10 silent minutes stop it and give the Apple lock back (scripts/xcb-retry).
+# Locally every xcodebuild and swift run also has a stall watch: 10 silent minutes stop it and give the Apple slot back (scripts/xcb-retry).
 XCB_WATCH  := $(if $(CI),,$(CURDIR)/scripts/xcb-retry --watch)
 XCB_NICE   := $(if $(CI),,$(XCB_WATCH) nice -n 10)
 XCB_CAP    := $(if $(CI),,IDEBuildOperationMaxNumberOfConcurrentCompileTasks=$(SWIFT_JOBS))
 DD         := $(CURDIR)/$(APPLE_DIR)/.dd.noindex
-# Every package here is public: netrc, so package resolution never waits on a Keychain prompt nobody answers (headless, holding the Apple lock).
+# Every package here is public: netrc, so package resolution never waits on a Keychain prompt nobody answers (headless, holding the Apple slot).
 XCB_AUTH   := -packageAuthorizationProvider netrc
 XCB        := $(XCB_NICE) xcodebuild -project $(APPLE_DIR)/Iris.xcodeproj -derivedDataPath $(DD) CODE_SIGNING_ALLOWED=NO -jobs $(SWIFT_JOBS) $(XCB_CAP) $(XCB_AUTH)
-# Machine budget (reset row 7b): every heavy Apple job runs through scripts/apple-slot (the Apple lock + the factory test slot on the mini,
+# Machine budget (reset row 7b): every heavy Apple job runs through scripts/apple-slot (the factory's apple class slot on the mini,
 # bare in CI); `APPLE_SIM` also shuts every simulator down when the job ends. Test runners are capped: one worker, one destination, 2 build jobs.
 APPLE      := scripts/apple-slot
 APPLE_SIM  := scripts/apple-slot --sim
-# On the mini a red run collects no sysdiagnose: `simctl diagnose` holds the Apple lock and two cores for up to 10 minutes after the
+# On the mini a red run collects no sysdiagnose: `simctl diagnose` holds the Apple slot and two cores for up to 10 minutes after the
 # last test, and RECORD=1 is always red. CI keeps Xcode's default.
 XCB_TEST   := -parallel-testing-enabled NO -maximum-parallel-testing-workers 1 $(if $(CI),,-collect-test-diagnostics never)
 # UI tests in CI: a UI test (XCTest; IrisTests is Swift Testing, which the flags do not reach) that has not finished in 4 minutes is stopped and named (the healthy ones take 20 to 130 s on a runner), instead of holding

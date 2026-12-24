@@ -52,7 +52,7 @@ run_watched() {
   "$@" >>"$log" 2>&1 </dev/null &
   local runner=$!
   set +m
-  # The run has a process group of its own, so a signal to ours would leave it (and the Apple lock) behind.
+  # The run has a process group of its own, so a signal to ours would leave it (and the Apple slot) behind.
   trap 'stop_run "$runner"; kill "$mirror" 2>/dev/null; exit 143' TERM INT HUP
   watch_idle "$runner" "$log"
   local rc=0

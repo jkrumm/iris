@@ -4,7 +4,7 @@
 # deadline is 1800 s and it must stay fast.
 #
 #   release-hooks.sh <sha>                    decide per hook, start detached jobs (DRY_RUN=1: print what would start, change nothing)
-#   release-hooks.sh --run <hook> <sha>       the detached job itself: release tree at <sha>, Apple lock, make target, marker on success
+#   release-hooks.sh --run <hook> <sha>       the detached job itself: release tree at <sha>, Apple slot, make target, marker on success
 #
 # Hooks (name, switch in ~/.iris/release.env, make target, marker):
 #   testflight  TESTFLIGHT=1   `make testflight UPLOAD=1`   ~/.iris/testflight-sha
@@ -14,10 +14,11 @@
 # not: a bump or a test change has nothing to tell and starts no build. Fallback for both hooks: apple/** changed without a new fragment and the marker is
 # older than 7 days, so a dependency or security fix still ships. TestFlight also rebuilds weekly without any change (builds expire after 90 days); a Mac
 # release with no apple/** change is never due. A tick that skips for lack of a fragment logs why once per SHA (<hook>-skip-logged in RELEASE_HOME).
-# A due hook starts, at any hour, only when the automatic-release gate is open: the last release (the marker's mtime) is at least 12 h old, the Apple lock
-# is free, and a factory test slot is free (so a release never runs next to another release or a lead's check). So a day of apple/** commits yields at
-# most one automatic release per hook, and no commit starts one by itself. `make testflight` / `make mac-release` by hand never come through here.
-# Overrides (tests): RELEASE_MIN_INTERVAL_SECS, APPLE_LOCK, FACTORY_BIN.
+# A due hook starts, at any hour, only when the automatic-release gate is open: the last release (the marker's mtime) is at least 12 h old, and a
+# factory slot of the apple class is free: no Apple job runs and a test slot is open, so a release never runs next to another release or a lead's
+# check. So a day of apple/** commits yields at most one automatic release per hook, and no commit starts one by itself. `make testflight` /
+# `make mac-release` by hand never come through here.
+# Overrides (tests): RELEASE_MIN_INTERVAL_SECS, FACTORY_BIN.
 # Each job caps xcodebuild at SWIFT_JOBS (default 2, the Makefile's and apple-proof's number) and samples its process tree's resident memory; the peak
 # lands in the job state as `peak_rss_mb` (jobrun rewrites its state file when the command ends, so the wrapper merges the number in afterwards).
 # The marker is written only after the make target succeeded; a failure writes `<hook>-failed` and holds the hook off for an hour.
@@ -32,12 +33,11 @@ WEEK_SECS=604800
 FAILED_HOLD_SECS=3600
 MIN_INTERVAL_SECS="${RELEASE_MIN_INTERVAL_SECS:-43200}"
 FACTORY_BIN="${FACTORY_BIN:-factory}"
-APPLE_LOCK="${APPLE_LOCK:-/tmp/iris-apple.lock}"
 JOBS_CAP="${SWIFT_JOBS:-2}"
 SAMPLE_SECS=5
 JOBS_STATE_DIR="${JOBS_STATE_DIR:-$HOME/.local/state/jobs}"
-# scripts/apple-slot waits up to 30 min for the Apple lock and the factory test slot (other workers share them); the build itself gets 40 min; jobrun's deadline covers both.
-LOCK_WAIT_SECS=1800
+# scripts/apple-slot waits up to 30 min for the factory's Apple slot (other repos and workers share it); the build itself gets 40 min; jobrun's deadline covers both.
+SLOT_WAIT_MS=1800000
 BUILD_SECS=2400
 # `factory slot run` (inside apple-slot) kills a command after its own 30 min run limit and answers rc 124, whatever BUILD_SECS says; a loaded host took 33 min
 # for a Mac archive once. The slot's limit sits above the build's `timeout`, so `timeout` is the only deadline the build has.
@@ -127,20 +127,16 @@ gate_closed_reason() { # <hook>
     print "last release $(( age / 60 )) min ago (minimum $(( MIN_INTERVAL_SECS / 3600 )) h between automatic releases)"
     return
   fi
-  if command -v lockf >/dev/null 2>&1 && ! lockf -t 0 "$APPLE_LOCK" true 2>/dev/null; then
-    print "the Apple lock is held"
-    return
-  fi
-  if test_slot_busy; then
-    print "the factory test slots are busy"
+  if apple_slot_busy; then
+    print "the Apple slot or the factory test slots are busy"
   fi
 }
 
-# True when no factory test slot is free right now: a lease on one for no wait (exit 75 = none within the wait), given back at once.
-# No `factory` (or a server outage, which `slot run` answers by running the command) counts as free.
-test_slot_busy() {
+# True when no Apple slot is free right now: a lease of the apple class (the name ends -apple) for no wait (exit 75 = none within the wait),
+# given back at once. No `factory` (or a server outage, which `slot run` answers by running the command) counts as free.
+apple_slot_busy() {
   command -v "$FACTORY_BIN" >/dev/null 2>&1 || return 1
-  FACTORY_SLOT_WAIT_MS=1 "$FACTORY_BIN" slot run --name iris-release-gate -- true >/dev/null 2>&1
+  FACTORY_SLOT_WAIT_MS=1 "$FACTORY_BIN" slot run --name iris-release-apple -- true >/dev/null 2>&1
   (( $? == 75 ))
 }
 
@@ -268,7 +264,7 @@ run_hook() { # <hook> <sha>
   sample_peak $$ "$RELEASE_HOME/peak-$hook.kb" &
   local sampler=$!
   # shellcheck disable=SC2086  # $target is "testflight UPLOAD=1": two words on purpose
-  (cd "$tree" && SWIFT_JOBS="$JOBS_CAP" APPLE_LOCK_WAIT="$LOCK_WAIT_SECS" FACTORY_SLOT_RUN_MS="$SLOT_RUN_MS" scripts/apple-slot nice -n 10 timeout "$BUILD_SECS" make ${=target})
+  (cd "$tree" && SWIFT_JOBS="$JOBS_CAP" FACTORY_SLOT_WAIT_MS="$SLOT_WAIT_MS" FACTORY_SLOT_RUN_MS="$SLOT_RUN_MS" scripts/apple-slot nice -n 10 timeout "$BUILD_SECS" make ${=target})
   rc=$?
   kill "$sampler" 2>/dev/null
   log "$hook: peak memory $(( $(cat "$RELEASE_HOME/peak-$hook.kb" 2>/dev/null || print 0) / 1024 )) MB (process-tree RSS)"

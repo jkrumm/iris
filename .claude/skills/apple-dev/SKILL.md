@@ -9,7 +9,7 @@ Every command below was run on the mini (Xcode 27.1 / 27A9275, Swift 6.4, 2026-1
 unless a line says **unverified**. No MCP servers (TDD D17, owner decision): UI automation goes through the
 `mobilebuildmcp` CLI. Never start dev servers; simulators are fine, shut them down when done (`simctl shutdown`).
 
-**Machine budget:** every make target below that runs `xcodebuild`, `swift test` or boots a simulator goes through `scripts/apple-slot` itself (Apple lock + `factory slot run --name iris-apple` on the mini, bare in CI) and shuts the simulators down when it ends (`KEEP_SIM=1` keeps one; `make sim-down`). For a raw `xcodebuild` / `simctl` command outside those targets, prefix `scripts/apple-slot` (add `--sim` if it boots a simulator). Never `lockf` by hand. At most one targeted local run per change; test runs are capped (`-parallel-testing-enabled NO`, one destination, `swift test --jobs 2`); `make uitest` needs `ONLY=` locally.
+**Machine budget:** every make target below that runs `xcodebuild`, `swift test` or boots a simulator goes through `scripts/apple-slot` itself (`factory slot run --name iris-apple` on the mini, one Apple job at a time, bare in CI) and shuts the simulators down when it ends (`KEEP_SIM=1` keeps one; `make sim-down`). For a raw `xcodebuild` / `simctl` command outside those targets, prefix `scripts/apple-slot` (add `--sim` if it boots a simulator). At most one targeted local run per change; test runs are capped (`-parallel-testing-enabled NO`, one destination, `swift test --jobs 2`); `make uitest` needs `ONLY=` locally.
 
 ## Toolchain
 
@@ -135,7 +135,7 @@ make testflight UPLOAD=1                         # destination upload: the expor
 - `altool` is not used (the export uploads). If it is ever needed: `xcrun altool --upload-app -f <ipa> --api-key <id> --api-issuer <issuer> --p8-file-path <file>` (`--api-key`/`--api-issuer`, not the older `--apiKey`; `--p8-file-path` avoids the `~/.private_keys` lookup). **Unverified.**
 - Cloud signing at export is **unverified until the first run**. If it fails with a missing distribution certificate, the script says so: the Team key needs the Admin role (or an Apple Distribution certificate with its private key goes into the mini's login keychain, Account Holder). It never creates certificates.
   The App Group `group.com.jkrumm.iris` must exist in the portal (Account Holder) or the profile does not match the tracked entitlements. The upload also needs the App Store Connect app record for `com.jkrumm.iris`.
-- Poller: `release-hooks.sh` runs this detached after a deploy when `apple/**` changed and the sha holds a new release-note fragment (or the marker is over 7 days old), and rebuilds weekly with no change; off without `TESTFLIGHT=1` in `~/.iris/release.env` (docs/release-and-ops.md). A run in progress shows in `~/Library/Logs/iris-release-testflight.log`; one at a time by the Apple lock.
+- Poller: `release-hooks.sh` runs this detached after a deploy when `apple/**` changed and the sha holds a new release-note fragment (or the marker is over 7 days old), and rebuilds weekly with no change; off without `TESTFLIGHT=1` in `~/.iris/release.env` (docs/release-and-ops.md). A run in progress shows in `~/Library/Logs/iris-release-testflight.log`; one at a time by the Apple slot.
 
 ## Mac release (Sparkle)
 
