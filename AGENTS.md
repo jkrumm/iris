@@ -1,7 +1,6 @@
 # iris
 
-Voice channel into the agent platform: a memo recorded on a phone is uploaded as 10 s segments, transcribed, handed to Hermes (which decides what it is and acts) and the owner is notified. A public monorepo: `server/` (Bun + Elysia + `bun:sqlite`, runs on the mini), `apple/` (iOS app, Mac app, Swift packages), `web/` (the artifact page the app's WebView loads), `contracts/` (the wire contract both sides test against), `scripts/`, `launchd/`. `docs/TDD.md` is the design and the code is the truth for shipped behaviour; `docs/PRD.md` is the product. New work is a software-factory Issue (`factory issue new --repo iris --title "<title>"`). The finished wave chain is archived in `docs/waves/archive/PLAN.md`.
-
+Voice channel into the agent platform: a memo recorded on a phone is uploaded as 10 s segments, transcribed, handed to Hermes (which decides what it is and acts) and the owner is notified. A public monorepo: `server/` (Bun + Elysia + `bun:sqlite`, runs on the mini), `apple/` (iOS app, Mac app, Swift packages), `web/` (the artifact page the app's WebView loads), `contracts/` (the wire contract both sides test against), `scripts/`, `launchd/`. `docs/TDD.md` is the design and the code is the truth for shipped behaviour; `docs/PRD.md` is the product. New work is a software-factory Issue (`factory issue new --repo iris --title "<title>"`).
 A nested `AGENTS.md` loads when you work in its directory. Read the pointer lines at the end before you change code there.
 
 ## Requirements

@@ -90,7 +90,7 @@ iris/
   scripts/                  launch.sh, mini-deploy.sh, send-memo.ts, device helpers
   launchd/                  *.plist.template
   .claude/skills/           repo skills (§10)
-  docs/                     PRD, TDD, research/, spikes/, waves/
+  docs/                     PRD, TDD, research/, spikes/
 ```
 
 ## 3. iris-server
