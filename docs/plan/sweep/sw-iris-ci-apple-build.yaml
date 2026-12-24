@@ -1,0 +1,22 @@
+title: "check-apple builds the iOS app no second time and runs no timing benchmark"
+kind: chore
+prio: 30
+after: [sw-iris-uitest-launch]
+facts:
+  why: |-
+    check-apple builds scheme Iris for two architectures while the shards of the same run build it again: 3.8 of a 16.4 minute step (apple/Makefile.mk:75). The Prose benchmark takes about 2 minutes of each run, and nobody reads its numbers (ProseBenchmarkTests.swift:127-173). Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    apple/Makefile.mk, apple/Packages/IrisUI/Tests/IrisUITests/ProseBenchmarkTests.swift, apple/Packages/IrisUI/Tests/IrisUITests/ChunkHeightTests.swift, docs/validate.md.
+  change: |-
+    - In CI _check-apple skips the iOS line; make build-apple stays as it is.
+    - The benchmark runs only with IRIS_BENCH=1. ChunkHeightTests covers its heights except the streamed one: add that one small case.
+  acceptance: |-
+    - check-apple's step time and runner minutes before (p50 13.3 min) and after, from three runs.
+    - A Swift error in apple/Iris still turns the apple run red.
+    - `make check-fast` passes.
+  decided: |-
+    - When sw-iris-ci-job-selection skips the uitest job, check-apple must build iOS for that run or no iOS file may have changed: the sweep's.
+    - "CI keeps the benchmark" (5d4cf38e) is reversed, its structure checks stay: the sweep's.
+  not: |-
+    - The caches: sw-iris-ci-apple-cache.
+    - A build shared between jobs: by the record it is not faster on the critical path.

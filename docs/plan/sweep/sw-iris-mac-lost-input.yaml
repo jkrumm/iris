@@ -1,0 +1,29 @@
+title: "The Mac app loses no typed text, no copied transcript and no microphone choice"
+kind: bug
+prio: 20
+lane: apple
+facts:
+  why: |-
+    - Text typed while a memo is sending is erased: sendTyped sets the field to "" (apple/IrisMac/MacCompositionRoot.swift:758-770).
+    - Copy on a list row is cancelled when the pointer leaves before the fetch ends (MacMemoActions.swift:228-236).
+    - After a crash with the original microphone detached, the next take's pick overwrites the record of the real default (InputRecovery.swift:100-126).
+    - A clip that cannot be played stays in the playing state (MacAudioPlayer.swift:155-172).
+    - "Could not be discarded" stays until a later discard works (MacOutboxModel.swift:80).
+    - Banners of asks closed while the app was off stay (MacAskNotifier.swift:105-127).
+    Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    apple/IrisMac/MacCompositionRoot.swift, apple/IrisMac/MacMemoActions.swift, apple/IrisMac/InputRecovery.swift, apple/IrisMac/MacAudioPlayer.swift, apple/IrisMac/MacOutboxModel.swift, apple/IrisMac/MacAskNotifier.swift; tests in apple/Tests/MacTests: MacComposerTests, MacCompositionRootTests, InputRecoveryTests, MacReplyPlayerTests, MacOutboxModelTests, MacAgentsTests.
+  change: |-
+    - Remove only the sent prefix of the field.
+    - Run fetch and copy in a task the root owns.
+    - Keep the original's record when the restore put back another input.
+    - Observe the item's status, then stop and show the failure.
+    - Clear the notice when the item is gone.
+    - On the first list, withdraw ask banners whose ask is not open.
+  acceptance: |-
+    - One MacTests case for each of the six, red before; one targeted Apple run; a release fragment.
+    - `make check-fast` passes.
+  decided: |-
+    - The first list still announces nothing, and ask-notice and memo banners stay: the sweep's.
+  not: |-
+    The iPhone's player and settings: sw-iris-phone-states.

@@ -1,0 +1,19 @@
+title: "A take the user paused stays paused when a call or Siri ends"
+kind: bug
+prio: 20
+lane: apple
+facts:
+  why: |-
+    CaptureSession.interruptionEnded (apple/Packages/IrisCapture/Sources/IrisCapture/CaptureSession.swift:728) looks only at the phase. The user pauses, a call or Siri comes and goes, the system says shouldResume, and the microphone records again. In the background the refusal arms the wait (:819), so the next opening of the app resumes the take. The comments at :742 and :841 say a user's pause is left alone. Two readers found it independently, and the sweep's lead read the lines. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    apple/Packages/IrisCapture/Sources/IrisCapture/CaptureSession.swift and a test beside BackgroundResumeTests.swift.
+  change: |-
+    Remember that the user paused; an ended interruption then leaves the take paused. A take the interruption itself paused still resumes.
+  acceptance: |-
+    - New test, red before: pause, interruption began, ended with shouldResume, expect paused; the same with a refused activation and the app becoming active.
+    - BackgroundResumeTests and RecorderLockLossTests stay green (one targeted package run).
+    - A release fragment.
+    - `make check-fast` passes.
+  not: |-
+    - No .mixWithOthers, no change to the 10 minute limit.
+    - The media services reset path.

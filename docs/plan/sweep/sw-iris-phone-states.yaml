@@ -1,0 +1,30 @@
+title: "The iPhone shows the true state of mute, playback, the outbox and an opened question"
+kind: bug
+prio: 20
+lane: apple
+facts:
+  why: |-
+    - A mute set while a call starts is lost: the screen says muted, the microphone is live (apple/Iris/CallModel.swift:205-238, WebRTCCallMedia.swift:82).
+    - After an interruption or unplugged headphones the player stays "playing" and later spoken replies are skipped for good (MemoPlayer.swift:126, SpokenReplies.swift:85).
+    - Settings writes an old outbox snapshot over a newer one (SettingsModel.swift:103-139), and stops following a queue that opens late (:60-76).
+    - A question opened from a notification cancels its own reload (RootView.swift:231-237).
+    - A recognizer failure leaves old preview text up (LivePreviewSpeechEngine.swift:61-79).
+    Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    apple/Iris/CallModel.swift, apple/Iris/WebRTCCallMedia.swift, apple/Iris/MemoPlayer.swift, apple/Iris/SettingsModel.swift, apple/Iris/SettingsView.swift, apple/Iris/RootView.swift, apple/Iris/LivePreviewSpeechEngine.swift; tests in apple/Tests/UnitTests: CallModelTests, MemoPlayerTests, SettingsModelTests, ConversationRouterTests.
+  change: |-
+    - Apply the mute again once the track exists.
+    - Follow the player's own status; a wait for data is not a pause.
+    - Refresh the queue before the health request and drop the second copy; key the observing task on whether the queue is open.
+    - Load the asks in a task the view does not cancel.
+    - Take the first error of the task group instead of waiting for all.
+  acceptance: |-
+    - A test for each, red before, except the recognizer (it runs only on a device: say so).
+    - FakeCallMedia must drop a mute set before the offer, or the test passes on the bug.
+    - One targeted Apple run; a release fragment.
+    - `make check-fast` passes.
+  decided: |-
+    - Mute keeps going through CallKit: docs/apple-app.md:128.
+    - The stale-answer guard of load() stays for the connection: docs/apple-app.md:10.
+  not: |-
+    The audio session while a take holds it.

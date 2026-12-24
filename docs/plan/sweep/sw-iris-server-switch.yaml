@@ -1,0 +1,30 @@
+title: "A changed server or token takes effect everywhere: topics, presets, push and waiting takes"
+kind: bug
+prio: 20
+lane: apple
+after: [sw-iris-phone-states, sw-iris-pause-stays]
+facts:
+  why: |-
+    - After a switch the iPhone keeps the old server's topics and its open topic filter (apple/Iris/HistoryModel+Topics.swift:10-21).
+    - PresetStore joins the old server's request and may keep its answer (PresetStore.swift:66-85).
+    - A new bearer token for the same address sends no push registration until a restart (PushRegistrar.swift:96).
+    - A take refused for its token stalls after 10 tries, and a corrected token does not send it (OutboxStateMachine.swift:735, CompositionRoot.swift:456).
+    - A topic reorder that fails half way shows the old order (HistoryModel+Topics.swift:165-188).
+    - The key has_apns_token is dropped by the privacy filter: 60 records, 0 with it (PushRegistrar.swift:105).
+    Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    apple/Iris/HistoryModel+Topics.swift, apple/Iris/HistoryModel.swift, apple/Iris/PushRegistrar.swift, apple/Iris/CompositionRoot.swift, apple/Packages/IrisCore/Sources/IrisCore/Conversation/PresetStore.swift, apple/Packages/IrisCapture/Sources/IrisCapture/OutboxStateMachine.swift, apple/Packages/IrisCapture/Sources/IrisCapture/Outbox.swift; tests HistoryTopicsTests, PushRegistrarTests, PresetTests, OutboxItemStateMachineTests.
+  change: |-
+    - Clear topics and the topic filter on a real switch, not on the first load.
+    - use(client:) cancels the running request.
+    - Put a digest of the token into the "sent" key.
+    - Saving a connection tries takes again that stalled on a refused token.
+    - Read the topics again after a failed reorder.
+    - Rename the key; the filter stays.
+  acceptance: |-
+    - A test for each, red before; OutboxItemStateMachineTests:154-175 and OutboxServiceTests:205 stay green; one targeted Apple run; a release fragment.
+    - `make check-fast` passes.
+  decided: |-
+    - Only stalls from a refused token start again; other 4xx stalls wait for the user: the sweep's.
+  not: |-
+    No token in any log. The retry count and the file rules of the outbox.

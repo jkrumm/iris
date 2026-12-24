@@ -1,0 +1,25 @@
+title: "Tap to retry loads a failed picture, diagram or artifact again"
+kind: bug
+prio: 20
+lane: apple
+facts:
+  why: |-
+    - ReplyImageStore.load loops only while the picture is not marked as failed (apple/Packages/IrisUI/Sources/IrisUI/Components/Thread/ReplyImageStore.swift:83), so after one failed fetch both retry buttons do nothing until the app restarts. a59b1df0 brought it in; the comment above says a failure is tried again.
+    - Retry on an inline artifact drops its only copy and asks a loader that always throws (ArtifactStore.swift:46-51).
+    - A picked photo that cannot be read vanishes without the notice (AttachmentSource.swift:158-166).
+    - Each version of a pin leaves a snapshot behind for the life of the screen (ArtifactStore.swift:151-155).
+    Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    In apple/Packages/IrisUI/Sources/IrisUI/Components: Thread/ReplyImageStore.swift, Artifact/ArtifactStore.swift, Artifact/ArtifactCardView.swift, Attachments/AttachmentSource.swift; tests ReplyImageStoreTests, ArtifactContentTests.
+  change: |-
+    - Clear the failure once before the loop, not inside it.
+    - Keep seeded bytes and restore them on retry; reset the refusal when the asset changes.
+    - Show the notice after the pictures that did load.
+    - Drop older snapshots of the same island and colour scheme; pin keys may hold "-", so compare without the trailing time.
+  acceptance: |-
+    - Tests, red before: the loader fails, then succeeds, the second load shows the picture; seed, then retry, stays loaded.
+    - One targeted package run; a release fragment; `make check-fast` passes.
+  decided: |-
+    - The loop still ends after one failed attempt, and a fetched artifact is still fetched again: the sweep's.
+  not: |-
+    Whether a replaced pin builds a new web view: not measured.

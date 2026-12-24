@@ -1,0 +1,19 @@
+title: "The Apple caches keep what is reused and stop evicting the demo-apps entries"
+kind: chore
+prio: 30
+after: [sw-iris-ci-apple-build, dotfiles-private:sw-sec-iris-links]
+facts:
+  why: |-
+    Each master run saves about 2.18 GB of cache keyed by commit, though only third-party output is reused; the 10 GB limit then evicts the entries of demo-apps (.github/actions/apple/action.yml:42). All five Apple jobs compile every project file again despite a restored cache (459 SwiftCompile lines a shard, 1.7 to 2.8 min). Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    .github/actions/apple/action.yml, .github/workflows/demo-apps.yml if its use changes, docs/validate.md.
+  change: |-
+    - Drop the commit from the key and save only when the restore was no exact hit.
+    - One dispatch trial, run twice on one commit: restore file times by content so project code is not compiled again. Keep it only if the SwiftCompile lines drop.
+  acceptance: |-
+    - Cache usage of the repo and the demo-apps hit before and after a day.
+    - The trial's compile line counts in the closing note; a changed source file is always compiled.
+  decided: |-
+    - Times come from content, never set blindly to an old date: a stale product must not turn a red tree green. The sweep's.
+  not: |-
+    UI test selection. The pinned tools in the same file: dotfiles-private's row sw-sec-iris-links.

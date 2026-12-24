@@ -1,0 +1,28 @@
+title: "A failed memo is an error in the trace, and three server failures get their true reason"
+kind: bug
+prio: 20
+after: [sw-iris-drain]
+facts:
+  why: |-
+    - A memo whose required step fails leaves the root span Ok and writes no log line (server/src/memo/runner.ts:292, server/src/telemetry/trace.ts:94).
+    - The agw client cuts the error body to 300 characters before it reads the code (agw-client.ts:99-117), so INVALID_OUTPUT counts as transient and is paid up to three times.
+    - An ffmpeg run killed by its 60 s guard answers 400 "not an image", which the phone treats as final (image-ffmpeg.ts:74, :122).
+    - notify.no_token is logged when pushes failed for another reason (notifier-apns.ts:188).
+    - telemetry.relayed and pin.replaced are 72 % of the server's log lines and repeat the request span (relay.ts:180, pin/service.ts:81).
+    Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    server/src/memo/runner.ts, server/src/telemetry/trace.ts, server/src/telemetry/relay.ts, server/src/pin/service.ts, server/src/adapters/agw-client.ts, server/src/adapters/image-ffmpeg.ts, server/src/adapters/notifier-apns.ts, their tests, docs/TDD.md (record table).
+  change: |-
+    - One event in failStep and an errored root span; the runner alone cannot do it, since withRootSpan sets Ok afterwards.
+    - Read the code from the full body, log its length only.
+    - A fired guard answers 503, which the outbox tries again.
+    - no_token only when no device holds one.
+    - Log a relay only when records were dropped; put pin key and result on the request span and drop the two lines.
+  acceptance: |-
+    - A test for each, red before; an optional step that is skipped leaves the root Ok.
+    - Server log lines per day before (about 1,230) and after.
+    - `make check-fast` and `make e2e` pass.
+  decided: |-
+    - No body text in an error or a log: 1b368919.
+  not: |-
+    Alert rules and memo states.

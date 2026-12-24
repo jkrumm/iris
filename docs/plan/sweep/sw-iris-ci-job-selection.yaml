@@ -1,0 +1,27 @@
+title: "The Apple workflow runs UI tests and snapshots only for files they can see"
+kind: chore
+prio: 30
+after: [sw-iris-ci-token-bumps]
+seat: {tier: opus, effort: medium, why: "Seat: opus because a wrong selection skips the release gate without a red run."}
+facts:
+  why: |-
+    A shard takes 33 to 42 hosted minutes at the median. Pushes that touch only IrisMac, MacTests, package tests or contracts still boot a simulator for SmokeUITests and IrisTests, which compile none of it (6 of 40 pushes, about 190 minutes). Any edit to apple/Makefile.mk, apple.yml or the composite action, comments included, runs all UI tests on three runners (scripts/uitest-map.json "all"; about 290 of 3,249 minutes). The snapshots job tests IrisUI alone and runs for every push. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    .github/workflows/apple.yml, scripts/uitest-select.ts, scripts/uitest-select.test.ts, scripts/uitest-map.json, docs/validate.md.
+  change: |-
+    - Judge only the files that match apple.yml's own path filter (scripts/merge-guard.ts has the matcher).
+    - When all of them are on a list of paths no iOS target compiles, skip the uitest job with a job-level if.
+    - Take apple/Makefile.mk, apple.yml and the composite action out of "all": they fall to the smoke class.
+    - Emit snapshots=true or false from Packages/IrisUI, Packages/IrisCore, Makefile.mk, apple.yml, the action and xcb-retry.
+    - Without a usable base select everything instead of diffing only the last commit (uitest-select.ts:123-131), and give the demo class, which always skips here, no weight.
+  acceptance: |-
+    - Tests in uitest-select.test.ts: a Mac-only push with a release fragment selects no uitest job; a Makefile.mk edit selects one smoke shard; an unknown file or a failed diff still selects as today.
+    - Report the job minutes of the first five pushes after landing against the 40-run median.
+    - `make check-fast` passes.
+  decided: |-
+    - The nightly run and workflow_dispatch keep the full suite and the snapshots; they cover what a push skips: the sweep's.
+    - apple/Tests/UnitTests stays off the skip list: the sweep's.
+  not: |-
+    - Never pass an empty ONLY to make uitest: in CI that runs the full suite.
+    - project.yml, Sample*.swift and the UI test support files still select everything.
+    - The two quarantined UI tests and the watch on red shards: issue_8697.

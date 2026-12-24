@@ -1,0 +1,22 @@
+title: "A basalt-ui bump with no new token value starts no Mac runner"
+kind: chore
+prio: 30
+facts:
+  why: |-
+    The generated theme holds basalt-ui's version in its header and in BasaltTokens.basaltVersion (apple/tools/gen-theme.ts:111, :130), so every bump changes a Swift file and runs check-apple, snapshots and two UI test shards. In the last 40 runs up to 2026-12-24, 10 pushes held such a bump: 964 of 4,290 hosted job minutes. A change to scripts/apple-slot alone also starts everything, although on a hosted runner the script only runs its command (two runs, 109 minutes). Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    apple/tools/gen-theme.ts, apple/Packages/IrisUI/Sources/IrisUI/Theme/BasaltTokens.generated.swift, .github/workflows/apple.yml (both path lists), Makefile, docs/validate.md.
+  change: |-
+    - Drop the version from the header and the enum, regenerate.
+    - Give the theme drift check a target that needs only bun and make it part of `make check`, so check.yml runs it on Linux.
+    - Then add "!apple/tools/**" to both path lists and take scripts/apple-slot out of them.
+  acceptance: |-
+    - Raising the basalt-ui pin with equal token values leaves the Swift file unchanged (show the diff).
+    - check.yml fails on a hand-edited token file.
+    - A push with only apple/tools/** and a web file starts no apple run.
+    - `make check-fast` passes.
+  decided: |-
+    - The drift check moves into the check workflow, which the deploy waits for: the sweep's.
+  not: |-
+    - Which jobs a started run holds: sw-iris-ci-job-selection.
+    - The two quarantined UI tests and the watch on red shards: issue_8697.

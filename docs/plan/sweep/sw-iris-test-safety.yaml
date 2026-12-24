@@ -1,0 +1,17 @@
+title: "A test run on the mini cannot restart the production server"
+kind: bug
+prio: 20
+facts:
+  why: |-
+    scripts/launchd-restart.test.ts:16-33 runs the real `make launchd-restart` with the caller's environment, and only the guard it tests stands before a kickstart of the live agent. FORCE in the environment, a missing jq or a broken guard restarts production. This step runs on the mini. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    scripts/launchd-restart.test.ts only.
+  change: |-
+    Put a stub launchctl first in PATH, use a temporary HOME, and take FORCE, MAKEFLAGS, MAKEOVERRIDES and MFLAGS out of the environment. Assert that the stub was not called, and in a second case (idle) that it was.
+  acceptance: |-
+    - Both cases pass, also with FORCE=1 set by the caller; on Linux too.
+    - `make check-fast` passes.
+  decided: |-
+    - The guard of the target keeps failing open: the repo's Makefile rule.
+  not: |-
+    The simulator shutdown in scripts/xcb-retry.test.ts: sw-iris-check-scope.

@@ -1,0 +1,23 @@
+title: "The Mac app fetches pins only for a view that shows them and logs presence only when it changes"
+kind: chore
+prio: 10
+lane: apple
+after: [sw-iris-mac-lost-input]
+facts:
+  why: |-
+    Pins are replaced about 370 times a day. Each time the Mac fetches all asks, the pin list and the pin and rewrites agents.json, with no window open (MacCompositionRoot.swift:669-680, apple/Iris/AgentsModel.swift:157-195): about 9,100 requests in the week to 2026-12-24. Every 120 s heartbeat also writes a log line that travels as a POST of its own (MacPresenceReporter.swift:139), about 40 % of POST /v1/telemetry. And the reporter stays "registered" when a server switch or a refused send says otherwise (:116, :173). Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    apple/IrisMac/MacCompositionRoot.swift, apple/IrisMac/MacPresenceReporter.swift, apple/IrisMac/MacTelemetry.swift, apple/IrisMac/MacAgentsView.swift, apple/Iris/AgentsModel.swift, docs/mac-app.md; tests MacPresenceReporterTests, MacAgentsTests, AgentsModelTests.
+  change: |-
+    - A pin event loads only while the Agents view is on screen or the last load failed; the view loads when it appears. Ask events and ready load as today.
+    - Log the first success after a start, a clear or a failure, and every failure and clear.
+    - A failed send clears registered.
+  acceptance: |-
+    - Tests: a pin event with no Agents view sends no request; after a failed load it does; the view loads on appear.
+    - Requests of GET /v1/asks and /v1/pins per day before and after the release, from agw hdx query.
+    - One targeted Apple run.
+    - `make check-fast` passes.
+  decided: |-
+    - The heartbeat stays at 120 s and the iPhone's behaviour stays: the sweep's.
+  not: |-
+    Who writes the pins, and the web view of a replaced pin.

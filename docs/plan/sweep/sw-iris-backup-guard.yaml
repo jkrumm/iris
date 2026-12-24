@@ -1,0 +1,19 @@
+title: "A nightly backup of an empty database cannot delete the older dumps on the share"
+kind: bug
+prio: 20
+after: [sw-iris-deploy-restarts]
+facts:
+  why: |-
+    scripts/db-backup.ts:82-118 dumps, keeps 14 and runs rsync with --delete. On a rebuilt mini with an empty iris.db the 03:10 job succeeds with no memo and removes every older dump on the share. Only a manual step in docs/release-and-ops.md:23 prevents it. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    scripts/db-backup.ts, scripts/db-backup.test.ts, docs/release-and-ops.md.
+  change: |-
+    Compare with what the share holds before anything is deleted there: when the new dump has far fewer memos than the newest one on the share, or the local directory holds fewer dumps than the share, copy without --delete and exit red with the reason and the restore step.
+  acceptance: |-
+    - Tests: an empty database against a share with 14 dumps deletes nothing and exits non-zero; a normal night still keeps 14.
+    - The run shows in the job record as failed in the first case.
+    - `make check-fast` passes.
+  decided: |-
+    - A gate on the local count alone is not enough: it only puts the loss off by 14 nights. The sweep's.
+  not: |-
+    Backups of images, which are not saved today: listed for the owner.

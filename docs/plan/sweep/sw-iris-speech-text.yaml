@@ -1,0 +1,25 @@
+title: "Spoken replies and step labels keep their words: dots, code and \"basic\""
+kind: bug
+prio: 10
+facts:
+  why: |-
+    - "Open the .env file" is spoken as "the.env": the clean-up removes any space before a dot (server/src/memo/speech-text.ts:326-327).
+    - An escape inside inline code is spoken as a digit (:266-281).
+    - The scrubber turns "Basic authentication with nginx" into "[redacted] with nginx" (step-label.ts:60).
+    - Artifact search finds no title with a capital umlaut, since SQLite's lower() knows only ASCII (adapters/sqlite.ts:808-815).
+    Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    server/src/memo/speech-text.ts, server/src/memo/step-label.ts, server/src/adapters/sqlite.ts, their tests and server/src/http/artifacts.test.ts.
+  change: |-
+    - Remove the space only when the mark ends a word.
+    - Read escapes and code spans in one pass from left to right.
+    - Redact after the word only with signs of a credential: a digit, one of +/=, or a change from lower to upper case.
+    - Fold the three capital umlauts in both SQL expressions.
+  acceptance: |-
+    - A test for each, red before; every present scrub test still redacts, and a bare "Basic dXNlcjpwYXNz" does too.
+    - speech-text.test.ts:163 and :196 stay green.
+    - A release fragment; `make check-fast` passes.
+  decided: |-
+    - When in doubt the scrubber redacts: the sweep's.
+  not: |-
+    The search over memos, which folds umlauts already.

@@ -1,0 +1,20 @@
+title: "A deploy restarts iris-server only when a file the server loads has changed"
+kind: chore
+prio: 10
+facts:
+  why: |-
+    scripts/mini-deploy.sh:190-197 lists what does not restart and restarts on everything else, so release fragments, web/, demo and CI scripts do it too: 45 of 61 deploy restarts in the week to 2026-12-24 touched no runtime file. Each one cuts the event streams of phone and Mac and the ask long polls. scripts/release-hooks.sh logs "due but waiting" on every 120 s tick of the 12 h hold, most of the deploy log. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    scripts/mini-deploy.sh, scripts/release-hooks.sh, scripts/release-hooks.test.ts, a test for the filter, docs/release-and-ops.md, scripts/AGENTS.md.
+  change: |-
+    - An allow list: the package.json and bun.lock arm first, then server/* without tests and markdown, .env*.tpl and scripts/launch.sh restart; the launchd arm stays.
+    - A comment that names its failure: a new runtime directory would not restart.
+    - The waiting line once per hook and commit; DRY_RUN prints it every time.
+  acceptance: |-
+    - A table test over real path lists: .changes only, web only, server/src, .env.mini.tpl, server/bun.lock.
+    - release-hooks.test.ts:111-119 stays green, and a held release still has its line in the log.
+    - `make check-fast` passes.
+  decided: |-
+    - The 12 hour hold and its rules stay as they are: the owner, 2026-11-20.
+  not: |-
+    The CI gate, the idle gate, the health poll and the rollback.

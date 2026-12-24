@@ -1,0 +1,25 @@
+title: "check-fast runs only the suites an Apple-only change can reach, and the script tests stop sleeping"
+kind: chore
+prio: 30
+after: [sw-iris-ci-token-bumps]
+facts:
+  why: |-
+    check-fast picks nothing by changed input (Makefile:43-46): 81 of 297 commits since 2026-12-10 touch only Apple files or notes and still run the server, contracts, scripts and web suites on the mini. scripts/xcb-retry always sleeps 5 s before the kill (:67-70), which three tests wait out, about 15 s of the scripts step. Its test runs the real `xcrun simctl shutdown all` (:136), so each run on the mini closes the simulators of other jobs. `bun test scripts` (Makefile:73-75) is a substring filter and also runs a server file and a web file. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    Makefile, scripts/xcb-retry, scripts/xcb-retry.test.ts, scripts/apple-slot.test.ts, AGENTS.md, docs/validate.md.
+  change: |-
+    - In check-fast only, list the changed files against the merge base, with uncommitted and untracked ones. When all lie under apple/ or .changes/ or are AGENTS.md, run check-strings, guard, check-fragment, scripts/uitest-select.test.ts and check-fast-apple.
+    - IrisUI Resources/Artifact, ArtifactTheme.swift and BasaltTokens.generated.swift also need check-web.
+    - XCB_KILL_GRACE (default 5) and an override for the mirror flush, small in the two test files.
+    - Scope the scripts tests to the directory.
+    - Stub xcrun in xcb-retry.test.ts, and assert no real simulator command runs.
+  acceptance: |-
+    - The step list of an Apple-only branch, a server branch and a branch with an unknown base, printed in the closing note.
+    - The list of scripts/*.test.ts that run is the same before and after.
+    - CPU and wall seconds of the scripts step before and after, from the factory's step record.
+    - `make check-fast` passes.
+  decided: |-
+    - An unknown base or any other path runs everything: the sweep's.
+    - Production keeps the 5 s grace: the sweep's.
+  not: |-
+    make check and CI select nothing; they stay as they are.
