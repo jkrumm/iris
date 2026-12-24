@@ -4,9 +4,6 @@ const DASHES: number[][] = [[], [7, 4], [2, 3], [8, 3, 2, 3], [12, 4]];
 /** The dash of the series at `index`; a chart of more series than patterns repeats them. */
 export const dashFor = (index: number): number[] => DASHES[index % DASHES.length] ?? [];
 
-/** A series line is labelled at its last point: the name, the y of that point, no colour needed to read it. */
-export type EndLabel = { text: string; y: number };
-
 /**
  * Moves labels apart so no two are closer than `gap` and all stay inside [`top`, `bottom`].
  * Returns the y of each label in the order given. Labels keep their vertical order.

@@ -6,7 +6,7 @@ import { detectLanguage, markdownToSpeech } from "../memo/speech-text.js";
 // The generic Post offering: a message an agent puts into a conversation with the owner. It knows a sender's shown name, a
 // title, a Markdown body and a conversation key, never a sender: no sender-specific field or branch goes in here.
 
-export const MAX_POST_BODY_BYTES = 64 * 1024;
+const MAX_POST_BODY_BYTES = 64 * 1024;
 /** Posts one token may make within `POST_WINDOW_MS`. */
 export const MAX_POSTS_PER_WINDOW = 60;
 export const POST_WINDOW_MS = 60 * 60 * 1000;

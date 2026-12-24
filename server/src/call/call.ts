@@ -21,9 +21,9 @@ const PREFACE_MESSAGES = 6;
 /** One message of the context or the preface is cut to this many code points. */
 const MESSAGE_CLIP = 500;
 /** The voice model takes up to 500 tokens of commentary: a result is cut to this many code points. */
-export const COMMENTARY_MAX = 1200;
+const COMMENTARY_MAX = 1200;
 /** A task as the voice model's transcript gave it is cut to this many code points. */
-export const TASK_MAX = 2000;
+const TASK_MAX = 2000;
 
 export const CALL_REASONS = [
   "client",
@@ -222,7 +222,7 @@ export function pinsContext(params: {
 // ── Messages ─────────────────────────────────────────────────────────────────
 
 /** A message of the conversation as one line: who said it and what, in plain words. */
-export function messageLine(
+function messageLine(
   message: Pick<ThreadMessage, "role" | "from" | "content">,
   language: CallLanguage,
 ): string {

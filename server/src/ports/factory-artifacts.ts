@@ -9,7 +9,7 @@ export interface FactoryDocument {
 export type ViewScalar = string | number | boolean | null;
 
 /** What became of one binding of a block: `ok`, or why a figure is missing (`no_such_path`, `read_failed`). */
-export interface ViewBinding {
+interface ViewBinding {
   label: string;
   status: string;
 }
