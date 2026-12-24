@@ -26,6 +26,7 @@ facts:
     - Pin the search migration test to its own entry (slice 0 to 18).
     - The conformance check walks into optional properties; optional names per call, no change of the wire.
     - Two small faults in the same files: the recording of an expired failed memo answers 404 [s051#0], only a missing folder counts as "no audio" [s041#2].
+    - A third one: the picture sweep decides on a list it read before the documents, so a picture attached again meanwhile is deleted; read the list again before removing [s050#3].
   acceptance: |-
     - About 800 lines fewer in at most 40 files; contracts/ changes only through `make contracts`, with no change of a response.
     - `make check-fast` and `make e2e` pass; seconds of the server tests before and after.
