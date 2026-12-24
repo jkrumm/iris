@@ -1,0 +1,37 @@
+name: rerun-lost
+# A job of apple or demo-apps that never got a hosted machine, or lost it, is started again, at most twice. A red or timed-out test
+# never is (scripts/rerun-lost.ts). workflow_dispatch only ever says what it would decide for a run.
+on:
+  workflow_run:
+    workflows: [apple, demo-apps]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Run id to judge (dry run)
+        required: true
+      attempt:
+        description: Attempt of that run (default the latest)
+        required: false
+
+permissions:
+  actions: write
+
+jobs:
+  rerun:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The default branch's script, never the failed run's head.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - name: Decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run || github.event.workflow_run.id }}
+          ATTEMPT: ${{ inputs.attempt || github.event.workflow_run.run_attempt }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && '--dry-run' || '' }}
+        run: bun scripts/rerun-lost.ts --run "$RUN" ${ATTEMPT:+--attempt "$ATTEMPT"} ${DRY_RUN:+"$DRY_RUN"}
