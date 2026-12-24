@@ -6,6 +6,7 @@
   // A listed script stays "used": remove its line when its caller goes.
   "entry": [
     "scripts/*.test.ts", // `bun test scripts` (make check-server)
+    "scripts/call-smoke.ts", // make smoke-call
     "scripts/check-strings.ts", // make check-strings
     "scripts/e2e.ts", // make e2e
     "scripts/merge-guard.ts", // make merge-guard
@@ -20,8 +21,11 @@
     "docs/design/render.ts", // make mockups
     "docs/design/mockups/gen-tokens.ts", // make mockups
     "docs/design/mockups/*.{css,js}", // linked by the mockup HTML pages
+    "server/oxfmt.config.ts", // server/package.json format scripts (bun fmt --config)
+    "web/oxfmt.config.ts", // web/package.json format scripts (bun fmt --config)
     "web/src/dev/harness.ts", // web/harness.html (vite build --mode harness)
   ],
-  // changie is run by path (scripts/release-notes.ts) and by `bunx changie`, never imported.
-  "ignoreDependencies": ["changie"],
+  // changie is run by path (scripts/release-notes.ts) and by `bunx changie`, never imported. eslint-plugin-zod is loaded by
+  // server/.oxlintrc.json (jsPlugins), never imported.
+  "ignoreDependencies": ["changie", "eslint-plugin-zod"],
 }
