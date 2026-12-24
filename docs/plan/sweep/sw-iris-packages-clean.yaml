@@ -27,12 +27,15 @@ facts:
   change: |-
     - Delete each dead member with the tests that hold only it.
     - Make the tests that cannot fail prove their name; then delete only a test that repeats another, and name the one that stays.
+    - The iOS route manager test runs in no gate: move it to apple/Tests/UnitTests before its observer changes [s016#0].
+    - docs/TDD.md:985 calls PlayReplyIntent not built; it ships [s004#3].
+    - EngineRun: only pause() returns Void and .pauseEngine goes. resume() and endRestart() keep their return values, so the restart tests keep their verdicts; of [s015#3] take the engine factory helper and the redundant stop.
   acceptance: |-
-    - About 600 lines fewer; both app schemes compile in CI, no snapshot changes except the two of the mode chips (ComposerSnapshotTests modes), which go with the chips.
+    - About 600 lines fewer; both app schemes compile in CI; the only snapshot references that go are modes.light/dark (ComposerSnapshotTests, with the chips) and memoBubbles.light/dark (ThreadSnapshotTests, with the footer of UserTurnView).
     - For each repaired test the source line that turns it red.
     - At most 40 files; `make check-fast` passes.
   decided: |-
-    - These tests run only in CI, so a missing record of a catch proves nothing: a test that can fail and repeats nothing stays. The supervisor's, 2026-12-25.
+    - These tests run only in CI, so a missing record of a catch proves nothing: a test that can fail and repeats nothing stays; KilledSegmentTests.swift:59 is one, against [s017#2]. The supervisor's, 2026-12-25.
     - The wire contract keeps its spans field, FakeAPIClient and its tests stay: the sweep's.
   not: |-
     The old outbox formats [s017#0]: on the owner's list, they concern data on the phone.

@@ -1,0 +1,24 @@
+title: "When the server is back, an open conversation shows the reply and waiting takes go out"
+kind: bug
+prio: 20
+lane: apple
+after: [sw-iris-server-switch, sw-iris-mac-idle-traffic]
+facts:
+  why: |-
+    - An iPhone conversation that was open while the stream was down stays "pending" although the reply is there: ready resets the live text and seedLive reads only the partial reply of the memo it fetched, not its state (apple/Iris/ThreadModel.swift:302-351). The Mac puts its reconnect count into the reload token (MacMemoDetailPane.swift:77).
+    - ready sends kept answers to asks but never wakes the outbox (apple/Iris/CompositionRoot.swift:273, apple/IrisMac/MacCompositionRoot.swift:559), so a take waits out its backoff, up to about six minutes, or until the app is opened again.
+    - Two takes of one conversation that waited offline are completed in the order of their random ids (OutboxStateMachine.swift:592), and Hermes gets them in that order.
+    Read at 02c07b54 on a walk through the whole path, and the sweep's lead opened the lines; not tried on a device. Re-check each line before acting.
+  what: |-
+    apple/Iris/ThreadModel.swift, apple/Iris/CompositionRoot.swift, apple/IrisMac/MacCompositionRoot.swift, apple/Packages/IrisCapture/Sources/IrisCapture/OutboxStateMachine.swift, tests ThreadModelTests, OutboxServiceTests, OutboxStateMachineTests.
+  change: |-
+    - On ready the open conversation loads as it does on opening; that load seeds the live turn itself.
+    - On ready both apps resume the outbox, as they do on foreground.
+    - Completions go out in the order the takes were made.
+  acceptance: |-
+    - Tests, red before: a running turn, no memo event, ready with the finished memo, the reply is shown; a create in backoff goes out on ready; two completions keep their order.
+    - One targeted Apple run; a release fragment; `make check-fast` passes.
+  decided: |-
+    - The server promises one turn at a time per conversation, no order; that stays: the sweep's.
+  not: |-
+    Uploads by a background session.

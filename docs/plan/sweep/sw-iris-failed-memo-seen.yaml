@@ -18,6 +18,7 @@ facts:
     - A fired guard answers 503, which the outbox tries again.
     - no_token only when no device holds one.
     - Log a relay only when records were dropped; put pin key and result on the request span and drop the two lines.
+    - In runner.test.ts:570 and :607 the tests for the limit of three parallel memos cannot fail; make them see a fourth [s052#0].
   acceptance: |-
     - A test for each, red before; an optional step that is skipped leaves the root Ok.
     - Server log lines per day before (about 1,230) and after.

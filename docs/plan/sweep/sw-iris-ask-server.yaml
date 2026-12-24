@@ -1,0 +1,22 @@
+title: "A cancelled voice reply leaves the question open, and one phone gets each question once"
+kind: bug
+prio: 20
+after: [sw-iris-failed-memo-seen]
+facts:
+  why: |-
+    - The server withdraws an open question when the follow-up memo is created, which is the first 10 s segment of a voice reply, not its end (server/src/memo/service.ts:393). A cancelled take loses the question for good; nothing opens it again. The test at server/src/memo/reply-asks.test.ts:277 pins the early moment.
+    - Registering a phone under a second device name leaves its push token in the old row (server/src/adapters/sqlite-devices.ts:41-63), so every question alerts twice. sw-iris-server-switch makes that easy to reach.
+    Read at 02c07b54 on a walk through the whole path, and the sweep's lead opened the lines; not tried on a device. Re-check each line before acting.
+  what: |-
+    server/src/memo/service.ts, server/src/memo/reply-asks.ts, server/src/adapters/sqlite-devices.ts and their tests.
+  change: |-
+    - A spoken follow-up withdraws the question at complete; a typed one at once, as today. The comparison with the newest turn skips a memo that is still receiving.
+    - Registration takes the same push token out of every other row, in its transaction.
+  acceptance: |-
+    - Tests, red before: created then deleted leaves the question open; completed withdraws it; two names with one token get one push.
+    - The present test completes its memo first.
+    - A release fragment; `make check-fast` and `make e2e` pass.
+  decided: |-
+    - No migration: old double rows clear at the next registration. The sweep's.
+  not: |-
+    Who may answer a question.

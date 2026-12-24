@@ -2,7 +2,7 @@ title: "iPhone and Mac share the conversation rules: retry steps, transcript, dr
 kind: bug
 prio: 10
 lane: apple
-after: [sw-iris-server-switch, sw-iris-mac-idle-traffic]
+after: [sw-iris-mac-registers]
 seat: {tier: opus, effort: medium, why: "Seat: opus because the two models guard stale answers in different ways, and a merge must keep both."}
 facts:
   why: |-
@@ -16,15 +16,15 @@ facts:
     - Short-hold check includes the microphone start time (IrisCore/…/Conversation/ReplyBarModel.swift:128-137) [s019#2]
     In brackets: slice and number of the finding; claim, second reader's check and what must be kept are in ~/.local/state/plan/sweep/out/iris/read-<slice>.json (hunt-<name>.json for names). Read at 02c07b54, all confirmed; read the entry and re-check the line before acting, drop what no longer holds.
   what: |-
-    apple/Iris/MemoDetailModel.swift, apple/Iris/ThreadModel.swift, apple/Iris/MemoPresentation.swift, apple/Iris/MemoDetailView.swift, apple/Iris/CompositionRoot.swift, apple/IrisMac/MacMemoDetailModel.swift, apple/IrisMac/MacMemoDetailPane.swift, apple/Packages/IrisCore/Sources/IrisCore/Conversation (ConversationTimeline, ReplyBarModel), their tests.
+    apple/Iris/MemoDetailModel.swift, apple/Iris/ThreadModel.swift, apple/Iris/MemoPresentation.swift, apple/Iris/MemoDetailView.swift, apple/Iris/MemoDetailsSheet.swift, apple/project.yml when a new file is shared with the Mac, apple/Iris/CompositionRoot.swift, apple/IrisMac/MacMemoDetailModel.swift, apple/IrisMac/MacMemoDetailPane.swift, apple/Packages/IrisCore/Sources/IrisCore/Conversation (ConversationTimeline, ReplyBarModel), their tests.
   change: |-
-    - One retrySteps that follows the server's canRetryFrom and never offers route.
+    - One retrySteps that follows the server: canRetryFrom (memo.ts:566) plus the typed rule of service.ts:540, so a typed memo never offers transcribe; never route. Failed at route: transcribe and act, typed only act.
     - Share only the pure parts: transcript, continuation target, rows. The models stay two.
     - Opening a conversation loads it once; the first event stream opens beside the presets and the list, not after them.
     - The timeline shows every message of a call, in the server's order.
     - A restored draft never replaces typed text; the short-hold check reads the clock at the release.
   acceptance: |-
-    - A test for each, red before; MemoDetailModelTests retryChoices and typedRetry change, since they pin steps the server refuses.
+    - A test for each rule that lives in a model, red before; MemoDetailModelTests retryChoices and typedRetry change, since they pin steps the server refuses. For the launch order and the Details sheet the closing note shows the code path; after the release, server traces show GET /v1/events without waiting for GET /v1/presets.
     - Requests of one opened conversation before and after, from a fake client count.
     - One targeted Apple run; a release fragment; `make check-fast` passes.
   decided: |-

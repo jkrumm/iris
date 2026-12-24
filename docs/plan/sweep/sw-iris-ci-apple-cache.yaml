@@ -1,15 +1,17 @@
-title: "The Apple caches keep what is reused and stop evicting the demo-apps entries"
+title: "The Apple caches keep what is reused, and the nightly demo run ends early when nothing changed"
 kind: chore
 prio: 30
 after: [sw-iris-ci-apple-build, dotfiles-private:sw-sec-iris-links]
 facts:
   why: |-
     Each master run saves about 2.18 GB of cache keyed by commit, though only third-party output is reused; the 10 GB limit then evicts the entries of demo-apps (.github/actions/apple/action.yml:42). All five Apple jobs compile every project file again despite a restored cache (459 SwiftCompile lines a shard, 1.7 to 2.8 min). Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+    demo-apps renders seven macOS jobs each night, 107 to 200 job minutes, also on unchanged code; it is no gate and the account runs five such jobs at once (.github/workflows/demo-apps.yml:35) [demo-tooling#0].
   what: |-
-    .github/actions/apple/action.yml, .github/workflows/demo-apps.yml if its use changes, docs/validate.md.
+    .github/actions/apple/action.yml, .github/workflows/demo-apps.yml, docs/validate.md; read scripts/merge-guard.ts:95 (demoStreak) first.
   change: |-
     - Drop the commit from the key and save only when the restore was no exact hit.
     - One dispatch trial, run twice on one commit: restore file times by content so project code is not compiled again. Keep it only if the SwiftCompile lines drop.
+    - The scheduled demo run first asks for its last green commit on master and stops when no file it renders has changed since. After a red run it always runs, so scripts/merge-guard.ts still sees a red streak.
   acceptance: |-
     - Cache usage of the repo and the demo-apps hit before and after a day.
     - The trial's compile line counts in the closing note; a changed source file is always compiled.

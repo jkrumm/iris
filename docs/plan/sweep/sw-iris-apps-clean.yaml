@@ -28,11 +28,12 @@ facts:
     apple/Iris, apple/IrisMac, apple/Tests/UnitTests, apple/Tests/MacTests, apple/Tests/UITests (ModesUITests, TakeUITests, MemoDetailUITests).
   change: |-
     - Delete each dead member; replace a copy by the original.
-    - Repair the tests that cannot fail, then delete only exact repeats and name the test that stays.
+    - Repair the tests that cannot fail. Delete a test only when it repeats a named one, after its own asserts have moved there: take.banner gone after the discard into testTheLiveTranscriptAppearsWhileRecordingAndGoesWithTheTake, the label Copy transcript into testContinueRecordingAddsAPartAndCopyTakesBoth, the step lines of testTheDetailsSheetShowsTheStepWaterfallAndThePlayer into testDetailsOpenOnTheStepsAndTheLineFoldsThem, which keeps fold and unfold; the player asserts stay.
     - waitForCondition instead of a private copy, only in the test files this row opens anyway.
     - Move the asserts of the three record-button tests into the tap-area test before they go.
+    - Give the recorder failure stream of TakeEngine.swift:89 a test, and the silent asserts of [s030#2] a real one.
   acceptance: |-
-    - About 500 lines fewer; Apple run green; minutes of the unit phase and the shards before and after.
+    - About 330 lines fewer (the sum of the entries; no further deletion to reach it); Apple run green; minutes of the unit phase and the shards before and after.
     - At most 40 files; `make check-fast` passes.
   decided: |-
     - These tests run only in CI, so a missing record of a catch proves nothing: a test that can fail and repeats nothing stays. The supervisor's, 2026-12-25.

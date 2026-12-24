@@ -14,9 +14,10 @@ facts:
     - Take apple/Makefile.mk, apple.yml and the composite action out of "all": they fall to the smoke class.
     - Emit snapshots=true or false from Packages/IrisUI, Packages/IrisCore, Makefile.mk, apple.yml, the action and xcb-retry.
     - Without a usable base select everything instead of diffing only the last commit (uitest-select.ts:123-131), and give the demo class, which always skips here, no weight.
+    - The test for UI test classes uses the regex of the code it checks; compare with a list of its own [s040#3].
   acceptance: |-
-    - Tests in uitest-select.test.ts: a Mac-only push with a release fragment selects no uitest job; a Makefile.mk edit selects one smoke shard; an unknown file or a failed diff still selects as today.
-    - Report the job minutes of the first five pushes after landing against the 40-run median.
+    - Tests in uitest-select.test.ts: a Mac-only push with a release fragment selects no uitest job; a Makefile.mk edit selects one smoke shard; an unknown file still selects the smoke class; a base that cannot be diffed selects ALL and snapshots=true; a list with no file left after the path filter selects the smoke class, never the skip.
+    - Replay the selector over the file lists of the last 40 master pushes that match the path filter (git only): shards and snapshots jobs before and after, as a table in the closing note.
     - `make check-fast` passes.
   decided: |-
     - The nightly run and workflow_dispatch keep the full suite and the snapshots; they cover what a push skips: the sweep's.

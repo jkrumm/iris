@@ -3,18 +3,22 @@ kind: bug
 prio: 10
 facts:
   why: |-
-    Ask and result long polls end only on the client's signal (server/src/http/asks.ts:99-107, memos.ts:234-242), so a stop with one open holds the listener step for its 10 s bound. The telemetry step (server/src/index.ts:290) lacks {last: true}, so drain.steps_done is emitted after the flush and lost: 107 starts and 0 ends in 14 days. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+    Ask and result long polls end only on the client's signal (server/src/http/asks.ts:99-107, memos.ts:234-242), so a stop with one open holds the listener step for its 10 s bound. The telemetry step (server/src/index.ts:290) lacks {last: true}, so drain.steps_done is emitted after the flush and lost: 107 starts and 0 ends in 14 days. It is also registered only after the listener is up, so a boot that fails at the migrations, the composition or the listener sends no boot.failed. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+    Ask pushes stop before the listener closes (:257-271), so an ask created or closed in that window alerts nobody.
   what: |-
-    server/src/http/asks.ts, server/src/http/memos.ts, server/src/index.ts, their tests.
+    server/src/http/asks.ts, server/src/http/memos.ts, server/src/index.ts, server/src/notify/lifecycle.ts, their tests.
   change: |-
     - The wait also ends on the closing signal: an ask answers 200 with the open ask, a result answers 202.
-    - Add {last: true} to the telemetry step.
+    - Register the telemetry step with {last: true} directly after the telemetry boot step, before the migrations; the comment "Last, so ..." moves with it.
     - Correct the comment on the listener step.
+    - Stop the ask and phase subscriptions after the listener step and before the work step waits for them; the reminder timer may stop first.
   acceptance: |-
     - A test that closes the server with an open ask poll and gets its answer within 1 s.
     - After the deploy, drain.steps_done appears in production logs (agw hdx query).
     - `make check-fast` passes, contracts unchanged.
+    - A test, or a run with an unwritable data folder, shows that a failed boot step still flushes its boot.failed record.
+    - A test: an ask created after the drain began is pushed before the process ends.
   decided: |-
     - Listeners on the process signal are removed after each poll, as server/src/http/events.ts:122-133 does: the sweep's.
   not: |-
-    Response shapes, the drain order.
+    Response shapes and the order of the other drain steps.

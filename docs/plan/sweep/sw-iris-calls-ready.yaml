@@ -1,0 +1,23 @@
+title: "A call task holds the end of what was said, before calls are switched on"
+kind: bug
+prio: 0
+after: [sw-iris-server-dead-code]
+facts:
+  why: |-
+    - A call task keeps the first 2000 characters of everything said, so the actual request can be cut off (server/src/call/service.ts:241) [s045#0]
+    - Call state nobody reads (`Active.work`) and a timer set that grows with every transcript delta (server/src/call/service.ts:128) [s045#1]
+    - The progress throttle, duplicate suppression and late-transcript handling of a call have no test (server/src/call/service.ts:283) [s045#2]
+    The request usually stands at the end, and that part is cut. IRIS_CALLS is off in production, so nobody meets it today. In brackets: slice and number of the finding; claim, second reader's check and what must be kept are in ~/.local/state/plan/sweep/out/iris/read-<slice>.json (hunt-<name>.json for names). Read at 02c07b54, all confirmed; read the entry and re-check the line before acting, drop what no longer holds.
+  what: |-
+    server/src/call/service.ts, server/src/call/call.ts, server/src/call/service.test.ts, server/src/call/AGENTS.md if it names the limit.
+  change: |-
+    - Keep the last part of a long text instead of the first, cut at a word, and mark the cut.
+    - Delete the state nobody reads and take ended timers out of the set.
+    - Tests for the progress throttle, the repeated line and a late transcript.
+  acceptance: |-
+    - A test with more than 2,000 characters whose request stands at the end, red before.
+    - `make check-fast` passes.
+  decided: |-
+    - The limit stays at 2,000 characters: the sweep's.
+  not: |-
+    Switching calls on: it waits for the provider.
