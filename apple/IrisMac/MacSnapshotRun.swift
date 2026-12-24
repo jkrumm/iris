@@ -36,6 +36,9 @@
     let isDemo: Bool
     /// `-IrisMacOnly agents`: only the Agents pane (with the sample pins on the fakes), for a quick look.
     let only: String?
+    /// `-IrisMacDemoPart a|b`: the demo walk's half. a: shell, viewer and library; b: agents, previews and posts (with the gallery).
+    /// Unset: the whole walk.
+    let demoPart: String?
     /// What the run found wrong with a picture; written to `FAILED.txt` at the end.
     private let problems = ProblemLog()
     let root: MacCompositionRoot
@@ -64,6 +67,8 @@
       only = arguments.firstIndex(of: "-IrisMacOnly").flatMap {
         arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
       }
+      let partFlag = arguments.firstIndex(of: "-IrisMacDemoPart")
+      demoPart = partFlag.flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
       self.root = root
       self.updateEngine = updateEngine
       let demoMemo = DemoConnection.memoID(arguments: arguments)
@@ -166,15 +171,21 @@
       await root.windowHistory.load()
       // The conversation pane reads the thread, its question and its artifacts over the wire.
       try? await Task.sleep(for: .seconds(4))
-      await writeShell()
-      await writeViewer()
-      await writeLibrary()
-      // The pins the demo server holds, beside the questions.
-      await root.loadAgents()
-      root.scope = .agents
-      await writeAgentsPane(as: "window-agents")
-      await writePreviews()
-      await writePosts()
+      // Two hosted parts keep each walk under its deadline (a single walk ran past 4 min on a slow runner); each part is a
+      // whole app run, so the two pictures of a window never come from different runs.
+      if demoPart != "b" {
+        await writeShell()
+        await writeViewer()
+        await writeLibrary()
+      }
+      if demoPart != "a" {
+        // The pins the demo server holds, beside the questions.
+        await root.loadAgents()
+        root.scope = .agents
+        await writeAgentsPane(as: "window-agents")
+        await writePreviews()
+        await writePosts()
+      }
       finish()
     }
 

@@ -1,7 +1,7 @@
 name: demo-apps
 # The real iPhone app (simulator) and the real Mac app against the demo server, a picture at each step, one page with the pictures of the
 # server scenarios (make demo-apple, then make demo APPS=...). Never a required check, so no push or pull request starts it: it runs nightly
-# and on demand (the account runs 5 macOS jobs at once, and this one holds 6). A change to the demo proves itself by
+# and on demand (the account runs 5 macOS jobs at once, and this one holds 7). A change to the demo proves itself by
 # `gh workflow run demo-apps.yml --ref <branch>`. Hosted CI renders, not the mini.
 on:
   schedule:
@@ -38,7 +38,8 @@ jobs:
           - { part: de-dark-a, kind: ios, args: "--scene de-dark --group a" }
           - { part: de-dark-b, kind: ios, args: "--scene de-dark --group b" }
           - { part: de-large, kind: ios, args: "--scene de-large" }
-          - { part: mac, kind: mac, args: "--only mac" }
+          - { part: mac, kind: mac, args: "--only mac --group a" }
+          - { part: mac-b, kind: mac, args: "--only mac --group b" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -97,7 +98,7 @@ jobs:
           pattern: demo-apps-*
           path: .artifacts/demo-apps-parts
       - name: Merge the parts
-        run: bun scripts/demo-apps.ts merge --out .artifacts/demo-apps --expect de-light-a,de-light-b,de-dark-a,de-dark-b,de-large,mac .artifacts/demo-apps-parts/demo-apps-*
+        run: bun scripts/demo-apps.ts merge --out .artifacts/demo-apps --expect de-light-a,de-light-b,de-dark-a,de-dark-b,de-large,mac,mac-b .artifacts/demo-apps-parts/demo-apps-*
       # After a broken run too: the page then says what broke and shows the picture where it stopped.
       - name: The page
         if: always()

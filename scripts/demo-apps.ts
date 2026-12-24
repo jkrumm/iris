@@ -17,7 +17,7 @@
  * adds them to the demo page. The script exits non-zero when any run or step broke, after writing what it has (a failed run leaves the
  * picture of where it stopped).
  *
- * In CI the walk runs as one matrix job per part (`--scene de-light --group a|b`, `--scene de-dark --group a|b`, `--scene de-large`, `--only mac`), each on its own
+ * In CI the walk runs as one matrix job per part (`--scene de-light --group a|b`, `--scene de-dark --group a|b`, `--scene de-large`, `--only mac --group a|b`), each on its own
  * runner, and `merge` puts the parts together for the page.
  *
  * Hosted CI renders, not the mini: the app builds are the Makefile target's (`make demo-apple` builds first), and it refuses outside CI.
@@ -125,30 +125,55 @@ export const IOS_RUNS: IosRun[] = [
 ];
 
 export const MAC_PICTURES = [
-  { name: "window-shell", step: "window-shell", config: "light" },
-  { name: "window-shell-dark", step: "window-shell", config: "dark" },
-  { name: "window-viewer", step: "window-viewer", config: "light" },
-  { name: "window-viewer-dark", step: "window-viewer", config: "dark" },
-  { name: "window-agents", step: "window-agents", config: "light" },
-  { name: "window-agents-dark", step: "window-agents", config: "dark" },
-  { name: "window-library-chats", step: "window-library-chats", config: "light" },
-  { name: "window-library-chats-dark", step: "window-library-chats", config: "dark" },
-  { name: "window-library-transcripts", step: "window-library-transcripts", config: "light" },
-  { name: "window-library-transcripts-dark", step: "window-library-transcripts", config: "dark" },
-  { name: "window-library-all", step: "window-library-all", config: "light" },
-  { name: "window-library-all-dark", step: "window-library-all", config: "dark" },
-  { name: "window-library-favorites", step: "window-library-favorites", config: "light" },
-  { name: "window-library-favorites-dark", step: "window-library-favorites", config: "dark" },
-  { name: "window-library-archive", step: "window-library-archive", config: "light" },
-  { name: "window-library-archive-dark", step: "window-library-archive", config: "dark" },
-  { name: "window-filter", step: "window-filter", config: "light" },
-  { name: "window-filter-dark", step: "window-filter", config: "dark" },
-  { name: "window-previews", step: "window-previews", config: "light" },
-  { name: "window-previews-dark", step: "window-previews", config: "dark" },
-  { name: "window-gallery", step: "window-gallery", config: "light" },
-  { name: "window-gallery-dark", step: "window-gallery", config: "dark" },
-  { name: "window-posts", step: "window-posts", config: "light" },
-  { name: "window-posts-dark", step: "window-posts", config: "dark" },
+  { name: "window-shell", step: "window-shell", config: "light", part: "a" },
+  { name: "window-shell-dark", step: "window-shell", config: "dark", part: "a" },
+  { name: "window-viewer", step: "window-viewer", config: "light", part: "a" },
+  { name: "window-viewer-dark", step: "window-viewer", config: "dark", part: "a" },
+  { name: "window-agents", step: "window-agents", config: "light", part: "b" },
+  { name: "window-agents-dark", step: "window-agents", config: "dark", part: "b" },
+  { name: "window-library-chats", step: "window-library-chats", config: "light", part: "a" },
+  { name: "window-library-chats-dark", step: "window-library-chats", config: "dark", part: "a" },
+  {
+    name: "window-library-transcripts",
+    step: "window-library-transcripts",
+    config: "light",
+    part: "a",
+  },
+  {
+    name: "window-library-transcripts-dark",
+    step: "window-library-transcripts",
+    config: "dark",
+    part: "a",
+  },
+  { name: "window-library-all", step: "window-library-all", config: "light", part: "a" },
+  { name: "window-library-all-dark", step: "window-library-all", config: "dark", part: "a" },
+  {
+    name: "window-library-favorites",
+    step: "window-library-favorites",
+    config: "light",
+    part: "a",
+  },
+  {
+    name: "window-library-favorites-dark",
+    step: "window-library-favorites",
+    config: "dark",
+    part: "a",
+  },
+  { name: "window-library-archive", step: "window-library-archive", config: "light", part: "a" },
+  {
+    name: "window-library-archive-dark",
+    step: "window-library-archive",
+    config: "dark",
+    part: "a",
+  },
+  { name: "window-filter", step: "window-filter", config: "light", part: "a" },
+  { name: "window-filter-dark", step: "window-filter", config: "dark", part: "a" },
+  { name: "window-previews", step: "window-previews", config: "light", part: "b" },
+  { name: "window-previews-dark", step: "window-previews", config: "dark", part: "b" },
+  { name: "window-gallery", step: "window-gallery", config: "light", part: "b" },
+  { name: "window-gallery-dark", step: "window-gallery", config: "dark", part: "b" },
+  { name: "window-posts", step: "window-posts", config: "light", part: "b" },
+  { name: "window-posts-dark", step: "window-posts", config: "dark", part: "b" },
 ] as const;
 
 interface Options {
@@ -184,6 +209,8 @@ const tail = (text: string) => text.split("\n").slice(-TAIL_LINES).join("\n");
 
 const sceneLabel = (iosRun: IosRun) => `iPhone ${iosRun.config} (${iosRun.test})`;
 const MAC_LABEL = "Mac";
+// The Mac walk's label, with its part when the walk runs in two (`--group a|b`).
+const macLabel = (group?: string) => (group ? `${MAC_LABEL} ${group}` : MAC_LABEL);
 
 async function drain(stream: ReadableStream<Uint8Array>, sink: { text: string }) {
   const decoder = new TextDecoder();
@@ -546,7 +573,7 @@ async function runIos(iosRun: IosRun, options: Options, collected: Collected) {
 }
 
 async function runMac(options: Options, collected: Collected) {
-  const label = MAC_LABEL;
+  const label = macLabel(options.group);
   await scene(label, options, collected, async () => {
     const binary = join(
       options.derivedData,
@@ -582,6 +609,7 @@ async function runMac(options: Options, collected: Collected) {
           postsMemoId,
           "-IrisMacDemo",
           raw,
+          ...(options.group ? ["-IrisMacDemoPart", options.group] : []),
           "-AppleLanguages",
           "(de)",
           "-AppleLocale",
@@ -607,7 +635,9 @@ async function runMac(options: Options, collected: Collected) {
       }
       if (result.timedOut)
         collected.problems.push(`${label}: no end after ${MAC_DEADLINE_MS / 60_000} min, stopped`);
-      for (const picture of MAC_PICTURES) {
+      for (const picture of MAC_PICTURES.filter(
+        (p) => !options.group || p.part === options.group,
+      )) {
         const info = describeStep(picture.step);
         const file = `${picture.name}.png`;
         if (!written.has(file)) {
@@ -663,7 +693,7 @@ export async function demoApps(options: Options): Promise<Collected> {
   const collected: Collected = {
     shots: [],
     problems: [],
-    waiting: [...iosRuns.map(sceneLabel), ...(withMac ? [MAC_LABEL] : [])],
+    waiting: [...iosRuns.map(sceneLabel), ...(withMac ? [macLabel(options.group)] : [])],
   };
   await writeManifest(options.out, collected);
   writeOnStop(options, collected);

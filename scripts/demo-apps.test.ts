@@ -192,7 +192,7 @@ describe("the parts of the matrix jobs", () => {
     const merged = await mergeParts({
       out,
       parts: [light, dark, join(dir, "demo-apps-nothing")],
-      expect: ["de-light", "de-dark", "de-large", "mac"],
+      expect: ["de-light", "de-dark", "de-large", "mac", "mac-b"],
     });
     expect(merged.shots.map((s) => s.file)).toEqual(["iphone/de-light/a.png"]);
     expect(merged.problems).toEqual([
@@ -200,10 +200,11 @@ describe("the parts of the matrix jobs", () => {
       "nothing: its job left no manifest",
       "de-large: no pictures, its job did not come back",
       "mac: no pictures, its job did not come back",
+      "mac-b: no pictures, its job did not come back",
     ]);
     const apps = await readAppShots(out);
     expect(apps.shots).toHaveLength(1);
-    expect(apps.problems).toHaveLength(4);
+    expect(apps.problems).toHaveLength(5);
   });
 });
 
@@ -319,4 +320,16 @@ describe("what the demo server holds for the apps", () => {
       "show",
     ]);
   }, 40_000);
+});
+
+test("the Mac walk is two parts: each picture in one of them, and the agents, previews, gallery and posts in b", () => {
+  const steps = (part: string) =>
+    MAC_PICTURES.filter((picture) => picture.part === part).map((picture) => picture.step);
+  expect(steps("a").length + steps("b").length).toBe(MAC_PICTURES.length);
+  expect([...new Set(steps("b"))]).toEqual([
+    "window-agents",
+    "window-previews",
+    "window-gallery",
+    "window-posts",
+  ]);
 });
