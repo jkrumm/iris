@@ -1,0 +1,35 @@
+title: "Drop 23 MB of finished review pictures, two one-off tools and script tests that repeat the e2e run"
+kind: chore
+prio: 0
+after: [sw-iris-backup-guard, sw-iris-ci-apple-build]
+facts:
+  why: |-
+    - Delete the one-off design review pictures under docs/design/fidelity (docs/design/fidelity/ (124 PNG + 9 md)) [demo-tooling#3]
+    - Delete the prose renderer competitor bench package (docs/research/2026-11-10-prose-renderer-bench/ (7 files)) [demo-tooling#4]
+    - Delete the round-2 mockup review gallery script (docs/design/gallery.ts) [s034#4]
+    - Delete send-memo.test.ts's fake-server and ffmpeg tests; e2e.ts drives the harness against the real fake-booted server (scripts/send-memo.test.ts:30-48) [s039#1]
+    - Release peak-memory sampler and state-file patching that no program reads (scripts/release-hooks.sh:223-249) [s038#7]
+    - Redundant release-gate test still pins the removed night window (scripts/release-hooks.test.ts:100-110) [s038#8]
+    - check-strings tests run twice in every check and check-fast (Makefile:36) [s035#1]
+    - demo-apps tests restate the IOS_RUNS and MAC_PICTURES tables (scripts/demo-apps.test.ts:34-92) [s035#2]
+    - MAC_PICTURES is 51 lines of derivable rows (scripts/demo-apps.ts:127-177) [s035#3]
+    - e2e.ts repeats its client, send-memo spawn and latest-memo lookup (scripts/e2e.ts:132) [s037#3]
+    - Fake-server boot written three times (scripts/e2e.ts:32-60) [s037#4]
+    - The typed-memo sequence and the sample artifacts are copied in the demo seeds (scripts/demo/apps.ts:561) [s036#2]
+    - make demo idles about 15 s after it has finished (scripts/demo.ts:122) [s036#0]
+    - Hand-rolled CRC32 where node:zlib has crc32 (scripts/demo/png.ts:3) [s036#3]
+    In brackets: slice and number of the finding; claim, second reader's check and what must be kept are in ~/.local/state/plan/sweep/out/iris/read-<slice>.json (hunt-<name>.json for names). Read at 02c07b54, all confirmed; read the entry and re-check the line before acting, drop what no longer holds.
+  what: |-
+    docs/design/fidelity, docs/design/gallery.ts, docs/research/2026-11-10-prose-renderer-bench, scripts (send-memo.test.ts, release-hooks.sh and its test, demo.ts, demo-apps.ts, demo/, e2e.ts), Makefile, .fallowrc.json, the pages that link them.
+  change: |-
+    - Delete the pictures and mend every page that shows or names them; keep the verdicts in the text.
+    - Delete the bench package, keep the note with its numbers.
+    - Delete the send-memo tests against a fake server; scripts/e2e.ts drives the same tool against the real one (:260-453). parseCliArgs, listSegments and formatSummary keep theirs.
+    - One boot helper for the fake server; the demo ends when it is done.
+  acceptance: |-
+    - No broken link in docs; tracked size and seconds of the scripts step before and after.
+    - `make e2e` and `make check-fast` pass.
+  decided: |-
+    - The bench package was kept as a measured record (issue_10523); the note holds the numbers, so this reverses it: the sweep's.
+  not: |-
+    The mockups and the snapshot references.

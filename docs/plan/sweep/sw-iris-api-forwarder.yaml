@@ -1,0 +1,20 @@
+title: "One forwarding API client instead of three hand-written copies of 35 methods"
+kind: chore
+prio: 0
+lane: apple
+after: [sw-iris-server-switch]
+facts:
+  why: |-
+    ReconfigurableAPIClient, ConnectionBoundClient and StreamTappingClient each forward the whole protocol to change one or two calls. APIClient.swift changed in 18 commits since September, and each new route is written three times. Three readers found it [structure#0, s009#2, s014#0]. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
+  what: |-
+    apple/Iris/ReconfigurableAPIClient.swift, apple/IrisMac/ConnectionBoundClient.swift, apple/IrisMac/StreamTappingClient.swift, a new file beside apple/Packages/IrisCore/Sources/IrisCore/Client/APIClient.swift.
+  change: |-
+    A ForwardingAPIClient protocol in IrisCore with one requirement, the target, and default forwards; each of the three keeps only what it changes.
+  acceptance: |-
+    - About 105 lines fewer; a new route needs no edit in the three files.
+    - ConnectionBoundClientTests, ServerBindingTests and ServerBoundOutboxTests stay green in one targeted run.
+    - `make check-fast` passes.
+  decided: |-
+    - The server check stays inside the same lock that picks the target, and the epoch check on creates stays: the sweep's.
+  not: |-
+    URLSessionAPIClient and FakeAPIClient.

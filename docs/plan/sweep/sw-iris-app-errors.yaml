@@ -1,0 +1,23 @@
+title: "Failed uploads and Mac crashes of the apps reach the telemetry"
+kind: bug
+prio: 10
+lane: apple
+after: [sw-iris-one-conversation, sw-iris-island-spike, dotfiles-private:sw-sec-iris-links]
+facts:
+  why: |-
+    - Outbox create, delete and save failures never reach telemetry (apple/Iris/ObservedSegmentUploader.swift:21) [telemetry#5]
+    - Mac app has no crash or hang reporting (apple/Iris/MetricKitRelay.swift:11-40) [telemetry#6]
+    In brackets: slice and number of the finding; claim, second reader's check and what must be kept are in ~/.local/state/plan/sweep/out/iris/read-<slice>.json (hunt-<name>.json for names). Read at 02c07b54, all confirmed; read the entry and re-check the line before acting, drop what no longer holds.
+  what: |-
+    apple/Iris/ObservedSegmentUploader.swift, apple/Packages/IrisCapture/Sources/IrisCapture/Outbox.swift, apple/Iris/MetricKitRelay.swift, apple/project.yml, apple/IrisMac/MacTelemetry.swift, docs/TDD.md (record table), their tests.
+  change: |-
+    - Report create and delete with type and status, and one event for a failed save of the queue.
+    - Start the MetricKit relay in the Mac app too.
+  acceptance: |-
+    - CaptureDeviceEventsTests cover the new events, with no message text in a record.
+    - The Mac app registers for diagnostics at launch; say whether a payload arrived, since that cannot be forced.
+    - `make check-fast` passes.
+  decided: |-
+    - No new alert: the app alert counts three errors an hour. The sweep's.
+  not: |-
+    Retry behaviour of the outbox.

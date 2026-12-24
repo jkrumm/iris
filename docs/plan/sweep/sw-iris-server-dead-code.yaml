@@ -1,0 +1,38 @@
+title: "Delete server code that has found nothing since it shipped, and tests that repeat or pin removed features"
+kind: chore
+prio: 0
+after: [sw-iris-speech-text, sw-iris-app-errors]
+seat: {tier: opus, effort: medium, why: "Seat: opus because it takes out a boot-time repair and changes about 30 files."}
+facts:
+  why: |-
+    The Mermaid backfill has 329 log lines since 2026-10-28, none with a repaired reply.
+    - Boot-time Mermaid backfill has found nothing since it shipped (server/src/memo/reply-assets.ts:47) [s052#1]
+    - hermes.frames diagnostic still shipped after its investigation was written up (server/src/adapters/hermes.ts:315-349) [s042#3]
+    - createNotifyLifecycle is a forwarding wrapper with one caller (server/src/notify/lifecycle.ts:16) [s054#3]
+    - severityFor carries another project's rules; `_failed` events never reach error severity (server/src/telemetry/log-format.ts:9-83) [telemetry#1]
+    - KeyedQueue maxDepth and KeyedQueueFull have no caller (server/src/memo/keyed-queue.ts:13) [s051#1]
+    - Tests pin the removed route feature (server/src/http/memos.test.ts:625) [s048#2]
+    - Tests that pin the retired route_decisions table, plus a purge test that is a subset of the next (server/src/adapters/sqlite.test.ts:1064-1095) [s043#1]
+    - Delete server tests that repeat types, the library or a neighbouring test (server/src/http/schemas.test.ts:22) [s049#1]
+    - HTTP speech tests repeat the text-selection tests of the memo layer (server/src/http/media.test.ts:131) [s048#0]
+    - Delete compose.test's hand-wired app drive, the port-key list pin and the prompt-substring test (server/src/compose.test.ts:30) [s045#3]
+    - Search-backfill and flags migration tests slice relative to the end and no longer test their migration (server/src/adapters/sqlite.test.ts:332-348) [s043#0]
+    - Conformance key check never looks inside optional properties (server/src/contracts/conformance-support.ts:33-48) [s046#0]
+    In brackets: slice and number of the finding; claim, second reader's check and what must be kept are in ~/.local/state/plan/sweep/out/iris/read-<slice>.json (hunt-<name>.json for names). Read at 02c07b54, all confirmed; read the entry and re-check the line before acting, drop what no longer holds.
+  what: |-
+    server/src/memo, server/src/adapters, server/src/http, server/src/notify, server/src/telemetry, server/src/contracts and their tests; server/AGENTS.md:19.
+  change: |-
+    - Take each entry out with its tests.
+    - Pin the search migration test to its own entry (slice 0 to 18).
+    - The conformance check walks into optional properties; optional names per call, no change of the wire.
+    - Two small faults in the same files: the recording of an expired failed memo answers 404 [s051#0], only a missing folder counts as "no audio" [s041#2].
+  acceptance: |-
+    - About 800 lines fewer in at most 40 files; contracts/ changes only through `make contracts`, with no change of a response.
+    - `make check-fast` and `make e2e` pass; seconds of the server tests before and after.
+  decided: |-
+    - The repair of a picture lost to a full disk goes with the backfill; it never happened. The sweep's. TDD says so in the same commit.
+    - Every test on the protect list of ~/.local/state/plan/sweep/out/good-tests/iris.json stays: the sweep's.
+    - Shipped migrations are never edited; the column stays.
+  not: |-
+    - Splitting long test files.
+    - The optional route dependencies [s044#2]: about 90 lines for a change in every test app.

@@ -1,0 +1,38 @@
+title: "Swift packages: delete dead members and the unused tracer, repair tests that cannot fail"
+kind: chore
+prio: 0
+lane: apple
+after: [sw-iris-app-errors, sw-iris-ci-apple-build, sw-iris-server-dead-code]
+seat: {tier: opus, effort: medium, why: "Seat: opus because it touches four packages at once, and some members are used only through tests."}
+facts:
+  why: |-
+    - Delete Tracer and the span id generators: no app code creates a span (IrisTelemetry/…/Tracer.swift) [s022#1]
+    - Delete test-only API: TelemetryStore.clear() and RelayExporter.flushOnBackground() (IrisTelemetry/…/Ports.swift:85 and InMemoryTelemetryStore.clear) [s022#2]
+    - SegmentUploader has three complete() requirements chained by defaults; the outbox calls only one (IrisCapture/…/Ports.swift:75-99) [s016#1]
+    - EngineRun.pause() returns an action nobody acts on (IrisCapture/…/RecorderLifecycle.swift:133-135) [s016#3]
+    - Recorder engine handling: triplicated factory, redundant stop, unread enum cases (IrisCapture/…/AVAudioEngineSegmentRecorder.swift:156) [s015#3]
+    - Route manager observes the same notification twice (IrisCapture/…/AVAudioSessionAdapters.swift:195) [s015#4]
+    - ChoiceChips and the FilterChip .standard size have no production caller (IrisUI/…/Components/ChoiceChips.swift:1) [s024#0]
+    - StepWaterfall keeps an optional-summary mode no production caller uses (IrisUI/…/Components/StepWaterfall.swift:25) [s024#4]
+    - StreamingReplyModel's non-streaming branch and split(startingMermaidIndex:) serve only tests (IrisUI/…/Components/Thread/StreamingReplyModel.swift:13-23) [s025#3]
+    - UserTurnView's generic footer is used only by one snapshot test (IrisUI/…/Components/Thread/UserTurnView.swift:4-5) [s025#4]
+    - Six spacing tokens have no user (IrisUI/…/Theme/Spacing.swift:56-57) [s026#1]
+    - The 24 s half of the silence watchdog test cannot fail; keepalive reset untested (IrisCore/…/LiveFeedTests.swift:136-164 (assertion at 158-159)) [s021#0]
+    - Unbounded waits make a regression hang the suite instead of failing (IrisCapture/…/OutboxTests.swift:151-154) [s018#3]
+    - Duplicate tests: two JSONFileOutboxStoreTests cases and the gate-free-after-timeout case (IrisCapture/…/OutboxTests.swift:219-230) [s018#1]
+    - Overlapping, premise-only and no-assertion tests (IrisCapture/…/OutboxDeletionTests.swift:183) [s017#2]
+    In brackets: slice and number in ~/.local/state/plan/sweep/out/iris/read-<slice>.json, with the second reader's check. Read at 02c07b54, all confirmed; re-check each before acting.
+  what: |-
+    apple/Packages/IrisCore, IrisCapture, IrisTelemetry, IrisUI: the files in brackets and their tests; docs/TDD.md section 8, which describes device spans that do not exist.
+  change: |-
+    - Delete each dead member with the tests that hold only it.
+    - Make the tests that cannot fail prove their name; then delete only a test that repeats another, and name the one that stays.
+  acceptance: |-
+    - About 600 lines fewer; both app schemes compile in CI, no snapshot changes except the two of the mode chips (ComposerSnapshotTests modes), which go with the chips.
+    - For each repaired test the source line that turns it red.
+    - At most 40 files; `make check-fast` passes.
+  decided: |-
+    - These tests run only in CI, so a missing record of a catch proves nothing: a test that can fail and repeats nothing stays. The supervisor's, 2026-12-25.
+    - The wire contract keeps its spans field, FakeAPIClient and its tests stay: the sweep's.
+  not: |-
+    The old outbox formats [s017#0]: on the owner's list, they concern data on the phone.

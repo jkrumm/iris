@@ -1,0 +1,28 @@
+title: "Deploy rollback, release resume and the guards judge the right commit"
+kind: bug
+prio: 10
+after: [sw-iris-tooling-dead-weight]
+facts:
+  why: |-
+    - Deploy rollback can roll back to the broken sha itself (scripts/mini-deploy.sh:181-182) [s038#4]
+    - Resumed Mac release takes notes, release name and target from the current HEAD (scripts/mac-release.sh:56-57) [s037#1]
+    - testflight-notes mints one 10-minute JWT but waits up to 15 minutes for processing (scripts/testflight-notes.ts:107) [s040#1]
+    - merge-guard --wait judges "master moved" against a stale origin/master (scripts/merge-guard.ts:242-255) [s038#0]
+    - public-guard crashes on a tracked file deleted but not staged (scripts/public-guard.ts:145) [s038#3]
+    - All 20 release-hooks tests are skipped in CI (scripts/release-hooks.test.ts:7) [s038#2]
+    In brackets: slice and number of the finding; claim, second reader's check and what must be kept are in ~/.local/state/plan/sweep/out/iris/read-<slice>.json (hunt-<name>.json for names). Read at 02c07b54, all confirmed; read the entry and re-check the line before acting, drop what no longer holds.
+  what: |-
+    scripts/mini-deploy.sh, scripts/mac-release.sh, scripts/testflight-notes.ts, scripts/merge-guard.ts, scripts/public-guard.ts, scripts/release-hooks.sh, their tests.
+  change: |-
+    - Roll back to the deployed commit, not to the clone's HEAD.
+    - A resumed release takes its notes, name and target from the commit it built.
+    - Mint a new token per request window.
+    - Fetch in each round of --wait.
+    - A missing file is no crash; the release hook tests also run on Linux.
+  acceptance: |-
+    - A test for each except the two release scripts, which show a DRY_RUN output.
+    - `make check-fast` passes.
+  decided: |-
+    - The failed-commit marker and the idle gate stay: the sweep's.
+  not: |-
+    No release is started for this.

@@ -1,0 +1,33 @@
+title: "iPhone and Mac share the conversation rules: retry steps, transcript, drafts; and open it with one fetch"
+kind: bug
+prio: 10
+lane: apple
+after: [sw-iris-server-switch, sw-iris-mac-idle-traffic]
+seat: {tier: opus, effort: medium, why: "Seat: opus because the two models guard stale answers in different ways, and a merge must keep both."}
+facts:
+  why: |-
+    - Legacy retry branch offers steps the server rejects (iPhone), and the Mac offers no retry for the same memo (apple/Iris/MemoDetailModel.swift:210) [s005#2]
+    - Conversation logic written once for iPhone and again for Mac (apple/IrisMac/MacMemoDetailModel.swift:141-260) [structure#1]
+    - Opening or reloading a conversation fetches twice (apple/IrisMac/MacMemoDetailModel.swift load() and seedLive()) [s011#3]
+    - Details sheet over the transcript screen loads the shared model twice per update (apple/Iris/MemoDetailView.swift:71) [s005#5]
+    - A cold iPhone launch fetches the first memo page three times and opens the event stream only after presets and a second list load (apple/Iris/CompositionRoot.swift:456-457) [apple-launch#1]
+    - A call's speech collapses to the last owner and voice message of the call (IrisCore/…/Conversation/ConversationTimeline.swift:70-89) [s019#0]
+    - restoreDraft overwrites text typed during a send while a picture is being reduced (IrisCore/…/Conversation/ReplyBarModel.swift:88-96) [s019#1]
+    - Short-hold check includes the microphone start time (IrisCore/…/Conversation/ReplyBarModel.swift:128-137) [s019#2]
+    In brackets: slice and number of the finding; claim, second reader's check and what must be kept are in ~/.local/state/plan/sweep/out/iris/read-<slice>.json (hunt-<name>.json for names). Read at 02c07b54, all confirmed; read the entry and re-check the line before acting, drop what no longer holds.
+  what: |-
+    apple/Iris/MemoDetailModel.swift, apple/Iris/ThreadModel.swift, apple/Iris/MemoPresentation.swift, apple/Iris/MemoDetailView.swift, apple/Iris/CompositionRoot.swift, apple/IrisMac/MacMemoDetailModel.swift, apple/IrisMac/MacMemoDetailPane.swift, apple/Packages/IrisCore/Sources/IrisCore/Conversation (ConversationTimeline, ReplyBarModel), their tests.
+  change: |-
+    - One retrySteps that follows the server's canRetryFrom and never offers route.
+    - Share only the pure parts: transcript, continuation target, rows. The models stay two.
+    - Opening a conversation loads it once; the first event stream opens beside the presets and the list, not after them.
+    - The timeline shows every message of a call, in the server's order.
+    - A restored draft never replaces typed text; the short-hold check reads the clock at the release.
+  acceptance: |-
+    - A test for each, red before; MemoDetailModelTests retryChoices and typedRetry change, since they pin steps the server refuses.
+    - Requests of one opened conversation before and after, from a fake client count.
+    - One targeted Apple run; a release fragment; `make check-fast` passes.
+  decided: |-
+    - The list load at the start stays: it is what clears the old server's rows after a switch. The sweep's.
+  not: |-
+    The generation guards of both models, and the server's retry rule.

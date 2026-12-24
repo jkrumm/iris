@@ -1,0 +1,27 @@
+title: "Delete the finished artifact island spike and the picture steps only it needs"
+kind: chore
+prio: 0
+lane: apple
+after: [sw-iris-media-retry, sw-iris-check-scope, sw-iris-failed-memo-seen]
+facts:
+  why: |-
+    The spike of November still ships behind a launch switch and still runs in every make proof-apple: about 83 s of fixed sleeps on iOS and 31 s on the Mac (read from the sleep values), while the viewer screens prove the island since.
+    - Finished artifact-island spike still carries its demo switch and memory measurement (apple/Iris/ArtifactSpike.swift) [structure#5]
+    - ArtifactWebView's own full-screen path is reached only by the debug demo and a test's default (IrisUI/…/Components/Artifact/ArtifactWebView.swift:6) [s023#2]
+    - Unused island members: scrollContentHeight, render(Encodable), an unread budget environment value (IrisUI/…/Components/Artifact/ArtifactIsland.swift:179-180) [s023#3]
+    - Delete the -IrisMacOnly quick-look modes and -IrisMacActive from the Mac snapshot run (apple/IrisMac/MacSnapshotRun.swift:37-38) [s013#0]
+    - One picture-hosting helper instead of 13 copies in MacSnapshotRun (apple/IrisMac/MacSnapshotRun.swift:247-259) [s013#1]
+    - MAC_EXPECTED lags the snapshot run, so some missing Mac pictures pass (scripts/apple-proof.sh:33-38) [s034#1]
+    In brackets: slice and number of the finding; claim, second reader's check and what must be kept are in ~/.local/state/plan/sweep/out/iris/read-<slice>.json (hunt-<name>.json for names). Read at 02c07b54, all confirmed; read the entry and re-check the line before acting, drop what no longer holds.
+  what: |-
+    apple/Iris/ArtifactSpike.swift, apple/Iris/IrisApp.swift, apple/IrisMac/MacArtifactSnapshot.swift, apple/IrisMac/MacSnapshotRun.swift, apple/Packages/IrisUI/Sources/IrisUI/Components/Artifact (ArtifactIslandDemo, ArtifactWebView, ArtifactIsland), scripts/apple-proof.sh, the docs that name them.
+  change: |-
+    Delete the switch, the demo, the memory measurement and the full-screen path only they reach. One helper hosts the pictures in MacSnapshotRun. Move the sample payload into the tests. MAC_EXPECTED counts every picture of the run.
+  acceptance: |-
+    - About 430 lines fewer; seconds of one make proof-apple before and after.
+    - ArtifactIslandTests stay green and artifact_screens still shows the island in the app.
+    - `make check-fast` passes.
+  decided: |-
+    - The viewer pictures replace the spike's as the proof on iOS: the sweep's.
+  not: |-
+    ArtifactViewer, and the strings "Show full screen" and "Close", which others use.

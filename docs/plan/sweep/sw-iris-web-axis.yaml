@@ -1,0 +1,29 @@
+title: "The time axis of an artifact is right at a clock change and never empty, and the unused document frame goes"
+kind: bug
+prio: 0
+after: [sw-iris-island-spike]
+facts:
+  why: |-
+    - Hour ticks drift by an hour across a daylight saving change (web/src/show/timeAxis.ts:102-105) [s057#3]
+    - Very short time spans get an axis with no labels (web/src/show/timeAxis.ts:167-172) [s057#4]
+    - HTML-document iframe path in the web page is unreachable from both apps but still shipped and tested (web/src/doc/HtmlDoc.tsx:8) [s058#0]
+    - Payload is parsed twice per render (web/src/render.tsx:19) [s057#2]
+    - scheme is threaded to ChartView although every render remounts the tree (web/src/App.tsx:28-31) [s057#1]
+    - documents.spec reads the hostile violations twice and tests the test server injection (web/tests/documents.spec.ts:31) [s058#1]
+    - Violation recorder copied into three specs; Swift literal parser twice; unused openFixture width (web/tests/csp.spec.ts:99) [s058#3]
+    In brackets: slice and number of the finding; claim, second reader's check and what must be kept are in ~/.local/state/plan/sweep/out/iris/read-<slice>.json (hunt-<name>.json for names). Read at 02c07b54, all confirmed; read the entry and re-check the line before acting, drop what no longer holds.
+  what: |-
+    web/src/show/timeAxis.ts, web/src/show/Chart.tsx, web/src/doc/HtmlDoc.tsx, web/src/DocArtifact.tsx, web/src/payload.ts, web/src/render.tsx, web/src/App.tsx, web/tests, the committed bundle in apple/Packages/IrisUI/Sources/IrisUI/Resources/Artifact.
+  change: |-
+    - Hour steps restart at each midnight of the zone.
+    - A step needs two ticks, else both ends get a label.
+    - Delete the frame for HTML documents in the page: both apps load such a document themselves.
+    - Parse the payload once.
+  acceptance: |-
+    - A Europe/Berlin test over the October night and one for a span of three minutes; day steps give the same output as today.
+    - Bytes of artifact.js before and after; `make web-build` committed.
+    - `make check-fast` passes, CI's web job is green; only the two baselines of the deleted frame (html-light, html-dark) go.
+  decided: |-
+    - [] stays the answer for an empty or reversed span: the sweep's.
+  not: |-
+    Number format by locale in stats and charts: visible, on the owner's list.

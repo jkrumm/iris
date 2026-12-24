@@ -1,0 +1,40 @@
+title: "iPhone and Mac app: delete dead members and copied mappings, repair tests that cannot fail"
+kind: chore
+prio: 0
+lane: apple
+after: [sw-iris-packages-clean, sw-iris-island-spike, sw-iris-api-forwarder, sw-iris-uitest-launch]
+facts:
+  why: |-
+    - Bounded eviction record in MediaDownloader guards a case that does not happen (apple/Iris/MediaDownloader.swift:137) [s005#3]
+    - Unused and test-only members: relativeTime, pauseAll, the two AndWait twins (apple/Iris/MemoPresentation.swift:99) [s005#4]
+    - CreatedMemoLog.setHandler has no caller (apple/Iris/OutboxService.swift:38) [s006#2]
+    - QueuedItemSource has both discard(id:) and discardQueued(id:) (apple/Iris/QueuedItem.swift:59-62) [s006#4]
+    - Unused state: StatsModel.isLoading, StatsReport.Grid.weekStarts and the SpokenRepliesStore suiteName option (apple/Iris/StatsModel.swift:10) [s007#2]
+    - Coordinator stop() and some fake counters have no production use (apple/Iris/TakeLiveActivity.swift:440-447) [s008#2]
+    - Stale sweep returns a list only tests read, and lookup has duplicate catches (apple/Iris/TakeLiveActivity.swift:175-193) [s008#5]
+    - Mac outbox strip has a dead Kind.title and copies the iPhone's queued-item mappings (apple/IrisMac/MacOutboxStrip.swift:156) [s012#0]
+    - Mac copies of mappings that already exist: tone color, play choice, connection error text (apple/IrisMac/MacMenuPanel.swift:61) [s012#1]
+    - 'A start after a failed one is a new attempt' cannot fail (apple/…/CaptureFollowUpTests.swift:86-96) [s031#1]
+    - lateLoadIsDropped never exercises the stale-load guard (apple/…/MicRulesModelTests.swift:117-125) [s032#0]
+    - buildSHA test never reaches the fallback it names (apple/…/DeviceLogTests.swift:61-64) [s031#0]
+    - A missing microphone event hangs two take tests instead of failing them (apple/…/CaptureTakeEngineTests.swift:128) [s028#4]
+    - Duplicate and copy-of-a-copy tests (apple/…/SpokenRepliesTests.swift:290 (identical to speaks at :76)) [s033#2]
+    - Two MemoNotifier tests are subsumed by stronger ones (apple/…/MemoNotifierTests.swift:218) [s028#1]
+    - A second discard-take test and a loop asserting long-removed mode buttons are absent (apple/…/TakeUITests.swift:73-89) [s030#3]
+    - Three short record-button tests overlap the tap-area test (apple/…/ModesUITests.swift:103-142 (three tests)) [ci-package#1]
+    - Two pairs of MemoDetail UI tests repeat most of one flow with a separate app launch each (apple/…/MemoDetailUITests.swift:31) [s029#1]
+    In brackets: slice and number in ~/.local/state/plan/sweep/out/iris/read-<slice>.json, with the second reader's check. Read at 02c07b54, all confirmed; re-check each before acting.
+  what: |-
+    apple/Iris, apple/IrisMac, apple/Tests/UnitTests, apple/Tests/MacTests, apple/Tests/UITests (ModesUITests, TakeUITests, MemoDetailUITests).
+  change: |-
+    - Delete each dead member; replace a copy by the original.
+    - Repair the tests that cannot fail, then delete only exact repeats and name the test that stays.
+    - waitForCondition instead of a private copy, only in the test files this row opens anyway.
+    - Move the asserts of the three record-button tests into the tap-area test before they go.
+  acceptance: |-
+    - About 500 lines fewer; Apple run green; minutes of the unit phase and the shards before and after.
+    - At most 40 files; `make check-fast` passes.
+  decided: |-
+    - These tests run only in CI, so a missing record of a catch proves nothing: a test that can fail and repeats nothing stays. The supervisor's, 2026-12-25.
+  not: |-
+    Merging further UI tests to save launches: sw-iris-uitest-launch makes a launch cheap first.
