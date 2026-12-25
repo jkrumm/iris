@@ -82,6 +82,14 @@ final class ConversationRouter {
     return pendingAsk
   }
 
+  /// Takes the pending ask and runs `load` in a task of its own: the root's task is keyed on `pendingAsk`, so taking the ask
+  /// cancels it, and a load inside it would be cancelled too.
+  func openPendingAsk(load: @escaping @MainActor () async -> Void) -> AskRequest? {
+    guard let request = takeAsk() else { return nil }
+    Task { await load() }
+    return request
+  }
+
   /// The memo of `request`, from `local` (History's list) or else `fetch`. Takes the request off the router either way, so
   /// a memo that cannot be found is dropped (and logged) instead of retried forever. `nil` then.
   func resolve(

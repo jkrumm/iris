@@ -172,7 +172,7 @@ struct RootView: View {
     // Speaking or typing to Hermes ends in the conversation; Back is the History list.
     .onChange(of: router.started?.id) { openStartedConversation() }
     // A question's notification wants its card in the Agents tab.
-    .task(id: router.pendingAsk?.id) { await openPendingAsk() }
+    .task(id: router.pendingAsk?.id) { openPendingAsk() }
     // A conversation that opens takes the screen: the sheet is not stacked over it.
     .onChange(of: router.pending?.id) { whatsNew?.dismiss() }
     .onChange(of: router.pendingAsk?.id) { whatsNew?.dismiss() }
@@ -228,12 +228,11 @@ struct RootView: View {
 
   /// Opens the Agents tab on the ask a notification named: its card is shown in full, and the list is read again, since the ask may
   /// be newer than the last load.
-  private func openPendingAsk() async {
-    guard let request = router.takeAsk() else { return }
+  private func openPendingAsk() {
+    guard let request = router.openPendingAsk(load: { if isConfigured { await agents.load() } }) else { return }
     composer = nil
     selection = .agents
     agents.expand(request.askID)
-    if isConfigured { await agents.load() }
   }
 
   /// Nothing is running or opening: no take, no composer, no link or notification waiting for its conversation.

@@ -42,6 +42,7 @@ final class MemoPlayer {
 
   private var player: AVPlayer?
   private var timeObserver: Any?
+  private var statusObservation: NSKeyValueObservation?
   /// Bumped by every load and teardown; a download that finds it changed belongs to a request that is gone.
   private var generation = 0
   private let downloader: MediaDownloader
@@ -99,6 +100,7 @@ final class MemoPlayer {
   private func reset() {
     generation += 1
     pause()
+    statusObservation = nil
     if let timeObserver {
       player?.removeTimeObserver(timeObserver)
       self.timeObserver = nil
@@ -111,6 +113,8 @@ final class MemoPlayer {
 
   /// Whether the periodic time observer is installed.
   var isObserving: Bool { timeObserver != nil }
+  /// The player underneath, so a test can pause it the way an interruption or unplugged headphones do.
+  var underlyingPlayer: AVPlayer? { player }
 
   private func attach(_ player: AVPlayer) {
     self.player = player
@@ -119,8 +123,23 @@ final class MemoPlayer {
       [weak self] time in
       MainActor.assumeIsolated { self?.observe(time) }
     }
+    statusObservation = player.observe(\.timeControlStatus) { @Sendable [weak self] _, _ in
+      // Told on AVFoundation's own thread.
+      Task { @MainActor [weak self] in self?.followStatus() }
+    }
     isLoaded = true
   }
+
+  /// The player paused by itself (an interruption, unplugged headphones, the end of the clip). Waiting for data is not a
+  /// pause. An interrupted clip keeps the session so it can resume; a finished one gives it back.
+  private func followStatus() {
+    guard isPlaying, let player, player.timeControlStatus == .paused else { return }
+    isPlaying = false
+    observe(player.currentTime())
+    if isAtEnd { releaseSession() }
+  }
+
+  private var isAtEnd: Bool { duration > 0 && position >= duration - 0.05 }
 
   /// One tick: the position, the real duration once known, and the end of the clip or a failed item.
   private func observe(_ time: CMTime) {
@@ -133,7 +152,7 @@ final class MemoPlayer {
       logger.error("playback failed: \(String(describing: item.error), privacy: .public)")
       pause()
       releaseSession()
-    } else if isPlaying, duration > 0, position >= duration - 0.05 {
+    } else if isPlaying, isAtEnd {
       pause()
       releaseSession()
     }

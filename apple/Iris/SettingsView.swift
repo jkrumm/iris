@@ -38,7 +38,8 @@ struct SettingsView: View {
       .statusBarScrim()
       .task { await model.load() }
       .task { await micRules.load() }
-      .task { await model.observeQueue() }
+      // Keyed: a queue that is not open has no changes to follow, so the task starts again once it opens.
+      .task(id: model.queueUnavailable) { await model.observeQueue() }
       .refreshable {
         await model.load()
         await micRules.load()

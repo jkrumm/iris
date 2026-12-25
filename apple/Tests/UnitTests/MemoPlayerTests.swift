@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import IrisCore
 import Testing
@@ -230,6 +231,31 @@ struct MemoPlayerSessionTests {
     let player = await loaded(session)
     player.teardown()
     #expect(session.activations == 0 && session.deactivations == 0)
+  }
+
+  @Test("a player the system pauses reads as paused and keeps the session for a resume")
+  func systemPause() async throws {
+    let session = RecordingSession()
+    let player = await loaded(session)
+    player.play()
+    try #require(player.underlyingPlayer).pause()
+    #expect(await waitForCondition(seconds: 10) { !player.isPlaying })
+    #expect(session.deactivations == 0)
+    player.teardown()
+    #expect(session.deactivations == 1)
+  }
+
+  @Test("the end of a clip gives the session back")
+  func endOfClipReleases() async {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "iris-media-test-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let session = RecordingSession()
+    let player = MemoPlayer(duration: 1, session: session)
+    await player.load(FakeMediaSource(directory: directory).audio(for: MemoFactory.memo("end", audioSeconds: 1)))
+    player.play()
+    #expect(await waitForCondition(seconds: 20) { !player.isPlaying && session.deactivations == 1 })
+    player.teardown()
+    #expect(session.deactivations == 1)
   }
 
   @Test("while a take holds the microphone the session is not given back")

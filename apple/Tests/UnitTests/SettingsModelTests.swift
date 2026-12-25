@@ -13,6 +13,16 @@ private struct StaticQueue: QueuedItemSource {
   func discard(id: String) async {}
 }
 
+private actor ChangingQueue: QueuedItemSource {
+  private var items: [QueuedItem] = []
+  func add(_ item: QueuedItem) { items.append(item) }
+  func queuedItems() async -> [QueuedItem] { items }
+  func isAvailable() async -> Bool { true }
+  func changes() async -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+  func retry(id: String) async {}
+  func discard(id: String) async {}
+}
+
 @MainActor
 @Suite("SettingsModel")
 struct SettingsModelTests {
@@ -66,6 +76,24 @@ struct SettingsModelTests {
     gate.release()
     await stale.value
     #expect(model.connection == .connected)
+  }
+
+  @Test("a slow health probe does not write an old queue over a newer one")
+  func slowProbeKeepsTheNewerQueue() async {
+    let source = ChangingQueue()
+    let model = SettingsModel(client: client, queue: source)
+    let gate = await client.hold(.health)
+    let loading = Task { await model.load() }
+    defer { gate.release() }
+    guard await waitUntilHeld(gate) else { return }
+
+    let item = QueuedItem(
+      id: "q1", kind: .typedMemo, title: "Which index?", queuedAt: MemoFactory.now, state: .waiting)
+    await source.add(item)
+    await model.observeQueue()
+    gate.release()
+    await loading.value
+    #expect(model.queue == [item])
   }
 
   @Test("with no saved connection it says so and asks the server nothing")

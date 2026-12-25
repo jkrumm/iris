@@ -181,3 +181,26 @@ struct ConversationRouterVoiceTests {
     #expect(logged.value == 2)
   }
 }
+
+@MainActor
+@Suite("ConversationRouter ask load")
+struct ConversationRouterAskLoadTests {
+  @MainActor private final class Seen {
+    var cancelled: Bool?
+  }
+
+  @Test("the asks load in a task that cancelling the view's task does not reach")
+  func loadSurvivesTheViewTask() async {
+    let router = ConversationRouter(log: { _, _ in })
+    router.openAsk("a1")
+    let seen = Seen()
+    let view = Task { @MainActor in
+      _ = router.openPendingAsk { seen.cancelled = Task.isCancelled }
+    }
+    view.cancel()
+    await view.value
+    #expect(await waitForCondition(seconds: 10) { seen.cancelled != nil })
+    #expect(seen.cancelled == false)
+    #expect(router.pendingAsk == nil)
+  }
+}

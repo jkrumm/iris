@@ -76,7 +76,8 @@ nonisolated struct SpeechAnalyzerPreviewEngine: LivePreviewEngine {
             try await analyzer.finalizeAndFinishThroughEndOfInput()
           }
         }
-        try await group.waitForAll()
+        // The first failure ends the group and cancels the other side; `waitForAll` would wait for it first.
+        for try await _ in group {}
       }
     } catch {
       builder.finish()

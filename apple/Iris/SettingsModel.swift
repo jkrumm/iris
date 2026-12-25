@@ -107,22 +107,11 @@ final class SettingsModel {
       connection = .notConfigured
       return
     }
-    // Asked once per refresh: a closed queue is opened again by this question, not by every read after it.
-    let available = await source.isAvailable()
-    let items = available ? await source.queuedItems() : []
-    let saveFailure = available ? await source.saveFailure() : nil
-    let unreadable = available ? false : await source.isUnreadable()
-    let quarantined = await source.quarantinedFiles()
-    let setAside = await source.setAside()
+    // Before the health request: what the queue says now must not be written back after a slow probe.
+    await refreshQueue()
     do {
       let health = try await client.health()
       guard current == generation else { return }
-      queue = items
-      queueUnavailable = !available
-      queueUnreadable = unreadable
-      quarantinedFiles = quarantined
-      self.setAside = setAside
-      queueSaveFailure = saveFailure
       connection = health.status == .ok ? .connected : .degraded(health.degraded)
       probedAt = Date()
     } catch is CancellationError {
@@ -130,12 +119,6 @@ final class SettingsModel {
     } catch {
       guard current == generation else { return }
       logger.error("health check failed: \(String(describing: error), privacy: .public)")
-      queue = items
-      queueUnavailable = !available
-      queueUnreadable = unreadable
-      quarantinedFiles = quarantined
-      self.setAside = setAside
-      queueSaveFailure = saveFailure
       connection = .unreachable
       probedAt = Date()
     }

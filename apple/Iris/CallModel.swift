@@ -226,6 +226,8 @@ final class CallModel: CallSystemHandler {
     systemStarted = true
     do {
       let offer = try await media.makeOffer()
+      // A mute set before the offer had no track to reach.
+      applyMute()
       let response = try await api.startCall(
         StartCallRequest(offer: offer, conversationId: conversationID, language: language()))
       guard epoch == self.epoch else {

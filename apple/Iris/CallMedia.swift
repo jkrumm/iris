@@ -62,6 +62,8 @@ final class FakeCallMedia: CallMedia {
   private(set) var isConfigured = false
   private(set) var appliedAnswer: String?
   private(set) var isClosed = false
+  /// As on the device, there is no track to mute before the offer.
+  private var hasTrack = false
 
   init(levels: CallLevels = CallLevels(), connectsAfter: Duration? = .milliseconds(150)) {
     self.levels = levels
@@ -76,6 +78,7 @@ final class FakeCallMedia: CallMedia {
 
   func makeOffer() async throws -> String {
     if case .offer = failure, let failure { throw failure }
+    hasTrack = true
     return "v=0\r\ns=-\r\nt=0 0\r\n"
   }
 
@@ -95,7 +98,10 @@ final class FakeCallMedia: CallMedia {
     continuation.yield(.lost(reason))
   }
 
-  func setMuted(_ muted: Bool) { isMuted = muted }
+  func setMuted(_ muted: Bool) {
+    guard hasTrack else { return }
+    isMuted = muted
+  }
   func setSpeaker(_ on: Bool) { isSpeaker = on }
   func setAudioEnabled(_ enabled: Bool) { isAudioEnabled = enabled }
 

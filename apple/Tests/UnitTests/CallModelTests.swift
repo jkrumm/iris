@@ -147,6 +147,22 @@ struct CallModelTests {
     await waitForCondition { rig.model.phase == .idle }
   }
 
+  @Test("a mute set before the offer still mutes the microphone")
+  func muteBeforeTheOffer() async throws {
+    let rig = rig()
+    rig.system.holdsStart = true
+    let starting = Task { await rig.model.start() }
+    #expect(await waitForCondition { rig.system.log == ["start"] })
+
+    await rig.model.toggleMute()
+    rig.system.releaseStart()
+    await starting.value
+
+    #expect(rig.model.isMuted && rig.media.isMuted)
+    await rig.model.end()
+    await waitForCondition { rig.model.phase == .idle }
+  }
+
   @Test("a call is refused with one line while a take records")
   func refusedDuringATake() async throws {
     let rig = rig(isRecording: true)
