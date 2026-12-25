@@ -2,7 +2,9 @@ title: "Failed uploads and Mac crashes of the apps reach the telemetry"
 kind: bug
 prio: 10
 lane: apple
-after: [sw-iris-one-conversation, sw-iris-island-spike, dotfiles-private:sw-sec-iris-links]
+after: [ sw-iris-one-conversation, sw-iris-island-spike, dotfiles-private:sw-sec-iris-links ]
+issue: 11544
+outcome: done
 facts:
   why: |-
     - Outbox create, delete and save failures never reach telemetry (apple/Iris/ObservedSegmentUploader.swift:21) [telemetry#5]
