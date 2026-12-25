@@ -2,8 +2,10 @@ title: "iPhone and Mac share the conversation rules: retry steps, transcript, dr
 kind: bug
 prio: 10
 lane: apple
-after: [sw-iris-mac-registers]
-seat: {tier: opus, effort: medium, why: "Seat: opus because the two models guard stale answers in different ways, and a merge must keep both."}
+after: [ sw-iris-mac-registers ]
+seat: { tier: opus, effort: medium, why: "Seat: opus because the two models guard stale answers in different ways, and a merge must keep both." }
+issue: 11482
+outcome: done
 facts:
   why: |-
     - Legacy retry branch offers steps the server rejects (iPhone), and the Mac offers no retry for the same memo (apple/Iris/MemoDetailModel.swift:210) [s005#2]
