@@ -8,7 +8,6 @@ facts:
     The Mermaid backfill has 329 log lines since 2026-10-28, none with a repaired reply.
     - Boot-time Mermaid backfill has found nothing since it shipped (server/src/memo/reply-assets.ts:47) [s052#1]
     - hermes.frames diagnostic still shipped after its investigation was written up (server/src/adapters/hermes.ts:315-349) [s042#3]
-    - createNotifyLifecycle is a forwarding wrapper with one caller (server/src/notify/lifecycle.ts:16) [s054#3]
     - severityFor carries another project's rules; `_failed` events never reach error severity (server/src/telemetry/log-format.ts:9-83) [telemetry#1]
     - KeyedQueue maxDepth and KeyedQueueFull have no caller (server/src/memo/keyed-queue.ts:13) [s051#1]
     - Tests pin the removed route feature (server/src/http/memos.test.ts:625) [s048#2]
@@ -20,7 +19,7 @@ facts:
     - Conformance key check never looks inside optional properties (server/src/contracts/conformance-support.ts:33-48) [s046#0]
     In brackets: slice and number of the finding; claim, second reader's check and what must be kept are in ~/.local/state/plan/sweep/out/iris/read-<slice>.json (hunt-<name>.json for names). Read at 02c07b54, all confirmed; read the entry and re-check the line before acting, drop what no longer holds.
   what: |-
-    server/src/memo, server/src/adapters, server/src/http, server/src/notify, server/src/telemetry, server/src/contracts, server/src/media/images.ts, server/src/index.ts, server/src/compose.test.ts, server/src/call/call.test.ts and their tests; docs/TDD.md, docs/server-design.md; server/AGENTS.md:19.
+    server/src/memo, server/src/adapters, server/src/http, server/src/telemetry, server/src/contracts, server/src/media/images.ts, server/src/index.ts, server/src/compose.test.ts, server/src/call/call.test.ts and their tests; docs/TDD.md, docs/server-design.md; server/AGENTS.md:19.
   change: |-
     - Take each entry out with its tests.
     - Pin the search migration test to its own entry (slice 0 to 18).
@@ -30,6 +29,7 @@ facts:
     - The schema guard in schemas.test.ts cannot fail, and server/AGENTS.md:19 says it does: remove both statements [s049#0, s049#3].
   acceptance: |-
     - About 800 lines fewer in at most 40 files; contracts/ changes only through `make contracts`, with no change of a response.
+    - Tests, red before: the recording of an expired failed memo answers 404; an audio folder that cannot be read rejects; a picture attached while the sweep reads the documents stays; keyDifferences names a renamed key under an optional property. The search migration test turns red without the rebuild line of entry 19 (tried locally, not committed).
     - `make check-fast` and `make e2e` pass; seconds of the server tests before and after.
   decided: |-
     - The repair of a picture lost to a full disk goes with the backfill; it never happened. The sweep's. TDD says so in the same commit.
@@ -37,4 +37,5 @@ facts:
     - Shipped migrations are never edited; the column stays.
   not: |-
     - Splitting long test files.
+    - createNotifyLifecycle [s054#3]: sw-iris-drain puts the later stop of the pushes and its test there; both stay.
     - The optional route dependencies [s044#2]: about 90 lines for a change in every test app.
