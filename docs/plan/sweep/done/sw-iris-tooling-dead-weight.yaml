@@ -1,7 +1,9 @@
 title: "Drop 23 MB of finished review pictures, two one-off tools and script tests that repeat the e2e run"
 kind: chore
 prio: 0
-after: [sw-iris-backup-guard, sw-iris-ci-apple-build]
+after: [ sw-iris-backup-guard, sw-iris-ci-apple-build ]
+issue: 11293
+outcome: done
 facts:
   why: |-
     - Delete the one-off design review pictures under docs/design/fidelity (docs/design/fidelity/ (124 PNG + 9 md)) [demo-tooling#3]
