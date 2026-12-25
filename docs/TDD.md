@@ -1174,8 +1174,10 @@ run shows nothing and never blocks or fails a take.
   the device Iris set: a default somebody else chose mid-take is left alone. The
   original is also written down (`RecoveringRouteManager` wraps the route
   manager; `UserDefaults`, `{original, replaced, chosen}`) **before** every pick of a
-  take changes the default (`original` is kept from the first pick, `replaced` is the default this pick replaces, `chosen` the device it sets), and
-  cleared when the restore has run. A kill
+  take changes the default (`original` is kept from the first pick, `replaced` is the default this pick replaces, `chosen` the device it sets; a
+  record an earlier run left gives its `original` to a new pick only while the default is its `chosen` or `replaced`, else it is stale), and
+  cleared when the restore has run. A restore that only reaches the input from before the take, while the taken-over `original` is another one,
+  keeps the record with that input as `chosen`. A kill
   mid-take leaves the record; the next launch (`RecoveringRouteManager.recover`,
   run by `MacCaptureStack.production`) puts the original back under the same
   rules as the in-process restore (only while the default is `chosen` **or** `replaced`, because a kill can land on either side of the
