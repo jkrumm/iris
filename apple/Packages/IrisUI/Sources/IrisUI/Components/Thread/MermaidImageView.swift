@@ -43,7 +43,7 @@ public struct MermaidImageView: View {
     case .failed:
       placeholder {
         Button {
-          Task { await store?.load(ref) }
+          Task { await store?.retry(ref) }
         } label: {
           Label {
             Text("Diagram unavailable. Tap to retry.", bundle: #bundle, comment: "Shown when a diagram image failed")

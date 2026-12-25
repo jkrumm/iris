@@ -198,8 +198,10 @@ struct ReplyImageStoreTests {
       return
     }
     await store.load(ref(0))
+    #expect(loader.calls == 1, "a view's own load leaves the failure alone")
+    await store.retry(ref(0))
     guard case .loaded = store.phase(for: ref(0)) else {
-      Issue.record("the second load did not show the picture")
+      Issue.record("the retry did not show the picture")
       return
     }
     #expect(loader.calls == 2)

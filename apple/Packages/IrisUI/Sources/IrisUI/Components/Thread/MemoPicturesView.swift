@@ -149,7 +149,7 @@ private struct PictureCell: View {
       .accessibilityAddTraits(.isImage)
     case .failed:
       Button {
-        Task { await store?.load(ref) }
+        Task { await store?.retry(ref) }
       } label: {
         ZStack {
           Theme.Surface.elevated

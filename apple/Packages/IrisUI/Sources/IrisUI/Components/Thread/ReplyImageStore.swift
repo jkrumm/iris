@@ -40,7 +40,7 @@ public protocol ReplyAssetLoader: Sendable {
 }
 
 /// Decoded reply images for the thread screen: each file is loaded once, in flight at most once, and kept for the life
-/// of the store. A failure is remembered until ``load(_:)`` is asked again (tapping the placeholder does). At most
+/// of the store. A failure is remembered until ``retry(_:)`` is asked (tapping the placeholder does). At most
 /// ``maxConcurrentLoads`` files are fetched at once, so a long reply full of diagrams does not open a request each.
 @MainActor
 @Observable
@@ -76,11 +76,16 @@ public final class ReplyImageStore {
     failed.remove(ref)
   }
 
-  /// Loads `ref` unless it is loaded or already loading; a previous failure is tried again. A caller that is cancelled (its
+  /// Loads `ref` unless it is loaded, loading or failed: a failure stays until ``retry(_:)``. A caller that is cancelled (its
   /// view went away) cancels the load: one still waiting for a slot never fetches, and a caller that joined it and was not
   /// cancelled starts the load again.
-  public func load(_ ref: ReplyAssetRef) async {
+  /// Tries `ref` again after a failure (the tap on the placeholder); a view's own load does not.
+  public func retry(_ ref: ReplyAssetRef) async {
     failed.remove(ref)
+    await load(ref)
+  }
+
+  public func load(_ ref: ReplyAssetRef) async {
     while !Task.isCancelled, images[ref] == nil, !failed.contains(ref) {
       let task = inFlight[ref] ?? startLoad(ref)
       await withTaskCancellationHandler {
