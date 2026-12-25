@@ -1,6 +1,8 @@
 title: "A basalt-ui bump with no new token value starts no Mac runner"
 kind: chore
 prio: 30
+issue: 10717
+outcome: done
 facts:
   why: |-
     The generated theme holds basalt-ui's version in its header and in BasaltTokens.basaltVersion (apple/tools/gen-theme.ts:111, :130), so every bump changes a Swift file and runs check-apple, snapshots and two UI test shards. In the last 40 runs up to 2026-12-24, 10 pushes held such a bump: 964 of 4,290 hosted job minutes. A change to scripts/apple-slot alone also starts everything, although on a hosted runner the script only runs its command (two runs, 109 minutes). Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
