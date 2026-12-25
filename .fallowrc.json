@@ -17,7 +17,6 @@
     "scripts/version.ts", // scripts/testflight.sh, scripts/mac-release.sh
     "apple/tools/gen-theme.ts", // make theme
     "apple/tools/gen-app-icons.ts", // make icons
-    "docs/design/gallery.ts", // docs/design/README.md
     "docs/design/render.ts", // make mockups
     "docs/design/mockups/gen-tokens.ts", // make mockups
     "docs/design/mockups/*.{css,js}", // linked by the mockup HTML pages

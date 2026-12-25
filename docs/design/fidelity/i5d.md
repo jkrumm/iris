@@ -8,14 +8,14 @@ gap is listed under "Missing from the scale".
 The Live Activity, the Dynamic Island and the notification content extension cannot be rendered by the simulator (device checklist
 rows); their before/after is the IrisUI snapshot (`LiveActivitySnapshotTests`, the island drawn by `IslandMock`) plus the mockup.
 
-## Evidence (iPhone 17 / iOS 27.0, 2x downscaled, in `docs/design/fidelity/i5d/`)
+## Evidence (iPhone 17 / iOS 27.0, 2x downscaled, in the deleted `i5d` screenshots)
 
 | What | Before | After |
 |-|-|-|
-| Take screen, dark | `take-dark-before.png` | `take-dark-after.png` |
-| Take screen, light | `take-light-before.png` | `take-light-after.png` |
-| Compact banner, light | `banner-light-before.png` | `banner-light-after.png` |
-| Lock Screen card, recording, dark (snapshot) | `lock-recording-dark-before.png` | `lock-recording-dark-after.png` |
+| Take screen, dark |  |  |
+| Take screen, light |  |  |
+| Compact banner, light |  |  |
+| Lock Screen card, recording, dark (snapshot) |  |  |
 
 The banner now sits at `barInset` (14) on both sides while History's search bar still sits at 16 on this base: they align once
 History adopts `barInset` (w18-i5a).

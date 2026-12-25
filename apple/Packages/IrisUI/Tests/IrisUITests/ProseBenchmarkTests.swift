@@ -6,7 +6,7 @@
 
   @testable import IrisUI
 
-  /// Replaces the competitors' harness (`docs/research/2026-11-10-prose-renderer-bench`, `BenchMV`) for the renderer we kept:
+  /// Replaces the competitors' harness (the bench package in git history up to 4c270965, `BenchMV`) for the renderer we kept:
   /// the fixture reply as 20-character growing snapshots, each pushed into an `NSHostingView` 390 pt wide with the app's 16 pt
   /// callout, laid out, measured (`fittingSize`) and followed by one run-loop turn. Three variants:
   ///

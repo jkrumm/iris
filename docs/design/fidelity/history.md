@@ -6,10 +6,10 @@ the mockup is 402 pt wide, the iPhone 15 393 pt. The scale is `Theme.Spacing` (`
 
 | | Before (iPhone 15, 26.5) | After (iPhone 15, 26.5) | Mockup |
 |-|-|-|-|
-| Light | ![before light](history/before-i15-light.png) | ![after light](history/after-i15-light.png) | ![mockup light](history/mockup-light.png) |
-| Dark | ![before dark](history/before-i15-dark.png) | ![after dark](history/after-i15-dark.png) | ![mockup dark](history/mockup-dark.png) |
+| Light |  |  |  |
+| Dark |  |  |  |
 
-iPhone 17 / 27.0 after: [light](history/after-i17-light.png), [dark](history/after-i17-dark.png). Same rhythm as 26.5.
+iPhone 17 / 27.0 after: , . Same rhythm as 26.5.
 
 ## Deltas
 

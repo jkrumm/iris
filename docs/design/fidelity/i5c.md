@@ -55,6 +55,6 @@ opens every exchange after the first, a quote is an accent rule on a quiet panel
 
 ## Screenshots
 
-`docs/design/fidelity/i5c/`, 2x, fake stack (`-IrisFakeCapture`), the "Chats" thread of the sample data: `before-*` the batch
+the deleted `i5c` screenshots, 2x, fake stack (`-IrisFakeCapture`), the "Chats" thread of the sample data: `before-*` the batch
 branch at its start, `after-*` this branch; `ios26` is iPhone 15 / iOS 26.5, `ios27` is iPhone 17 / iOS 27.0. The thread crops show
 the same spots of the same conversation (the list rhythm, the code block, the question card, the reply bar).

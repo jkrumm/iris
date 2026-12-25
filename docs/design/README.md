@@ -46,9 +46,7 @@ named `r2-*`; the round-1 PNGs of surfaces that changed were kept as the before 
 The Lock Screen pages did not change and keep their round-1 names. `mock.css` gained `.soft` (glass with almost no drop shadow)
 and the markdown block `.mdx`; `mock.js` gained the icons and the shared four-tab dock (`<div class="dock" data-dock="...">`).
 
-`make mockups` renders everything. The review gallery is a separate step:
-`bun docs/design/gallery.ts` writes `renders/iris-mockups.html` (images linked from a sibling `iris-mockups/` directory;
-the header comment has the rsync line). Presigned image links go only into the untracked `links.local.md`.
+`make mockups` renders everything. Presigned image links go only into the untracked `links.local.md`.
 
 ### Surfaces and renders
 

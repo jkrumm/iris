@@ -29,7 +29,7 @@ B and C: 570 publishes out of 793 arrivals, snapshots 50 ms apart (about 100 tok
 
 What the rows are, and are not:
 
-- The competitors ran in a separate package (`docs/research/2026-11-10-prose-renderer-bench/`, three median passes) under a machine load of about 30. Textual ran in `apple/Packages/IrisUI` (`ProseBenchmarkTests`, one pass) under load 6 to 10. Absolute values are noisy; only the 8x gap to MarkdownView is far outside it.
+- The competitors ran in a separate package (a separate package, in git history up to 4c270965; three median passes) under a machine load of about 30. Textual ran in `apple/Packages/IrisUI` (`ProseBenchmarkTests`, one pass) under load 6 to 10. Absolute values are noisy; only the 8x gap to MarkdownView is far outside it.
 - MarkdownView lays out synchronously in CoreText. SwiftStreamingMarkdown awaits an async parse, and its code highlighting settles in later tasks, not measured. No window was on screen for any row, so drawing is not in the numbers.
 - C's gain is the median (11 ms against 26 ms): committed chunks keep their strings, so Textual does not parse them again. The tail (p95 and up) is unchanged because one chunk can be large (a nested list is never cut) and the layout pass of the whole stack dominates.
 
