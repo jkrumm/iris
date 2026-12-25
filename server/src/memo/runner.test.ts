@@ -59,7 +59,9 @@ describe("drive", () => {
 
     expect(spans.find((s) => s.name === "memo")?.status.code).toBe(SpanStatusCode.ERROR);
     const failed = logs.filter((l) => l.body === "step.failed");
-    expect(failed.map((l) => [l.attributes["memo_id"], l.attributes["step"]])).toEqual([[id, "act"]]);
+    expect(failed.map((l) => [l.attributes["memo_id"], l.attributes["step"]])).toEqual([
+      [id, "act"],
+    ]);
   });
 
   it("leaves the root span Ok when an optional step is skipped", async () => {

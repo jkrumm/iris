@@ -73,9 +73,7 @@ describe("agw client", () => {
   });
 
   it("reads the code from a long error body and keeps the 502 INVALID_OUTPUT final", async () => {
-    const { call } = setup(() =>
-      json({ message: "x".repeat(2_000), code: "INVALID_OUTPUT" }, 502),
-    );
+    const { call } = setup(() => json({ message: "x".repeat(2_000), code: "INVALID_OUTPUT" }, 502));
     const err = await call().catch((e: unknown) => e);
     expect(err).not.toBeInstanceOf(TransientError);
     expect((err as Error).message).toContain("502 INVALID_OUTPUT");

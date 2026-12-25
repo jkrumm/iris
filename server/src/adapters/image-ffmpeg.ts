@@ -70,82 +70,82 @@ export function createFfmpegImageNormalizer({ hangGuardMs = HANG_GUARD_MS } = {}
   };
   return {
     async normalize(bytes) {
-    const dir = await mkdtemp(join(tmpdir(), "iris-image-"));
-    try {
-      const input = join(dir, "input");
-      await writeFile(input, bytes);
-      const probe = await guarded([
-        "ffprobe",
-        "-v",
-        "error",
-        "-select_streams",
-        "v:0",
-        "-show_entries",
-        "stream=width,height,pix_fmt",
-        "-of",
-        "json",
-        input,
-      ]);
-      if (probe.code !== 0) throw unreadable();
-      const stream = (JSON.parse(probe.stdout) as { streams?: Record<string, unknown>[] })
-        .streams?.[0];
-      const { width, height, pix_fmt: pixFmt } = stream ?? {};
-      if (typeof width !== "number" || typeof height !== "number" || width < 1 || height < 1) {
-        throw unreadable();
-      }
-      if (width * height > MAX_PIXELS) {
-        throw new MemoError(
-          "bad_request",
-          `the image is ${width}x${height}: send one of at most ${MAX_PIXELS / 1_000_000} megapixels`,
-        );
-      }
-      const alpha = typeof pixFmt === "string" && HAS_ALPHA.test(pixFmt);
-      const type: ImageType = alpha ? "image/png" : "image/jpeg";
-      const attempts = alpha ? PNG_ATTEMPTS : JPEG_ATTEMPTS;
-
-      let last: NormalizedImage | undefined;
-      for (const [n, { side, quality }] of attempts.entries()) {
-        const output = join(dir, `output-${n}.${alpha ? "png" : "jpg"}`);
-        const encode = await guarded([
-          "ffmpeg",
+      const dir = await mkdtemp(join(tmpdir(), "iris-image-"));
+      try {
+        const input = join(dir, "input");
+        await writeFile(input, bytes);
+        const probe = await guarded([
+          "ffprobe",
           "-v",
           "error",
-          "-y",
-          "-i",
+          "-select_streams",
+          "v:0",
+          "-show_entries",
+          "stream=width,height,pix_fmt",
+          "-of",
+          "json",
           input,
-          "-frames:v",
-          "1",
-          // Each side at most `side`, the aspect ratio kept, a smaller picture left alone.
-          "-vf",
-          `scale='min(${side},iw)':'min(${side},ih)':force_original_aspect_ratio=decrease`,
-          // No tags (EXIF, GPS, camera), no chapters; ffmpeg applies the orientation before they go.
-          "-map_metadata",
-          "-1",
-          "-map_chapters",
-          "-1",
-          "-fflags",
-          "+bitexact",
-          "-flags:v",
-          "+bitexact",
-          ...(alpha
-            ? ["-c:v", "png", "-compression_level", "9"]
-            : ["-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", String(quality)]),
-          "-update",
-          "1",
-          output,
         ]);
-        if (encode.code !== 0) throw unreadable();
-        const encoded = new Uint8Array(await readFile(output));
-        const size = imageSize(encoded, type);
-        if (!size) throw unreadable();
-        last = { type, bytes: encoded, ...size };
-        if (encoded.byteLength <= TARGET_BYTES) break;
+        if (probe.code !== 0) throw unreadable();
+        const stream = (JSON.parse(probe.stdout) as { streams?: Record<string, unknown>[] })
+          .streams?.[0];
+        const { width, height, pix_fmt: pixFmt } = stream ?? {};
+        if (typeof width !== "number" || typeof height !== "number" || width < 1 || height < 1) {
+          throw unreadable();
+        }
+        if (width * height > MAX_PIXELS) {
+          throw new MemoError(
+            "bad_request",
+            `the image is ${width}x${height}: send one of at most ${MAX_PIXELS / 1_000_000} megapixels`,
+          );
+        }
+        const alpha = typeof pixFmt === "string" && HAS_ALPHA.test(pixFmt);
+        const type: ImageType = alpha ? "image/png" : "image/jpeg";
+        const attempts = alpha ? PNG_ATTEMPTS : JPEG_ATTEMPTS;
+
+        let last: NormalizedImage | undefined;
+        for (const [n, { side, quality }] of attempts.entries()) {
+          const output = join(dir, `output-${n}.${alpha ? "png" : "jpg"}`);
+          const encode = await guarded([
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            input,
+            "-frames:v",
+            "1",
+            // Each side at most `side`, the aspect ratio kept, a smaller picture left alone.
+            "-vf",
+            `scale='min(${side},iw)':'min(${side},ih)':force_original_aspect_ratio=decrease`,
+            // No tags (EXIF, GPS, camera), no chapters; ffmpeg applies the orientation before they go.
+            "-map_metadata",
+            "-1",
+            "-map_chapters",
+            "-1",
+            "-fflags",
+            "+bitexact",
+            "-flags:v",
+            "+bitexact",
+            ...(alpha
+              ? ["-c:v", "png", "-compression_level", "9"]
+              : ["-c:v", "mjpeg", "-pix_fmt", "yuvj420p", "-q:v", String(quality)]),
+            "-update",
+            "1",
+            output,
+          ]);
+          if (encode.code !== 0) throw unreadable();
+          const encoded = new Uint8Array(await readFile(output));
+          const size = imageSize(encoded, type);
+          if (!size) throw unreadable();
+          last = { type, bytes: encoded, ...size };
+          if (encoded.byteLength <= TARGET_BYTES) break;
+        }
+        if (!last) throw unreadable();
+        return last;
+      } finally {
+        await rm(dir, { recursive: true, force: true });
       }
-      if (!last) throw unreadable();
-      return last;
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
     },
   };
 }

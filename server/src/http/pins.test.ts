@@ -198,13 +198,13 @@ describe("PUT /v1/pins/:key", () => {
       await put(app, "agents", CARD);
       await put(app, "agents", { ...CARD, summary: "4 running" });
     });
-    expect(
-      spans.map((s) => [s.name, s.attributes["pin_key"], s.attributes["pin_result"]]),
-    ).toEqual([
-      ["PUT /v1/pins/:key", "agents", "created"],
-      ["PUT /v1/pins/:key", "agents", "same"],
-      ["PUT /v1/pins/:key", "agents", "replaced"],
-    ]);
+    expect(spans.map((s) => [s.name, s.attributes["pin_key"], s.attributes["pin_result"]])).toEqual(
+      [
+        ["PUT /v1/pins/:key", "agents", "created"],
+        ["PUT /v1/pins/:key", "agents", "same"],
+        ["PUT /v1/pins/:key", "agents", "replaced"],
+      ],
+    );
   });
 
   it("logs the key and the bytes, never the content", async () => {
