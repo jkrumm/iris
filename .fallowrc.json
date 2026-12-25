@@ -5,7 +5,7 @@
   // Scripts are listed by name, never as scripts/*.ts, so a new one nothing imports or lists is reported.
   // A listed script stays "used": remove its line when its caller goes.
   "entry": [
-    "scripts/*.test.ts", // `bun test scripts` (make check-server)
+    "scripts/*.test.ts", // `bun test ./scripts/` (make check-server)
     "scripts/call-smoke.ts", // make smoke-call
     "scripts/check-strings.ts", // make check-strings
     "scripts/e2e.ts", // make e2e
