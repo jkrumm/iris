@@ -34,10 +34,6 @@ Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pip
 - `src/pin/` is the generic Pin offering (a card any script keeps current under a key): it knows a title, a one-line summary and a show spec or document, never a sender; no sender-specific field or branch goes in. `PUT` takes `content` as any object (a union would report only its first branch) and `normalizePin` names the path of a fault; the exported contract keeps the strict `PutPinContract`. A put is told on its request span (`pin_key`, `pin_result`, `pin_bytes`), create and delete also in a log line; never a title, summary or content. Routes and rules: the `/pins` rows of `docs/http-api.md`.
 - Posts (`src/post/`): a post is a memo with `from` set; filter `from === null` for the owner's turns.
 
-## Uploaded images
-
-- `src/media/` holds uploaded images (`POST /v1/uploads`): the server inlines `iris-image:<id>` references as `data:` URLs when a document, ask or pin is read, so the web views keep their no-network rule. Reads inline, writes echo the references; an image is deleted by `Images.sweep` (run by the purger) once no document names it, so a new place that stores document text must be added to `media/referrers.ts` (a memo's pictures are one). Limits and rules: `docs/http-api.md` **Images in documents**.
-
 ## Topics
 
 - `src/topic/`: a conversation's topic is a memo column that the topic store writes on every memo of its thread; retention reads it. Rules: `docs/http-api.md` **Topics**.
