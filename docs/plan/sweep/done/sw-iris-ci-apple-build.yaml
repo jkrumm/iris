@@ -1,7 +1,9 @@
 title: "check-apple builds the iOS app no second time and runs no timing benchmark"
 kind: chore
 prio: 30
-after: [sw-iris-uitest-launch]
+after: [ sw-iris-uitest-launch ]
+issue: 11263
+outcome: done
 facts:
   why: |-
     check-apple builds scheme Iris for two architectures while the shards of the same run build it again: 3.8 of a 16.4 minute step (apple/Makefile.mk:75). The Prose benchmark takes about 2 minutes of each run, and nobody reads its numbers (ProseBenchmarkTests.swift:127-173). Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
