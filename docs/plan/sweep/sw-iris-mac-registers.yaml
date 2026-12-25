@@ -7,12 +7,14 @@ facts:
   why: |-
     The Mac registers only inside its presence report (apple/IrisMac/MacPresenceReporter.swift:128-137, :174). With "Keep the iPhone quiet" off, or notifications declined, it never does; the server then answers 403 to its answer (server/src/ask/service.ts:232), and the client drops it. A Mac that registered once is fine, so it hides on the present one. Read at 02c07b54 on a walk through the whole path, and the sweep's lead opened the lines; not tried on a device. Re-check each line before acting.
   what: |-
-    apple/IrisMac/MacPresenceReporter.swift, apple/IrisMac/MacCompositionRoot.swift, apple/Packages/IrisCore/Sources/IrisCore/Agents/AskAnswers.swift, tests MacPresenceReporterTests, AskCardModelTests, docs/mac-app.md.
+    apple/IrisMac/MacPresenceReporter.swift, apple/IrisMac/MacCompositionRoot.swift, a new client wrapper in apple/IrisMac, tests MacPresenceReporterTests, MacAgentsTests, docs/mac-app.md. AskAnswers.swift stays as it is.
   change: |-
     - Register when a connection starts, apart from presence.
-    - On a 403 for an answer register and send it once more, on the Mac's side only (its client or an injected call): AskAnswers.swift also serves the iPhone, which must never register as macos. A second 403 ends like a refusal today (card and notice say so).
+    - On a 403 for an answer register and send it once more, on the Mac's side only: AskAnswers.swift also serves the iPhone, which must never register as macos. Do it in a client that wraps the root's base client, in init (fake data too) and in connectionChanged: the Agents view and the banner answer over the base, the open conversation and the flush on ready over the stream tap on top of it.
+    - The server's 403 arrives as APIError.unexpectedStatus(403), since APIErrorCode does not know "forbidden"; take .server with status 403 the same way.
+    - When the registration fails, throw its error, so that a lost connection keeps the answer. A second 403 ends like a refusal today (card and notice say so).
   acceptance: |-
-    - Tests, red before: with presence off, starting a connection records a macos registerDevice (the fake accepts an answer without one, so 'accepted' alone passes today); a scripted 403 on answerAsk registers and the second send succeeds.
+    - Tests, red before: with presence off, starting a connection records a macos registerDevice (the fake accepts an answer without one, so 'accepted' alone passes today); a scripted .unexpectedStatus(403) on answerAsk registers and the second send succeeds, once over the banner and once over the flush on ready; with registerDevice failing on transport the answer stays in the store.
     - One targeted Apple run; a release fragment; `make check-fast` passes.
   decided: |-
     - An agent token still cannot answer a question: the server's rule stays as it is.

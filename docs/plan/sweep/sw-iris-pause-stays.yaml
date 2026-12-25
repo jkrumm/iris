@@ -8,9 +8,10 @@ facts:
   what: |-
     apple/Packages/IrisCapture/Sources/IrisCapture/CaptureSession.swift and a test beside BackgroundResumeTests.swift.
   change: |-
-    Remember that the user paused; an ended interruption then leaves the take paused. A take the interruption itself paused still resumes.
+    Remember that the user paused; an ended interruption then leaves the take paused. A take the interruption itself paused still resumes. The mark ends with that pause: the user's resume clears it, and so does the end of the take (pause, then stop, is a normal end), or the next take would stay paused after its first call.
   acceptance: |-
     - New test, red before: pause, interruption began, ended with shouldResume, expect paused; the same with a refused activation and the app becoming active.
+    - New test, green before, it guards the mark: a first take is paused and stopped; a second take on the same session is interrupted, ended with shouldResume, expect recording.
     - BackgroundResumeTests and RecorderLockLossTests stay green (one targeted package run).
     - A release fragment.
     - `make check-fast` passes.

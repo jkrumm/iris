@@ -6,7 +6,7 @@ facts:
   why: |-
     - Text typed while a memo is sending is erased: sendTyped sets the field to "" (apple/IrisMac/MacCompositionRoot.swift:758-770).
     - Copy on a list row is cancelled when the pointer leaves before the fetch ends (MacMemoActions.swift:228-236).
-    - After a crash with the original microphone detached, the next take's pick overwrites the record of the real default (InputRecovery.swift:100-126).
+    - After a crash with the original microphone detached, the end of the next take that picks one clears the record of the real default (InputRecovery.swift:108; the pick itself keeps the original, :116).
     - A clip that cannot be played stays in the playing state (MacAudioPlayer.swift:155-172).
     - "Could not be discarded" stays until a later discard works (MacOutboxModel.swift:80).
     - Banners of asks closed while the app was off stay (MacAskNotifier.swift:105-127).
@@ -17,13 +17,14 @@ facts:
   change: |-
     - Remove only the sent prefix of the field.
     - Run fetch and copy in a task the root owns.
-    - Keep the original's record when the restore put back another input.
+    - A pick takes over the original of an earlier run's record only while the default is that record's chosen or replaced side; else that record is stale and the pick starts its own. When the restore puts back the input from before the take and it is not the original taken over, save {original, chosen: the restored input} instead of clearing, because recover() drops a record when neither of its sides is the default. In every other case clear as today.
     - Observe the item's status, then stop and show the failure.
-    - Clear the notice when the item is gone.
+    - Clear the notice when a list from an available queue no longer holds the item. An unavailable queue reads as an empty list, and discard() refreshes right after it failed.
     - On the first list, withdraw ask banners whose ask is not open.
     - The login switch treats .requiresApproval as on, so turning it off unregisters, as ntfy-mac's SMAppServiceLoginItem.swift does.
   acceptance: |-
-    - One MacTests case for each of the first six, red before; one targeted Apple run; a release fragment.
+    - One MacTests case for each of the first six, red before; the microphone case makes two picks in the take, then a launch with the original attached restores it. Two guards beside them: a default the user chose after the crash is left alone by the next launch, and a discard that failed on an unavailable queue still shows its notice.
+    - One targeted Apple run; a release fragment.
     - `make check-fast` passes.
   decided: |-
     - The first list still announces nothing, and ask-notice and memo banners stay: the sweep's.
