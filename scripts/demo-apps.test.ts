@@ -210,9 +210,10 @@ describe("the parts of the matrix jobs", () => {
 
 describe("what the demo server holds for the apps", () => {
   let demo: DemoServer;
+  // Longer than the server's own health deadline (20 s): a cold start on a busy runner passes bun's 5 s hook default.
   beforeAll(async () => {
     demo = await startDemoServer();
-  });
+  }, 30_000);
   afterAll(async () => {
     await demo.stop();
   });
