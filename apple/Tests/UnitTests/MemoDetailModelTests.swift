@@ -166,6 +166,10 @@ struct MemoDetailModelTests {
     await summarized.load()
     #expect(summarized.retrySteps.isEmpty)
 
+    let cut = await model(MemoFactory.memo("c", state: .notified), steps: [MemoFactory.step(.summarize, at: 0, for: 1)])
+    await cut.load()
+    #expect(cut.retrySteps == [.summarize], "the step ended but its summary never landed: the server takes that retry")
+
     let bare = await model(MemoFactory.memo("b", state: .notified), steps: [MemoFactory.step(.act, at: 0, for: 1)])
     await bare.load()
     #expect(bare.retrySteps.isEmpty)

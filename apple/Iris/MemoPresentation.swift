@@ -251,11 +251,11 @@ nonisolated enum PipelineSteps {
     return pipeline[...last].filter { $0 != .ingest && !(memo.isTyped && $0 == .transcribe) }
   }
 
-  /// As ``retryable(for:)-(Memo)``, and for a finished memo whose optional summarize step failed that step alone: the server refuses
-  /// any other retry on it.
+  /// As ``retryable(for:)-(Memo)``, and for a finished memo whose optional summarize step failed, or ended without its summary
+  /// landing (a restart cut it), that step alone: the server refuses any other retry on it.
   static func retryable(for detail: MemoDetail) -> [MemoStep] {
     if detail.memo.isSkippedOptionalStep(.summarize),
-      detail.steps.contains(where: { $0.step == .summarize && $0.status == .failed })
+      detail.steps.contains(where: { $0.step == .summarize && $0.status != .running })
     {
       return [.summarize]
     }
