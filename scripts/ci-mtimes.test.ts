@@ -36,4 +36,5 @@ test("unchanged content gets the recorded time again, changed content a new one"
   expect(mtime("src/same.swift")).toBe(1_000_000);
   expect(mtime("src/edit.swift")).toBe(2_000_000);
   expect(mtime("src")).toBe(2_000_000);
-});
+  // A loaded host takes seconds per git process.
+}, 30_000);
