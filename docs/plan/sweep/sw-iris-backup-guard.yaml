@@ -10,10 +10,11 @@ facts:
   change: |-
     - Before the prune and the mirror, list the share and count the memos of its newest dump (copied to a temp dir). A destination that does not exist yet is empty; any other listing failure ends the run red.
     - Trip when the new dump has less than half those memos, that share dump cannot be read, or the local directory, counted before the prune, holds fewer dumps than min(dumps on the share, 14).
-    - Tripped: write and delete nothing on the share (a copy would make the small dump the newest there, or overwrite a good one of the same day), prune nothing, exit red with the reason and the restore step.
+    - Tripped: write and delete nothing on the share (a copy would make the small dump the newest there, or overwrite a good one of the same day), prune nothing, exit red with the reason and the restore step. Check the `.partial` before it takes its dated name and never name it when tripped: dumps of an empty database left in `~/.iris/backups` are newer than the good ones, so after a restore the rotation deletes the good ones, here and on the share. A share that cannot be listed is no trip: name the dump as today, then end red.
+    - The restore step (in the reason and the docs) moves `~/.iris/backups` aside before the share's dumps are copied back.
     - `IRIS_BACKUP_ACCEPT=1` mirrors once anyway, for a wanted mass delete; the reason and the docs name it.
   acceptance: |-
-    - Tests: an empty database against a share with 14 dumps leaves the share unchanged and fails, and does so again on a second run; with database and dumps restored the run is green; a normal night still keeps 14 (its "old" fixtures become real dumps).
+    - Tests: an empty database against a share with 14 dumps leaves the share unchanged and fails, and does so again on a second run; after tripped runs on two different days, then database and dumps restored, the run is green and the share holds no empty dump; a normal night still keeps 14 (its "old" fixtures become real dumps).
     - The script exits 1 when tripped, which jobrun records. Never run it or `make backup` to show that: its local directory is the real one under HOME.
     - `make check-fast` passes.
   decided: |-
