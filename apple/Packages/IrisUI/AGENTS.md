@@ -5,7 +5,7 @@ Design is `docs/TDD.md` §4 (Screens, Thread view, Prose renderer, Artifacts in 
 ## Theme
 
 - No spacing literals in views. Every padding, stack or grid spacing and inset is a step or role of `Theme.Spacing` (`Theme/Spacing.swift`: `hair…xl`, `screenMargin`, `sectionTop`, `rowVertical`, `chipGap`, `barInset`, `menu*`, `mac*`), derived from `docs/design/mockups/*.css`. A value the scale lacks is added there with the mockup it comes from, never typed in a view. Control sizes (a 44 pt button, a 3 pt dash) are not spacing.
-- `BasaltTokens.generated.swift` comes from the pinned basalt-ui tokens: `make theme` regenerates it and `make check-apple` fails on drift. Never edit it.
+- `BasaltTokens.generated.swift` comes from the pinned basalt-ui tokens: `make theme` regenerates it and `make check` (`check-theme`, also CI's check.yml) fails on drift. Never edit it.
 - `Theme/CodeColors.swift` is hand-written (JetBrains Light and Dark colors), because basalt-ui has no syntax tokens. Textual tokenizes after the first frame, so snapshots show no token colors.
 - Textual is pinned `exact: 0.5.0` in `IrisUI` only; no other package imports it.
 - No screen draws a title block: the tab bar says where you are and content starts under the status-bar scrim.

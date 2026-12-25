@@ -33,21 +33,20 @@ junit = $${FACTORY_JUNIT_DIR:+--reporter=junit "--reporter-outfile=$$FACTORY_JUN
 CHECK_APPLE := $(if $(shell command -v xcodebuild 2>/dev/null),check-apple)
 
 .PHONY: check
-check: check-server check-contracts check-strings check-web guard check-fragment $(CHECK_APPLE) ## Everything CI runs except e2e (check-apple joins where Xcode exists)
+check: check-server check-contracts check-strings check-web guard check-fragment check-theme $(CHECK_APPLE) ## Everything CI runs except e2e (check-apple joins where Xcode exists)
 
 # The lead's tier (project.yaml `checks.fast`): everything `check` runs except the simulator-free-but-heavy Apple parts, which CI proves on the exact head
 # (apple.yml: check-apple, snapshots, uitest on hosted xcode-27; `make merge-guard` demands its green run when the branch touches its paths).
-# Web: the Playwright e2e is CI's `web` job (WEB_E2E=0). Apple: theme drift and swift format lint where swift exists; the swift test of the packages is CI's (apple.yml check-apple, minutes in the Apple slot per lead run), `make test-packages` is the one targeted local run.
+# Web: the Playwright e2e is CI's `web` job (WEB_E2E=0). Theme drift runs everywhere (check-theme, bun only); Apple: swift format lint where swift exists; the swift test of the packages is CI's (apple.yml check-apple, minutes in the Apple slot per lead run), `make test-packages` is the one targeted local run.
 CHECK_FAST_APPLE := $(if $(shell command -v swift 2>/dev/null),check-fast-apple)
 
 .PHONY: check-fast
-check-fast: check-server check-contracts check-strings guard check-fragment ## Lead tier: server, contracts, strings, web (no e2e), guard, release-note fragment, Apple theme drift + lint; CI runs the full gate
+check-fast: check-server check-contracts check-strings guard check-fragment check-theme ## Lead tier: server, contracts, strings, web (no e2e), guard, release-note fragment, theme drift, Apple lint; CI runs the full gate
 	$(MAKE) --no-print-directory check-web WEB_E2E=0
 	$(if $(CHECK_FAST_APPLE),$(MAKE) --no-print-directory $(CHECK_FAST_APPLE))
 
 .PHONY: check-fast-apple
 check-fast-apple:
-	cd $(APPLE_DIR)/tools && bun install --frozen-lockfile && bun gen-theme.ts --check
 	$(MAKE) --no-print-directory lint-apple
 	@echo "  swift test of the packages is CI's (make test-packages for one targeted local run)"
 

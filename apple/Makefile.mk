@@ -43,6 +43,10 @@ generate: ## xcodegen: apple/project.yml -> apple/Iris.xcodeproj (gitignored)
 theme: ## Regenerate IrisUI/Theme from the pinned basalt-ui tokens
 	cd $(APPLE_DIR)/tools && bun install --frozen-lockfile && bun gen-theme.ts
 
+.PHONY: check-theme
+check-theme: ## Theme drift: BasaltTokens.generated.swift equals basalt-ui's tokens (bun only; in make check, so check.yml runs it on Linux)
+	cd $(APPLE_DIR)/tools && bun install --frozen-lockfile && bun gen-theme.ts --check
+
 .PHONY: icons
 icons: ## Render the iOS and Mac app icons from apple/branding/logo.svg
 	cd $(APPLE_DIR)/tools && bun install --frozen-lockfile && bun gen-app-icons.ts
@@ -76,12 +80,11 @@ _build-apple:
 	$(XCB) -scheme IrisMac -destination 'platform=macOS' build
 
 .PHONY: check-apple
-check-apple: ## Theme drift, string catalogs, swift format lint, swift test per package, build of all schemes, IrisMacTests
+check-apple: ## String catalogs, swift format lint, swift test per package, build of all schemes, IrisMacTests
 	@$(APPLE_SIM) $(MAKE) --no-print-directory _check-apple
 
 .PHONY: _check-apple
 _check-apple:
-	cd $(APPLE_DIR)/tools && bun install --frozen-lockfile && bun gen-theme.ts --check
 	$(MAKE) check-strings
 	$(MAKE) lint-apple
 	$(MAKE) test-packages
