@@ -1,7 +1,9 @@
 title: "Deploy rollback, release resume and the guards judge the right commit"
 kind: bug
 prio: 10
-after: [sw-iris-deploy-restarts]
+after: [ sw-iris-deploy-restarts ]
+issue: 11237
+outcome: done
 facts:
   why: |-
     - Deploy rollback can roll back to the broken sha itself (scripts/mini-deploy.sh:181-182) [s038#4]
