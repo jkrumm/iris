@@ -1,0 +1,21 @@
+title: "The review pictures of a pending reply and the demo page show the state they name"
+kind: bug
+prio: 35
+paths:
+  - apple/Tests/UITests/ReplyFlowReviewUITests.swift
+  - apple/Tests/UITests/AgentsDemoUITests.swift
+facts:
+  why: |-
+    34af0631d (row sw-iris-uitest-launch) waits 1 s before each review picture. The pending bubble of a typed reply lasts about 0.45 s in the fake, so its picture is missing, or shows a later state under the name 3-text-pending; the script ends green with 12 of 14 files. The demo class takes its pictures right after the now immediate first look, without a pause, so topics-chips, topic-open and empty can fall into an animation.
+  what: |-
+    apple/Tests/UITests/ReplyFlowReviewUITests.swift:59, 92 and 166, apple/Iris/FakeCaptureSupport.swift:126 (for reading), apple/Tests/UITests/AgentsDemoUITests.swift, shot().
+  change: |-
+    1. textReply opens its thread with a step of 20,000 ms, so that pending lasts 3 s; its waits for the answer and the finished turn rise to 60 s. A pending state that never comes fails the test, for text and voice.
+    2. AgentsDemoUITests.shot() waits 1 s before the picture, as the reply-flow class does.
+  acceptance: |-
+    - One run of "scripts/apple-slot --sim scripts/reply-flow-shots.sh" exports 14 files; the lead opened both 3-text-pending pictures and says what they show.
+    - The changed classes build and make check passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    Any other class, the app and the fake's timing for other tests.
