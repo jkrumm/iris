@@ -562,6 +562,8 @@ final class MacCompositionRoot {
     for await _ in ready {
       guard !Task.isCancelled else { return }
       reconnects += 1
+      // Items that waited out a backoff go now: the server being back is the moment they can succeed.
+      Task { [textOutbox] in await textOutbox.resume() }
       // An answer kept while the server was away goes out on every connect, whether or not its conversation is open.
       Task { [api, askAnswers] in _ = await AskAnswerDelivery.flush(api: api, store: askAnswers) }
       let generation = notifier.generation

@@ -48,6 +48,31 @@ struct OutboxStateMachineTests {
     #expect(actual2 == [.upload(segment(memo(1), 2))])
   }
 
+  private func item(_ memoID: MemoID, queuedAt: Date) -> OutboxItem {
+    OutboxItem(memoID: memoID, kind: .voice, mode: "hermes", startedAt: queuedAt, queuedAt: queuedAt, title: "")
+  }
+
+  @Test func completionsDueTogetherGoOutOldestFirst() {
+    var machine = makeMachine()
+    // memo(2) was queued first; memo(1) sorts first by id, so only the queue time puts memo(2) ahead.
+    _ = machine.enqueueItem(item(memo(2), queuedAt: t0))
+    _ = machine.enqueueItem(item(memo(1), queuedAt: t0.addingTimeInterval(1)))
+    _ = machine.enqueue(segment(memo(2), 0))
+    _ = machine.enqueue(segment(memo(1), 0))
+    machine.finishMemo(memo(2), segmentCount: 1)
+    machine.finishMemo(memo(1), segmentCount: 1)
+
+    _ = machine.dispatch(now: t0, inFlight: 0)  // both creates
+    machine.createSucceeded(memo(2))
+    machine.createSucceeded(memo(1))
+    _ = machine.dispatch(now: t0, inFlight: 0)  // both segments
+    machine.uploadSucceeded(SegmentKey(memoID: memo(2), index: 0))
+    machine.uploadSucceeded(SegmentKey(memoID: memo(1), index: 0))
+
+    let actual = machine.dispatch(now: t0, inFlight: 0)
+    #expect(actual == [.complete(memo(2), segmentCount: 1), .complete(memo(1), segmentCount: 1)])
+  }
+
   @Test func failureSchedulesARetryAndDispatchWaitsForIt() {
     var machine = makeMachine()
     machine.enqueue(segment(memo(1), 0))

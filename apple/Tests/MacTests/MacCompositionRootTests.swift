@@ -1,4 +1,5 @@
 import Foundation
+import IrisCapture
 import IrisCore
 import Synchronization
 import Testing
@@ -162,6 +163,26 @@ struct MacCompositionRootTests {
     fake.emit(.ready)
     try? await Task.sleep(for: .milliseconds(300))
     #expect(await poster.posted.count == 1)
+  }
+
+  @Test("a create that waits out its backoff goes out when the stream says ready, not when its timer ends")
+  func backedOffCreateGoesOutOnReady() async throws {
+    let root = fakeRoot()
+    let fake = try #require(root.fakeAPI)
+    root.begin()
+    #expect(await eventually { !root.history.memos.isEmpty })
+    await fake.enqueueFailure(.transport(.notConnectedToInternet), for: .createTextMemo)
+    let typed = TextSubmission(
+      id: MemoID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9)), mode: .hermes, text: "later", threadId: nil,
+      startedAt: Date())
+    #expect(await root.textOutbox.submitText(typed) == .queued)
+    let backedOff = {
+      await root.textOutbox.queuedItems().contains { if case .failed = $0.state { true } else { false } }
+    }
+    #expect(await backedOff())
+
+    fake.emit(.ready)
+    #expect(await eventually { !(await backedOff()) })
   }
 
   @Test("with the window closed, a ready after the first is one list request: the catch-up reads the list's page")

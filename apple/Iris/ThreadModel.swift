@@ -303,8 +303,8 @@ final class ThreadModel {
     switch event {
     case .ready:
       live.reset()
-      rebuild()
-      await seedLive()
+      // The load seeds the live turn of every running memo, and shows a reply that landed while the stream was down.
+      await load()
       _ = await asks.handle(event)
     case .memoDelta(let delta):
       guard belongs(delta.id) else { return }

@@ -610,7 +610,12 @@ public struct OutboxStateMachine: Sendable {
       capacity -= 1
     }
 
-    for memo in memos.values.sorted(by: { $0.memoID.uuidString < $1.memoID.uuidString }) {
+    // Oldest queued first, as the items above; the id only breaks a tie.
+    let completable = memos.values.sorted {
+      (items[$0.memoID]?.queuedAt ?? .distantPast, $0.memoID.uuidString)
+        < (items[$1.memoID]?.queuedAt ?? .distantPast, $1.memoID.uuidString)
+    }
+    for memo in completable {
       guard capacity > 0 else { break }
       guard isCreated(memo.memoID), isDue(memo.completion, now: now), allSettled(memo), imagesUploaded(memo.memoID),
         Self.isSendable(boundTo: items[memo.memoID]?.serverKey, to: serverKey)

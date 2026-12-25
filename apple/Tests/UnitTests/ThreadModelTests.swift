@@ -405,6 +405,21 @@ struct ThreadModelTests {
     #expect(fetches >= 3)
   }
 
+  @Test("a reply that landed while the stream was down shows at ready, with no memo event")
+  func readyShowsReplyThatLandedWhileDown() async {
+    let thread = await openedOn([memo("a", age: 10, state: .routed)])
+    await thread.load()
+    guard case .pending = thread.turns.last?.content else {
+      Issue.record("expected the memo to be in progress")
+      return
+    }
+
+    await client.seed(detail([memo("a", age: 10, state: .acted, reply: "the answer")]))
+    await thread.apply(.ready)
+    #expect(thread.turns.map(\.id) == ["a.user", "a.reply"])
+    #expect(thread.turns[1].content == .assistant("the answer", mermaid: [:]))
+  }
+
   @Test("a reconnect in mid-turn shows the steps taken so far, from when act began, and the next event carries on")
   func reconnectKeepsSteps() async {
     var running = memo("a", age: 10, state: .transcribed)

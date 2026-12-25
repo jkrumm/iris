@@ -270,8 +270,10 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       takes: { [take] in TakeActivity(isOpen: take.isCapturing, started: take.takesStarted) })
     spokenReplies = reader
     // An answer kept while the server was away goes out on every connect, whether or not its conversation is open.
-    history.onStreamReady = { [api, askAnswers] in
+    history.onStreamReady = { [api, askAnswers, outbox] in
       Task { _ = await AskAnswerDelivery.flush(api: api, store: askAnswers) }
+      // Production only, as on foreground: a fake keeps its queue (a UI test reads a queued item).
+      if !fake { Task { await outbox.resume() } }
     }
     history.onMemoUpdated = { id in reader.memoUpdated(id: id) }
     history.onMemoDone = { id in

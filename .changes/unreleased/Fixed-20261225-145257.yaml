@@ -1,0 +1,3 @@
+kind: Fixed
+body: When the server is back, an open conversation shows the reply it missed, and queued items go out at once instead of after their backoff.
+time: 2026-12-25T14:52:57.513685+01:00
