@@ -1,0 +1,27 @@
+title: "A tripped backup guard names its way out, and a scrubbed label keeps the next word"
+kind: bug
+prio: 35
+paths:
+  - scripts/db-backup.ts
+  - scripts/db-backup.test.ts
+  - docs/release-and-ops.md
+  - server/src/memo/step-label.ts
+facts:
+  why: |-
+    1. The guard of 3457efac1 (row sw-iris-backup-guard) tells the reader only to restore. After a wanted mass delete, which the log shows on 10 December (169 memos to 67), that brings back an older database and loses the newer memos. IRIS_BACKUP_ACCEPT=1 stands in the docs alone, and until it is found each night writes no dump at all. When only the share's newest dump is unreadable, a restore does not end the trip either.
+    2. The test of a failed mirror now stops at the listing before it, with a text that matches both: the exit check of mirror() has no test.
+    3. 62e2a3370 (row sw-iris-speech-text) turned two rules round: "Authorization: Basic <value> then restart" loses "then".
+  what: |-
+    scripts/db-backup.ts:47-48, 105-107, 165-174 and 213-214, scripts/db-backup.test.ts:138-143, docs/release-and-ops.md:24, server/src/memo/step-label.ts:59 and 82.
+  change: |-
+    1. The trip's message ends: "If the smaller database is wanted, or only the share's newest dump is unreadable: IRIS_BACKUP_ACCEPT=1 make backup". The docs name the unreadable case too.
+    2. Pin that test to the listing's text. A second one with the same destination calls runOn(NOW, true), which skips the listing, and expects mirror()'s own error.
+    3. The Basic rule runs directly after the authorization rule and before the others, not after them all: the rule for long runs would break the credential up first.
+  acceptance: |-
+    - Red before: both trip tests expect the flag in the message; "Authorization: Basic dXNlcjpwYXNz then restart" becomes "[redacted] then restart".
+    - The new mirror test turns red when the exit check is left out for a moment. "Basic Ab.abcdefghijklmnopqrstuvwx12 now" stays wholly redacted.
+    - make check passes. No backup runs against the share.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    The guard's limits. Text of Hermes errors in logs: filed by the lead of sw-iris-failed-memo-seen.
