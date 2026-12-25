@@ -67,7 +67,22 @@ public final class AttachmentTray {
 
   /// Adds the pictures a picker answered, in order; the limit cuts the rest off with its notice.
   public func add(contentsOf datas: [Data]) async {
-    for data in datas { await add(data) }
+    await addPick(datas) { $0 }
+  }
+
+  /// One pick of several items, each loaded in turn (`nil`: it gave no data). A pick with any item that could not be read ends
+  /// with that notice, which the next item's add would otherwise clear.
+  public func addPick<Item>(_ items: [Item], load: @MainActor (Item) async -> Data?) async {
+    var unreadable = false
+    for item in items {
+      guard let data = await load(item) else {
+        unreadable = true
+        continue
+      }
+      await add(data)
+      if notice == .unreadable { unreadable = true }
+    }
+    if unreadable { notice = .unreadable }
   }
 
   public func remove(_ id: UUID) async {

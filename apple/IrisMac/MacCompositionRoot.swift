@@ -767,11 +767,13 @@ final class MacCompositionRoot {
 
   /// Sends what `model` holds as a memo of `mode`. A memo the server has, or the outbox keeps for later, clears the text; a refusal
   /// leaves it with the reason in ``ComposerModel/failure``. A new memo opens in the window; a reply stays in its conversation,
-  /// which shows it at once.
-  func sendTyped(_ model: ComposerModel, mode: MemoMode) async {
+  /// which shows it at once. True when the memo was taken, sent or queued.
+  @discardableResult
+  func sendTyped(_ model: ComposerModel, mode: MemoMode) async -> Bool {
     let revision = connectionRevision
     let sent = model.text
-    guard let outcome = await model.send(mode: mode), revision == connectionRevision else { return }
+    guard let outcome = await model.send(mode: mode) else { return false }
+    guard revision == connectionRevision else { return true }
     switch outcome {
     case .sent(let memo):
       clear(sent, from: model)
@@ -780,8 +782,31 @@ final class MacCompositionRoot {
       clear(sent, from: model)
       noteQueued(model)
     case .refused, .stalled:
-      return
+      return false
     }
+    return true
+  }
+
+  /// The conversation's question first. The field empties at once, so a second Return sends nothing; text the question did
+  /// not take comes back ahead of what was typed meanwhile, and text that is no answer goes out on its own.
+  func send(_ model: ComposerModel, through conversation: MacMemoDetailModel) async {
+    let text = model.text
+    model.text = ""
+    switch await conversation.answer(text) {
+    case .answered: return
+    case .rejected, .waiting, .unreached:
+      model.text = Self.joined(text, model.text)
+    case .notAnAnswer:
+      let typed = model.text
+      model.text = text
+      // A memo that was taken left only what was typed during the send, which is newer than the lookup's.
+      let taken = await sendTyped(model, mode: .hermes)
+      model.text = taken ? Self.joined(typed, model.text) : Self.joined(model.text, typed)
+    }
+  }
+
+  private static func joined(_ first: String, _ second: String) -> String {
+    [first, second].filter { !$0.isEmpty }.joined(separator: "\n")
   }
 
   /// Takes what was sent out of the field. What was typed behind it while the send was out stays; a text changed within the

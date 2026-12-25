@@ -158,22 +158,11 @@ private struct AttachmentSourcesModifier: ViewModifier {
       .onChange(of: photoItems) { _, items in
         guard !items.isEmpty else { return }
         photoItems = []
-        Task {
-          var unreadable = false
-          for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self) else {
-              unreadable = true
-              continue
-            }
-            await tray.add(data)
-          }
-          // After the pictures that did load: an add clears the notice of the one before.
-          if unreadable { await tray.add(Data()) }
-        }
+        Task { await tray.addPick(items) { try? await $0.loadTransferable(type: Data.self) } }
       }
       .fileImporter(isPresented: $showsFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
         guard case .success(let urls) = result else { return }
-        Task { for url in urls { await tray.add(contentsOf: url) } }
+        Task { await tray.addPick(urls) { await AttachmentTray.read($0) } }
       }
       #if canImport(UIKit)
         .fullScreenCover(isPresented: $showsCamera) {
@@ -222,7 +211,7 @@ extension AttachmentTray {
   }
 
   @concurrent
-  private static func read(_ url: URL) async -> Data? {
+  fileprivate static func read(_ url: URL) async -> Data? {
     let scoped = url.startAccessingSecurityScopedResource()
     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
     return try? Data(contentsOf: url)

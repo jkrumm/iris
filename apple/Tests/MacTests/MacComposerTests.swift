@@ -72,6 +72,56 @@ struct MacComposerTests {
     #expect(composer.text == " and the next thought")
   }
 
+  /// A conversation whose newest reply asks a question that takes no text and has to be read first.
+  private func askingConversation(_ fake: FakeAPIClient) async -> MacMemoDetailModel {
+    var ask = AskSamples.reply
+    ask.text = .off
+    await fake.seed(ask)
+    let memo = Memo(
+      id: "a", mode: .hermes, device: "iphone", startedAt: AskSamples.now, state: .notified,
+      replyAsk: ReplyAskRef(askId: ask.id), createdAt: AskSamples.now, updatedAt: AskSamples.now)
+    return MacMemoDetailModel(memoID: memo.id, memo: memo, client: fake, pasteboard: MacPasteboard())
+  }
+
+  @Test("text typed during the question's lookup and during the send keeps its order", .timeLimit(.minutes(1)))
+  func typedDuringBothWaits() async throws {
+    let root = await loadedRoot()
+    let fake = try #require(root.fakeAPI)
+    let conversation = await askingConversation(fake)
+    let composer = root.composer(for: SampleData.hermesThreadID)
+    composer.text = "Question"
+    let lookup = await fake.hold(.ask)
+    let send = await fake.hold(.createTextMemo)
+    let sending = Task { await root.send(composer, through: conversation) }
+    await lookup.waitUntilHeld()
+    composer.text = "A"
+    lookup.release()
+    await send.waitUntilHeld()
+    composer.text += "B"
+    send.release()
+    await sending.value
+    #expect(composer.text == "A\nB")
+  }
+
+  @Test("a refused memo stands before the text typed after it", .timeLimit(.minutes(1)))
+  func refusedAfterLookup() async throws {
+    let root = await loadedRoot()
+    let fake = try #require(root.fakeAPI)
+    let conversation = await askingConversation(fake)
+    await fake.enqueueFailure(
+      .server(status: 400, body: ErrorBody(error: .badRequest, message: "text is not acceptable")),
+      for: .createTextMemo)
+    let composer = root.composer(for: SampleData.hermesThreadID)
+    composer.text = "Question"
+    let lookup = await fake.hold(.ask)
+    let sending = Task { await root.send(composer, through: conversation) }
+    await lookup.waitUntilHeld()
+    composer.text = "A"
+    lookup.release()
+    await sending.value
+    #expect(composer.text == "Question\nA" && composer.failure != nil)
+  }
+
   @Test("Transcribe only sends the memo in mode transcribe")
   func transcribeOnly() async {
     let root = await loadedRoot()

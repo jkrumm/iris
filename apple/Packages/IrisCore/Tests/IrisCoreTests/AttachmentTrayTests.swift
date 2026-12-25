@@ -37,6 +37,13 @@ struct AttachmentTrayTests {
     #expect(tray.count == 1 && tray.notice == nil, "the next picture clears the notice")
   }
 
+  @Test("a batch with an unreadable item ends with the notice, whatever loaded after it")
+  func unreadableInBatch() async {
+    let tray = AttachmentTray()
+    await tray.add(contentsOf: [Data("text".utf8), png()])
+    #expect(tray.count == 1 && tray.notice == .unreadable)
+  }
+
   @Test("the send takes the pictures and a failed send puts them back in front of newer ones")
   func takeAndRestore() async {
     let tray = AttachmentTray()
