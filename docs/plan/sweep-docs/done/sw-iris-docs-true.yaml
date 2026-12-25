@@ -1,7 +1,7 @@
 title: "The docs agents act on match the code"
 kind: docs
 prio: 10
-seat: {role: lead, moveUp: true}
+seat: { role: lead, moveUp: true }
 paths:
   - "apple/AGENTS.md"
   - "apple/IrisMac/AGENTS.md"
@@ -25,6 +25,8 @@ paths:
   - "docs/spikes/S2-mic-switch.md"
   - "docs/spikes/S3-apns-live-activity.md"
   - "docs/spikes/device-checklist.md"
+issue: 10893
+outcome: done
 facts:
   why: |-
     Agents take these pages for the truth. 58 passages are wrong, repeated or needless; 3 of them make an agent act wrongly. docs/integrations.md:20 promises other projects that Iris applies a fallback, which it never does; apple/AGENTS.md:10-11 gives two commands that do not show the change; docs/spikes and four feedback pages read as work still to come.
