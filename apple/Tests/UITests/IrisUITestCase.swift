@@ -60,15 +60,10 @@ class IrisUITestCase: XCTestCase {
 
   /// Looks for `element` for up to `timeout`: `true` when it is there, `false` when a full wait ended without it (a confirmed
   /// absence), `nil` when every query timed out and nothing is known. A query that times out is asked again until the deadline, and past it (at most 90 s) while no query has answered.
-  /// It asks once before it waits: `waitForExistence` looks for the first time only after about a second, and most elements are there already.
+  /// Do not ask `element.exists` first to save about a second: with that the next tap came sooner, and in two runs XCUITest then waited
+  /// 60 s for "App animations complete", once past the test's 4 minutes (51757603074, 51763396119). The animation as cause is likely, not proven.
   @MainActor
   func presence(of element: XCUIElement, within timeout: TimeInterval) -> Bool? {
-    if QueryRetry.attempt({ element.exists }) == true { return true }
-    return polledPresence(of: element, within: timeout)
-  }
-
-  @MainActor
-  private func polledPresence(of element: XCUIElement, within timeout: TimeInterval) -> Bool? {
     let deadline = Date().addingTimeInterval(timeout)
     var confirmedAbsent = false
     repeat {
@@ -98,7 +93,7 @@ class IrisUITestCase: XCTestCase {
   /// `waitForAbsence` (it returns the moment the element is gone) does not catch.
   @MainActor
   func staysAbsent(_ element: XCUIElement, for duration: TimeInterval = 1) -> Bool {
-    polledPresence(of: element, within: duration) == false
+    presence(of: element, within: duration) == false
   }
 
   /// Waits until `element` satisfies the predicate `format` (`label == %@`, `value CONTAINS %@`): the wait for an attribute that
