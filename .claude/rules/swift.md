@@ -10,7 +10,8 @@ live in `apple/AGENTS.md` and `apple/Packages/IrisCapture/AGENTS.md`; this file 
 
 ## Language mode and concurrency
 
-- Swift 6 language mode, `SWIFT_STRICT_CONCURRENCY = complete`, `SWIFT_APPROACHABLE_CONCURRENCY = YES` in every target.
+- Swift 6 language mode and `SWIFT_STRICT_CONCURRENCY = complete` everywhere. `SWIFT_APPROACHABLE_CONCURRENCY = YES` is set in `apple/project.yml`, so it holds for the Xcode targets and not for the packages under `apple/Packages`, whose manifests set no `swiftSettings`.
+- So a plain `nonisolated async` function runs on its caller's actor in an app target and leaves it for the global executor in a package (no `NonisolatedNonsendingByDefault`, no `InferIsolatedConformances` there). Do not rely on staying on the actor inside a package.
 - App and extension targets: `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` (the spelling is verified against the 27.1
   `Swift.xcspec`; values are `nonisolated | MainActor`). Library packages stay `nonisolated` by default and mark UI types
   `@MainActor` explicitly; `IrisUI` may set `.defaultIsolation(MainActor.self)` in `Package.swift`.
