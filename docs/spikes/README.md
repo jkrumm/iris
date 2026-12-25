@@ -1,6 +1,7 @@
 # Spikes
 
-Three questions that only a real phone can answer; the fleet (Fleet backlog item 1) runs them with the owner. Each brief is self-contained.
+Three questions that only a real phone can answer. They ran with the owner on 2026-10-30 and 2026-11-06; the briefs are the record, the current results stand in `device-checklist.md` ("D1 on the first TestFlight build").
+Still open: a background take from Siri or Shortcuts (S1, D1-3), the built-in mic in the car (S2, row 5), [Play] from a suspended app (S3, D1-9).
 A finished spike appends **Findings** (what happened, with the device model, iOS version, date and evidence paths) to its file and amends
 `docs/TDD.md` §4 and §13 in the same commit. Nothing here is built on the assumption that a spike passes.
 

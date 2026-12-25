@@ -15,7 +15,7 @@ the phone (`devicectl list devices`, the connected physical iOS device) resolves
 - **The App Group is on for paid builds** (verified 2026-11-05, iPhone 15): `group.com.jkrumm.iris` is registered in the developer portal and enabled on
   `com.jkrumm.iris`, `.widgets` and `.notifications` (Push only on `com.jkrumm.iris`), so `make device` signs those three targets with
   `com.apple.security.application-groups` and `aps-environment` (app) and `codesign -d --entitlements -` shows the group on the `.app` and both `.appex`.
-  The App Group stays declared for later widgets (owner portal step, no widget code reads it now). A build failing with "Provisioning profile …
+  The App Group's defaults hold the server URL for the app and the notification extension (`KeychainDefaultsStorage`, behind the Keychain copy); no widget code reads it. A build failing with "Provisioning profile …
   doesn't match the entitlements file's value for the com.apple.security.application-groups entitlement" means the group is missing in the portal or on one
   of the App IDs (the ASC API key cannot create or attach it: owner step, portal > Identifiers > App Groups).
   `make testflight UPLOAD=0` with the tracked entitlements signs with Apple Distribution, `aps-environment` production and the group on the app and both extensions (verified 2026-11-05).
@@ -51,7 +51,7 @@ the phone (`devicectl list devices`, the connected physical iOS device) resolves
 
 - **Connecting the app** has no launch-argument route (no production backdoor): the owner types the server URL and the `iphone` device token once in
   Settings > Connection (Keychain item survives reinstalls over the same bundle id). The tailnet VPN must be on. The phone must be unlocked for `launch`.
-  Verified 2026-10-30: a typed memo from the phone reached `done`. Known app gap: Settings says "Connected" for any saved configuration, reachable or not.
+  Verified 2026-10-30: a typed memo from the phone reached `done`.
 
 - **Device observability (TDD §8):** every capture, route, interruption, outbox, intent and Live Activity event is `DeviceLog.shared.event(...)` (apple/Iris) or
   an `IrisCapture` `CaptureEvents` call: one `os.Logger` line in `com.jkrumm.iris` and one relayed record (`service.name=iris-ios`, trace id = the memo id

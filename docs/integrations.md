@@ -17,7 +17,7 @@ Every call sends `authorization: Bearer $IRIS_TOKEN`.
 
 ## Ask a question
 
-Post the question. The response is the ask; set `ASK_ID` to its `id` for the calls below. `DEADLINE` is a UTC time after now, for example `date -u -v+1H +%Y-%m-%dT%H:%M:%S.000Z` on macOS. A `fallback` option is applied if `fallback.at` passes unanswered, and `expiresAt` closes the ask.
+Post the question. The response is the ask; set `ASK_ID` to its `id` for the calls below. `DEADLINE` is a UTC time after now, for example `date -u -v+1H +%Y-%m-%dT%H:%M:%S.000Z` on macOS. At the earlier of `fallback.at` and `expiresAt` an unanswered ask closes as `lapsed`. Iris applies nothing: when you read `state: lapsed`, carry out your `fallback` option yourself.
 
 ```sh
 curl -fsS -X POST "$IRIS_URL/v1/asks" \

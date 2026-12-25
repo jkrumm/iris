@@ -1,6 +1,6 @@
 # Iris — Product Requirements
 
-Status: v1.2, 2026-11-04 (direction "Hermes decides" added; round-1 mockup feedback folded in 2026-10-27: `design/feedback-round-1.md`). Owner: Johannes Krumm (the only user). Companion:
+Status: v1.2, 2026-11-04 (direction "Hermes decides" added; round-1 mockup feedback folded in 2026-10-27). Owner: Johannes Krumm (the only user). Companion:
 [`TDD.md`](TDD.md) holds how it is built.
 
 ## TLDR
@@ -75,9 +75,9 @@ the action was.
 | U4 | A 40-minute brain dump while switching apps | The take survives app switches, the Lock Screen and a phone call (pause and resume); segments upload while I talk |
 | U5 | Continue a Hermes thread | Iris → thread → hold-to-talk → the reply appears in place, plus a notification if I left |
 | U6 | At the MacBook | Hotkey → floating panel → talk → native notification |
-| U8 | A question I want answered, nothing to file | Chat mode → talk → a rendered answer in a thread, spoken on demand. Nothing is created anywhere |
+| U8 | A question I want answered, nothing to file | Hermes → talk → a rendered answer in a thread, spoken on demand |
 | U9 | Can't talk (meeting, train) | Type the memo instead; it goes through the same routing |
-| U7 (later) | An agent needs me | A rich notification with the question → [Reply by voice] → the answer goes back to that agent |
+| U7 | An agent needs me | A rich notification with the question → tap an option, type or [Reply by voice] → the agent reads the answer from its ask |
 
 ## Requirements
 
@@ -94,43 +94,33 @@ the action was.
 - **R-CAP-5:** Audio is persisted in 10 s segments that upload while recording.
   A crash loses at most one segment, and an offline take uploads later on its
   own.
-- **R-CAP-6:** The mode is chosen at capture: Auto (default), Journal, Hermes,
-  Chat, or a specific tab. The tab choice is de-emphasized: usually the project is
-  named in speech.
+- **R-CAP-6:** The mode is chosen at capture: Hermes (default) or Transcribe
+  (text only, no agent).
 - **R-CAP-7:** A typed memo is the fallback when speaking isn't possible. It
   takes the same modes and the same pipeline, without STT.
 
 **Results**
 - **R-RES-1:** The Live Activity progresses recording → uploading → processing →
   done, with a result line, and updates remotely after the app is suspended.
-- **R-RES-2:** A rich notification per memo shows the headline, the route chip
-  and the condensed answer, with the actions [Play] [Reply by voice] [Open].
-- **R-RES-3:** [Play] speaks the reply (TTS) without opening the app.
-  Spoken-replies mode plays automatically.
-- **R-RES-4:** A memo that can't be routed confidently asks through
-  notification actions and acts on nothing until I answer.
+- **R-RES-2:** A memo without a Live Activity ends in a notification with its
+  kind and headline (never the reply) and the actions [Reply] [Reply by voice]
+  [Play]; each opens the app.
+- **R-RES-3:** [Play] on the Live Activity speaks the reply (TTS) without opening
+  the app (not yet proven on a device). Spoken-replies mode plays automatically.
 
 **Routing**
-- **R-RTE-1:** Spoken prefixes ("Journal …", "An Hermes …", "Tab <name> …")
-  always win.
-- **R-RTE-2:** Otherwise the decision model chooses between journal, Hermes and
-  a herdr tab using the live tab list. Low confidence leads to R-RES-4.
-- **R-RTE-3:** Every intent that is neither journal nor herdr goes to Hermes
-  unchanged.
-- **R-RTE-5:** Chat mode is a no-side-effects conversation (Perplexity-style):
-  it answers and never files, acts or dispatches.
-- **R-RTE-4:** Every decision and every manual correction is recorded for
-  tuning.
+- **R-RTE-1:** Every memo except a transcription goes to Hermes unchanged; Hermes
+  decides what it is and acts (Direction 2026-11-04). Iris routes nothing itself.
 
 **History and threads**
-- **R-HIS-1:** History lists each memo with route, state, one line and time,
-  newest first. It is searchable by transcript and filterable by route and
-  state. Memos waiting for a route are pinned on top as tinted rows.
+- **R-HIS-1:** History lists each conversation with its kind, state, one line and
+  time, newest first, with a switch for Chats, Transcripts and All. It is
+  searchable by transcript, filterable by kind and state, and a topic lists its own.
 - **R-HIS-2:** Memo detail shows the transcript, a scrubbable player with 10 s
   back, [Play reply] and errors with [Retry from step]. The step waterfall (each
   step starting where the previous ended, compared with that step's usual
-  duration) and the cost are collapsed by default. Trace ids are only in
-  Settings → Diagnostics.
+  duration) and the cost are in Details, opened from the toolbar (a sheet on the iPhone, a
+  popover on the Mac), with the memo id, which without dashes is the trace id.
 - **R-HIS-4:** A stats view shows what I record and route, how often, and
   trends over days and weeks.
 - **R-HIS-3:** The Hermes thread view shows the session transcript, rendered as
@@ -158,7 +148,7 @@ the action was.
 | Start latency | Control press → recording in < 1.5 s |
 | Audio loss | ≤ 10 s on a crash, 0 when offline (an outbox) |
 | Result latency | A 2-min journal memo: done card < 20 s after [Stop]; Hermes: STT + Hermes time + < 5 s |
-| Privacy | Tailnet only; audio deleted once transcribed (a failed memo keeps it 7 days for a retry); transcripts kept indefinitely on the mini |
+| Privacy | Tailnet only; audio deleted once transcribed (a failed memo keeps it 7 days for a retry); a conversation (transcripts and replies) is deleted 30 days after its last memo, unless it is a favorite or in a topic |
 | Cost | Visible per memo; no hidden model calls |
 | Availability | Capture works with the server down (queued); results need the mini |
 
@@ -177,38 +167,24 @@ the action was.
 
 ## Release plan
 
-| Release | Contains | I can |
-|-|-|-|
-| R0 — Server | iris-server live on the mini, end to end via a test script | — |
-| R1 — Capture | iOS capture + Live Activity + Hermes route + result notification | Use it daily for Hermes |
-| R2 — Routing | journal + herdr + the decision model + [Play] + mic preferences | Use it for everything I speak |
-| R3 — History | history + filters, detail, retry, Hermes threads, Chat mode, reply by voice, typed memos, stats | Leave Slack voice memos |
-| R4 — Mac | menu-bar app | Use it at the desk |
-| R5 — Polish | live on-device preview, spoken-replies mode (widgets dropped, owner 2026-11-06) | — |
-| R6 — Agent inbox | agents reach me through Iris, reply by voice | Mute Slack `#agents` |
+Shipped: R0 server, R1 capture, R2 routing (replaced by Hermes, 2026-11-04), R3 history, R4 Mac, R5 polish (live preview, spoken replies; widgets dropped, owner 2026-11-06), R6 agent inbox.
 
 ## Later (after R5, not scheduled)
 
 - **Claude subscription status and token usage** (the Max accounts' 5-hour and 7-day windows; usage-tracker / Argo data).
 - **A herdr / agent fleet overview:** running agents and their state, like the owner's Hermes fleet-status skill.
-- **R6 agent inbox** (see the Release plan). Its questions and pinned cards have the **Agents** tab (in place of Stats, which is in Settings).
 
-These get their own tab or screens in the slot freed by dropping Threads, and their own design round.
+These get their own screens and their own design round.
 
 ## Success
 
 - **Adoption:** after R2, Iris carries ≥ 90 % of my spoken input (Slack voice
   memos go to zero).
-- **Routing:** misroutes are under 5 % over 100 Auto memos, measured from the
-  correction events.
 - **Reliability:** zero lost takes; every failed memo is visible and
   retryable.
 - **Polish:** I don't open the app for U1–U3.
 
 ## Open questions
 
-- **Journal home:** `brain/Inbox/` with `tags: [journal]` for now. A dedicated
-  journal folder is a brain decision, deferred.
-- **Spoken-replies voice and language:** follow the memo's language. The voice
-  is chosen in R2 from audio-gateway's catalog.
-- **R6 and the factory's push decision:** decided when R3 is live.
+- **Journal home:** a brain decision, still open. Until then Hermes answers a
+  journal thought and files nothing.

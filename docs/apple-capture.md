@@ -16,8 +16,8 @@ The long form of the rules in `apple/Packages/IrisCapture/AGENTS.md`, with the f
   queues a `DELETE /v1/memos/:id` (`OutboxDeletion`, persisted, retried with backoff, done only on a 200 / 404 / 409; a stall stays in the queue as a "Discarded memo" row with Retry now / Stop trying and is never dropped; it waits for a `create` still on the wire; queued whenever `OutboxItem.createMayHaveLanded` (the create was handed out and not refused), also after a lost answer or a kill, never for a refused create): the take leaves the queue at once, `CreatedMemoLog.forget` makes History hide it (only once the outbox opened)
   (`HistoryModel.hide`, kept out of loads and late inserts), and a late segment or `complete` (409 `bad_state`) finds nothing queued, so it is dropped, never a stall.
 
-- **`scripts/mbm tap`** needs `--element-ref` from the latest `snapshot-ui` and `--post-delay 2`; `snapshot-ui` straight after a launch times out
-  (`make ui-snapshot` waits first). Live Activity and the notification card compile but have never been rendered; the Mac panel renders on the mini
+- **`scripts/mbm ui-automation tap --simulator-id <udid>`** needs `--element-ref` from the latest `snapshot-ui` and `--post-delay 2`; `snapshot-ui` straight after a launch times out
+  (`make ui-snapshot` waits first). The Live Activity was rendered on the iPhone (`docs/spikes/device-checklist.md` D1-6); the notification card compiles but has no recorded render; the Mac panel renders on the mini
   (`IrisMac -IrisFakeData -IrisMacPanelWindow -IrisMacSnapshot <dir>` writes PNGs of its own windows; `screencapture` has no Screen Recording grant there); the
   AVAudioEngine recorder and the interruption paths (incl. the lock-time interruption fix of Wave 17 I7: reactivate the session,
   rebuild the engine, auto-finish a failed take) and the engine restart on a route change (fresh engine, validated tap format, `IrisObjCGuard` shim) are covered by fakes only until the device check passes (`docs/spikes/device-checklist.md`).

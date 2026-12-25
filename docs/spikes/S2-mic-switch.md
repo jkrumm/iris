@@ -19,10 +19,10 @@ and reads back `currentRoute`. Rotate the segment on every route change (`rotate
 
 **Evidence.** Device model, iOS version, route dumps, the segment file list around each switch, a listening note.
 
-## Run plan (Wave 17 D2, phase 1: written, nothing run)
+## Run plan (Wave 17 D2; D2-6 ran 2026-10-30, D2-10 is open)
 
 Built and unit-tested already (`RouteManager`, `switchInput`, per-route rules, segment rotation on a route change); this run is the hardware half. Device: owner's iPhone 15, iOS 26.6.1
-(so the EU `.bluetoothHighQualityRecording` clause cannot be tested unless the phone's region is EU: record the region setting). Toolbox and the step order: `device-checklist.md`
+(so the EU `.bluetoothHighQualityRecording` clause cannot be tested unless the phone's region is EU: record the region setting). Toolbox: `device-checklist.md`
 ("Wave 17 D2 run plan"). Owner steps are `ask-human.sh ask '<text>' --cmd true`, a click is "owner says done"; every take must reach `GET /v1/memos`.
 
 To make a lost second visible without listening: the owner speaks a numbered sentence per phase ("Phase one, built-in microphone." ...), so the transcript proves each phase's audio survived,
@@ -56,13 +56,13 @@ Run 2026-10-30, iPhone 15, iOS 26.6.1, build `5ecd5c9`. **Verdict: S2 fails on t
 - Phases 3 to 5 (forced built-in while connected, back, disconnect) were therefore not reachable; island mic swap likewise.
 - **Car (S2 step 3, row 5): not run** (no car session). The "built-in mic while connected to the car's Bluetooth" question stays open in TDD §13.
 - `.bluetoothHighQualityRecording` in the EU: not exercised (the phone is German-language, region not checked and probably the EU; no route got far enough to show which Bluetooth profile was used).
-Rerun D2-6 and D2-10 after I7, with the numbered phrases above.
+The switch to the AirPods and back passed on 2026-11-06 (`device-checklist.md` D1-4). Open: an AirPods disconnect during a take (phase five) and the car (D2-10).
 
 ### Re-test after Wave 17 I7 (2026-10-30 evening, build `459a517`, iPhone 15, iOS 26.6.1)
 
 **The crash is gone.** Switching iPhone to AirPods in the app and swapping in the island during one take (memo `d1f19d64`: 88.8 s, 13 segments, transcript continuous across both switches) raised no new crash report. The island swap lagged (the first press looked like nothing, then it switched). Phases 3 to 5 of D2-6 (forced built-in while connected, disconnect) were not run with numbered phrases, and the car (row 5) is still not run, so the questions "built-in mic while connected to the car" and "which Bluetooth profile was used" stay open. Wave 18 I6 logging should record the input format (sample rate, channel count) before and after each route change, which also answers the HFP sample-rate question.
 
-### Island Resume (Wave 18 I7, fix built, device-unverified)
+### Island Resume (Wave 18 I7, Pause and Resume worked on the device 2026-11-06, checklist D1-6)
 
 Pause then Resume from the island failed with "engine resume failed" while mic swap and Stop passed. A pause no longer stops the engine (`engine.pause()` stops the hardware); it closes the segment and drops
 the samples, so Resume, which runs with the app in the background, starts nothing (TDD §4 Capture engine). Steps and pass criteria: `device-checklist.md`, "Wave 18 I7" take B.

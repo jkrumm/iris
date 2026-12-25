@@ -302,7 +302,7 @@ machine, Retries); audio retention is in §Retention. Recover a `failed` memo wi
 
    The modes of an older app build add one line, `The owner picked: Chat.` / `Journal.` / `Tab.` (`systemMessage(mode)`); `auto` and `hermes` add nothing, and the thread kind is `hermes` either way.
    Hermes rewrites unknown session sources: `_normalize_session_source` keeps only its own allow-list (`api_server`, `browser`, `cli`, `telegram`, `discord`, `slack`, `desktop`, `dashboard`), so `iris` is stored as `api_server` there;
-   the value is still sent, which works unchanged if Hermes widens its list.
+   the value is still sent, which works unchanged if Hermes widens its list. No upstream Hermes patch (owner).
 
    **The `iris` block contract.** Hermes ends its reply with one fenced block tagged `iris`: JSON `{kind, headline}` (strings; the spoken line and the summary stay with agw `triage`, `summarize`). `parseIrisBlock(reply)` is lenient and never fails the step:
    - the **last** ```` ```iris ```` fence wins (an opening fence, `iris`, a newline, the JSON, a closing fence); extra keys (an old `spoken` too) are ignored;
@@ -544,7 +544,7 @@ outbox creates the memo (bound to `threadId`), uploads and completes it, and `en
 joins the thread once it is sent) or `discarded`. `UnavailableVoiceReplyCapture` (the pill is disabled) remains for a build whose recorder could not be created.
 A typed reply goes through the same outbox (`ComposerModel` → `OutboxService.submitText`). VoiceOver gets a tap to start and a tap to send instead of a hold; the hint says so.
 
-**Reply bar, one row** (Wave 16 I4, the owner's verdict `docs/design/feedback-reply-flow.md`; the keyboard button became an inline field in issue 680): a text field at full width (1 to 5 lines; once it holds text a send button takes the microphone's place) · one microphone: hold to talk, or tap it for a recording that keeps running (a release within 0.35 s locks the take the touch started). The locked recording is a tap-to-start
+**Reply bar, one row** (Wave 16 I4; the keyboard button became an inline field in issue 680): a text field at full width (1 to 5 lines; once it holds text a send button takes the microphone's place) · one microphone: hold to talk, or tap it for a recording that keeps running (a release within 0.35 s locks the take the touch started). The locked recording is a tap-to-start
 take through the same `VoiceReplyCapture` port and the same `beginVoice` / `endVoice`: nothing new in the capture path. While it runs the bar shows a cross (discard, `end(cancelled: true)`), the
 timer, and the send button (`end(cancelled: false)`); a take under 0.8 s is discarded with a "too short" hint. During a hold the side buttons give way to the timer and the release hint. Accessibility
 labels: Send, Reply by voice (hint while idle: double-tap to start recording, double-tap again to send; while recording: double-tap to send; the VoiceOver action toggles, so the hint never promises a hold), Discard recording, Stop and send. A tap (`VoiceTakeLock.lockRunning`) locks the take at once when the app reports it running and otherwise once it does, and any other way of beginning one drops the request, so a locked take that fails to start never locks the next one. Every string of the app target is localized (see "Localization").
@@ -639,13 +639,13 @@ The optional `summarize` step stays (Wave 21 S1b, owner 2026-11-04): the paragra
   brings the summary back. Only `summarize` is optional; a failed step of a `failed` memo is still the memo's failure. Fixture: `memos.detail.response.summarize-failed.json`
   (decode test in `IrisCore`); the fake API takes that retry on a `notified` memo (back to `acted`), and `SampleData` has one such memo.
 - **Money** is `StepText.dollars`: US dollars as the user's locale writes them, no fixed `$`. From a cent up two decimals ("$0.04", "0,04 $"); below a cent four ("$0.0002"), so a real
-  cost never reads "$0.00" (Wave 17 I5, `feedback-device-1.md` §5); below a hundredth of a cent "<$0.0001"; zero is "$0". The step chip, the waterfall total and the Stats tiles and
+  cost never reads "$0.00" (Wave 17 I5); below a hundredth of a cent "<$0.0001"; zero is "$0". The step chip, the waterfall total and the Stats tiles and
   their per-memo caption all use it.
-- **Waterfall** (Wave 17 I5, §4; Details since Wave 22 U1): collapsed by default to one line, "Details" with the total "duration · cost" (`StepWaterfall`, the summary row is a button with an expanded/collapsed VoiceOver value);
+- **Waterfall** (Wave 17 I5; Details since Wave 22 U1): collapsed by default to one line, "Details" with the total "duration · cost" (`StepWaterfall`, the summary row is a button with an expanded/collapsed VoiceOver value);
   a tap opens the step rows and the ids (the `footer`) under it. A memo in `failed` opens it on its own (the retry sits on the failed row; an explicit tap still wins). Bars are drawn contiguous:
   `WaterfallBuilder` runs each bar from its step's start to the next step's start (the wait between two steps belongs to the earlier bar), the last bar ends with its step, steps are
   ordered by start, and a bar never reaches past its track (a very short step keeps a two-point sliver). The chip keeps the step's true duration.
-- **Copy as plain text** (Wave 17 I5, §1): the transcript and the reply each have a Copy button next to the section label; it puts one plain string on the pasteboard (`MemoDetailModel.copy`,
+- **Copy as plain text** (Wave 17 I5): the transcript and the reply each have a Copy button next to the section label; it puts one plain string on the pasteboard (`MemoDetailModel.copy`,
   the `Pasteboard` port), confirms "Copied" for 1.5 s. The transcript is trimmed; the reply (Hermes's markdown) goes through `PlainMarkdown`: emphasis, code marks, heading marks and fences are
   dropped, list items keep their bullet or number, a link keeps its address in brackets (`text (https://…)`), table cells are tab-separated, blocks are separated by a blank line.
   The selectable styled text stays for partial selections; the button is the plain-text path.
@@ -966,8 +966,8 @@ the runner needs a workflow step and was left out of this change (owned files: `
   (`StartMemoIntentTests`: the fake stack, a recording `TakeLiveActivity`); **pressing the Control and a real
   `Activity.request` from the background are device-only.** Device result (Wave 17 D2, iPhone 15, iOS 26.6.1, `docs/spikes/S1-lock-screen-start.md`): the Record control, from the Lock
   Screen and from Control Center, starts nothing (no take, the app is not launched, only the widget extension runs); Siri has no phrase (no `AppShortcutsProvider`); a take started in the app
-  requests its Live Activity and runs fine. The cause (Wave 17 I8) is the intent running in the extension process without the app's handler; it is now a `LiveActivityIntent` (above), so
-  S1's central question stays open until the owner presses the Control on the phone; the `openAppWhenRun` fallback below is not needed for it and is deprecated in iOS 26.
+  requests its Live Activity and runs fine. The cause (Wave 17 I8) is the intent running in the extension process without the app's handler; it is now a `LiveActivityIntent` (above), and
+  the control passed on 2026-11-06 as the `OpenIntent` below (checklist D1-1, D1-2); the `openAppWhenRun` fallback below is not needed for it and is deprecated in iOS 26.
 - **The Record control is an `OpenIntent` (Wave 18 I7).** Device re-test (build `459a517`, iPhone 15, iOS 26.6.1): Control Center started a take and opened the
   app (memo `a66fc402`), the Lock Screen press did nothing, also after unlocking. Apple (WidgetKit, "Creating controls to perform actions across the system"; App
   Intents, "Configuring the runtime behavior of your app intents"): the system runs a control's intent in the widget extension, in the background; opening the
@@ -984,8 +984,8 @@ the runner needs a workflow step and was left out of this change (owned files: `
 - **Fallback, accepted by the PRD:** if the system refuses to start a Live
   Activity from the background ("Target is not foreground", reported once), the
   control uses `openAppWhenRun` and the app auto-starts. Spike S1 decides.
-- **`StopMemoIntent`, `SwitchInputIntent`, `PauseMemoIntent` (built, Wave 15 I4), `PlayReplyIntent` (not built):**
-  `LiveActivityIntent`s used by the Live Activity buttons. The first three call the app's `TakeController` through `CaptureIntentHandler`; pressing them from the island is device-only. `PlayReplyIntent`
+- **`StopMemoIntent`, `SwitchInputIntent`, `PauseMemoIntent` (`LiveActivityIntent`s), `PlayReplyIntent` (an `AudioPlaybackIntent`), all built:**
+  used by the Live Activity buttons. The first three call the app's `TakeController` through `CaptureIntentHandler`; pressing them from the island is device-only. `PlayReplyIntent`
   activates the session and plays `/speech`. Verify that playback starts from
   the background (S3); otherwise it opens the app.
 
@@ -1041,7 +1041,7 @@ pinned simulator in light and dark (`LiveActivitySnapshotTests`, the island thro
 - **Uploading / processing:** a line and the four-stage dashes (record, upload, process, done; the phase decides the stage). There is no per-step progress, because `ContentState` carries no step (the server would have to push one); the dashes fill when the activity updates, which the system animates.
 - **Several memos:** each memo has its own activity, so the Lock Screen stacks them and the system picks the most recent for the island and shows the other as a small circle. A take that starts while another is sending also says so inside its own card.
 - **Done card (round 2):** the checkmark and the headline share a first-baseline row, so the mark stays on the first line however far the headline wraps; the phase title has no second check.
-- **Device exit checks** (Wave 17 D2, results in `docs/spikes/device-checklist.md`): the Lock Screen card and the compact and expanded island **pass**; the compact banner and the keyboard-up composer **pass**; island Pause works and island Resume **fails** (I7); minimal island, two activities in the island (the stale ones, I8), Stop and mic swap from the island, a Bluetooth route and the car are **not run**.
+- **Device exit checks** (Wave 17 D2, results in `docs/spikes/device-checklist.md`): the Lock Screen card and the compact and expanded island **pass**; the compact banner and the keyboard-up composer **pass**; island Stop, Pause, Resume and the AirPods switch **pass**; minimal island, two activities in the island and the car are **not run**.
 
 ### Live preview (Wave 19 R1, PRD R5)
 
@@ -1112,7 +1112,7 @@ run shows nothing and never blocks or fails a take.
 | Screen | Content |
 |-|-|
 | History | Tabs History · Agents · Settings (no Threads tab). Memo rows (kind chip · state · headline · relative time, step-progress dashes while in flight), day sections, search and filter (the top row, `HistoryTopBar`: the Chats, Transcripts, All switch with a magnifier and the round filter button with its count badge, 44 pt targets, to its right; the magnifier turns the whole row into the search field with Cancel, and the field stays while a search text is set), a bottom-sheet filter (View: Favorites, Threads, Archived; Kind; State) and no chip row; the navigation bar is hidden and there is no title block (Wave 22 U1: the tab bar says where you are; Stats, Settings and Diagnostics lose theirs too, content starts under the status-bar scrim), native swipe actions (done/favorite/Copy transcript, archive/delete with a 5 s undo; Copy is also in the row's context menu), pull to refresh, SSE live updates|
-| Memo detail | Since issue 680 only a transcribe-mode or deleted memo opens it (a Hermes memo opens the Thread; its Details are the per-turn `MemoDetailsSheet`); no reply bubble, no reply action. Order (Wave 22 U1): the title (left out when it only repeats the text), one quiet line (kind, day and time, length; the cost is in Details), the recording's compact player (collapsed to "Recording m:ss" with play, opens to the scrubber and 10 s back; with no transcript yet the player stands alone), then what was said as a document in full at reading size, a pending line with the step dashes while it transcribes; Copy transcript is the toolbar's top-right button (the "Copied" confirmation and a haptic) and Continue recording the one button at the bottom; then **Details**: a line, collapsed unless the memo failed, that opens to Copy transcript, the actions line, the step waterfall (one `duration · cost` chip per step, money in the user's locale: two decimals from a cent, four below; faster/slower vs the stats baseline only above a sample threshold; attempts; a failed optional summarize as a warning row; [Retry from step]) and the ids (memo, thread, device). long press on a part of the text copies it as plain text; the icon-only retry stays at the bottom, above Continue recording; SSE refresh |
+| Memo detail | Since issue 680 only a transcribe-mode or deleted memo opens it (a Hermes memo opens the Thread; its Details are the per-turn `MemoDetailsSheet`); no reply bubble, no reply action. Order (Wave 22 U1): the title (left out when it only repeats the text), one quiet line (kind, day and time, length; the cost is in Details), the recording's compact player (collapsed to "Recording m:ss" with play, opens to the scrubber and 10 s back, no playback speed; with no transcript yet the player stands alone), then what was said as a document in full at reading size, a pending line with the step dashes while it transcribes; Copy transcript is the toolbar's top-right button (the "Copied" confirmation and a haptic) and Continue recording the one button at the bottom; then **Details**: a line, collapsed unless the memo failed, that opens to Copy transcript, the actions line, the step waterfall (one `duration · cost` chip per step, money in the user's locale: two decimals from a cent, four below; faster/slower vs the stats baseline only above a sample threshold; attempts; a failed optional summarize as a warning row; [Retry from step]) and the ids (memo, thread, device). long press on a part of the text copies it as plain text; the icon-only retry stays at the bottom, above Continue recording; SSE refresh |
 | Composer | Typed memo: mode picker (Auto, Journal, Hermes, Tab, Chat), text, send via `POST /v1/memos/text`; a new memo only (a reply is typed in the Thread's bar) |
 | Agents | Open asks (badge: their count), pinned cards, the last answered asks and **All artifacts** (searchable, `GET /v1/artifacts`); `docs/apple-app.md` "Agents tab" |
 | Stats | Pushed from Settings → Statistics: volume per kind per day / week (Swift Charts), tiles, per-kind trends, from `GET /v1/stats` |
@@ -1375,7 +1375,7 @@ the `IrisCore` dependency when R1 wires them together.
   - Apple warns against many concurrent glass effects, so glass is limited to
     controls and content stays flat.
 - **Motion carries state:** a recording pulse, step progress in the timeline,
-  `numericText` timers. Nothing decorative.
+  `numericText` timers. Nothing decorative, and a colour must earn its place too.
 - **Libraries:** Textual (MIT, the markdown successor to swift-markdown-ui),
   DSWaveformImage (MIT, the live level waveform), SwiftUI-Introspect (MIT) only
   where unavoidable. No glass kits.
@@ -1628,7 +1628,7 @@ the `IrisCore` dependency when R1 wires them together.
 
 | Risk | Plan |
 |-|-|
-| A Live Activity start from a control intent may need the foreground (one forum report) | S1 (Wave 17 D2, iOS 26.6.1): the control starts nothing at all, with no visible error; not yet the "needs the foreground" refusal, more likely the missing handler in the extension process. I8 fixes it or takes the fallback `openAppWhenRun` + auto-start, accepted by the PRD |
+| A Live Activity start from a control intent may need the foreground (one forum report) | S1: the control opens the app (`OpenRecorderIntent`) and passes; a background `StartMemoIntent` start failed (D1-3), the fix of Issue 212 has no re-test |
 | Built-in mic while connected to the car's Bluetooth is undocumented | S2 on hardware; Wave 17 D2: the AirPods switch crashes the app before the car question can be asked, the car was not run, still open |
 | An audio engine cannot restart in the background | Device (Wave 17 D2): resume from the island and one lock case failed with "engine resume failed" and the UI kept counting; a route change to the AirPods (or a start with them connected) aborts the app with an uncaught `NSException` in `installTap`; the take loses its open segment (I7) |
 | A segment open at a crash is unreadable | Device (Wave 17 D2): three quarantined segments had no `moov` atom, the seconds were gone. Wave 18 I2: fragmented m4a, a kill keeps all but ~0.5 s (macOS SIGKILL experiment); the device row 8a proves it on hardware |

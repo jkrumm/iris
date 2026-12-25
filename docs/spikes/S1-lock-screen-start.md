@@ -21,46 +21,6 @@ the extra tap in the PRD/TDD. Also record: battery drain over the 30 min, whethe
 
 **Evidence.** Device model, iOS version, a screen recording, the file listing with sizes, the `Logger` output (`devicectl ... --console`).
 
-## Run plan (Wave 17 D2, phase 1: written, nothing run)
-
-The app, Control and intents are built (Wave 15 I3/I4), so this is a run of `make device`, not a scratch build. Device: owner's iPhone 15, iOS 26.6.1,
-Personal Team. Toolbox, verification recipes and the step order across all spikes: `device-checklist.md` ("Wave 17 D2 run plan"). Step ids `D2-n` are
-that file's. Every owner step is one `ask-human.sh ask '<text>' --cmd true`; a click means "owner says done", the outcome is checked headless before a row passes.
-A take that never reaches `GET /v1/memos` stops the run and goes to the lead as a data incident.
-
-**D2-1: Lock Screen start, Live Activity, island controls (one take).** Rows 1, 13, 15, 19.
-1. Owner: "Lock the phone. Press the Iris control on the Lock Screen. Say: *Check one, Lock Screen start.* Do not unlock. Look for: the Live Activity card with a running timer and the
-   orange microphone dot." Headless: `make device-screenshot NAME=d2-1-lock` (if the screenshot of a locked phone is refused, the owner's Run/Deny and the next step's
-   proof stand in, noted as such); `devicectl device info lockState` says locked; poll `GET /v1/memos?limit=3` every 10 s: a new memo `device: iphone`, state `receiving`
-   (row 19: segments arrive while the take runs; `GET /v1/memos/:id` has no count until `complete`, so the proof is the poll seeing the memo and, after the stop, `segmentCount`).
-2. Owner: "Unlock to the home screen, leave the app. Look at the island: compact (record dot, time)." Screenshot `d2-1-compact`.
-3. Owner: "Long-press the island to expand it. Look for Stop, mic swap, Pause." Screenshot `d2-1-expanded`.
-4. Owner: "Tap Pause, wait 3 s." Screenshot `d2-1-paused` (timer frozen, phase paused). Then "Tap Resume, tap mic swap, say: *Check two, after the swap.*" Screenshot `d2-1-resumed`.
-5. Owner: "Tap Stop in the expanded island." Headless: the memo reaches `done` (poll `GET /v1/memos/:id`), `segmentCount >= 2` (a pause and a swap each roll a segment), `transcript` holds "Check one" and "Check two"
-   (no audio lost across the pause), a final screenshot shows the activity done or gone.
-Pass when: the card and the timer appear without unlocking (intent path works from the Lock Screen), every island button acts (screenshots show the phase and the input change),
-the memo completes with both sentences. Fail: write the exact symptom; the fallback is `openAppWhenRun` + auto-start (needs an I item, reported to the lead with evidence).
-
-**D2-2: Control Center start, Lock Screen stop.** Rows 1, 3.
-Owner: "Swipe down Control Center, press the Iris control (add it first if missing, step D2-0), say: *Check three, Control Center.* Lock the phone. On the Lock Screen card press Stop." Headless: the memo appears (device `iphone`, `receiving`), the Lock Screen screenshot `d2-2-lock` shows the card, and after the Stop the memo is `done` with "Check three".
-Pass: take starts from Control Center; the stop from the Live Activity ends it and `complete` is sent (memo leaves `receiving`).
-
-**D2-3: Siri start, banner, stop in the app.** Rows 1, 3, 16.
-Owner: "Say 'Hey Siri, Record with Iris' (phone locked or not). Say: *Check four, Siri.* Unlock, open Iris, switch to History. Look for: the compact banner at the top with a running time and Stop." Screenshot
-`d2-3-banner`. Then "Open the banner (it opens the take screen) and tap Stop in the app." Pass: the intent starts via Siri; the banner shows; the app Stop ends the take and the memo is `done` with "Check four".
-If Siri cannot find the phrase, record that (the intent is only discoverable once the Shortcuts app has indexed it) and use Shortcuts > Iris > Record as the stand-in.
-
-**D2-9: the 30-minute take (S1 step 3).** Rows 2, 7, 19.
-Prep screenshot of the battery percentage (D2-0 enables it) `d2-9-start`, then:
-1. Owner: "Lock the phone, press the Lock Screen control. Say: *Thirty-minute take, start.* Put the phone in a pocket and carry on. For the next 30 minutes: switch between apps twice, lock and unlock it a few times,
-   take a call-free walk. Do not open Iris." (I record the clock time of the click: 0:00.)
-2. At 0:10 I ask: "Turn on Airplane Mode now (Control Center)." At 0:12: "Turn Airplane Mode off." (row 7: segments queue and then upload; I poll the memo to see the memo exist from before the airplane window).
-   Note: Airplane Mode drops the tailnet VPN; it must come back on its own, else the owner re-enables it (noted, a finding if it does not).
-3. At 0:30 I ask: "Press Stop on the Lock Screen card." Headless: memo `done`; `segmentCount` = 180 (+/- 1 for the stop instant); `audioSeconds` within 2 s of the wall-clock time between the click and the stop
-   (a gap > 1 s per boundary shows as a shortfall; `curl /v1/memos/:id/audio | ffprobe` for the duration); a screenshot at the end `d2-9-end` for the battery percentage; `devicectl device info processes` every 5 minutes: the Iris process id
-   never changes (iOS did not kill the app); no duplicate segment on the server (sha256 idempotence: `segmentCount` is exactly the number of indices).
-Record: battery drop in percentage points (working bar: under 10 pp over 30 minutes), whether iOS killed the app, the largest apparent gap.
-
 ## Findings
 
 Run 2026-10-30, iPhone 15 (`iPhone15,4`), iOS 26.6.1, Personal Team, build `5ecd5c9` (master + #49 + the D1b outbox fix), app 1.0 (1). Evidence under `.artifacts/` on the mini (untracked).
@@ -104,16 +64,15 @@ controls or a local `Activity.request`; it only removes remote Live Activity pus
 background launch has it before `perform()` runs. If the control still does nothing after this, log `systemContext.currentMode` in `perform()` to
 see which process ran it.
 
-**Open (device):** a control tap (Lock Screen and Control Center) starts a take with a Live Activity. Unverified until the owner presses it on the phone.
+**Answered 2026-11-06 (TestFlight 693):** the control starts a take from the Lock Screen (after the unlock) and from Control Center (`device-checklist.md` D1-1, D1-2). A background start through `StartMemoIntent` failed (D1-3); the fix of Issue 212 has no device re-test.
 
 ### Re-test after Wave 17 I7/I8/I9/I10 (2026-10-30 evening, build `459a517`, iPhone 15, iOS 26.6.1)
 
 Detail and evidence: `device-checklist.md`, section "Wave 18 D1". **Verdict: S1 is half answered.** Control Center starts a take through the `LiveActivityIntent` fix and opens the app (memo `a66fc402`), which is the PRD's accepted fallback. The Lock Screen control still does nothing, also after the owner unlocks; Apple's rule is that a Lock Screen button is inactive until the device is unlocked, so "start without unlocking" cannot be a pass criterion for a button, and the remaining no-op after unlock is unexplained (no log, see below). Island Resume still fails (`cd6f0e19`: "engine resume failed"), the stale "Processing" activity still outlives its take, and Stop from the History banner no longer hits the watchdog (`3fefefed`). The `ddaad4d8` tail is an unfinalised m4a with no sample table and cannot be recovered with stock tools.
-Next: instrument the app first (Wave 18 I6: `IrisTelemetry` is not imported by any app source, so HyperDX has no `iris-ios` data); the research notes in the checklist list the error codes and fields (`!rec` 561145187, `!int`, `!pla`; `IntentSystemContext.currentMode`) that would turn the Resume and Lock Screen failures into a cause.
 
-### Lock Screen control (Wave 18 I7, fix built, device-unverified)
+### Lock Screen control (Wave 18 I7, passed on the device 2026-11-06, checklist D1-1)
 
 The re-test left the Lock Screen press silent. Apple's rules (researched 2026-10-31): a control's intent runs in the widget extension, in the background, and only an `OpenIntent` in both targets
 makes the system open the app; a Lock Screen button is inactive until unlock, and `authenticationPolicy = .requiresAuthentication` makes the system ask for it before the intent runs. The control now runs
 `OpenRecorderIntent: OpenIntent` with that policy (TDD §4 Start paths); `StartMemoIntent` stays for Siri and Shortcuts. Not documented, so the device decides: the screen the person lands on after the unlock
-prompt, and whether a background `AudioRecordingIntent` may open the microphone from a locked device. Steps and the headless pass criteria (`intent.perform` with `process=com.jkrumm.iris`): `device-checklist.md`, "Wave 18 I7".
+prompt, and whether a background `AudioRecordingIntent` may open the microphone from a locked device. Steps and the headless pass criteria (`intent.perform` with `process=com.jkrumm.iris`): `device-checklist.md` D1-1.

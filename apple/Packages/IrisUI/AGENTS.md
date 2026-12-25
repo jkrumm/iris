@@ -9,6 +9,7 @@ Design is `docs/TDD.md` §4 (Screens, Thread view, Prose renderer, Artifacts in 
 - `Theme/CodeColors.swift` is hand-written (JetBrains Light and Dark colors), because basalt-ui has no syntax tokens. Textual tokenizes after the first frame, so snapshots show no token colors.
 - Textual is pinned `exact: 0.5.0` in `IrisUI` only; no other package imports it.
 - No screen draws a title block: the tab bar says where you are and content starts under the status-bar scrim.
+- The accessibility text sizes are not a target (owner, 2026-10-30): default and nearby sizes must look right, start no layout work for the larger ones.
 
 ## Conversation and artifacts
 

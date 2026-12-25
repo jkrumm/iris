@@ -40,7 +40,7 @@ links are never tracked.
 
 ## Round 2
 
-Applies `feedback-round-1.md` (binding). Same approach as round 1: static HTML on the generated basalt tokens, glass only on
+Applies the owner's round-1 feedback of 2026-10-27. Same approach as round 1: static HTML on the generated basalt tokens, glass only on
 floating controls, German and English content around the fixture memo, `?scheme=light|dark&v=<variant>`. Round-2 renders are
 named `r2-*`; the round-1 PNGs of surfaces that changed were kept as the before picture until the screens shipped; they are no longer kept (Wave 17 H1), `make mockups` regenerates both rounds.
 The Lock Screen pages did not change and keep their round-1 names. `mock.css` gained `.soft` (glass with almost no drop shadow)
@@ -104,7 +104,7 @@ Stats colours: Hermes blue, Journal green, Chat violet, Tabs orange, checked wit
 - **Typed-memo entry point:** the keyboard button beside the mic picker on Record. Alternatives: a long-press on the record button in History, or a button in the History search bar.
 - **Stats as a dock tab:** four tabs plus Record fit at 402 pt. Alternative: a button in the History header and keep three tabs. Stats also shows cost; the Lock Screen toggle does not touch it.
 - **Chat in the Threads list:** assumed Chat memos create threads like Hermes ones (violet route chip), and a Chat reply by hold-to-talk stays in that thread. Confirm.
-- **Reply flow as built (Wave 15 I5): answered** by `feedback-reply-flow.md` (2026-10-29: good trajectory, Liquid Glass stays; reply bar as one row of icons, a more structured
+- **Reply flow as built (Wave 15 I5): answered** (2026-10-29: good trajectory, Liquid Glass stays; reply bar as one row of icons, a more structured
   thread, JetBrains-style code colors, the composer holding with the keyboard up). The ten Wave 15 renders are superseded by the follow-up below.
 - **Reply flow, follow-up look (Wave 16 I4), for the owner's async review:** does the built verdict read right? Simulator renders on the fake stack (iPhone 17, iOS 27.0), light then
   dark, from `scripts/reply-flow-shots.sh` (`ReplyFlowReviewUITests`). Private objects in the image store, not committed; links on request (`imgcli private-url <key> --expires 7d`).
@@ -118,7 +118,7 @@ Stats colours: Hermes blue, Journal green, Chat violet, Tabs orange, checked wit
   Not shown: the hold state (a finger cannot be held through a screenshot; the bar shows the timer and the release hint), and the composer with the software keyboard up (the headless
   simulator reports a hardware keyboard, so no keyboard is drawn; the field and Send stay reachable and the flow is asserted by the UI test). The code colors and their token table are in
   TDD §4 "Reply layout and code themes". Uploaded 2026-10-30 with a 7-day presign, so ask for fresh links after 2026-11-06.
-- **Route configuration (Wave 17 I6), for the owner's async review:** answers "where is routing configured?" (`feedback-device-1.md` §3). Render only, nothing is built. Simulator renders on the
+- **Route configuration (Wave 17 I6), for the owner's async review:** answers "where is routing configured?". Render only, nothing is built. Simulator renders on the
   fake stack (iPhone 17, iOS 27.0), light then dark, made by a driver script and the `RouteConfigReviewUITests` UI test, both removed in `002b679` (the screens are no longer in the app). Private objects in the image store, not committed; links on request (`imgcli private-url <key> --expires 7d`). Keys are `private/<key>`, under `2026/10/`, light then dark:
   1. Settings → Routes, the overview: the server's three destinations with their status (Journal shown as not set up), and the audio route with its microphone rule. `z9i0l5eaxwh7r5id.png` / `2agzy42djip1qeo3.png`
   2. Herdr destination: what it does, how to send a memo there (spoken "tab <name>", the Tab record mode), the live tabs and their agent state. `5ypunicd0fhwqc5s.png` / `0mm0tk2bd4bvza1k.png`
