@@ -79,12 +79,6 @@ public final class ReplyImageStore {
   /// Loads `ref` unless it is loaded, loading or failed: a failure stays until ``retry(_:)``. A caller that is cancelled (its
   /// view went away) cancels the load: one still waiting for a slot never fetches, and a caller that joined it and was not
   /// cancelled starts the load again.
-  /// Tries `ref` again after a failure (the tap on the placeholder); a view's own load does not.
-  public func retry(_ ref: ReplyAssetRef) async {
-    failed.remove(ref)
-    await load(ref)
-  }
-
   public func load(_ ref: ReplyAssetRef) async {
     while !Task.isCancelled, images[ref] == nil, !failed.contains(ref) {
       let task = inFlight[ref] ?? startLoad(ref)
@@ -94,6 +88,12 @@ public final class ReplyImageStore {
         task.cancel()
       }
     }
+  }
+
+  /// Tries `ref` again after a failure (the tap on the placeholder); a view's own load does not.
+  public func retry(_ ref: ReplyAssetRef) async {
+    failed.remove(ref)
+    await load(ref)
   }
 
   private func startLoad(_ ref: ReplyAssetRef) -> Task<Void, Never> {

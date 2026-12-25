@@ -188,7 +188,7 @@ struct ReplyImageStoreTests {
     }
   }
 
-  @Test("a failed load is tried again when it is asked for again")
+  @Test("a failed load stays failed until it is retried, and the retry shows the picture")
   func failedLoadIsTriedAgain() async {
     let loader = FlakyLoader(failures: 1)
     let store = ReplyImageStore(loader: loader)
