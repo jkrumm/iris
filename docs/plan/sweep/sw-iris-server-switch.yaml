@@ -13,12 +13,12 @@ facts:
     - The key has_apns_token is dropped by the privacy filter: 60 records, 0 with it (PushRegistrar.swift:105).
     Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
   what: |-
-    apple/Iris/HistoryModel+Topics.swift, apple/Iris/HistoryModel.swift, apple/Iris/PushRegistrar.swift, apple/Iris/CompositionRoot.swift, apple/Packages/IrisCore/Sources/IrisCore/Conversation/PresetStore.swift, apple/Packages/IrisCapture/Sources/IrisCapture/OutboxStateMachine.swift, apple/Packages/IrisCapture/Sources/IrisCapture/Outbox.swift; tests HistoryTopicsTests, PushRegistrarTests, PresetTests, OutboxItemStateMachineTests.
+    apple/Iris/HistoryModel+Topics.swift, apple/Iris/HistoryModel.swift, apple/Iris/PushRegistrar.swift, apple/Iris/CompositionRoot.swift, apple/IrisMac/MacCompositionRoot.swift, apple/Iris/PushAppDelegate.swift, apple/Packages/IrisCore/Sources/IrisCore/Conversation/PresetStore.swift, apple/Packages/IrisCapture/Sources/IrisCapture/OutboxStateMachine.swift, apple/Packages/IrisCapture/Sources/IrisCapture/Outbox.swift; tests HistoryTopicsTests, PushRegistrarTests, PresetTests, OutboxItemStateMachineTests.
   change: |-
     - Clear topics and the topic filter on a real switch, not on the first load.
-    - use(client:) cancels the running request.
+    - use(client:) cancels the running request and its answer is not applied. Only the Mac calls use today (the iPhone swaps its client in place): the iPhone's connectionChanged calls it too.
     - Put a digest of the token into the "sent" key.
-    - Saving a connection tries takes again that stalled on a refused token.
+    - Saving a connection, on iPhone and Mac, tries items again that stalled on a refused token. The queue stores no stall cause (lastError is text and a later success clears it): keep one on the item, optional in the saved queue file.
     - Read the topics again after a failed reorder.
     - Rename the key; the filter stays.
   acceptance: |-

@@ -7,16 +7,16 @@ facts:
   why: |-
     - An iPhone conversation that was open while the stream was down stays "pending" although the reply is there: ready resets the live text and seedLive reads only the partial reply of the memo it fetched, not its state (apple/Iris/ThreadModel.swift:302-351). The Mac puts its reconnect count into the reload token (MacMemoDetailPane.swift:77).
     - ready sends kept answers to asks but never wakes the outbox (apple/Iris/CompositionRoot.swift:273, apple/IrisMac/MacCompositionRoot.swift:559), so a take waits out its backoff, up to about six minutes, or until the app is opened again.
-    - Two takes of one conversation that waited offline are completed in the order of their random ids (OutboxStateMachine.swift:592), and Hermes gets them in that order.
+    - Completions due in the same dispatch pass go out in the order of the takes' random ids (OutboxStateMachine.swift:592). Hermes gets a conversation's turns as they reach act, after transcription, so this order promises nothing there.
     Read at 02c07b54 on a walk through the whole path, and the sweep's lead opened the lines; not tried on a device. Re-check each line before acting.
   what: |-
-    apple/Iris/ThreadModel.swift, apple/Iris/CompositionRoot.swift, apple/IrisMac/MacCompositionRoot.swift, apple/Packages/IrisCapture/Sources/IrisCapture/OutboxStateMachine.swift, tests ThreadModelTests, OutboxServiceTests, OutboxStateMachineTests.
+    apple/Iris/ThreadModel.swift, apple/Iris/CompositionRoot.swift, apple/IrisMac/MacCompositionRoot.swift, apple/Packages/IrisCapture/Sources/IrisCapture/OutboxStateMachine.swift, tests ThreadModelTests, OutboxServiceTests, OutboxStateMachineTests, MacCompositionRootTests.
   change: |-
     - On ready the open conversation loads as it does on opening; that load seeds the live turn itself.
-    - On ready both apps resume the outbox, as they do on foreground.
-    - Completions go out in the order the takes were made.
+    - On ready both apps resume the outbox, as the iPhone does on foreground. On the Mac call textOutbox.resume(): it is the capture outbox in production, and capture is nil on fake data.
+    - Completions of one dispatch pass go out oldest first, by the item's queuedAt. None is ever held back for an earlier one: a stalled take must not block the next.
   acceptance: |-
-    - Tests, red before: a running turn, no memo event, ready with the finished memo, the reply is shown; a create in backoff goes out on ready; two completions keep their order.
+    - Tests, red before: a running turn, no memo event, ready with the finished memo, the reply is shown; two completions due together go out oldest first (ids in the opposite order); in MacCompositionRootTests, a create in backoff goes out on the fake's ready. The iPhone's hook (history.onStreamReady) has no test, since no test builds its CompositionRoot: name the line in the closing note.
     - One targeted Apple run; a release fragment; `make check-fast` passes.
   decided: |-
     - The server promises one turn at a time per conversation, no order; that stays: the sweep's.

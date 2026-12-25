@@ -10,9 +10,9 @@ facts:
     apple/IrisMac/MacPresenceReporter.swift, apple/IrisMac/MacCompositionRoot.swift, apple/Packages/IrisCore/Sources/IrisCore/Agents/AskAnswers.swift, tests MacPresenceReporterTests, AskCardModelTests, docs/mac-app.md.
   change: |-
     - Register when a connection starts, apart from presence.
-    - On a 403 for an answer register and send it once more; a second refusal is shown, not dropped.
+    - On a 403 for an answer register and send it once more, on the Mac's side only (its client or an injected call): AskAnswers.swift also serves the iPhone, which must never register as macos. A second 403 ends like a refusal today (card and notice say so).
   acceptance: |-
-    - Tests, red before: presence off, the answer is accepted; 403, then success on the second send.
+    - Tests, red before: with presence off, starting a connection records a macos registerDevice (the fake accepts an answer without one, so 'accepted' alone passes today); a scripted 403 on answerAsk registers and the second send succeeds.
     - One targeted Apple run; a release fragment; `make check-fast` passes.
   decided: |-
     - An agent token still cannot answer a question: the server's rule stays as it is.
