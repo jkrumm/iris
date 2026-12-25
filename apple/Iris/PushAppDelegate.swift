@@ -77,7 +77,7 @@ extension PushRegistrar {
     target: {
       guard !FakeCapture.isRequested(), let credentials = KeychainCredentialStore().load() else { return nil }
       return PushTarget(
-        serverKey: credentials.serverKey,
+        serverKey: credentials.serverKey, tokenKey: credentials.tokenKey,
         client: URLSessionAPIClient(baseURL: credentials.serverURL, bearerToken: credentials.token))
     })
 }

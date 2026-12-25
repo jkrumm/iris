@@ -65,6 +65,22 @@ struct CaptureDeviceEventsTests {
     #expect(records[3]["traceId"] == nil, "the take is over: later events belong to no memo")
   }
 
+  @Test("push.registered keeps the server's answer: a key naming a token would be dropped by the privacy filter")
+  func pushRegistered() async throws {
+    let dump = Dump()
+    let log = dump.log
+    let client = FakeAPIClient()
+    let registrar = PushRegistrar(
+      system: UIKitPushSystem(), environment: .sandbox,
+      target: { PushTarget(serverKey: "s", tokenKey: "t", client: client) },
+      log: { log.event($0, severity: $1, $2) })
+    await registrar.didRegister(deviceToken: Data([1]))
+
+    let records = try await dump.records()
+    let registered = records.map(attributes).first { $0["event.name"] as? String == "push.registered" }
+    #expect(registered?["has_apns"] as? Bool == true)
+  }
+
   @Test("an upload is a line with its index, attempt, status and duration")
   func uploadSucceeds() async throws {
     let dump = Dump()

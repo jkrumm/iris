@@ -183,11 +183,13 @@ public struct OutboxStateMachine: Sendable {
   }
 
   public mutating func imageFailed(
-    _ key: SegmentKey, now: Date, permanent: Bool = false, transient: Bool = false, reason: String? = nil
+    _ key: SegmentKey, now: Date, permanent: Bool = false, transient: Bool = false, refusedToken: Bool = false,
+    reason: String? = nil
   ) {
     guard var image = images[key] else { return }
     image.attempts += 1
     image.state = failedState(attempts: image.attempts, now: now, permanent: permanent, transient: transient)
+    noteStall(key.memoID, image.state, refusedToken: refusedToken)
     images[key] = image
     items[key.memoID]?.lastError = reason
   }
@@ -248,11 +250,15 @@ public struct OutboxStateMachine: Sendable {
   }
 
   public mutating func createFailed(
-    _ memoID: MemoID, now: Date, permanent: Bool = false, transient: Bool = false, reason: String? = nil
+    _ memoID: MemoID, now: Date, permanent: Bool = false, transient: Bool = false, refusedToken: Bool = false,
+    reason: String? = nil
   ) {
+    guard let held = items[memoID] else { return }
+    let state = failedState(attempts: held.attempts + 1, now: now, permanent: permanent, transient: transient)
+    noteStall(memoID, state, refusedToken: refusedToken)
     guard var item = items[memoID] else { return }
     item.attempts += 1
-    item.create = failedState(attempts: item.attempts, now: now, permanent: permanent, transient: transient)
+    item.create = state
     item.lastError = reason
     // A refusal for good means the memo was not made (a 409 can even mean another device's id): nothing of ours to delete.
     if permanent { item.createMayHaveLanded = false }
@@ -284,6 +290,7 @@ public struct OutboxStateMachine: Sendable {
       items[memoID] = item
       changed = true
     }
+    items[memoID]?.stalledOnRefusedToken = nil
     for (key, var entry) in entries where key.memoID == memoID && Self.isRetryable(entry.state) {
       entry.state = .pending
       entry.attempts = 0
@@ -306,11 +313,23 @@ public struct OutboxStateMachine: Sendable {
       deletion.state = .pending
       deletion.attempts = 0
       deletion.lastError = nil
+      deletion.stalledOnRefusedToken = nil
       deletions[memoID] = deletion
       changed = true
     }
     if changed { items[memoID]?.lastError = nil }
     return changed
+  }
+
+  /// A connection was saved: what stalled because the server refused the device token is tried again. Every other stall waits for
+  /// `retryNow`. `false` when there was none.
+  @discardableResult
+  public mutating func retryRefusedToken() -> Bool {
+    let refusedItems = items.values.filter { $0.stalledOnRefusedToken == true && hasStall($0.memoID) }.map(\.memoID)
+    let refusedDeletions = deletions.values.filter { $0.stalledOnRefusedToken == true && $0.state == .stalled }
+      .map(\.memoID)
+    for memoID in refusedItems + refusedDeletions { retryNow(memoID) }
+    return !(refusedItems.isEmpty && refusedDeletions.isEmpty)
   }
 
   /// Every transfer that is waiting out a backoff becomes due now (the connection came back, the app is in front again).
@@ -381,11 +400,13 @@ public struct OutboxStateMachine: Sendable {
   /// A failed `DELETE` is kept: it backs off, and once it stalls (a refusal the server will repeat, or out of attempts) it
   /// waits in the queue for "retry now" or the user's `abandonDeletion`. It is never dropped silently.
   public mutating func deleteFailed(
-    _ memoID: MemoID, now: Date, permanent: Bool = false, transient: Bool = false, reason: String? = nil
+    _ memoID: MemoID, now: Date, permanent: Bool = false, transient: Bool = false, refusedToken: Bool = false,
+    reason: String? = nil
   ) {
     guard var deletion = deletions[memoID] else { return }
     deletion.attempts += 1
     deletion.state = failedState(attempts: deletion.attempts, now: now, permanent: permanent, transient: transient)
+    deletion.stalledOnRefusedToken = deletion.state == .stalled && refusedToken
     deletion.lastError = reason
     deletions[memoID] = deletion
   }
@@ -644,11 +665,13 @@ public struct OutboxStateMachine: Sendable {
   }
 
   public mutating func uploadFailed(
-    _ key: SegmentKey, now: Date, permanent: Bool = false, transient: Bool = false, reason: String? = nil
+    _ key: SegmentKey, now: Date, permanent: Bool = false, transient: Bool = false, refusedToken: Bool = false,
+    reason: String? = nil
   ) {
     guard var entry = entries[key] else { return }
     entry.attempts += 1
     entry.state = failedState(attempts: entry.attempts, now: now, permanent: permanent, transient: transient)
+    noteStall(key.memoID, entry.state, refusedToken: refusedToken)
     entries[key] = entry
     items[key.memoID]?.lastError = reason
   }
@@ -664,11 +687,13 @@ public struct OutboxStateMachine: Sendable {
   }
 
   public mutating func completeFailed(
-    _ memoID: MemoID, now: Date, permanent: Bool = false, transient: Bool = false, reason: String? = nil
+    _ memoID: MemoID, now: Date, permanent: Bool = false, transient: Bool = false, refusedToken: Bool = false,
+    reason: String? = nil
   ) {
     guard var memo = memos[memoID] else { return }
     memo.attempts += 1
     memo.completion = failedState(attempts: memo.attempts, now: now, permanent: permanent, transient: transient)
+    noteStall(memoID, memo.completion, refusedToken: refusedToken)
     memos[memoID] = memo
     items[memoID]?.lastError = reason
   }
@@ -688,6 +713,7 @@ public struct OutboxStateMachine: Sendable {
     }
     memo.attempts += 1
     memo.completion = failedState(attempts: memo.attempts, now: now, permanent: !requeued, transient: false)
+    noteStall(memoID, memo.completion, refusedToken: false)
     memos[memoID] = memo
     items[memoID]?.lastError = reason
   }
@@ -730,6 +756,20 @@ public struct OutboxStateMachine: Sendable {
     withheldImages = withheldImages.filter { $0.memoID != memoID }
     entries = entries.filter { $0.key.memoID != memoID }
     images = images.filter { $0.key.memoID != memoID }
+  }
+
+  /// Called with a transfer's new state before it is stored: the item stays marked only while every stalled transfer of it was
+  /// refused for the token.
+  private mutating func noteStall(_ memoID: MemoID, _ state: OutboxState, refusedToken: Bool) {
+    guard state == .stalled, let item = items[memoID] else { return }
+    let onlyRefused = refusedToken && (!hasStall(memoID) || item.stalledOnRefusedToken == true)
+    items[memoID]?.stalledOnRefusedToken = onlyRefused
+  }
+
+  private func hasStall(_ memoID: MemoID) -> Bool {
+    items[memoID]?.create == .stalled || memos[memoID]?.completion == .stalled
+      || entries.values.contains { $0.key.memoID == memoID && $0.state == .stalled }
+      || images.values.contains { $0.memoID == memoID && $0.state == .stalled }
   }
 
   private func failedState(attempts: Int, now: Date, permanent: Bool, transient: Bool) -> OutboxState {

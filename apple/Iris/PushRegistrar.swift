@@ -12,16 +12,17 @@ protocol PushSystem: AnyObject {
   func registerForRemoteNotifications()
 }
 
-/// The server a registration goes to: the key tells servers apart (``ConnectionCredentials/serverKey``), the client carries the
-/// device token for it.
+/// The server a registration goes to: `serverKey` tells servers apart (``ConnectionCredentials/serverKey``) and `tokenKey` the
+/// device tokens (``ConnectionCredentials/tokenKey``), which the client carries.
 struct PushTarget {
   let serverKey: String
+  let tokenKey: String
   let client: any APIClient
 }
 
 /// Gets this device's APNs token onto the server: asks for notification permission once a connection is saved, registers with
 /// APNs, and sends the hex token with the environment through `POST /devices/register`. It sends again only when the token,
-/// the environment or the server changes, and retries a failed send on the next foreground or connection change.
+/// the environment, the server or its device token changes, and retries a failed send on the next foreground or connection change.
 ///
 /// The token never reaches a log: events carry its length, the environment and the outcome.
 final class PushRegistrar {
@@ -32,7 +33,7 @@ final class PushRegistrar {
   private let log: (String, LogSeverity, [String: AttributeValue]) -> Void
 
   private var token: String?
-  /// What the server last confirmed: server, environment and token together.
+  /// What the server last confirmed: server, device token, environment and APNs token together.
   private var sent: String?
   private var sending = false
 
@@ -93,7 +94,7 @@ final class PushRegistrar {
     sending = true
     defer { sending = false }
     while let token, let target = target() {
-      let key = "\(target.serverKey)|\(environment.rawValue)|\(token)"
+      let key = "\(target.serverKey)|\(target.tokenKey)|\(environment.rawValue)|\(token)"
       guard key != sent else { return }
       let request = RegisterDeviceRequest(
         name: deviceName, platform: .ios, apnsToken: .set(token), apnsEnv: .set(environment))
@@ -102,7 +103,7 @@ final class PushRegistrar {
         sent = key
         log(
           "push.registered", .info,
-          ["env": .string(environment.rawValue), "has_apns_token": .bool(response.hasApnsToken)])
+          ["env": .string(environment.rawValue), "has_apns": .bool(response.hasApnsToken)])
       } catch {
         log("push.register_send_failed", .warn, ["error": .string(String(describing: type(of: error)))])
         return

@@ -187,6 +187,14 @@ public actor Outbox: SegmentOutbox {
     await resume()
   }
 
+  /// A connection was saved: tries again what stalled because the server refused the device token
+  /// (`OutboxStateMachine.retryRefusedToken`).
+  public func retryRefusedToken() async {
+    guard machine.retryRefusedToken() else { return }
+    await persist()
+    await resume()
+  }
+
   /// Drops the item and everything queued for it, and deletes its segment files. A transfer already on the wire is
   /// cancelled. A take whose memo the server may already have is deleted there too: the `DELETE` is queued like any other
   /// transfer (it survives a relaunch and is retried until the server answers) and goes out after a `create` that was on
@@ -418,14 +426,14 @@ public actor Outbox: SegmentOutbox {
       Log.outbox.error("create failed: \(String(describing: error), privacy: .public)")
       machine.createFailed(
         memoID, now: now, permanent: Self.isPermanent(error), transient: Self.isTransient(error),
-        reason: Self.reason(error))
+        refusedToken: Self.isRefusedToken(error), reason: Self.reason(error))
     case (.segment(let key), .success): machine.uploadSucceeded(key)
     case (.segment(let key), .failure) where cancelled: machine.uploadCancelled(key)
     case (.segment(let key), .failure(let error)):
       Log.outbox.error("upload failed: \(String(describing: error), privacy: .public)")
       machine.uploadFailed(
         key, now: now, permanent: Self.isPermanent(error), transient: Self.isTransient(error),
-        reason: Self.reason(error))
+        refusedToken: Self.isRefusedToken(error), reason: Self.reason(error))
     case (.image(let key), .success(let ref)):
       if let ref { machine.imageUploaded(key, ref: ref) } else { machine.imageCancelled(key) }
     case (.image(let key), .failure) where cancelled: machine.imageCancelled(key)
@@ -433,7 +441,7 @@ public actor Outbox: SegmentOutbox {
       Log.outbox.error("picture upload failed: \(String(describing: error), privacy: .public)")
       machine.imageFailed(
         key, now: now, permanent: Self.isPermanent(error), transient: Self.isTransient(error),
-        reason: Self.reason(error))
+        refusedToken: Self.isRefusedToken(error), reason: Self.reason(error))
     case (.completion(let memoID), .success):
       // The server acknowledged the memo: its segment files are no longer needed, once the state that says so is saved.
       if deletesFilesWhenDone {
@@ -455,14 +463,14 @@ public actor Outbox: SegmentOutbox {
       Log.outbox.error("complete failed: \(String(describing: error), privacy: .public)")
       machine.completeFailed(
         memoID, now: now, permanent: Self.isPermanent(error), transient: Self.isTransient(error),
-        reason: Self.reason(error))
+        refusedToken: Self.isRefusedToken(error), reason: Self.reason(error))
     case (.deletion(let memoID), .success): machine.deleteSucceeded(memoID)
     case (.deletion(let memoID), .failure) where cancelled: machine.deleteCancelled(memoID)
     case (.deletion(let memoID), .failure(let error)):
       Log.outbox.error("delete failed: \(String(describing: error), privacy: .public)")
       machine.deleteFailed(
         memoID, now: now, permanent: Self.isPermanent(error), transient: Self.isTransient(error),
-        reason: Self.reason(error))
+        refusedToken: Self.isRefusedToken(error), reason: Self.reason(error))
     }
     await persist()
     await resume()
@@ -500,7 +508,10 @@ public actor Outbox: SegmentOutbox {
 
   private static func isTransient(_ error: any Error) -> Bool { error is TransientTransferError }
 
+  private static func isRefusedToken(_ error: any Error) -> Bool { error is RefusedTokenError }
+
   private static func reason(_ error: any Error) -> String {
+    if let refused = error as? RefusedTokenError { return refused.message }
     if let permanent = error as? PermanentTransferError { return permanent.message }
     if let transient = error as? TransientTransferError { return transient.message }
     return String(describing: error)

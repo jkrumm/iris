@@ -105,6 +105,25 @@ struct PresetStoreTests {
     #expect(cache.load().isEmpty)
   }
 
+  @Test("A connection change drops the request out to the old server and its answer", .timeLimit(.minutes(1)))
+  func switching() async throws {
+    let old = FakeAPIClient()
+    await old.setPresets([standard])
+    let gate = await old.hold(.presets)
+    let new = FakeAPIClient()
+    await new.setPresets([standard, smart])
+    let store = PresetStore(client: old)
+
+    let first = Task { await store.refresh() }
+    await gate.waitUntilHeld()
+    store.use(client: new)
+    await store.refresh()
+    #expect(store.catalog.items == [standard, smart])
+    gate.release()
+    await first.value
+    #expect(store.catalog.items == [standard, smart])
+  }
+
   @Test("The UserDefaults cache round-trips a list")
   func userDefaultsCache() throws {
     let suite = "iris.preset-tests.\(UUID().uuidString)"

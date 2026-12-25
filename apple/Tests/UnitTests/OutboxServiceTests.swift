@@ -209,6 +209,11 @@ struct APIOutboxUploaderTests {
     #expect(!isPermanent(.server(status: 503, body: ErrorBody(error: .unavailable, message: "down"))))
   }
 
+  @Test("a refused device token is its own failure, neither permanent nor transient")
+  func refusedToken() {
+    #expect(APIOutboxUploader.classified(APIError.unauthorized) is RefusedTokenError)
+  }
+
   @Test("a refusal the server will repeat stalls the item")
   func permanent() {
     #expect(isPermanent(.server(status: 404, body: ErrorBody(error: .notFound, message: "no thread"))))

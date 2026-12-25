@@ -1132,11 +1132,15 @@ final class MacCompositionRoot {
     api = tap.client
     baseAPI = base
     presets.use(client: base)
-    serverBox.value = credentials.load()?.serverKey
+    let server = credentials.load()?.serverKey
+    let switched = server != serverBox.value
+    serverBox.value = server
     history = Self.makeHistory(client: api, mode: mode, serverBox: serverBox)
     windowHistory = Self.makeHistory(client: base, mode: mode, serverBox: serverBox, view: .chats)
     agents = Self.makeAgents(client: base, answers: askAnswers, mode: mode, serverBox: serverBox)
     askNotifier.reset(connectionID: Self.connectionID(for: credentials.load()))
+    // A topic of the server left names nothing on the new one.
+    if switched, case .topic? = scope { scope = .chats }
     scope?.apply(to: &windowHistory.filters)
     notifier.reset(connectionID: Self.connectionID(for: credentials.load()))
     queues = [:]
@@ -1150,6 +1154,7 @@ final class MacCompositionRoot {
     queuedNote = nil
     copying?.cancel()
     capture?.reconnect(credentials.load())
+    if server != nil, let service = capture?.service { Task { await service.connectionSaved() } }
     presence?.connectionChanged()
     log.serverChanged(credentials.load()?.serverURL)
     selectedMemoID = nil

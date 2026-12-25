@@ -9,6 +9,7 @@ extension HistoryModel {
   /// Reads the topics. A server without topics (503) or an unreachable one leaves the last list as it is: topics are an extra, never a reason to fail.
   func loadTopics() async {
     let server = serverKey()
+    adoptTopics(of: server)
     do {
       let list = try await client.topics()
       guard server == serverKey() else { return }
@@ -182,6 +183,8 @@ extension HistoryModel {
     } catch {
       topics = before
       if error is CancellationError { return }
+      // Some of the moves may have landed: the server's order is the one to show.
+      await loadTopics()
       show(
         error: String(localized: "Could not reorder the topics", comment: "Toast when moving a topic failed"),
         cause: error)

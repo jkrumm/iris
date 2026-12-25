@@ -185,6 +185,13 @@ nonisolated final class OutboxService: QueuedItemSource {
     await (try? await stack.outbox())?.retryBackedOff()
   }
 
+  /// A connection was saved: what stalled on a refused device token is tried again, and what waits out a backoff goes now.
+  func connectionSaved() async {
+    guard let outbox = try? await stack.outbox() else { return }
+    await outbox.retryRefusedToken()
+    await outbox.retryBackedOff()
+  }
+
   // MARK: QueuedItemSource
 
   func queuedItems() async -> [QueuedItem] {

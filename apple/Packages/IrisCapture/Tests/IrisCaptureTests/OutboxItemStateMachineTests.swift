@@ -176,6 +176,54 @@ struct OutboxItemStateMachineTests {
     #expect(!again, "nothing is left waiting")
   }
 
+  @Test func aSavedConnectionRetriesOnlyWhatARefusedTokenStalled() {
+    var machine = machine()
+    machine.enqueueItem(textItem(memo(1)))
+    machine.enqueueItem(textItem(memo(2), queuedAt: t0.addingTimeInterval(1)))
+    _ = machine.dispatch(now: t0, inFlight: 0)
+    for _ in 0..<policy.maxAttempts { machine.createFailed(memo(1), now: t0, refusedToken: true) }
+    machine.createFailed(memo(2), now: t0, permanent: true, reason: "refused")
+    #expect(machine.items[memo(1)]?.create == .stalled)
+
+    // The mark survives the saved queue.
+    var reloaded = self.machine(machine.record)
+    let changed = reloaded.retryRefusedToken()
+    #expect(changed)
+    #expect(reloaded.items[memo(1)]?.create == .pending)
+    #expect(reloaded.items[memo(1)]?.attempts == 0)
+    #expect(reloaded.items[memo(2)]?.create == .stalled)
+    let again = reloaded.retryRefusedToken()
+    #expect(!again)
+  }
+
+  @Test func anItemWithAnotherStallWaitsForTheUser() {
+    var machine = machine()
+    machine.enqueueItem(voiceItem(memo(1)))
+    machine.enqueue(segment(memo(1), 0))
+    machine.enqueue(segment(memo(1), 1))
+    machine.createSucceeded(memo(1))
+    machine.uploadFailed(SegmentKey(memoID: memo(1), index: 0), now: t0, permanent: true)
+    for _ in 0..<policy.maxAttempts {
+      machine.uploadFailed(SegmentKey(memoID: memo(1), index: 1), now: t0, refusedToken: true)
+    }
+    let changed = machine.retryRefusedToken()
+    #expect(!changed)
+  }
+
+  @Test func aSavedConnectionRetriesADeleteARefusedTokenStalled() {
+    var machine = machine()
+    machine.enqueueItem(voiceItem(memo(1)))
+    machine.discard(memo(1), deleteOnServer: true)
+    machine.releaseDeletion(memo(1))
+    for _ in 0..<policy.maxAttempts { machine.deleteFailed(memo(1), now: t0, refusedToken: true) }
+    #expect(machine.deletions[memo(1)]?.state == .stalled)
+
+    var reloaded = self.machine(machine.record)
+    let changed = reloaded.retryRefusedToken()
+    #expect(changed)
+    #expect(reloaded.deletions[memo(1)]?.state == .pending)
+  }
+
   @Test func aTakeStillRecordingIsNeverReportedAsFailed() {
     var machine = machine()
     machine.enqueueItem(voiceItem(memo(1)))

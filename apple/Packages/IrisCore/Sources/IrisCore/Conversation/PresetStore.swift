@@ -63,9 +63,11 @@ public final class PresetStore {
     catalog = cache.load()
   }
 
-  /// Points the store at another connection's client (the Mac keeps one store across connection changes). What is known stays
-  /// until the new server answers.
+  /// Points the store at another connection (the connection changed; one store lives across it). What is known stays until the
+  /// new server answers, and a request still out to the old one is cancelled and its answer dropped.
   public func use(client: any APIClient) {
+    refreshing?.cancel()
+    refreshing = nil
     self.client = client
   }
 
@@ -76,12 +78,12 @@ public final class PresetStore {
       return
     }
     let task = Task { [client] in
-      guard let list = try? await client.presets() else { return }
+      guard let list = try? await client.presets(), !Task.isCancelled else { return }
       self.apply(PresetCatalog(items: list.items))
     }
     refreshing = task
     await task.value
-    refreshing = nil
+    if refreshing == task { refreshing = nil }
   }
 
   private func apply(_ fetched: PresetCatalog) {

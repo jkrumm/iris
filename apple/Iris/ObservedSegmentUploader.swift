@@ -113,6 +113,7 @@ nonisolated final class ObservedSegmentUploader: SegmentUploader {
     switch error {
     case is PermanentTransferError: return ("permanent", type)
     case is TransientTransferError: return ("transient", type)
+    case is RefusedTokenError: return ("error", type)
     default: return ("error", type)
     }
   }

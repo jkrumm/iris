@@ -126,6 +126,8 @@ public struct OutboxDeletion: Sendable, Equatable, Codable {
   public var queuedAt: Date
   /// Why the last attempt failed, for the queue row.
   public var lastError: String?
+  /// The `DELETE` stalled because the server refused the device token (``RefusedTokenError``): saving a connection tries it again.
+  public var stalledOnRefusedToken: Bool?
   /// The server the discarded memo lives on (``OutboxItem/serverKey``): the `DELETE` goes to that server only.
   public var serverKey: String?
 
@@ -155,6 +157,7 @@ public struct OutboxDeletion: Sendable, Equatable, Codable {
     queuedAt = try container.decodeIfPresent(Date.self, forKey: .queuedAt) ?? Date()
     lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
     serverKey = try container.decodeIfPresent(String.self, forKey: .serverKey)
+    stalledOnRefusedToken = try container.decodeIfPresent(Bool.self, forKey: .stalledOnRefusedToken)
   }
 }
 
@@ -176,6 +179,9 @@ public struct OutboxItem: Sendable, Equatable, Codable {
   public var attempts: Int
   /// Why the last transfer failed, for the queue row.
   public var lastError: String?
+  /// Every stalled transfer of the item was refused for the device token (``RefusedTokenError``), so saving a connection tries the
+  /// item again. `lastError` cannot say it: it is text, and a later success clears it.
+  public var stalledOnRefusedToken: Bool?
   /// A `create` has been sent and the server did not refuse it, so the memo may exist there even if no answer ever came
   /// (the app was killed, the connection dropped on the way back). Set when the create is handed out, cleared by a refusal:
   /// a discard deletes the memo on the server exactly while this holds.
@@ -232,6 +238,7 @@ public struct OutboxItem: Sendable, Equatable, Codable {
     serverKey = try container.decodeIfPresent(String.self, forKey: .serverKey)
     preset = try container.decodeIfPresent(String.self, forKey: .preset)
     topicID = try container.decodeIfPresent(String.self, forKey: .topicID)
+    stalledOnRefusedToken = try container.decodeIfPresent(Bool.self, forKey: .stalledOnRefusedToken)
     imageRefs = try container.decodeIfPresent([String].self, forKey: .imageRefs) ?? []
     // Only a create that was never handed out is known not to have landed: a stalled one may have been refused or may have
     // run out of attempts after the server made the memo, and a pending one with failures behind it was sent before.
@@ -257,6 +264,14 @@ public struct PermanentTransferError: Error, Sendable, Equatable {
     self.httpStatus = httpStatus
     self.code = code
   }
+}
+
+/// The server refused the device token (a 401). Neither permanent nor transient: it counts toward `OutboxPolicy.maxAttempts`, and
+/// the stall is marked so that a saved connection (a corrected token) tries it again.
+public struct RefusedTokenError: Error, Sendable, Equatable {
+  public let message = "unauthorized"
+
+  public init() {}
 }
 
 /// A transfer found the connection pointing at another server than the one its item was queued for (the connection switched

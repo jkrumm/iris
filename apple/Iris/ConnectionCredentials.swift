@@ -35,6 +35,11 @@ nonisolated struct ConnectionCredentials: Equatable, Sendable {
     return digest.prefix(6).map { String(format: "%02x", $0) }.joined()
   }
 
+  /// A short digest of the device token: tells a changed token apart without keeping it.
+  var tokenKey: String {
+    SHA256.hash(data: Data(token.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+  }
+
   private init(serverURL: URL, token: String) {
     self.serverURL = serverURL
     self.token = token

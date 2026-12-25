@@ -623,6 +623,23 @@ struct MacCompositionRootTests {
     #expect(root.connectionForm.failure == .insecure && root.connectionRevision == 1)
   }
 
+  @Test("a switch of server leaves an open topic for Chats; a new token for the same server does not")
+  func switchLeavesTopic() {
+    let root = fakeRoot()
+    func save(_ url: String, _ token: String) {
+      root.connectionForm.urlText = url
+      root.connectionForm.tokenText = token
+      root.connectionForm.save()
+    }
+    save("https://iris.example.com", "a")
+    root.scope = .topic("japan")
+    save("https://iris.example.com", "b")
+    #expect(root.scope == .topic("japan"))
+    save("https://other.example.com", "b")
+    #expect(root.scope == .chats)
+    #expect(root.windowHistory.filters.topic == nil)
+  }
+
   @Test("an unanswered notification prompt holds neither History nor the event stream back; memos wait for the answer")
   func promptDoesNotBlockHistory() async {
     let poster = RecordingNotificationPoster(permission: .undetermined, holdsPrompt: true)

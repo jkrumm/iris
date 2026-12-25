@@ -99,6 +99,8 @@ final class HistoryModel {
   let serverKey: () -> String?
   /// The server the rows and `nextCursor` came from.
   private var loadedServer: String?
+  /// The server `topics` and the topic filter belong to.
+  private var topicsServer: String?
   let logger = Logger(subsystem: "com.jkrumm.iris", category: "history")
   @ObservationIgnored private var liveContinuations: [UUID: AsyncStream<ServerEvent>.Continuation] = [:]
   /// How many live streams are open.
@@ -217,8 +219,10 @@ final class HistoryModel {
     if quiet, isLoading { return }
     generation += 1
     let current = generation
-    let requested = filters
     let server = serverKey()
+    // Before the filters are read: a topic of the server left must not narrow the new one's request.
+    adoptTopics(of: server)
+    let requested = filters
     // Rows of the old server are not shown while the new one's first page is on its way.
     if loadedFilters != requested || loadedServer != server { reset() }
     // The unread counts belong to one server: a switch drops them (a scope or a search keeps them).
@@ -319,6 +323,16 @@ final class HistoryModel {
 
   private static var loadFailedMessage: String {
     String(localized: "Could not load memos", comment: "History error title")
+  }
+
+  /// A switch to another server drops the topics and the open topic, which name nothing there. The first server seen drops nothing.
+  func adoptTopics(of server: String?) {
+    guard let server, server != topicsServer else { return }
+    if topicsServer != nil {
+      topics = TopicIndex()
+      filters.setTopic(nil)
+    }
+    topicsServer = server
   }
 
   /// Drops the rows and the cursor of filters that no longer apply.

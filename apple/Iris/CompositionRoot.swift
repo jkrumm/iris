@@ -726,6 +726,9 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
 
   private func connectionChanged() {
     reconfigurable?.reconfigure(credentials?.load())
+    // The same client, but a request still out went to the connection just left: its answer is not this one's.
+    presets.use(client: api)
+    if credentials?.load() != nil { Task { [outbox] in await outbox.connectionSaved() } }
     DeviceLog.shared.serverChanged(credentials?.load()?.serverURL)
     connectionRevision += 1
   }

@@ -24,6 +24,40 @@ struct HistoryTopicsTests {
     return created
   }
 
+  @Test("a switch of server drops the topics and the open topic; the first load keeps them")
+  func serverSwitch() async throws {
+    var server = "a"
+    let model = HistoryModel(client: client, serverKey: { server })
+    let japan = try await topic("Japan")
+    model.open(topic: japan.id)
+    await model.loadTopics()
+    await model.load()
+    #expect(model.filters.topic == japan.id && !model.topics.topics.isEmpty)
+
+    server = "b"
+    await client.enqueueFailure(.transport(.notConnectedToInternet), for: .listTopics)
+    await model.load()
+    await model.loadTopics()
+    #expect(model.filters.topic == nil && model.topics.topics.isEmpty)
+    let asked = await client.calls.compactMap {
+      if case .listMemos(let query) = $0 { return query }
+      return nil
+    }
+    #expect(asked.last?.topic == nil, "the new server is not asked for the old one's topic")
+  }
+
+  @Test("a reorder that fails half way shows the order the server has")
+  func reorderFailsHalfWay() async throws {
+    let first = try await topic("A")
+    let second = try await topic("B")
+    let gone = try await topic("C")
+    try await client.deleteTopic(id: gone.id)
+
+    await model.reorderTopics([second.id, first.id, gone.id])
+
+    #expect(model.topics.topics == (try await client.topics()).items)
+  }
+
   @Test("filing a chat files its whole conversation, puts the emoji on its row and counts it in the topic")
   func filing() async throws {
     await seed(

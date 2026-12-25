@@ -38,6 +38,7 @@ private final class EventLog {
 
 private final class ServerChoice {
   var key: String? = "server-a"
+  var tokenKey = "token-a"
 }
 
 @MainActor
@@ -54,13 +55,18 @@ private final class Rig {
     set { choice.key = newValue }
   }
 
+  var tokenKey: String {
+    get { choice.tokenKey }
+    set { choice.tokenKey = newValue }
+  }
+
   init(environment: APNsEnvironment = .sandbox) {
     let client = client
     let log = log
     let choice = choice
     registrar = PushRegistrar(
       system: system, environment: environment,
-      target: { choice.key.map { PushTarget(serverKey: $0, client: client) } },
+      target: { choice.key.map { PushTarget(serverKey: $0, tokenKey: choice.tokenKey, client: client) } },
       log: { log.record($0, $1, $2) })
   }
 
@@ -115,6 +121,15 @@ struct PushRegistrarTests {
     let rig = Rig()
     await rig.registrar.didRegister(deviceToken: Data([7]))
     rig.serverKey = "server-b"
+    await rig.registrar.connectionChanged()
+    #expect(await rig.registerCalls().count == 2)
+  }
+
+  @Test("a new device token for the same server sends the held APNs token again")
+  func deviceTokenChange() async {
+    let rig = Rig()
+    await rig.registrar.didRegister(deviceToken: Data([7]))
+    rig.tokenKey = "token-b"
     await rig.registrar.connectionChanged()
     #expect(await rig.registerCalls().count == 2)
   }

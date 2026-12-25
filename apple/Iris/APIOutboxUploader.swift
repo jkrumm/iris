@@ -11,9 +11,9 @@ extension UUID {
 /// take. Every call is idempotent on the server, so a retry after a lost answer is harmless. A refusal a retry cannot
 /// change (a 4xx other than 408 and 429) is thrown as `PermanentTransferError`, which stalls the item for the user to
 /// retry or discard. No network, a 5xx, a 408 or a 429 are `TransientTransferError`: retried with backoff for as long as
-/// it takes, without using up the outbox's attempts. Anything else (a wrong token the user may still fix, an answer that
-/// does not decode, a segment file that cannot be read right now) is retried with backoff too, and stalls after
-/// `OutboxPolicy.maxAttempts`.
+/// it takes, without using up the outbox's attempts. Anything else (an answer that does not decode, a segment file that cannot
+/// be read right now) is retried with backoff too, and stalls after `OutboxPolicy.maxAttempts`; so does a refused device token
+/// (`RefusedTokenError`), whose stall a saved connection tries again.
 nonisolated struct APIOutboxUploader: SegmentUploader {
   let client: any APIClient
   let created: CreatedMemoLog
@@ -150,7 +150,8 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
   static func classified(_ error: any Error) -> any Error {
     guard let api = error as? APIError else { return error }
     switch api {
-    case .unauthorized, .decoding: return api
+    case .unauthorized: return RefusedTokenError()
+    case .decoding: return api
     case .transport: return TransientTransferError(String(describing: api))
     case .server(let status, let body):
       let code = body.error.rawValue
