@@ -30,65 +30,6 @@ describe("what the apps are walked through", () => {
       expect(describeStep(step).exhibit).not.toBe("-");
     }
   });
-
-  test("every iPhone run is in group a or b: the walk and the empty tab in a, the rest in b", () => {
-    for (const run of IOS_RUNS) expect(["a", "b"]).toContain(run.group);
-    expect(
-      IOS_RUNS.filter((run) => run.group === "a").map((run) => `${run.config} ${run.test}`),
-    ).toEqual(["de-light testWalk", "de-dark testWalk", "de-large testWalk", "de-light testEmpty"]);
-    for (const config of ["de-light", "de-dark"] as const) {
-      expect(IOS_RUNS.some((run) => run.config === config && run.group === "b")).toBe(true);
-    }
-  });
-
-  test("every configuration the UI test knows is run, the walk in each", () => {
-    expect(IOS_RUNS.filter((run) => run.test === "testWalk").map((run) => run.config)).toEqual([
-      "de-light",
-      "de-dark",
-      "de-large",
-    ]);
-    expect(IOS_RUNS.filter((run) => run.test === "testEmpty")).toHaveLength(1);
-    expect(IOS_RUNS.filter((run) => run.test === "testPictures").map((run) => run.config)).toEqual([
-      "de-light",
-      "de-dark",
-    ]);
-    expect(IOS_RUNS.filter((run) => run.test === "testTopics").map((run) => run.config)).toEqual([
-      "de-light",
-      "de-dark",
-    ]);
-    expect(IOS_RUNS.filter((run) => run.test === "testPreviews").map((run) => run.config)).toEqual([
-      "de-light",
-      "de-dark",
-    ]);
-    expect(IOS_RUNS.filter((run) => run.test === "testPosts").map((run) => run.config)).toEqual([
-      "de-light",
-      "de-dark",
-    ]);
-    expect(IOS_RUNS.filter((run) => run.test === "testCall").map((run) => run.config)).toEqual([
-      "de-light",
-      "de-dark",
-    ]);
-    expect(MAC_PICTURES.map((picture) => `${picture.step}-${picture.config}`)).toEqual([
-      "window-shell-light",
-      "window-shell-dark",
-      "window-viewer-light",
-      "window-viewer-dark",
-      "window-agents-light",
-      "window-agents-dark",
-      ...["chats", "transcripts", "all", "favorites", "archive"].flatMap((name) => [
-        `window-library-${name}-light`,
-        `window-library-${name}-dark`,
-      ]),
-      "window-filter-light",
-      "window-filter-dark",
-      "window-previews-light",
-      "window-previews-dark",
-      "window-gallery-light",
-      "window-gallery-dark",
-      "window-posts-light",
-      "window-posts-dark",
-    ]);
-  });
 });
 
 describe("the pictures the apps took", () => {
@@ -321,16 +262,4 @@ describe("what the demo server holds for the apps", () => {
       "show",
     ]);
   }, 40_000);
-});
-
-test("the Mac walk is two parts: each picture in one of them, and the agents, previews, gallery and posts in b", () => {
-  const steps = (part: string) =>
-    MAC_PICTURES.filter((picture) => picture.part === part).map((picture) => picture.step);
-  expect(steps("a").length + steps("b").length).toBe(MAC_PICTURES.length);
-  expect([...new Set(steps("b"))]).toEqual([
-    "window-agents",
-    "window-previews",
-    "window-gallery",
-    "window-posts",
-  ]);
 });

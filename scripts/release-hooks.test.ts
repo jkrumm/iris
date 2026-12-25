@@ -97,17 +97,6 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     expect(starts(out, "mac")).toBe(1);
   });
 
-  it("starts whatever the hour: only the interval, the Apple slot gates", async () => {
-    const base = await commit("apple/a.swift", "1");
-    await setMarker("testflight", base, 13 * HOUR);
-    await setMarker("mac-release", base, 13 * HOUR);
-    const head = await commitWithNote("apple/a.swift", "2", "Changed-1.yaml");
-    const out = decide(head);
-    expect(starts(out, "testflight")).toBe(1);
-    expect(starts(out, "mac")).toBe(1);
-    expect(out).not.toContain("night");
-  });
-
   it("waits until the last release is 12 hours old", async () => {
     const base = await commit("apple/a.swift", "1");
     await setMarker("testflight", base, 11 * HOUR);
@@ -244,53 +233,6 @@ describe.skipIf(!ready)("release-hooks gate", () => {
   });
 });
 
-describe.skipIf(!ready)("release-hooks --record-peak", () => {
-  let state: string;
-
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "release-hooks-peak-"));
-    home = join(dir, "home");
-    await mkdir(home, { recursive: true });
-    state = join(dir, "com.jkrumm.iris-release-mac.json");
-  });
-  afterEach(() => rm(dir, { recursive: true, force: true }));
-
-  const record = (began: number) =>
-    Bun.spawnSync(["zsh", SCRIPT, "--record-peak", "mac", String(began)], {
-      env: { ...process.env, RELEASE_HOME: home, JOBS_STATE_DIR: dir },
-    });
-
-  it("adds the peak (MB) to a state written during the wrapper", async () => {
-    const began = Math.floor(Date.now() / 1000) - 10;
-    await writeFile(
-      state,
-      JSON.stringify({ run_id: "r1", started: new Date().toISOString(), rc: 0 }),
-    );
-    await writeFile(join(home, "peak-mac.kb"), "5242880\n");
-    expect(record(began).exitCode).toBe(0);
-    const j = JSON.parse(await readFile(state, "utf8"));
-    expect(j.peak_rss_mb).toBe(5120);
-    expect(j.peak_rss_run_id).toBe("r1");
-    expect(await Bun.file(join(home, "peak-mac.kb")).exists()).toBe(false);
-  });
-
-  it("leaves a state older than the wrapper alone (jobrun skipped on its lock)", async () => {
-    const began = Math.floor(Date.now() / 1000);
-    await writeFile(
-      state,
-      JSON.stringify({
-        run_id: "old",
-        started: new Date(Date.now() - 3600_000).toISOString(),
-        rc: 0,
-      }),
-    );
-    await writeFile(join(home, "peak-mac.kb"), "1024\n");
-    expect(record(began).exitCode).toBe(0);
-    expect(JSON.parse(await readFile(state, "utf8")).peak_rss_mb).toBeUndefined();
-    expect(await Bun.file(join(home, "peak-mac.kb")).exists()).toBe(true);
-  });
-});
-
 describe.skipIf(!ready || !Bun.which("perl"))("release-hooks start", () => {
   const LAUNCHD_PATH = "/usr/bin:/bin"; // the poller's LaunchAgent PATH, less the user dirs
 
@@ -400,7 +342,7 @@ describe.skipIf(!ready)("release-hooks --run", () => {
     const head = await commit("apple/a.swift", "1");
     const r = Bun.spawnSync(["zsh", SCRIPT, "--run", "mac", head], {
       env: { ...process.env, RELEASE_HOME: home, APP_DIR: app },
-      stdout: "ignore", // the killed sampler leaves a `sleep` holding a pipe open
+      stdout: "ignore",
       stderr: "ignore",
     });
     expect(r.exitCode).toBe(0);

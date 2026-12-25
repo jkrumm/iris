@@ -34,7 +34,7 @@ steps:
   strings:
     make: test-strings
     remote: true
-  # Stays on the mini: db-backup tests need rsync, send-memo's need ffmpeg, release-hooks' need zsh and BSD stat (5 red and 21 skipped in the image).
+  # Stays on the mini: db-backup tests need rsync, release-hooks' need zsh and BSD stat (before the send-memo ffmpeg tests went: 5 red and 21 skipped in the image).
   scripts:
     make: test-scripts
     remote: false

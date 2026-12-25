@@ -19,8 +19,7 @@
 # check. So a day of apple/** commits yields at most one automatic release per hook, and no commit starts one by itself. `make testflight` /
 # `make mac-release` by hand never come through here.
 # Overrides (tests): RELEASE_MIN_INTERVAL_SECS, FACTORY_BIN.
-# Each job caps xcodebuild at SWIFT_JOBS (default 2, the Makefile's and apple-proof's number) and samples its process tree's resident memory; the peak
-# lands in the job state as `peak_rss_mb` (jobrun rewrites its state file when the command ends, so the wrapper merges the number in afterwards).
+# Each job caps xcodebuild at SWIFT_JOBS (default 2, the Makefile's and apple-proof's number).
 # The marker is written only after the make target succeeded; a failure writes `<hook>-failed` and holds the hook off for an hour.
 # Runs from the app clone, but every release builds in its own worktree (~/.iris/release-src/<hook>) at the exact SHA, so the poller's
 # `git reset --hard` never moves sources under a running archive.
@@ -34,7 +33,6 @@ FAILED_HOLD_SECS=3600
 MIN_INTERVAL_SECS="${RELEASE_MIN_INTERVAL_SECS:-43200}"
 FACTORY_BIN="${FACTORY_BIN:-factory}"
 JOBS_CAP="${SWIFT_JOBS:-2}"
-SAMPLE_SECS=5
 JOBS_STATE_DIR="${JOBS_STATE_DIR:-$HOME/.local/state/jobs}"
 # scripts/apple-slot waits up to 30 min for the factory's Apple slot (other repos and workers share it); the build itself gets 40 min; jobrun's deadline covers both.
 SLOT_WAIT_MS=1800000
@@ -159,10 +157,8 @@ start_detached() { # <hook> <sha> <token>
   ' -- \
     zsh -c '
       print "[$(date "+%Y-%m-%dT%H:%M:%S%z")] release: $1: detached job started (pid $$, token $5)"
-      began=$(date +%s)
       "$6" "com.jkrumm.iris-release-$1" --owner iris --timeout "$2" --lock "iris-release-$1" -- "$3/scripts/release-hooks.sh" --run "$1" "$4"
       rc=$?
-      "$3/scripts/release-hooks.sh" --record-peak "$1" "$began"
       exit $rc
     ' release-hooks "$hook" "$JOB_DEADLINE_SECS" "$APP_DIR" "$sha" "$token" "$JOBRUN_BIN" </dev/null >>"$logfile" 2>&1
 }
@@ -220,31 +216,6 @@ decide() { # <sha>
   done
 }
 
-# Peak resident memory (KB, summed over the process tree below <root pid>) sampled every SAMPLE_SECS into <file>. RSS counts shared pages once per process,
-# so this is an upper bound of the build's footprint, which is the safe direction for a budget.
-sample_peak() { # <root pid> <file>
-  local peak=0 now
-  while true; do
-    now=$(ps -axo pid=,ppid=,rss= | awk -v root="$1" '{ rss[$1]=$3; par[$1]=$2 } END { for (p in par) { q=p; while (q != "" && q != 0 && q != root) q=par[q]; if (q == root) s+=rss[p] } print s+0 }')
-    (( now > peak )) && peak=$now && print -r -- "$peak" > "$2"
-    sleep "$SAMPLE_SECS"
-  done
-}
-
-# After jobrun ended (it rewrites the state file from scratch): add the peak to this run's state, only when jobrun really ran in this wrapper (a lock-held skip
-# leaves the old state, and the running job's peak file alone).
-record_peak() { # <hook> <wrapper start epoch>
-  local hook="$1" began="$2" file state tmp kb
-  file="$RELEASE_HOME/peak-$hook.kb"
-  state="$JOBS_STATE_DIR/com.jkrumm.iris-release-$hook.json"
-  [[ -f "$file" && -f "$state" ]] || return 0
-  kb=$(cat "$file")
-  tmp="$state.peak.$$"
-  jq -e --argjson kb "${kb:-0}" --argjson began "$began" \
-    'select((.started | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) >= $began) | .peak_rss_mb = (($kb / 1024) | floor) | .peak_rss_run_id = .run_id' \
-    "$state" > "$tmp" && mv -f "$tmp" "$state" && rm -f "$file" || rm -f "$tmp"
-}
-
 # The detached job (under jobrun, which holds iris-release-<hook>): a worktree at the SHA, the Apple slot, the make target, the marker.
 run_hook() { # <hook> <sha>
   local hook="$1" sha="$2" marker tree target rc
@@ -260,14 +231,9 @@ run_hook() { # <hook> <sha>
     git -C "$APP_DIR" worktree add --quiet --detach "$tree" "$sha" || { log "$hook: worktree add failed"; return 1; }
   fi
   log "$hook: make $target (apple-slot, nice 10, xcodebuild -jobs $JOBS_CAP)"
-  rm -f "$RELEASE_HOME/peak-$hook.kb"
-  sample_peak $$ "$RELEASE_HOME/peak-$hook.kb" &
-  local sampler=$!
   # shellcheck disable=SC2086  # $target is "testflight UPLOAD=1": two words on purpose
   (cd "$tree" && SWIFT_JOBS="$JOBS_CAP" FACTORY_SLOT_WAIT_MS="$SLOT_WAIT_MS" FACTORY_SLOT_RUN_MS="$SLOT_RUN_MS" scripts/apple-slot nice -n 10 timeout "$BUILD_SECS" make ${=target})
   rc=$?
-  kill "$sampler" 2>/dev/null
-  log "$hook: peak memory $(( $(cat "$RELEASE_HOME/peak-$hook.kb" 2>/dev/null || print 0) / 1024 )) MB (process-tree RSS)"
   if (( rc != 0 )); then
     log "$hook: FAILED rc=$rc — held off for $(( FAILED_HOLD_SECS / 60 )) min"
     print -r -- "$sha" > "$RELEASE_HOME/$hook-failed"
@@ -281,10 +247,6 @@ run_hook() { # <hook> <sha>
 main() {
   if [[ "${1:-}" == "--run" ]]; then
     run_hook "${2:?hook}" "${3:?sha}"
-    return
-  fi
-  if [[ "${1:-}" == "--record-peak" ]]; then
-    record_peak "${2:?hook}" "${3:?wrapper start epoch}"
     return
   fi
   local sha="${1:?usage: release-hooks.sh <sha> | --run <hook> <sha>}"

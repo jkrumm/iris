@@ -152,7 +152,6 @@ test-strings: ## String-catalog gate tests (bun test scripts/check-strings.test.
 
 .PHONY: check-strings
 check-strings: ## String catalogs: every key translated to de, none stale, no hard-coded user-facing literal (needs only bun)
-	$(MAKE) --no-print-directory test-strings
 	bun scripts/check-strings.ts
 
 .PHONY: check-contracts
