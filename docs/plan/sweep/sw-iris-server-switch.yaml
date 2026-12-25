@@ -13,16 +13,16 @@ facts:
     - The key has_apns_token is dropped by the privacy filter: 60 records, 0 with it (PushRegistrar.swift:105).
     Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
   what: |-
-    apple/Iris/HistoryModel+Topics.swift, apple/Iris/HistoryModel.swift, apple/Iris/PushRegistrar.swift, apple/Iris/CompositionRoot.swift, apple/IrisMac/MacCompositionRoot.swift, apple/Iris/PushAppDelegate.swift, apple/Packages/IrisCore/Sources/IrisCore/Conversation/PresetStore.swift, apple/Packages/IrisCapture/Sources/IrisCapture/OutboxStateMachine.swift, apple/Packages/IrisCapture/Sources/IrisCapture/Outbox.swift; tests HistoryTopicsTests, PushRegistrarTests, PresetTests, OutboxItemStateMachineTests.
+    apple/Iris/HistoryModel+Topics.swift, apple/Iris/HistoryModel.swift, apple/Iris/PushRegistrar.swift, apple/Iris/CompositionRoot.swift, apple/IrisMac/MacCompositionRoot.swift, apple/Iris/PushAppDelegate.swift, apple/Packages/IrisCore/Sources/IrisCore/Conversation/PresetStore.swift, apple/Packages/IrisCapture/Sources/IrisCapture/OutboxStateMachine.swift, apple/Packages/IrisCapture/Sources/IrisCapture/Outbox.swift, apple/Packages/IrisCapture/Sources/IrisCapture/OutboxModel.swift, apple/Iris/APIOutboxUploader.swift, apple/Iris/OutboxService.swift; tests MacCompositionRootTests, HistoryTopicsTests, PushRegistrarTests, PresetTests, OutboxItemStateMachineTests.
   change: |-
-    - Clear topics and the topic filter on a real switch, not on the first load.
+    - Clear topics and the topic filter on a real switch, not on the first load, and before load() reads the filters for its request. The Mac builds new lists instead and applies its sidebar scope to them: when the server key changed and the scope is a topic, it goes to Chats.
     - use(client:) cancels the running request and its answer is not applied. Only the Mac calls use today (the iPhone swaps its client in place): the iPhone's connectionChanged calls it too.
-    - Put a digest of the token into the "sent" key.
-    - Saving a connection, on iPhone and Mac, tries items again that stalled on a refused token. The queue stores no stall cause (lastError is text and a later success clears it): keep one on the item, optional in the saved queue file.
+    - Put a digest of the connection's bearer token into the "sent" key (the APNs token is in it already).
+    - Saving a connection, on iPhone and Mac, tries items again that stalled on a refused token. The queue stores no stall cause (lastError is text and a later success clears it): keep one on the item and on the queued DELETE of a discarded take (it has no item any more), optional in the saved queue file. APIOutboxUploader.classified names the refused token with an error type of IrisCapture, neither permanent nor transient.
     - Read the topics again after a failed reorder.
-    - Rename the key; the filter stays.
+    - Rename the key to has_apns: the filter drops every key that contains "token", and it stays.
   acceptance: |-
-    - A test for each, red before; OutboxItemStateMachineTests:154-175 and OutboxServiceTests:205 stay green; one targeted Apple run; a release fragment.
+    - A test for each, red before (the stall for a create and for a DELETE; the key through a DeviceLog, as CaptureDeviceEventsTests do, since the registrar's test log has no filter); OutboxItemStateMachineTests:154-175 and OutboxServiceTests:205 stay green; one targeted Apple run; a release fragment.
     - `make check-fast` passes.
   decided: |-
     - Only stalls from a refused token start again; other 4xx stalls wait for the user: the sweep's.
