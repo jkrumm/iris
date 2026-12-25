@@ -1,7 +1,9 @@
 title: "The Apple caches keep what a later run reuses"
 kind: chore
 prio: 30
-after: [sw-iris-ci-apple-build, dotfiles-private:sw-sec-iris-links]
+after: [ sw-iris-ci-apple-build, dotfiles-private:sw-sec-iris-links ]
+issue: 11292
+outcome: done
 facts:
   why: |-
     Each master run saves about 2.18 GB of cache keyed by commit, though only third-party output is reused; the 10 GB limit then evicts the entries of demo-apps (.github/actions/apple/action.yml:42). All five Apple jobs compile every project file again despite a restored cache (459 SwiftCompile lines a shard, 1.7 to 2.8 min). Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
