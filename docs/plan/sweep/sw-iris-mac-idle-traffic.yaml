@@ -12,6 +12,7 @@ facts:
     - A pin event loads only while the Agents view is on screen or the last load failed; the view loads when it appears. Ask events and ready load as today.
     - Log the first success after a start, a clear or a failure, and every failure and clear.
     - A failed send clears registered.
+    - A failed presence carries the error's type or URLError code, never its text: on 23 December the Mac was without live updates for 6 minutes after a launch, each request hanging for 60 s, and the record says only ok=false.
   acceptance: |-
     - Tests: a pin event with no Agents view sends no request; after a failed load it does; the view loads on appear.
     - Requests of GET /v1/asks and /v1/pins per day before and after the release, from agw hdx query.
