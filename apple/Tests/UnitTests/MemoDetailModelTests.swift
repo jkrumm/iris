@@ -87,12 +87,14 @@ struct MemoDetailModelTests {
     let detail = await model(memo, steps: [MemoFactory.step(.route, at: 0, for: 1, status: .failed)])
     #expect(detail.retrySteps == [.transcribe, .act])
     #expect(detail.primaryRetryStep == .act)
-    #expect(await model(failed(typed: true, at: .route)).retrySteps == [.act])
 
     await detail.load()
     #expect(detail.rows(now: MemoFactory.now).first?.retryTitle == "Retry from \(MemoStep.act.title)")
     #expect(PipelineSteps.retryStep(onRowOf: .route, in: detail.detail) == .act)
     #expect(PipelineSteps.retryStep(onRowOf: .transcribe, in: detail.detail) == nil)
+
+    // Last: it takes the memo's place on the fake server.
+    #expect(await model(failed(typed: true, at: .route)).retrySteps == [.act])
   }
 
   @Test("a new memo that failed at act retries from transcribe or act, never from the retired steps")
