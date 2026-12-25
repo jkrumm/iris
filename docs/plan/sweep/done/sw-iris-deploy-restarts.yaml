@@ -1,6 +1,8 @@
 title: "A deploy restarts iris-server only when a file the server loads has changed"
 kind: chore
 prio: 10
+issue: 10718
+outcome: done
 facts:
   why: |-
     scripts/mini-deploy.sh:190-197 lists what does not restart and restarts on everything else, so release fragments, web/, demo and CI scripts do it too: 45 of 61 deploy restarts in the week to 2026-12-24 touched no runtime file. Each one cuts the event streams of phone and Mac and the ask long polls. scripts/release-hooks.sh logs "due but waiting" on every 120 s tick of the 12 h hold, most of the deploy log. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
