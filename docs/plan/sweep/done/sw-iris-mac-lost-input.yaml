@@ -2,6 +2,8 @@ title: "The Mac app loses no typed text, no copied transcript and no microphone 
 kind: bug
 prio: 20
 lane: apple
+issue: 10720
+outcome: done
 facts:
   why: |-
     - Text typed while a memo is sending is erased: sendTyped sets the field to "" (apple/IrisMac/MacCompositionRoot.swift:758-770).
