@@ -1,5 +1,7 @@
 # A sandboxed WebView island in IrisUI (Issue 644)
 
+> Note (2026-12-25): the spike this research measured (`ArtifactIslandDemo`, `-IrisArtifactSpike`, `-IrisArtifactIslands`, `artifact-memory.txt`, `ArtifactWebView(entry:payload:)`, `scrollContentHeight`) was deleted in 467e6089. The names below are as of the measurement; to rerun it, check out the commit before 467e6089.
+
 Measured 2026-11-10 on the mini: Xcode 27.1 (Swift 6.4), iOS simulator iPhone 17 iOS 27.0, `IrisMac` Debug on macOS. The code is `apple/Packages/IrisUI/Sources/IrisUI/Components/Artifact/`, the
 test page `Resources/Artifact/island.{html,css,js}`. Artifacts render in this island: the next rows (`web-renderer`, the inline artifact views) build on it.
 
