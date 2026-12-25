@@ -280,7 +280,7 @@ struct ThreadView: View {
   private var replyBar: some View {
     @Bindable var bar = model.replyBar
     return ThreadReplyBar(
-      text: $bar.draft, holdStartedAt: bar.voiceStartedAt,
+      text: $bar.draft, holdStartedAt: bar.voiceStartedAt, countStartedAt: bar.recordingStartedAt,
       isVoiceAvailable: model.canRecordVoice, isTextEnabled: model.canType,
       onSend: { Task { await model.sendDraft() } },
       onHoldBegan: { model.beginVoice() },

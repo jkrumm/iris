@@ -12,7 +12,7 @@ public final class ReplyBarModel {
   /// What the user is told about a voice reply. The app owns the words.
   public enum Notice: Equatable, Sendable {
     case couldNotStartRecording
-    /// A hold shorter than ``ReplyBarModel/minimumTake``.
+    /// A hold shorter than ``ReplyBarModel/minimumTake``, or a take that recorded nothing and was not cancelled.
     case tooShort
     /// The recorder failed mid-take and the take is lost.
     case recordingFailed
@@ -30,8 +30,10 @@ public final class ReplyBarModel {
   public let tray: AttachmentTray
   /// The preset the user picked in this conversation; `nil` while none was, so the conversation keeps its own. A reply carries it.
   public var chosenPreset: String?
-  /// When the take in progress began; `nil` when idle.
+  /// When the hold began; `nil` when idle. The bar's recording look shows from here.
   public private(set) var voiceStartedAt: Date?
+  /// When the microphone began the take (the capture's `begin` returned); `nil` until then. The timer counts from here.
+  public private(set) var recordingStartedAt: Date?
   /// Set after init when the owner needs `self` first (the app's screen model); the init parameter covers the plain case.
   @ObservationIgnored public var onNotice: (Notice) -> Void
 
@@ -110,6 +112,7 @@ public final class ReplyBarModel {
     beginTask = Task {
       do {
         try await voice.begin(request)
+        recordingStartedAt = now()
         // From now on a picture goes to the take at once.
         tray.sink = voice.pictureSink
         return true
@@ -130,13 +133,16 @@ public final class ReplyBarModel {
     // Claim the take before the first suspension: the gesture's release and a cancel from the screen can both arrive.
     guard let beginTask else { return nil }
     self.beginTask = nil
-    // The hold ends here: the microphone's start, awaited below, is no part of it.
-    let held = now().timeIntervalSince(voiceStartedAt ?? now())
+    // The release is read before the microphone's start is awaited.
+    let released = now()
     isEndingVoice = true
     defer { isEndingVoice = false }
     let started = await beginTask.value
+    // The take is measured from the moment the microphone began: a hold released before that is too short.
+    let held = released.timeIntervalSince(recordingStartedAt ?? released)
     let tooShort = held < Self.minimumTake
     voiceStartedAt = nil
+    recordingStartedAt = nil
     let staged = stagedForTake
     stagedForTake = []
     // A take that never began already gave the pictures back.
@@ -156,6 +162,8 @@ public final class ReplyBarModel {
         return nil
       case .discarded:
         tray.restore(staged)
+        // Nothing was recorded and the user did not cancel: say so. A too-short hold was told already.
+        if !cancelled && !tooShort { onNotice(.tooShort) }
         return nil
       case .recordingFailed:
         tray.restore(staged)

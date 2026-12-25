@@ -16,6 +16,12 @@ struct ReplyBarModelTests {
     return ReplyBarModel(voice: voice, tray: tray, now: { clock.now }, onNotice: { notices.list.append($0) })
   }
 
+  /// Starts a take and lets the microphone's start run, as the app does between a touch and its release.
+  private func startVoice(_ bar: ReplyBarModel) async {
+    bar.beginVoice(threadID: "t")
+    await Task.yield()
+  }
+
   // MARK: Draft
 
   @Test("a draft is sendable once it has more than whitespace; taking it trims and clears")
@@ -102,7 +108,7 @@ struct ReplyBarModelTests {
     let bar = model(voice: voice, clock: clock)
     await bar.tray.add(PictureFixtures.data(width: 90, height: 60))
 
-    bar.beginVoice(threadID: "t")
+    await startVoice(bar)
     #expect(bar.tray.isEmpty, "the take has them")
     clock.now = start.addingTimeInterval(3)
     #expect(try #require(await bar.endVoice(cancelled: false)) == sent)
@@ -112,7 +118,7 @@ struct ReplyBarModelTests {
     let discarded = ScriptedVoice(outcome: .discarded)
     let second = model(voice: discarded, clock: Clock(start))
     await second.tray.add(PictureFixtures.data(width: 90, height: 60))
-    second.beginVoice(threadID: "t")
+    await startVoice(second)
     #expect(await second.endVoice(cancelled: true) == nil)
     #expect(second.tray.count == 1, "nothing was sent, so the pictures are back in the bar")
   }
@@ -122,7 +128,7 @@ struct ReplyBarModelTests {
     let voice = ScriptedVoice(beginFails: true)
     let bar = model(voice: voice, clock: Clock(start))
     await bar.tray.add(PictureFixtures.data(width: 90, height: 60))
-    bar.beginVoice(threadID: "t")
+    await startVoice(bar)
     _ = await bar.endVoice(cancelled: false)
     #expect(bar.tray.count == 1)
   }
@@ -136,7 +142,7 @@ struct ReplyBarModelTests {
     let clock = Clock(start)
     let bar = model(voice: voice, clock: clock)
 
-    bar.beginVoice(threadID: "t")
+    await startVoice(bar)
     #expect(bar.voiceStartedAt == start)
     clock.now = start.addingTimeInterval(3)
     let memo = try #require(await bar.endVoice(cancelled: false))
@@ -152,19 +158,19 @@ struct ReplyBarModelTests {
     let clock = Clock(start)
     let bar = model(voice: voice, clock: clock)
 
-    bar.beginVoice(threadID: "t")
+    await startVoice(bar)
     clock.now = start.addingTimeInterval(3)
     let ending = Task { await bar.endVoice(cancelled: false) }
     await voice.waitUntilEnding()
     #expect(!bar.isVoiceAvailable)
-    bar.beginVoice(threadID: "t")
+    await startVoice(bar)
     #expect(bar.voiceStartedAt == nil)
     #expect(voice.begins == 1)
 
     voice.finish()
     _ = await ending.value
     #expect(bar.isVoiceAvailable)
-    bar.beginVoice(threadID: "t")
+    await startVoice(bar)
     #expect(bar.voiceStartedAt != nil)
   }
 
@@ -174,7 +180,7 @@ struct ReplyBarModelTests {
     let clock = Clock(start)
     let bar = model(voice: voice, clock: clock)
 
-    bar.beginVoice(threadID: "t")
+    await startVoice(bar)
     clock.now = start.addingTimeInterval(3)
     let release = Task { await bar.endVoice(cancelled: false) }
     await voice.waitUntilEnding()
@@ -189,7 +195,7 @@ struct ReplyBarModelTests {
     let clock = Clock(start)
     let bar = model(voice: ScriptedVoice(outcome: .recordingFailed), clock: clock)
 
-    bar.beginVoice(threadID: "t")
+    await startVoice(bar)
     clock.now = start.addingTimeInterval(3)
     #expect(await bar.endVoice(cancelled: false) == nil)
     #expect(notices.list == [.recordingFailed])
@@ -200,7 +206,7 @@ struct ReplyBarModelTests {
     let clock = Clock(start)
     let bar = model(voice: ScriptedVoice(outcome: .queued), clock: clock)
 
-    bar.beginVoice(threadID: "t")
+    await startVoice(bar)
     clock.now = start.addingTimeInterval(3)
     #expect(await bar.endVoice(cancelled: false) == nil)
     #expect(notices.list == [.queued])
@@ -210,13 +216,13 @@ struct ReplyBarModelTests {
   func failures() async {
     let clock = Clock(start)
     let cannotStart = model(voice: ScriptedVoice(beginFails: true), clock: clock)
-    cannotStart.beginVoice(threadID: "t")
+    await startVoice(cannotStart)
     #expect(await cannotStart.endVoice(cancelled: false) == nil)
     #expect(cannotStart.voiceStartedAt == nil)
     #expect(notices.list == [.couldNotStartRecording])
 
     let cannotEnd = model(voice: ScriptedVoice(endFails: true), clock: clock)
-    cannotEnd.beginVoice(threadID: "t")
+    await startVoice(cannotEnd)
     clock.now = start.addingTimeInterval(3)
     #expect(await cannotEnd.endVoice(cancelled: false) == nil)
     #expect(notices.list == [.couldNotStartRecording, .voiceFailed])
@@ -228,7 +234,7 @@ struct ReplyBarModelTests {
     let clock = Clock(start)
     let bar = model(voice: voice, clock: clock)
 
-    bar.beginVoice(threadID: "t")
+    await startVoice(bar)
     clock.now = start.addingTimeInterval(3)
     #expect(await bar.endVoice(cancelled: true) == nil)
     #expect(voice.cancelledEnds == [true])
@@ -240,13 +246,13 @@ struct ReplyBarModelTests {
     let voice = ScriptedVoice(outcome: .sent(ConversationFixtures.memo("v")))
     let bar = model(voice: voice, clock: Clock(start))
 
-    bar.beginVoice(threadID: "t")
+    await startVoice(bar)
     #expect(await bar.endVoice(cancelled: false) == nil)
     #expect(voice.cancelledEnds == [true], "the capture is told to discard it")
     #expect(notices.list == [.tooShort])
   }
 
-  @Test("the microphone's start is no part of the hold: a touch stays too short however long the start takes")
+  @Test("a hold released before a slow microphone start is too short, however long the start takes")
   func slowStartIsNoHold() async {
     let clock = Clock(start)
     let voice = ScriptedVoice(onBegin: { clock.now = start.addingTimeInterval(4) })
@@ -258,11 +264,56 @@ struct ReplyBarModelTests {
     #expect(notices.list == [.tooShort])
   }
 
+  @Test("a hold released before the microphone began is too short, and sends nothing")
+  func holdReleasedBeforeTheMicrophoneBegan() async {
+    let clock = Clock(start)
+    let voice = ScriptedVoice(
+      outcome: .sent(ConversationFixtures.memo("v")), onBegin: { clock.now = start.addingTimeInterval(1.5) })
+    let bar = model(voice: voice, clock: clock)
+    bar.beginVoice(threadID: "t")
+    clock.now = start.addingTimeInterval(1)
+    #expect(await bar.endVoice(cancelled: false) == nil)
+    #expect(voice.cancelledEnds == [true], "the capture is told to discard it")
+    #expect(notices.list == [.tooShort])
+  }
+
+  @Test("a hold counts from the moment the microphone began, not from the touch")
+  func holdCountsFromTheMicrophoneStart() async throws {
+    let sent = ConversationFixtures.memo("v", state: .receiving, threadId: "t")
+    let clock = Clock(start)
+    let voice = ScriptedVoice(outcome: .sent(sent), onBegin: { clock.now = start.addingTimeInterval(1.5) })
+    let bar = model(voice: voice, clock: clock)
+    bar.beginVoice(threadID: "t")
+    clock.now = start.addingTimeInterval(3)
+    #expect(try #require(await bar.endVoice(cancelled: false)) == sent)
+    #expect(voice.cancelledEnds == [false] && notices.list.isEmpty)
+  }
+
+  @Test("a take that ends with no audio and was not cancelled says so")
+  func noAudioNotCancelled() async {
+    let clock = Clock(start)
+    let bar = model(voice: ScriptedVoice(outcome: .discarded), clock: clock)
+    await startVoice(bar)
+    clock.now = start.addingTimeInterval(3)
+    #expect(await bar.endVoice(cancelled: false) == nil)
+    #expect(notices.list == [.tooShort])
+  }
+
+  @Test("a cancelled take with no audio says nothing")
+  func noAudioCancelled() async {
+    let clock = Clock(start)
+    let bar = model(voice: ScriptedVoice(outcome: .discarded), clock: clock)
+    await startVoice(bar)
+    clock.now = start.addingTimeInterval(3)
+    #expect(await bar.endVoice(cancelled: true) == nil)
+    #expect(notices.list.isEmpty)
+  }
+
   @Test("without capture the control is unavailable and a hold does nothing")
   func voiceUnavailable() async {
     let bar = model(voice: UnavailableVoiceReplyCapture(), clock: Clock(start))
     #expect(!bar.isVoiceAvailable)
-    bar.beginVoice(threadID: "t")
+    await startVoice(bar)
     #expect(bar.voiceStartedAt == nil)
     #expect(await bar.endVoice(cancelled: false) == nil)
   }

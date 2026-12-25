@@ -10,6 +10,7 @@ import SwiftUI
 public struct ThreadReplyBar: View {
   @Binding private var text: String
   private let holdStartedAt: Date?
+  private let countStartedAt: Date?
   private let isVoiceAvailable: Bool
   private let isTextEnabled: Bool
   private let onSend: () -> Void
@@ -36,7 +37,8 @@ public struct ThreadReplyBar: View {
 
   /// - Parameters:
   ///   - text: The draft of a typed reply. The app owns it, the bar edits it.
-  ///   - holdStartedAt: When the take in progress began; `nil` when idle. The app owns it, the bar only shows it.
+  ///   - holdStartedAt: When the hold began; `nil` when idle. The app owns it, the bar only shows it.
+  ///   - countStartedAt: When the microphone began the take; the timer counts from here. `nil` shows the recording look without a count.
   ///   - isVoiceAvailable: `false` while the app has no capture to talk to; the voice buttons are then disabled.
   ///   - isTextEnabled: `false` while a typed reply cannot go out (the thread has not loaded); the field and send are disabled.
   ///   - focusRequest: Counts requests to focus the reply field (keyboard up); the bar focuses it as soon as it is enabled. 0 asks for nothing.
@@ -46,7 +48,8 @@ public struct ThreadReplyBar: View {
   ///   - presetChip: The model of the next reply; `nil` for a server without presets. It shows while the bar is in use (a draft, the
   ///     field in focus, a take) and always when `showsPresetAlways` is set: the conversation runs on something other than the default.
   public init(
-    text: Binding<String>, holdStartedAt: Date?, isVoiceAvailable: Bool, isTextEnabled: Bool = true,
+    text: Binding<String>, holdStartedAt: Date?, countStartedAt: Date?, isVoiceAvailable: Bool,
+    isTextEnabled: Bool = true,
     onSend: @escaping () -> Void, onHoldBegan: @escaping () -> Void,
     onHoldEnded: @escaping (_ cancelled: Bool) -> Void, focusRequest: Int = 0, presetChip: PresetChip? = nil,
     showsPresetAlways: Bool = false, tray: AttachmentTray? = nil, onAttach: ((AttachmentSource) -> Void)? = nil
@@ -55,6 +58,7 @@ public struct ThreadReplyBar: View {
     self.onAttach = onAttach
     _text = text
     self.holdStartedAt = holdStartedAt
+    self.countStartedAt = countStartedAt
     self.isVoiceAvailable = isVoiceAvailable
     self.isTextEnabled = isTextEnabled
     self.onSend = onSend
@@ -200,8 +204,8 @@ public struct ThreadReplyBar: View {
       Image(systemName: isCancelling ? "xmark" : "mic.fill")
         .font(.system(size: 22, weight: .semibold))
         .contentTransition(.symbolEffect(.replace))
-      if let holdStartedAt {
-        elapsed(since: holdStartedAt)
+      if isRecording {
+        if let countStartedAt { elapsed(since: countStartedAt) }
         Text(
           isCancelling ? "Release to cancel" : "Release to send · slide up to cancel", bundle: #bundle,
           comment: "Hint while holding the talk button"
@@ -271,7 +275,7 @@ public struct ThreadReplyBar: View {
 
       HStack(spacing: Theme.Spacing.cozy) {
         Image(systemName: "mic.fill").symbolEffect(.pulse)
-        if let holdStartedAt { elapsed(since: holdStartedAt) }
+        if let countStartedAt { elapsed(since: countStartedAt) }
       }
       .themeFont(.callout, weight: .semibold)
       .foregroundStyle(Theme.Status.bad)
