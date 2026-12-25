@@ -44,8 +44,10 @@ export interface BackupResult {
   removed: number;
 }
 
-const WAY_OUT =
-  "restore first (docs/release-and-ops.md, Restore): restore iris.db from a good dump, move ~/.iris/backups aside, copy the share's dumps back into it, then make backup. If the smaller database is wanted, or only the share's newest dump is unreadable: IRIS_BACKUP_ACCEPT=1 make backup";
+const RESTORE =
+  "restore first (docs/release-and-ops.md, Restore): restore iris.db from a good dump, move ~/.iris/backups aside, copy the share's dumps back into it, then make backup";
+const ACCEPT =
+  "If the smaller database is wanted, or only the share's newest dump is unreadable: IRIS_BACKUP_ACCEPT=1 make backup";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const withSlash = (dest: string) => (dest.endsWith("/") ? dest : `${dest}/`);
@@ -125,7 +127,19 @@ function shareMemos(dest: string, name: string): number {
   }
 }
 
-/** Why the run must not write to the share, or undefined. `localCount` is the number of dumps this run leaves here, the new one included. */
+/** Why the newest dump on the share forbids this run, or undefined. */
+function newestTrip(memos: number, newest: string, dest: string): string | undefined {
+  let newestMemos: number;
+  try {
+    newestMemos = shareMemos(dest, newest);
+  } catch (error) {
+    return `the share's newest dump ${newest} cannot be read: ${message(error)}`;
+  }
+  if (memos * 2 >= newestMemos) return undefined;
+  return `the new dump holds ${memos} memos, the share's newest ${newest} holds ${newestMemos}`;
+}
+
+/** The message of a run that must not write to the share, or undefined. `localCount` is the number of dumps this run leaves here, the new one included. */
 function guardTrip(
   memos: number,
   share: string[],
@@ -133,22 +147,17 @@ function guardTrip(
   dest: string,
 ): string | undefined {
   const newest = share.at(-1);
-  if (newest) {
-    let newestMemos: number;
-    try {
-      newestMemos = shareMemos(dest, newest);
-    } catch (error) {
-      return `the share's newest dump ${newest} cannot be read: ${message(error)}`;
-    }
-    if (memos * 2 < newestMemos) {
-      return `the new dump holds ${memos} memos, the share's newest ${newest} holds ${newestMemos}`;
-    }
-  }
+  const content = newest ? newestTrip(memos, newest, dest) : undefined;
   const expected = Math.min(share.length, KEEP);
-  if (localCount < expected) {
-    return `${localCount} dumps here, ${expected} expected (the share holds ${share.length})`;
-  }
-  return undefined;
+  const missing =
+    localCount < expected
+      ? `${localCount} dumps here, ${expected} expected (the share holds ${share.length})`
+      : undefined;
+  const reasons = [content, missing].filter((reason) => reason !== undefined);
+  if (reasons.length === 0) return undefined;
+  // With dumps missing here, an accepted run would delete the share's: only a restore is offered.
+  const wayOut = missing ? RESTORE : `${RESTORE}. ${ACCEPT}`;
+  return `guard tripped, nothing written to the share: ${reasons.join("; ")}. ${wayOut}`;
 }
 
 /** Removes all but the newest `KEEP` dated dumps; other files stay. */
@@ -210,8 +219,7 @@ export function runBackup({
           basename(file),
         ]);
         const trip = guardTrip(memos, share, local.size, dest);
-        if (trip)
-          throw new Error(`guard tripped, nothing written to the share: ${trip}. ${WAY_OUT}`);
+        if (trip) throw new Error(trip);
       }
     }
     // Transcripts: owner only.

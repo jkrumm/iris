@@ -204,6 +204,13 @@ describe("db-backup", () => {
     expect(readdirSync(dest)).toEqual([dumpName(0)]);
   });
 
+  it("offers no accept when dumps are missing here, though the newest cannot be read", () => {
+    seedShare(3);
+    writeFileSync(join(dest, dumpName(2)), "old");
+
+    expect(run).toThrow(/cannot be read.*1 dumps here, 3 expected.*then make backup$/);
+  });
+
   it("IRIS_BACKUP_ACCEPT mirrors an empty database once", () => {
     live.exec("DELETE FROM memos");
     seedShare(14);
