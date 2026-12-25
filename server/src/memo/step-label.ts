@@ -55,8 +55,9 @@ export function parseToolLabels(raw: string | undefined): ToolLabelRule[] {
 // ── Redaction ────────────────────────────────────────────────────────────────
 
 const REDACTED = "[redacted]";
+/** Runs first: its scheme and value go together, before a later rule breaks the value up. */
+const AUTHORIZATION_PATTERN = /\bauthorization\s*[:=]\s*\S+(?:\s+\S+)?/gi;
 const SECRET_PATTERNS: RegExp[] = [
-  /\bauthorization\s*[:=]\s*\S+(?:\s+\S+)?/gi,
   /\bbearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
   /[\w-]*(?:token|secret|passw(?:or)?d|pwd|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credential)s?\s*[=:]\s*\S+/gi,
   /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}/g,
@@ -79,7 +80,8 @@ const CREDENTIAL_SIGN = /[0-9+/=]|[a-z][A-Z]/;
 
 /** Replaces whatever looks like a token, key, password or Authorization value. */
 export function scrub(text: string): string {
-  const basic = text.replace(BASIC_PATTERN, (match, value: string) =>
+  const authorized = text.replace(AUTHORIZATION_PATTERN, REDACTED);
+  const basic = authorized.replace(BASIC_PATTERN, (match, value: string) =>
     CREDENTIAL_SIGN.test(value) ? REDACTED : match,
   );
   return SECRET_PATTERNS.reduce((out, pattern) => out.replace(pattern, REDACTED), basic);

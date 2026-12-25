@@ -278,6 +278,14 @@ describe("scrub", () => {
     }
   });
 
+  it("keeps the word after an Authorization header's credential", () => {
+    expect(scrub("Authorization: Basic dXNlcjpwYXNz then restart")).toBe("[redacted] then restart");
+  });
+
+  it("redacts a long Basic value whole", () => {
+    expect(scrub("Basic Ab.abcdefghijklmnopqrstuvwx12 now")).toBe("[redacted] now");
+  });
+
   it("leaves ordinary words alone", () => {
     for (const text of [
       "Basic authentication with nginx",

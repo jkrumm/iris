@@ -135,11 +135,18 @@ describe("db-backup", () => {
     expect(readdirSync(backupDir)).toEqual([]);
   });
 
-  it("fails when the destination cannot be written, after naming its dump", () => {
+  it("fails when the share cannot be listed, after naming its dump", () => {
     writeFileSync(dest, "a file where the directory should be");
 
-    expect(run).toThrow("rsync exited");
+    expect(run).toThrow("listing the share");
     expect(readdirSync(backupDir)).toEqual([DUMP]);
+  });
+
+  it("fails when the mirror fails", () => {
+    writeFileSync(dest, "a file where the directory should be");
+
+    // Accepted: no listing, so the error is mirror()'s own.
+    expect(() => runOn(NOW, true)).toThrow(/^rsync exited/);
   });
 
   it("trips on an empty database against a share of 14 dumps, on two days, writing nothing", () => {
@@ -176,7 +183,7 @@ describe("db-backup", () => {
     seedShare(1, 10);
     const before = snapshot(dest);
 
-    expect(run).toThrow("holds 10");
+    expect(run).toThrow(/holds 10.*IRIS_BACKUP_ACCEPT=1 make backup/);
     expect(snapshot(dest)).toEqual(before);
   });
 
@@ -193,7 +200,7 @@ describe("db-backup", () => {
     mkdirSync(dest);
     writeFileSync(join(dest, dumpName(0)), "old");
 
-    expect(run).toThrow("cannot be read");
+    expect(run).toThrow(/cannot be read.*IRIS_BACKUP_ACCEPT=1 make backup/);
     expect(readdirSync(dest)).toEqual([dumpName(0)]);
   });
 

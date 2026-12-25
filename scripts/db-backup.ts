@@ -33,7 +33,7 @@ export interface BackupOptions {
   backupDir: string;
   dest: string;
   now: Date;
-  /** `IRIS_BACKUP_ACCEPT=1`: skips the guard once, for a mass delete that is wanted. */
+  /** `IRIS_BACKUP_ACCEPT=1`: skips the guard once, for a wanted mass delete or a share whose newest dump alone is unreadable. */
   accept?: boolean;
 }
 
@@ -44,8 +44,8 @@ export interface BackupResult {
   removed: number;
 }
 
-const RESTORE =
-  "restore first (docs/release-and-ops.md, Restore): restore iris.db from a good dump, move ~/.iris/backups aside, copy the share's dumps back into it, then make backup";
+const WAY_OUT =
+  "restore first (docs/release-and-ops.md, Restore): restore iris.db from a good dump, move ~/.iris/backups aside, copy the share's dumps back into it, then make backup. If the smaller database is wanted, or only the share's newest dump is unreadable: IRIS_BACKUP_ACCEPT=1 make backup";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const withSlash = (dest: string) => (dest.endsWith("/") ? dest : `${dest}/`);
@@ -211,7 +211,7 @@ export function runBackup({
         ]);
         const trip = guardTrip(memos, share, local.size, dest);
         if (trip)
-          throw new Error(`guard tripped, nothing written to the share: ${trip}. ${RESTORE}`);
+          throw new Error(`guard tripped, nothing written to the share: ${trip}. ${WAY_OUT}`);
       }
     }
     // Transcripts: owner only.
