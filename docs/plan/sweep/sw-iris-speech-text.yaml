@@ -11,7 +11,7 @@ facts:
   what: |-
     server/src/memo/speech-text.ts, server/src/memo/step-label.ts, server/src/adapters/sqlite.ts, their tests and server/src/http/artifacts.test.ts.
   change: |-
-    - Remove the space only when the mark ends a word.
+    - Remove the space only when the mark ends a word, at :326 and in the merge of marks at :327: the list items "Anlegen" and ".env" else still become "Anlegen.env".
     - Read escapes and code spans in one pass from left to right.
     - Redact after the word only with signs of a credential: a digit, one of +/=, or a change from lower to upper case.
     - Fold the three capital umlauts in both SQL expressions.
