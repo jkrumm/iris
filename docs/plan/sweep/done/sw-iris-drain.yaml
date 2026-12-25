@@ -1,6 +1,8 @@
 title: "A server stop ends open long polls at once and leaves a record of its end"
 kind: bug
 prio: 10
+issue: 10719
+outcome: done
 facts:
   why: |-
     Ask and result long polls end only on the client's signal (server/src/http/asks.ts:99-107, memos.ts:234-242), so a stop with one open holds the listener step for its 10 s bound. The telemetry step (server/src/index.ts:290) lacks {last: true}, so drain.steps_done is emitted after the flush and lost: 107 starts and 0 ends in 14 days. It is also registered only after the listener is up, so a boot that fails at the migrations, the composition or the listener sends no boot.failed. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
