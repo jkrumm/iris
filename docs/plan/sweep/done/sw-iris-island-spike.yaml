@@ -2,7 +2,9 @@ title: "Delete the finished artifact island spike and the picture steps only it 
 kind: chore
 prio: 0
 lane: apple
-after: [sw-iris-media-retry, sw-iris-check-scope, sw-iris-failed-memo-seen]
+after: [ sw-iris-media-retry, sw-iris-check-scope, sw-iris-failed-memo-seen ]
+issue: 11269
+outcome: done
 facts:
   why: |-
     The spike of November still ships behind a launch switch and still runs in every make proof-apple: about 83 s of fixed sleeps on iOS and 31 s on the Mac (read from the sleep values), while the viewer screens prove the island since.
