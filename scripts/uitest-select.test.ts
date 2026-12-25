@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { Glob } from "bun";
 import { readdirSync } from "node:fs";
 import map from "./uitest-map.json";
-import { select, shard, uiTestClasses } from "./uitest-select";
+import { readApplePaths } from "./merge-guard";
+import { changedFiles, select, shard, uiTestClasses } from "./uitest-select";
 
 const uiTestMap = map;
 const root = new URL("..", import.meta.url).pathname;
@@ -15,20 +16,22 @@ const tracked = Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exc
 const uiTestSources = readdirSync(`${root}apple/Tests/UITests`).filter((name) =>
   name.endsWith(".swift"),
 );
+// On purpose not the pattern of uiTestClasses: whatever derives from the base class counts, however it is named, indented or marked.
 const declaredClasses = new Set(
   (
     await Promise.all(
       uiTestSources.map((name) => Bun.file(`${root}apple/Tests/UITests/${name}`).text()),
     )
   ).flatMap((text) =>
-    [...text.matchAll(/^(?:final )?class (\w+UITests)\b/gm)].map((hit) => hit[1] ?? ""),
+    [...text.matchAll(/\bclass\s+(\w+)\s*:[^{]*\bIrisUITestCase\b/g)].map((hit) => hit[1] ?? ""),
   ),
 );
-declaredClasses.delete("IrisUITestCase");
+const paths = readApplePaths(`${root}.github/workflows/apple.yml`);
+const pick = (files: string[] | null) => select({ files, paths }, uiTestMap);
 
 describe("select", () => {
   it("maps a screen's file to that screen's classes", () => {
-    const { classes } = select(["apple/Iris/HistoryView.swift"], uiTestMap);
+    const { classes } = pick(["apple/Iris/HistoryView.swift"]);
     expect(classes).toEqual([
       "HistoryScopeUITests",
       "HistorySwipeUITests",
@@ -38,35 +41,106 @@ describe("select", () => {
   });
 
   it("unions the classes of several files", () => {
-    const { classes } = select(
-      ["apple/Iris/ComposerView.swift", "apple/Iris/StatsView.swift"],
-      uiTestMap,
-    );
+    const { classes } = pick(["apple/Iris/ComposerView.swift", "apple/Iris/StatsView.swift"]);
     expect(classes).toEqual(["CaptureUITests", "StatsSettingsUITests", "TypedMemoUITests"]);
   });
 
-  it("falls back to the smoke class when nothing maps", () => {
-    expect(select(["apple/IrisMac/MacSidebar.swift", "docs/x.md"], uiTestMap).classes).toEqual([
+  it("falls back to the smoke class for a file the map does not know", () => {
+    expect(pick(["apple/Iris/BrandNew.swift"])).toMatchObject({
+      classes: ["SmokeUITests"],
+      snapshots: false,
+    });
+    expect(pick(["apple/IrisMac/MacSidebar.swift", "apple/Iris/BrandNew.swift"]).classes).toEqual([
       "SmokeUITests",
     ]);
-    expect(select([], uiTestMap).classes).toEqual(["SmokeUITests"]);
+  });
+
+  it("falls back to the smoke class, never the skip, when the path filter leaves no file", () => {
+    for (const files of [[], ["docs/x.md", "apple/AGENTS.md", "apple/IrisMac/AGENTS.md"]])
+      expect(pick(files).classes).toEqual(["SmokeUITests"]);
+  });
+
+  it("runs no uitest job for a Mac-only push with a release fragment", () => {
+    expect(
+      pick(["apple/IrisMac/MacSidebar.swift", ".changes/unreleased/Fixed-1.yaml"]),
+    ).toMatchObject({ classes: "NONE", snapshots: false });
+  });
+
+  it("runs no uitest job for any file on the skip list, alone or together", () => {
+    const files = [
+      "apple/IrisMac/MacSidebar.swift",
+      "apple/Tests/MacTests/X.swift",
+      "apple/Packages/IrisCore/Tests/IrisCoreTests/X.swift",
+      "contracts/fixtures/x.json",
+      ".swift-format",
+      "package.json",
+      "scripts/mac-shot-check.ts",
+    ];
+    for (const file of files) expect(pick([file]).classes, file).toBe("NONE");
+    expect(pick(files).classes).toBe("NONE");
+    expect(pick([...files, "apple/Tests/UnitTests/X.swift"]).classes).toEqual(["SmokeUITests"]);
+  });
+
+  it("runs the smoke class in one shard for the recipes, the workflow and the job's scripts", () => {
+    for (const file of [
+      "apple/Makefile.mk",
+      ".github/workflows/apple.yml",
+      ".github/actions/apple/action.yml",
+      "scripts/sim-slim",
+      "scripts/sim-stop",
+      "scripts/xcb-retry",
+    ]) {
+      const { classes } = pick([file]);
+      expect(classes, file).toEqual(["SmokeUITests"]);
+      expect(Array.isArray(classes) ? shard(classes, new Map()) : [], file).toHaveLength(1);
+    }
+  });
+
+  it("runs the snapshots for the files they can see", () => {
+    for (const file of [
+      "apple/Packages/IrisUI/Sources/IrisUI/X.swift",
+      "apple/Packages/IrisUI/Tests/IrisUITests/__Snapshots__/x.png",
+      "apple/Packages/IrisCore/Sources/IrisCore/X.swift",
+      "apple/Makefile.mk",
+      ".github/workflows/apple.yml",
+      ".github/actions/apple/action.yml",
+      "scripts/xcb-retry",
+    ])
+      expect(pick(["docs/x.md", file]).snapshots, file).toBe(true);
+    for (const file of ["apple/Iris/HistoryView.swift", "scripts/sim-slim", "contracts/x.json"])
+      expect(pick([file]).snapshots, file).toBe(false);
+    expect(pick(["apple/project.yml", "apple/Packages/IrisUI/Package.swift"])).toMatchObject({
+      classes: "ALL",
+      snapshots: true,
+    });
+  });
+
+  it("selects everything when the files or the path filter are unknown", () => {
+    for (const base of ["", "0".repeat(40), "1".repeat(40)])
+      expect(pick(changedFiles(base)), base).toMatchObject({ classes: "ALL", snapshots: true });
+    expect(select({ files: ["contracts/x.json"], paths: null }, uiTestMap)).toMatchObject({
+      classes: "ALL",
+      snapshots: true,
+    });
   });
 
   it("runs the whole suite when a file the suite sits on changes, whatever else changed", () => {
-    expect(select(["apple/Iris/HistoryView.swift", "apple/project.yml"], uiTestMap).classes).toBe(
-      "ALL",
-    );
-    expect(select(["apple/Tests/UITests/IrisUITestCase.swift"], uiTestMap).classes).toBe("ALL");
+    expect(pick(["apple/Iris/HistoryView.swift", "apple/project.yml"]).classes).toBe("ALL");
+    expect(pick(["apple/Tests/UITests/IrisUITestCase.swift"]).classes).toBe("ALL");
   });
 
   it("names why each file was picked", () => {
-    const { reasons } = select(["apple/Iris/ThreadView.swift"], uiTestMap);
+    const { reasons } = pick(["apple/Iris/ThreadView.swift"]);
     expect(reasons).toEqual(["apple/Iris/ThreadView.swift: threads, replies, diagrams"]);
   });
 });
 
 describe("uitest-map.json", () => {
-  const named = new Set([...uiTestMap.default, ...uiTestMap.rules.flatMap((rule) => rule.classes)]);
+  const named = new Set([
+    ...uiTestMap.default,
+    ...uiTestMap.noWeight,
+    ...uiTestMap.rules.flatMap((rule) => rule.classes),
+  ]);
 
   it("names only classes that exist", () => {
     for (const name of named) expect(declaredClasses.has(name), name).toBe(true);
@@ -77,7 +151,12 @@ describe("uitest-map.json", () => {
   });
 
   it("has no pattern that matches nothing", () => {
-    const patterns = [...uiTestMap.all, ...uiTestMap.rules.flatMap((rule) => rule.paths)];
+    const patterns = [
+      ...uiTestMap.all,
+      ...uiTestMap.skip,
+      ...uiTestMap.snapshots,
+      ...uiTestMap.rules.flatMap((rule) => rule.paths),
+    ];
     for (const pattern of patterns) {
       const glob = new Glob(pattern);
       expect(
@@ -113,6 +192,19 @@ describe("shard", () => {
     expect(shards.filter((entry) => entry.unit === "1")).toHaveLength(1);
   });
 
+  it("gives a class that skips itself no share and no shard of its own", () => {
+    const counts = new Map([
+      ["AUITests", 40],
+      ["DemoUITests", 40],
+    ]);
+    expect(shard(["AUITests", "DemoUITests"], counts, ["DemoUITests"])).toEqual([
+      { name: "1", only: "AUITests DemoUITests", unit: "1" },
+    ]);
+    expect(shard(["DemoUITests"], counts, ["DemoUITests"])).toEqual([
+      { name: "1", only: "DemoUITests", unit: "1" },
+    ]);
+  });
+
   it("balances the shards by test count", () => {
     const load = (only: string) =>
       only.split(" ").reduce((sum, name) => sum + (weights.get(name) ?? 1), 0);
@@ -120,5 +212,29 @@ describe("shard", () => {
     expect(Math.max(...loads) - Math.min(...loads)).toBeLessThanOrEqual(
       Math.max(...weights.values()),
     );
+  });
+});
+
+describe("--outputs", () => {
+  const outputs = (...args: string[]) => {
+    const run = Bun.spawnSync(["bun", `${root}scripts/uitest-select.ts`, ...args, "--outputs"], {
+      cwd: root,
+    });
+    expect(run.exitCode).toBe(0);
+    return Object.fromEntries(
+      run.stdout
+        .toString()
+        .trim()
+        .split("\n")
+        .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
+    ) as Record<string, string>;
+  };
+
+  it("hands the workflow every class and the snapshots when the base cannot be diffed", () => {
+    const everything = outputs("--base", "1".repeat(40));
+    expect(everything).toMatchObject({ uitest: "true", snapshots: "true" });
+    const { include } = JSON.parse(everything["matrix"] ?? "") as { include: { only: string }[] };
+    expect(new Set(include.flatMap((entry) => entry.only.split(" ")))).toEqual(declaredClasses);
+    expect(outputs("--all")).toEqual(everything);
   });
 });

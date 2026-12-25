@@ -8,11 +8,26 @@
     "apple/Tests/UITests/Info.plist",
     "apple/Iris/Sample*.swift",
     "scripts/uitest-select.ts",
-    "scripts/uitest-map.json",
-    ".github/workflows/apple.yml",
-    ".github/actions/apple/action.yml",
-    "apple/Makefile.mk"
+    "scripts/uitest-map.json"
   ],
+  "skip": [
+    "apple/IrisMac/**",
+    "apple/Tests/MacTests/**",
+    "apple/Packages/*/Tests/**",
+    "contracts/**",
+    ".swift-format",
+    "package.json",
+    "scripts/mac-shot-check.ts"
+  ],
+  "snapshots": [
+    "apple/Packages/IrisUI/**",
+    "apple/Packages/IrisCore/**",
+    "apple/Makefile.mk",
+    ".github/workflows/apple.yml",
+    ".github/actions/apple/**",
+    "scripts/xcb-retry"
+  ],
+  "noWeight": ["AgentsDemoUITests"],
   "rules": [
     {
       "name": "history list, swipes, filters",

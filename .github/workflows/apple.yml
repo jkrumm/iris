@@ -19,8 +19,8 @@ concurrency:
   group: apple-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# check-apple, snapshots and the uitest shards (uitest-select picks them, one to three) start together, each on its own hosted runner (public repo:
-# parallel jobs cost nothing). Each restores its SPM/DerivedData cache (a PR also reads master's); runs that are not a PR save one, so the first run
+# check-apple always runs; snapshots and the uitest shards (none to three) start when uitest-select picks them, each on its own hosted runner
+# (public repo: parallel jobs cost nothing). Each restores its SPM/DerivedData cache (a PR also reads master's); runs that are not a PR save one, so the first run
 # on a new manifest is cold and the next is warm.
 jobs:
   check-apple:
@@ -51,6 +51,8 @@ jobs:
           if-no-files-found: warn
 
   snapshots:
+    needs: uitest-select
+    if: needs.uitest-select.outputs.snapshots == 'true'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -76,6 +78,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      uitest: ${{ steps.select.outputs.uitest }}
+      snapshots: ${{ steps.select.outputs.snapshots }}
       matrix: ${{ steps.select.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -86,23 +90,26 @@ jobs:
         with:
           bun-version-file: package.json
       # A push or PR runs IrisTests plus the XCUITest classes whose screens changed (scripts/uitest-map.json; the smoke class when nothing
-      # maps, everything when a shared file changed). The nightly and workflow_dispatch run the full suite.
-      - name: Select UI tests
+      # maps, everything when a shared file changed, no uitest job when the iOS app sees none of the files), and the snapshots only for
+      # files they can see. The nightly and workflow_dispatch run the full suite and the snapshots.
+      - name: Select UI tests and snapshots
         id: select
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [ "${{ github.event_name }}" = push ] || [ "${{ github.event_name }}" = pull_request ]; then
-            matrix=$(bun scripts/uitest-select.ts --base "$BASE" --matrix)
+            outputs=$(bun scripts/uitest-select.ts --base "$BASE" --outputs)
           else
             echo "uitest subset: ${{ github.event_name }} runs the full suite" >&2
-            matrix=$(bun scripts/uitest-select.ts --all --matrix)
+            outputs=$(bun scripts/uitest-select.ts --all --outputs)
           fi
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-          echo "UI test shards: $matrix" >> "$GITHUB_STEP_SUMMARY"
+          echo "$outputs" >> "$GITHUB_OUTPUT"
+          { echo "<pre>"; echo "$outputs"; echo "</pre>"; } >> "$GITHUB_STEP_SUMMARY"
 
   uitest:
     needs: uitest-select
+    # Evaluated before the matrix, which is empty when no shard is needed.
+    if: needs.uitest-select.outputs.uitest == 'true'
     runs-on: xcode-27
     # A shard takes about 30 minutes. The job's 90 minutes cover setup, the slimming (15 at most), its UI-test step (stops at 60, below) and the
     # 5 minutes of stop and log upload after it.
