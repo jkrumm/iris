@@ -178,7 +178,7 @@ nonisolated final class OutboxService: QueuedItemSource {
   }
 
   /// Sends what is waiting out a backoff now, and opens the queue if it is not open yet. The app calls it at launch,
-  /// when the connection settings change and when it comes to the foreground: the moments the network may be back, so a
+  /// when the connection settings change, when it comes to the foreground and on each `ready` of the event stream: the moments the network may be back, so a
   /// transfer does not wait out the rest of a five-minute delay. What the server refused stays stalled until the user
   /// retries it.
   func resume() async {
