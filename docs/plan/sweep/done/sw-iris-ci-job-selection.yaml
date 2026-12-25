@@ -1,8 +1,10 @@
 title: "The Apple workflow runs UI tests and snapshots only for files they can see"
 kind: chore
 prio: 30
-after: [sw-iris-check-scope]
-seat: {tier: opus, effort: medium, why: "Seat: opus because a wrong selection skips the release gate without a red run."}
+after: [ sw-iris-check-scope ]
+seat: { tier: opus, effort: medium, why: "Seat: opus because a wrong selection skips the release gate without a red run." }
+issue: 10974
+outcome: done
 facts:
   why: |-
     A shard takes 33 to 42 hosted minutes at the median. Pushes that touch only IrisMac, MacTests, package tests or contracts still boot a simulator for SmokeUITests and IrisTests, which compile none of it (6 of 40 pushes, about 190 minutes). Any edit to apple/Makefile.mk, apple.yml or the composite action, comments included, runs all UI tests on three runners (scripts/uitest-map.json "all"; about 290 of 3,249 minutes). The snapshots job tests IrisUI alone and runs for every push. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
