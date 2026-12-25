@@ -53,7 +53,8 @@ struct HistoryTopicsTests {
     let gone = try await topic("C")
     try await client.deleteTopic(id: gone.id)
 
-    await model.reorderTopics([second.id, first.id, gone.id])
+    // The deleted topic moves too, after one move has landed: its update is refused.
+    await model.reorderTopics([second.id, gone.id, first.id])
 
     #expect(model.topics.topics == (try await client.topics()).items)
   }
