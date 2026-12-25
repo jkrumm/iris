@@ -11,8 +11,8 @@ facts:
   what: |-
     apple/Iris/ObservedSegmentUploader.swift, apple/Packages/IrisCapture/Sources/IrisCapture/Outbox.swift, apple/Iris/MetricKitRelay.swift, apple/project.yml, apple/IrisMac/MacTelemetry.swift, docs/TDD.md (record table), their tests.
   change: |-
-    - Report create and delete with type and status, and one event for a failed save of the queue.
-    - Start the MetricKit relay in the Mac app too.
+    - Report create and delete with type and status, and one event when saving the queue starts to fail, not one per retry (the outbox takes a CaptureEvents sink, default none; CaptureStack passes it).
+    - Start the MetricKit relay in the Mac app too: add the file to IrisMac in project.yml; in MacCompositionRoot.startTelemetry, after the production guard, keep a `MetricKitRelay(log: log)` and start it. Never `MetricKitRelay.shared` there: it logs through `DeviceLog.shared`, an iris-ios log on the same telemetry.jsonl that the Mac never flushes.
   acceptance: |-
     - CaptureDeviceEventsTests cover the new events, with no message text in a record.
     - The Mac app registers for diagnostics at launch; say whether a payload arrived, since that cannot be forced.

@@ -14,10 +14,10 @@ facts:
     - Stop the ask and phase subscriptions after the listener step and before the work step waits for them; the reminder timer may stop first.
   acceptance: |-
     - A test that closes the server with an open ask poll and gets its answer within 1 s.
-    - After the deploy, drain.steps_done appears in production logs (agw hdx query).
+    - drain.steps_done appears in production logs (agw hdx query) from the first restart after the one that ships this; that one still stops the old process, which loses the record. With no later restart during the run, say so and force none.
     - `make check-fast` passes, contracts unchanged.
-    - A test, or a run with an unwritable data folder, shows that a failed boot step still flushes its boot.failed record.
-    - A test: an ask created after the drain began is pushed before the process ends.
+    - A test in server/src/index.test.ts: the process with NODE_ENV=development (a test env exports nothing), OTEL_EXPORTER_OTLP_ENDPOINT on a stub collector of the test and IRIS_DATA set to a regular file exits non-zero, and the stub receives boot.failed. No manual run for this.
+    - A unit test of the two notify stops: after the new-work one a created ask is still pushed, after the one behind the listener it is not. No process test: with the polls ended the listener closes at once.
   decided: |-
     - Listeners on the process signal are removed after each poll, as server/src/http/events.ts:122-133 does: the sweep's.
   not: |-
