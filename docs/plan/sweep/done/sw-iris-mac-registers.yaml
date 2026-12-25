@@ -2,7 +2,9 @@ title: "A Mac that reports no presence can answer a question"
 kind: bug
 prio: 20
 lane: apple
-after: [sw-iris-back-online]
+after: [ sw-iris-back-online ]
+issue: 11418
+outcome: done
 facts:
   why: |-
     The Mac registers only inside its presence report (apple/IrisMac/MacPresenceReporter.swift:128-137, :174). With "Keep the iPhone quiet" off, or notifications declined, it never does; the server then answers 403 to its answer (server/src/ask/service.ts:232), and the client drops it. A Mac that registered once is fine, so it hides on the present one. Read at 02c07b54 on a walk through the whole path, and the sweep's lead opened the lines; not tried on a device. Re-check each line before acting.
