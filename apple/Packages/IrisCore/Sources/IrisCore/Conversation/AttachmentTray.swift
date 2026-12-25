@@ -33,7 +33,12 @@ public final class AttachmentTray {
   /// The pictures a sink took: they are queued already, whatever the tray shows.
   @ObservationIgnored private var queued: Set<UUID> = []
 
-  public init() {}
+  @ObservationIgnored private let reduce: @Sendable (Data) async -> PreparedPicture?
+
+  public init() { reduce = Self.prepare }
+
+  /// A test holds the reduction open, to look at the tray while a picture is still being reduced.
+  init(reduce: @escaping @Sendable (Data) async -> PreparedPicture?) { self.reduce = reduce }
 
   public var isEmpty: Bool { pictures.isEmpty && preparing == 0 }
   public var canAdd: Bool { pictures.count + preparing < CreateTextMemoRequest.maxImages }
@@ -47,7 +52,7 @@ public final class AttachmentTray {
     }
     notice = nil
     preparing += 1
-    let prepared = await Self.prepare(data)
+    let prepared = await reduce(data)
     preparing -= 1
     guard let prepared else {
       notice = .unreadable

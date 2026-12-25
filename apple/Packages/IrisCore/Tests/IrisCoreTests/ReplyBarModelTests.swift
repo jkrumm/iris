@@ -9,9 +9,11 @@ struct ReplyBarModelTests {
   private let start = ConversationFixtures.now
   private let notices = Notices()
 
-  private func model(voice: any VoiceReplyCapture, clock: Clock) -> ReplyBarModel {
+  private func model(
+    voice: any VoiceReplyCapture, clock: Clock, tray: AttachmentTray = AttachmentTray()
+  ) -> ReplyBarModel {
     let notices = notices
-    return ReplyBarModel(voice: voice, now: { clock.now }, onNotice: { notices.list.append($0) })
+    return ReplyBarModel(voice: voice, tray: tray, now: { clock.now }, onNotice: { notices.list.append($0) })
   }
 
   // MARK: Draft
@@ -40,16 +42,26 @@ struct ReplyBarModelTests {
     #expect(bar.draft == "older\nnewer")
   }
 
-  @Test("a restored text keeps what was typed while a picture is being reduced, and staged pictures add no empty line")
+  @Test(
+    "a restored text keeps what was typed while a picture is being reduced, and staged pictures add no empty line",
+    .timeLimit(.minutes(1)))
   func restoreDraftWithPictures() async {
-    let bar = model(voice: UnavailableVoiceReplyCapture(), clock: Clock(start))
+    let (gate, open) = AsyncStream<Void>.makeStream()
+    let (started, begun) = AsyncStream<Void>.makeStream()
+    let tray = AttachmentTray { data in
+      begun.yield()
+      for await _ in gate { break }
+      return PictureReducer.prepare(data)
+    }
+    let bar = model(voice: UnavailableVoiceReplyCapture(), clock: Clock(start), tray: tray)
     let adding = Task { await bar.tray.add(PictureFixtures.data(width: 90, height: 60)) }
-    for _ in 0..<1_000 where bar.tray.preparing == 0 && bar.tray.isEmpty { await Task.yield() }
+    for await _ in started { break }
     #expect(bar.tray.preparing == 1)
     bar.draft = "newer"
     bar.restoreDraft("older")
     #expect(bar.draft == "older\nnewer")
 
+    open.yield()
     await adding.value
     bar.draft = ""
     bar.restoreDraft("again")

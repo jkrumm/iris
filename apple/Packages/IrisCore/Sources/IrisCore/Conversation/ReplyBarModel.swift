@@ -27,7 +27,7 @@ public final class ReplyBarModel {
   public var draft = ""
   /// The pictures of the next reply: staged while typing, they go with the text, or with the take that begins. While a take
   /// records they are queued as they are added.
-  public let tray = AttachmentTray()
+  public let tray: AttachmentTray
   /// The preset the user picked in this conversation; `nil` while none was, so the conversation keeps its own. A reply carries it.
   public var chosenPreset: String?
   /// When the take in progress began; `nil` when idle.
@@ -45,10 +45,11 @@ public final class ReplyBarModel {
   private var stagedForTake: [PreparedPicture] = []
 
   public init(
-    voice: any VoiceReplyCapture, now: @escaping () -> Date = { Date() },
+    voice: any VoiceReplyCapture, tray: AttachmentTray = AttachmentTray(), now: @escaping () -> Date = { Date() },
     onNotice: @escaping (Notice) -> Void = { _ in }
   ) {
     self.voice = voice
+    self.tray = tray
     self.now = now
     self.onNotice = onNotice
   }
