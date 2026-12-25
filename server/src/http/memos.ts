@@ -7,7 +7,7 @@ import type { ReplyProgress } from "../memo/progress.js";
 import type { MemoService } from "../memo/service.js";
 import type { deviceAuth } from "./auth.js";
 import { readBoundedBytes } from "./read-bounded.js";
-import { clampWait, strictJson } from "./request.js";
+import { clampWait, strictJson, untilDrained } from "./request.js";
 import {
   CompleteBody,
   CreateMemoBody,
@@ -37,6 +37,8 @@ export function memoRoutes(deps: {
   progress?: ReplyProgress | undefined;
   /** Resolves the `images` of a request; unset, a request with pictures is 503. */
   images?: Images | undefined;
+  /** Aborted by the server's drain: an open `/result` poll answers 202. */
+  closing?: AbortSignal | undefined;
 }) {
   const { memos, auth, progress, images } = deps;
 
@@ -234,11 +236,11 @@ export function memoRoutes(deps: {
       async ({ params, query, request, server, set }) => {
         // Bun's idle timeout would cut a long poll; the wait timer bounds it instead.
         server?.timeout(request, 0);
-        const { memo, ready } = await memos.waitForResult({
-          id: params.id,
-          waitSeconds: clampWait(query.wait),
-          signal: request.signal,
-        });
+        const { memo, ready } = await untilDrained(
+          { request: request.signal, closing: deps.closing },
+          (signal) =>
+            memos.waitForResult({ id: params.id, waitSeconds: clampWait(query.wait), signal }),
+        );
         set.status = ready ? 200 : 202;
         return memoJson(memo);
       },

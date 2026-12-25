@@ -108,7 +108,7 @@ export function createApp(deps: AppDeps) {
         .get("/capabilities", { response: Capabilities }, () => ({
           calls: callsOn && calls?.connectable === true,
         }))
-        .use(memoRoutes({ memos, auth, progress: deps.progress, images }))
+        .use(memoRoutes({ memos, auth, progress: deps.progress, images, closing: deps.closing }))
         .use(presetRoutes({ presets, auth }))
         .use(threadRoutes({ memos, posts, auth }))
         .use(postRoutes({ posts, auth }))
@@ -119,7 +119,7 @@ export function createApp(deps: AppDeps) {
         .use(telemetryRoutes({ telemetry, auth }))
         .use(mediaRoutes({ media, auth }))
         .use(statsRoutes({ stats, auth }))
-        .use(askRoutes({ asks, images, auth }))
+        .use(askRoutes({ asks, images, auth, closing: deps.closing }))
         .use(pinRoutes({ pins, images, auth }))
         .use(topicRoutes({ topics, auth }))
         .use(uploadRoutes({ images, auth }))

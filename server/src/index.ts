@@ -66,6 +66,8 @@ const telemetry = await lifecycle.boot("telemetry", () =>
     hostName: env.IRIS_HOST_NAME,
   }),
 );
+// Registered at once, so a boot that fails below still sends its records. Last, so the drain's own spans and logs still leave.
+lifecycle.onDrain("telemetry", () => telemetry.shutdown(), { last: true });
 
 const db = await lifecycle.boot("migrations", () => {
   mkdirSync(env.IRIS_DATA, { recursive: true });
@@ -259,17 +261,19 @@ lifecycle.onDrain("new work", () => {
   purger.stop();
   askSweeper.stop();
   replyAssets.stop();
-  notifyLifecycle.stop();
+  notifyLifecycle.stopReminders();
 });
 // A live call ends before the event streams close: its entry gets its length and no new Hermes task starts.
 lifecycle.onDrain("calls", () => liveCalls.stop());
 lifecycle.onDrain("event streams", () => closing.abort());
 lifecycle.onDrain("listener", async () => {
-  // A long poll (`/result`) can outlast the bound: it is cut, and the client polls again.
+  // The long polls ended with the event streams; a request still running at the bound is cut.
   if (app.server) await drainListener(app.server);
   await app.stop(true);
 });
 lifecycle.onDrain("work", async () => {
+  // Only now that no request can create or close an ask: the events stop pushing, then the pushes in flight are awaited.
+  notifyLifecycle.stop();
   const drained = await Promise.race([
     Promise.all([
       runner.idle(),
@@ -286,9 +290,6 @@ lifecycle.onDrain("work", async () => {
   db.close();
 });
 lifecycle.onDrain("client relay", () => relay.idle());
-// Last, so the drain's own spans and logs still leave.
-lifecycle.onDrain("telemetry", () => telemetry.shutdown());
-
 await lifecycle.boot("schedules", () => {
   // Soft-deleted memos past their undo window: on boot, then every minute.
   purger.start();

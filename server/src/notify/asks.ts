@@ -18,6 +18,8 @@ export interface AskPushes {
   start(): void;
   /** One reminder pass: what the timer runs, exposed so a test does not wait for it. */
   remind(): void;
+  /** Stops the reminder timer; ask events still push. */
+  stopReminders(): void;
   /** Stops the reminder timer and stops reacting to ask events. */
   stop(): void;
   /** Resolves once the pushes in flight have settled. */
@@ -91,16 +93,21 @@ export function createAskPushes(deps: {
     }
   }
 
+  function stopReminders() {
+    if (timer) clearInterval(timer);
+    timer = undefined;
+  }
+
   return {
     start() {
       if (timer) return;
       timer = setInterval(remind, reminderEveryMs);
     },
     remind,
+    stopReminders,
     stop() {
       unsubscribe();
-      if (timer) clearInterval(timer);
-      timer = undefined;
+      stopReminders();
     },
     async idle() {
       while (sending.size > 0) await Promise.all(sending);

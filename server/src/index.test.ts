@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { freePort, until } from "basalt-server/test";
@@ -49,6 +49,43 @@ describe("the server process", () => {
       expect(output).toContain("drained in");
     } finally {
       server.kill("SIGKILL");
+    }
+  }, 40_000);
+
+  it("sends boot.failed to the collector when a step after telemetry fails", async () => {
+    const bodies: string[] = [];
+    const collector = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch(request) {
+        const bytes = new Uint8Array(await request.arrayBuffer());
+        const gzipped = request.headers.get("content-encoding") === "gzip";
+        bodies.push(new TextDecoder().decode(gzipped ? Bun.gunzipSync(bytes) : bytes));
+        return new Response();
+      },
+    });
+    const notADirectory = join(dataDir, "not-a-directory");
+    await writeFile(notADirectory, "");
+    const server = Bun.spawn([process.execPath, "run", "src/index.ts"], {
+      cwd: join(import.meta.dir, ".."),
+      env: {
+        PATH: process.env["PATH"] ?? "",
+        // A test process exports nothing (telemetry/export-config.ts).
+        NODE_ENV: "development",
+        OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${collector.port}`,
+        IRIS_DATA: notADirectory,
+        IRIS_FAKES: "1",
+        GIT_SHA: "0123456789abcdef",
+      },
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    try {
+      expect(await server.exited).not.toBe(0);
+      expect(bodies.join("")).toContain("boot.failed");
+    } finally {
+      server.kill("SIGKILL");
+      await collector.stop(true);
     }
   }, 40_000);
 });

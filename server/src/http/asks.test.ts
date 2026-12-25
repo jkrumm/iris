@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { drainListener } from "basalt-server/lifecycle";
+import { until } from "basalt-server/test";
 import { ASK_RETENTION_MS } from "../ask/ask.js";
 import { call, MAC, PHONE, testApp } from "./test-support.js";
 
@@ -47,6 +49,39 @@ async function refusal(res: Response) {
   expect(body.error).toBe("bad_request");
   return body.message;
 }
+
+describe("a server stop with an open long poll", () => {
+  it("answers it at once: an ask 200 open, a result 202", async () => {
+    const closing = new AbortController();
+    const { app } = testApp({ closing: closing.signal });
+    const { id } = await create(app);
+    const memoId = crypto.randomUUID();
+    await call(app, {
+      method: "POST",
+      path: "/v1/memos",
+      json: { id: memoId, mode: "auto", startedAt: "2026-01-01T00:00:00.000Z" },
+      headers: PHONE,
+    });
+    app.listen({ port: 0, hostname: "127.0.0.1" });
+    const { server } = app;
+    if (!server) throw new Error("the server is not listening");
+    const base = `http://127.0.0.1:${server.port}/v1`;
+    const polls = [`/asks/${id}?wait=60`, `/memos/${memoId}/result?wait=60`].map((path) =>
+      fetch(base + path, { headers: PHONE }),
+    );
+    await until(() => (server.pendingRequests === 2 ? true : undefined), "both polls to wait");
+
+    const stopped = Date.now();
+    closing.abort();
+    await drainListener(server);
+    await app.stop(true);
+    const [ask, result] = await Promise.all(polls);
+
+    expect(Date.now() - stopped).toBeLessThan(1000);
+    expect([ask?.status, result?.status]).toEqual([200, 202]);
+    expect(await ask?.json()).toMatchObject({ id, state: "open" });
+  });
+});
 
 describe("POST /v1/asks", () => {
   it("creates an open ask with every field normalised", async () => {

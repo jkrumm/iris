@@ -28,7 +28,13 @@ function setup(options: { closeTransport?: () => Promise<void> } = {}) {
     transition(store, { id: memo.id, from: "received", to: "transcribed" });
     events.publish(memoEvent({ memo: store.getMemo(memo.id) as Memo, step: "transcribe", clock }));
   };
-  return { lifecycle, push, emit };
+  const ask = (key: string) =>
+    asks.create({
+      caller: "agent",
+      key,
+      input: { from: "builder", question: "Deploy?", text: "required" },
+    });
+  return { lifecycle, push, emit, ask, notifier };
 }
 
 const settled = (promise: Promise<unknown>) =>
@@ -52,6 +58,17 @@ describe("notify lifecycle", () => {
     emit();
     expect(await settled(lifecycle.idle())).toBe(true);
     push.resolve();
+  });
+
+  it("stopReminders keeps pushing a new ask; stop ends it", async () => {
+    const { lifecycle, ask, notifier } = setup();
+    lifecycle.stopReminders();
+    ask("a");
+    expect(notifier.askAlerts).toHaveLength(1);
+
+    lifecycle.stop();
+    ask("b");
+    expect(notifier.askAlerts).toHaveLength(1);
   });
 
   it("close closes the transport once, and tolerates having none", async () => {

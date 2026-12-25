@@ -3,7 +3,7 @@ import type { AskService, CloseResult } from "../ask/service.js";
 import type { Images } from "../media/images.js";
 import { configured } from "../memo/errors.js";
 import type { deviceAuth } from "./auth.js";
-import { clampWait, strictJson } from "./request.js";
+import { clampWait, strictJson, untilDrained } from "./request.js";
 import {
   AnswerAskBody,
   Ask,
@@ -58,6 +58,8 @@ export function askRoutes(deps: {
   asks: AskService | undefined;
   images?: Images | undefined;
   auth: ReturnType<typeof deviceAuth>;
+  /** Aborted by the server's drain: an open long poll answers with the ask as it stands. */
+  closing?: AbortSignal | undefined;
 }) {
   const { auth } = deps;
   const asks = () => configured(deps.asks, "asks");
@@ -99,11 +101,10 @@ export function askRoutes(deps: {
       async ({ params, query, request, server }) => {
         // Bun's idle timeout would cut a long poll; the wait bounds it instead.
         server?.timeout(request, 0);
-        const ask = await asks().wait({
-          id: params.id,
-          waitSeconds: clampWait(query.wait),
-          signal: request.signal,
-        });
+        const ask = await untilDrained(
+          { request: request.signal, closing: deps.closing },
+          (signal) => asks().wait({ id: params.id, waitSeconds: clampWait(query.wait), signal }),
+        );
         return withInlinedAsk(deps.images, askJson(ask));
       },
     )
