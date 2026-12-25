@@ -2,7 +2,9 @@ title: "A changed server or token takes effect everywhere: topics, presets, push
 kind: bug
 prio: 20
 lane: apple
-after: [sw-iris-phone-states, sw-iris-pause-stays, sw-iris-ask-server]
+after: [ sw-iris-phone-states, sw-iris-pause-stays, sw-iris-ask-server ]
+issue: 11282
+outcome: done
 facts:
   why: |-
     - After a switch the iPhone keeps the old server's topics and its open topic filter (apple/Iris/HistoryModel+Topics.swift:10-21).
