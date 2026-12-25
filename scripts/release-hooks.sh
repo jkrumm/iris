@@ -109,14 +109,14 @@ due_reason() { # <hook> <sha>
   [[ -z "$skip" ]] || print "skip: $skip"
 }
 
-# Logs why a hook is not due, once per SHA (a tick comes every 120 s). DRY_RUN always prints and records nothing.
-note_skip() { # <hook> <sha> <why>
-  local seen="$RELEASE_HOME/$1-skip-logged"
+# Logs why a hook does not start, once per SHA and <kind> (a tick comes every 120 s). DRY_RUN always prints and records nothing.
+log_once() { # <hook> <sha> <kind> <line>
+  local seen="$RELEASE_HOME/$1-$3-logged"
   if [[ "${DRY_RUN:-}" != 1 ]]; then
     [[ "$(cat "$seen" 2>/dev/null)" == "$2" ]] && return
     mkdir -p "$RELEASE_HOME" && print -r -- "$2" > "$seen"
   fi
-  log "$1 not due at ${2[1,12]}: $3"
+  log "$4"
 }
 
 # The automatic-release gate: prints why it is closed, or nothing when open.
@@ -193,7 +193,7 @@ decide() { # <sha>
     reason=$(due_reason "$hook" "$sha")
     [[ -n "$reason" ]] || continue
     if [[ "$reason" == skip:* ]]; then
-      note_skip "$hook" "$sha" "${reason#skip: }"
+      log_once "$hook" "$sha" skip "$hook not due at ${sha[1,12]}: ${reason#skip: }"
       continue
     fi
     if failed_age=$(file_age_secs "$RELEASE_HOME/$hook-failed") && (( failed_age < FAILED_HOLD_SECS )); then
@@ -201,7 +201,7 @@ decide() { # <sha>
       continue
     fi
     if gated=$(gate_closed_reason "$hook") && [[ -n "$gated" ]]; then
-      log "$hook due ($reason) but waiting: $gated"
+      log_once "$hook" "$sha" waiting "$hook due ($reason) but waiting: $gated"
       continue
     fi
     if [[ "${DRY_RUN:-}" == 1 ]]; then

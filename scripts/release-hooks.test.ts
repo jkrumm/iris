@@ -207,6 +207,19 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     expect(decide(next, live)).toContain("testflight not due at");
   }, 30_000);
 
+  it("logs a held release once per sha, and on every DRY_RUN", async () => {
+    const base = await commit("apple/a.swift", "1");
+    await setMarker("testflight", base, 11 * HOUR);
+    await setMarker("mac-release", base, 11 * HOUR);
+    const head = await commitWithNote("apple/a.swift", "2", "Changed-1.yaml");
+    const live = { DRY_RUN: "0" };
+    expect(decide(head, live)).toContain("testflight due");
+    expect(decide(head, live)).not.toContain("testflight due");
+    expect(decide(head)).toContain("testflight due");
+    const next = await commit("apple/a.swift", "3");
+    expect(decide(next, live)).toContain("testflight due");
+  }, 30_000);
+
   it("starts the first release (no marker) when the machine is free", async () => {
     const head = await commit("apple/a.swift", "1");
     expect(starts(decide(head), "testflight")).toBe(1);

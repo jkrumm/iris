@@ -171,7 +171,8 @@ main() {
   fi
 
   local changed
-  changed=$(git -C "$APP_DIR" diff --name-only "$base_ref" "$origin_head")
+  # --no-renames: a file moved out of server/ must show its old path too.
+  changed=$(git -C "$APP_DIR" diff --no-renames --name-only "$base_ref" "$origin_head")
   local -a changed_arr
   changed_arr=("${(@f)changed}")
   local from_label="none"
@@ -187,13 +188,14 @@ main() {
   fi
 
   local deps_changed=0 restart_needed=0 launchd_changed=0 f
+  # An allow list of what the running server loads: everything else (release notes, web/, apple/, docs, the other scripts) leaves it
+  # running. Its failure mode: a new runtime directory outside server/ would deploy without a restart until it is added here.
   for f in "${changed_arr[@]}"; do
     case "$f" in
       server/package.json|server/bun.lock) deps_changed=1; restart_needed=1 ;;
-      *.md|docs/*) ;;  # docs-only changes never restart anything
-      *.test.ts|.github/*|Makefile|apple/*|scripts/send-memo.ts|scripts/smoke.sh) ;;  # apple/: the server loads none of it; the release hooks run on every tick anyway
       launchd/*) launchd_changed=1 ;;
-      *) restart_needed=1 ;;
+      *.test.ts|*.md) ;;
+      server/*|.env*.tpl|scripts/launch.sh) restart_needed=1 ;;
     esac
   done
 
