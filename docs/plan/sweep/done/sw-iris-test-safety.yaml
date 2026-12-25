@@ -1,6 +1,8 @@
 title: "A test run on the mini cannot restart the production server"
 kind: bug
 prio: 20
+issue: 10725
+outcome: done
 facts:
   why: |-
     scripts/launchd-restart.test.ts:16-33 runs the real `make launchd-restart` with the caller's environment, and only the guard it tests stands before a kickstart of the live agent. FORCE in the environment, a missing jq or a broken guard restarts production. This step runs on the mini. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
