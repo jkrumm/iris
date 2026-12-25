@@ -268,9 +268,11 @@ struct MacCompositionRootTests {
     #expect(root.windowHistory.filters.scope == .chats, "a new connection starts on the chats")
   }
 
-  /// The window's list loads from its own view; a test loads it (the sample memos are seeded by `begin()`, so the first loads may be empty).
+  /// The window's list loads from its own view; a test loads it. `begin()` seeds the sample memos one at a time, so an early
+  /// load finds only some of them: the root's own list loads after the seed, and the window's is read once that has.
   private func loadedWindow(_ root: MacCompositionRoot) async -> Bool {
     await eventually {
+      guard !root.history.memos.isEmpty else { return false }
       await root.windowHistory.load()
       return !root.windowHistory.memos.isEmpty
     }
