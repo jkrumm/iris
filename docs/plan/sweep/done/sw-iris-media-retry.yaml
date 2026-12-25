@@ -2,6 +2,8 @@ title: "Tap to retry loads a failed picture, diagram or artifact again"
 kind: bug
 prio: 20
 lane: apple
+issue: 10721
+outcome: done
 facts:
   why: |-
     - ReplyImageStore.load loops only while the picture is not marked as failed (apple/Packages/IrisUI/Sources/IrisUI/Components/Thread/ReplyImageStore.swift:83), so after one failed fetch both retry buttons do nothing until the app restarts. a59b1df0 brought it in; the comment above says a failure is tried again.
