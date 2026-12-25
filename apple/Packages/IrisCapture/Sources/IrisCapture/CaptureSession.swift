@@ -104,6 +104,9 @@ public actor CaptureSession {
   /// A paused take whose resume the system refused in the background: it resumes when the app becomes active. The timer
   /// is owned here and cancelled when the wait ends (resume, stop, cancel, failure, shutdown).
   private var resumeWait: (memoID: MemoID, id: UUID, timer: Task<Void, Never>)?
+  /// The take the user paused: an interruption that ends does not resume it, the user's pause stands until the user resumes.
+  /// Keyed by take, so the mark of a take that has ended cannot hold the next one.
+  private var userPausedTake: MemoID?
 
   private var state = TakeState.idle
   private var observers: [UUID: AsyncStream<TakeState>.Continuation] = [:]
@@ -361,11 +364,16 @@ public actor CaptureSession {
   public func pause() async {
     await enter()
     defer { leave() }
-    guard state.phase == .recording else { return }
+    guard state.phase == .recording else {
+      // An interruption may have paused the take while this waited for the gate: the user's pause still stands.
+      if state.phase == .paused { userPausedTake = state.memoID }
+      return
+    }
     await recorder.pause()
     // The recorder may have failed while the pause was in flight (the event pump does not wait for the gate).
     guard state.phase == .recording else { return }
     state.phase = .paused
+    userPausedTake = state.memoID
     publish()
     await beginGap("pause")
   }
@@ -374,6 +382,7 @@ public actor CaptureSession {
     await enter()
     defer { leave() }
     guard state.phase == .paused else { return }
+    userPausedTake = nil
     // The session is normally still active (a pause keeps the engine running); activating again is a no-op then, and it is
     // what brings back a session the system deactivated meanwhile. One that stays inactive fails the take with its reason:
     // never "recording" over a session that cannot record.
@@ -728,7 +737,7 @@ public actor CaptureSession {
   private func interruptionEnded(shouldResume: Bool) async {
     await enter()
     defer { leave() }
-    guard state.phase == .paused, shouldResume else {
+    guard state.phase == .paused, shouldResume, userPausedTake != state.memoID else {
       deviceEvents.event(
         "audio.interruption", memoID: state.memoID,
         ["type": "resume_skipped", "should_resume": .bool(shouldResume), "phase": .string(state.phase.eventName)])
@@ -844,6 +853,8 @@ public actor CaptureSession {
     defer { leave() }
     guard let wait = resumeWait, state.memoID == wait.memoID, state.phase == .paused else { return }
     clearResumeWait()
+    // A pause the user made while the resume waited stands: only the user's own resume ends it.
+    guard userPausedTake != state.memoID else { return }
     await resumeRecorder()
   }
 

@@ -1,0 +1,3 @@
+kind: Fixed
+body: A take the user paused stays paused when a call or Siri ends, instead of recording again.
+time: 2026-12-25T07:01:27.314652+01:00
