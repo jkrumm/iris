@@ -68,6 +68,8 @@ final class MacPresenceReporter {
   /// Bumped by a connection change: an answer of the earlier server sets nothing.
   private var connection = 0
   private var lastAttempt: Date?
+  /// When a registration last failed: the next one waits reportEvery, not the 20 s look.
+  private var lastRegisterFailure: Date?
   private var tail: Task<Void, Never>?
   private var loop: Task<Void, Never>?
   private var observers: [(center: NotificationCenter, token: any NSObjectProtocol)] = []
@@ -124,6 +126,7 @@ final class MacPresenceReporter {
     reported = false
     reportLogged = false
     lastAttempt = nil
+    lastRegisterFailure = nil
     Task { await tick() }
   }
 
@@ -158,10 +161,13 @@ final class MacPresenceReporter {
   /// report says what failed.
   private func registerIfNeeded() async {
     guard let client = client() else { return }
+    let at = now()
+    if let failed = lastRegisterFailure, at.timeIntervalSince(failed) < Self.reportEvery { return }
     do {
       try await register(client)
+      lastRegisterFailure = nil
     } catch {
-      return
+      lastRegisterFailure = at
     }
   }
 

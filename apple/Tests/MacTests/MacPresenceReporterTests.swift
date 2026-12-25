@@ -185,6 +185,19 @@ struct MacPresenceReporterTests {
     #expect(reporter.reported)
   }
 
+  @Test("a failed registration is tried again after two minutes, not on every poll")
+  func failedRegistrationPaced() async {
+    let (reporter, _, api, clock) = make(enabled: false)
+    await api.enqueueFailure(.transport(.notConnectedToInternet), for: .registerDevice)
+    await reporter.tick()
+    clock.at = start.addingTimeInterval(20)
+    await reporter.tick()
+    #expect(await api.calls.count == 1)
+    clock.at = start.addingTimeInterval(MacPresenceReporter.reportEvery)
+    await reporter.tick()
+    #expect(await api.calls.count == 2)
+  }
+
   @Test("a new connection registers again")
   func connectionChange() async {
     let (reporter, _, api, clock) = make()
