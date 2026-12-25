@@ -131,3 +131,5 @@ extension MemoMode {
     }
   }
 }
+
+// cache trial: one edited file
