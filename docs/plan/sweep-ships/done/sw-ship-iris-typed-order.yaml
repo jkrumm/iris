@@ -2,12 +2,14 @@ title: "Text typed during a send keeps its order, and an unreadable photo always
 kind: bug
 prio: 35
 lane: apple
-after: [sw-iris-mac-registers, sw-iris-app-errors]
+after: [ sw-iris-mac-registers, sw-iris-app-errors ]
 paths:
   - apple/IrisMac/MacComposerBar.swift
   - apple/IrisMac/MacCompositionRoot.swift
   - apple/Packages/IrisUI/Sources/IrisUI/Components/Attachments/AttachmentSource.swift
   - apple/Packages/IrisCore/Sources/IrisCore/Conversation/AttachmentTray.swift
+issue: 11575
+outcome: done
 facts:
   why: |-
     1. Follows 383ef9bd6 and feda89e72 (row sw-iris-mac-lost-input): in a conversation whose question must be looked up first and takes no text, "A" typed during the lookup and "B" typed during the send come back as "B" before "A". Nothing is lost.
