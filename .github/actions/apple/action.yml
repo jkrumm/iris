@@ -43,6 +43,14 @@ runs:
         restore-keys: |
           ${{ env.APPLE_CACHE_PREFIX }}-
           ${{ env.APPLE_CACHE_XCODE }}-
+    # A checkout stamps every file "now": without the times of the restored build xcodebuild compiles all project files again. The inodes of
+    # a new checkout and of unpacked products differ too, so XCBuild compares none (SwiftPM never does).
+    - name: File times by content
+      if: inputs.step == 'setup'
+      shell: bash
+      run: |
+        defaults write com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges -bool YES
+        bun scripts/ci-mtimes.ts apple/.dd.noindex/Build/ci-mtimes.json
     - name: Save cache
       if: inputs.step == 'save'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
