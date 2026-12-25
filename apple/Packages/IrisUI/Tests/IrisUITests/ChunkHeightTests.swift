@@ -79,6 +79,24 @@
       check()
       print(trajectory.joined(separator: "\n"))
     }
+
+    @Test("a streamed reply ends as tall as the whole text", arguments: Theme.TextRole.heightRoles)
+    func streamedEndsAsWhole(role: Theme.TextRole) {
+      let host = HostingMeasure()
+      let full = ProseFixture.reply
+      for snapshot in ProseFixture.snapshots(step: 400) {
+        _ = host.height(
+          of: MessageContentView(
+            markdown: snapshot, isStreaming: true, isBuffered: false, prepared: nil, textRole: role))
+      }
+      let ended = host.height(
+        of: MessageContentView(markdown: full, isStreaming: false, isBuffered: false, prepared: nil, textRole: role))
+      let whole = host.height(
+        of: MessageContentView(
+          markdown: full, isStreaming: false, isBuffered: true,
+          prepared: MessageBlock.tracked(full, chunked: false).blocks.identified, textRole: role))
+      #expect(abs(ended - whole) <= 1, "streamed ends \(ended) vs whole \(whole)")
+    }
   }
 
   extension Theme.TextRole {

@@ -32,9 +32,8 @@
 
     /// The benchmark holds the main actor for minutes (about 90 s on the mini, over two on a hosted runner), and every real-`WebPage` test
     /// of the same process waits behind it, so `make test-packages` runs it in a process of its own (`BENCH_TEST`). It asserts structure
-    /// only, so CI (which sets `CI`) runs it and a local run skips it unless `IRIS_BENCH=1`.
-    nonisolated private static let runs =
-      ProcessInfo.processInfo.environment["CI"] != nil || ProcessInfo.processInfo.environment["IRIS_BENCH"] == "1"
+    /// only and costs minutes of main-actor time, so it runs only with `IRIS_BENCH=1`; CI does not run it.
+    nonisolated private static let runs = ProcessInfo.processInfo.environment["IRIS_BENCH"] == "1"
 
     private static let warmUp = 10
     private static let arrival = Duration.milliseconds(50)
@@ -126,7 +125,7 @@
 
     @Test(
       "benchmark: whole string vs buffered vs chunked, incremental and buffered, on the streamed fixture",
-      .enabled(if: ProseBenchmarkTests.runs, "CI, or IRIS_BENCH=1: the benchmark is minutes of main-actor time"))
+      .enabled(if: ProseBenchmarkTests.runs, "IRIS_BENCH=1: the benchmark is minutes of main-actor time"))
     func benchmark() throws {
       let snapshots = ProseFixture.snapshots(step: 20)
       #expect(snapshots.count > 100)

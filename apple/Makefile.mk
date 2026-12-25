@@ -56,13 +56,13 @@ lint-apple: ## swift format lint --strict over every Swift source
 	swift format lint --strict -r $(SWIFT_DIRS)
 
 # The Prose benchmark holds the main actor for minutes, and every real-WebPage test of its process waits behind it (a slow hosted
-# runner passed the island tests' ceiling, Issue 4628). So it runs in a `swift test` of its own; it is enabled by CI or IRIS_BENCH=1.
+# runner passed the island tests' ceiling, Issue 4628). So it runs in a `swift test` of its own; it runs only with IRIS_BENCH=1.
 BENCH_TEST := ProseBenchmarkTests/benchmark
 
 .PHONY: test-packages
 test-packages: ## swift test per package, then the Prose benchmark on its own (macOS host; iOS-only snapshot tests run in `snapshots`)
 	@$(APPLE) sh -c 'for p in $(PACKAGES); do echo "== $$p"; (cd $(APPLE_DIR)/Packages/$$p && $(XCB_WATCH) swift test --disable-keychain --jobs $(SWIFT_JOBS) --skip $(BENCH_TEST)) || exit 1; done; \
-	  echo "== IrisUI benchmark"; cd $(APPLE_DIR)/Packages/IrisUI && $(XCB_WATCH) swift test --disable-keychain --jobs $(SWIFT_JOBS) --filter $(BENCH_TEST)'
+	  if [ "$$IRIS_BENCH" = 1 ]; then echo "== IrisUI benchmark"; cd $(APPLE_DIR)/Packages/IrisUI && $(XCB_WATCH) swift test --disable-keychain --jobs $(SWIFT_JOBS) --filter $(BENCH_TEST); fi'
 
 .PHONY: build-package
 build-package: ## swift build of one package and its tests (PKG=IrisUI), 2 jobs in the Apple slot: the compile check, never a bare swift build
@@ -75,12 +75,18 @@ build-apple: generate ## xcodebuild build of every app scheme (Iris incl. both e
 
 # build-apple compiles for any iOS Simulator: it needs no runtime, so a host without the pinned OS (SIM_OS) still checks.
 .PHONY: _build-apple
-_build-apple:
+_build-apple: _build-ios _build-mac
+
+.PHONY: _build-ios
+_build-ios:
 	$(XCB) -scheme Iris -destination 'generic/platform=iOS Simulator' build
+
+.PHONY: _build-mac
+_build-mac:
 	$(XCB) -scheme IrisMac -destination 'platform=macOS' build
 
 .PHONY: check-apple
-check-apple: ## String catalogs, swift format lint, swift test per package, build of all schemes, IrisMacTests
+check-apple: ## String catalogs, swift format lint, swift test per package, build of IrisMac and Iris (not Iris when IOS_IN_UITEST=true), IrisMacTests
 	@$(APPLE_SIM) $(MAKE) --no-print-directory _check-apple
 
 .PHONY: _check-apple
@@ -88,7 +94,10 @@ _check-apple:
 	$(MAKE) check-strings
 	$(MAKE) lint-apple
 	$(MAKE) test-packages
-	$(MAKE) build-apple
+	# apple.yml's uitest job builds the Iris scheme for its tests when it runs (IOS_IN_UITEST=true): only without it does this build the app.
+	$(MAKE) generate
+	$(if $(filter true,$(IOS_IN_UITEST)),,$(MAKE) _build-ios)
+	$(MAKE) _build-mac
 	$(XCB_RETRY) $(XCB) -scheme IrisMac -destination 'platform=macOS' $(XCB_TEST) test
 	$(if $(CI),bun scripts/mac-shot-check.ts $(DD)/Build/Products/Debug/IrisMac.app)
 
