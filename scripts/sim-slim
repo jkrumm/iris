@@ -18,7 +18,7 @@ fi
 
 name="${SIM_NAME:-iPhone 17}"
 os="${SIM_OS:-27.0}"
-version=1
+version=2
 
 # Launchd labels (system domain) that no Iris unit, snapshot or UI test needs. Accessibility, notifications, location, pasteboard,
 # LaunchServices, media, keychain and the app extension stack stay: XCUITest and the app depend on them. com.apple.nanoregistryd
@@ -26,6 +26,8 @@ version=1
 # the store stack (itunesstored, appstored, itunescloudd, ams*): with itunesstored disabled the boot does not finish either (bisected).
 # com.apple.sleepd stays: without it SpringBoard asks for it again thousands of times a second and logs each try, which took 2.6 cores
 # of the host for as long as a simulator was up (0.03 with it, 2026-12-23).
+# com.apple.gamed stays: without it every UI test launch waits 11 s before "Setting up automation session" (0.2 to 0.5 s with it,
+# bisected on hosted runners in run 51720223062).
 labels=(
   # wallpaper posters, widgets, Spotlight, News
   com.apple.PosterBoard com.apple.contacts.postersyncd com.apple.chronod com.apple.corespotlightservice
@@ -43,7 +45,7 @@ labels=(
   com.apple.geod com.apple.GeoServices.MapsOfflineServices com.apple.maps.destinationd com.apple.Maps.geocorrectiond
   com.apple.Maps.mapspushd com.apple.Maps.mapssyncd com.apple.weatherd com.apple.homed com.apple.passd
   com.apple.email.maild com.apple.icloudmailagent com.apple.photos.ImageConversionService com.apple.photos.VideoConversionService
-  com.apple.photosface com.apple.gamed com.apple.ScreenTimeAgent com.apple.ScreenTimeSettingsAgent com.apple.ManagedSettingsAgent
+  com.apple.photosface com.apple.ScreenTimeAgent com.apple.ScreenTimeSettingsAgent com.apple.ManagedSettingsAgent
   com.apple.UsageTrackingAgent com.apple.SafariBookmarksSyncAgent com.apple.WebBookmarks.webbookmarksd
   com.apple.ap.adprivacyd com.apple.avatarsd com.apple.sociallayerd com.apple.sharingd
   com.apple.devicesharingd com.apple.activitysharingd com.apple.findmy.findmylocated
@@ -61,6 +63,10 @@ labels=(
   com.apple.communicationtrustd com.apple.featureaccessd com.apple.localizationswitcherd
   com.apple.GameController.gamecontrollerd com.apple.AuthenticationServicesCore.AuthenticationServicesAgent
 )
+
+# Labels that were on the list before: a disabled label stays disabled in the device, so a slimmed device needs them enabled. A label
+# taken off the list goes here, with a higher version= (else a device slimmed in this host boot is skipped).
+restored=(com.apple.sleepd com.apple.gamed)
 
 udid=$(xcrun simctl list devices available -j | jq -r --arg rt "com.apple.CoreSimulator.SimRuntime.iOS-${os//./-}" --arg n "$name" \
   '.devices[$rt] // [] | map(select(.name == $n)) | first | .udid // empty')
@@ -96,6 +102,7 @@ if [[ "${FORCE:-}" != 1 && "$(cat "$marker" 2>/dev/null)" == "$stamp" ]]; then
 fi
 
 echo "  sim-slim: disabling ${#labels[@]} services on $name iOS $os ($udid)"
+started=$SECONDS
 xcrun simctl shutdown all >/dev/null 2>&1
 xcrun simctl boot "$udid" || exit 1
 for _ in $(seq 1 "${SIM_SLIM_WAIT:-120}"); do
@@ -107,6 +114,10 @@ if ! xcrun simctl spawn "$udid" launchctl print-disabled system >/dev/null 2>&1;
   xcrun simctl shutdown all >/dev/null 2>&1
   exit 1
 fi
+booted=$SECONDS
 printf '%s\n' "${labels[@]}" | xargs -P 8 -I{} xcrun simctl spawn "$udid" launchctl disable "system/{}" >/dev/null 2>&1
+printf '%s\n' "${restored[@]}" | xargs -P 8 -I{} xcrun simctl spawn "$udid" launchctl enable "system/{}" >/dev/null 2>&1
+disabled=$SECONDS
 xcrun simctl shutdown "$udid"
+echo "  sim-slim: boot $((booted - started)) s, disable $((disabled - booted)) s, shutdown $((SECONDS - disabled)) s"
 mkdir -p "$(dirname "$marker")" && echo "$stamp" >"$marker"

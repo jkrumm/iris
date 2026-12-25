@@ -27,7 +27,7 @@
     ".github/actions/apple/**",
     "scripts/xcb-retry"
   ],
-  "noWeight": ["AgentsDemoUITests"],
+  "noWeight": ["AgentsDemoUITests", "ReplyFlowReviewUITests"],
   "rules": [
     {
       "name": "history list, swipes, filters",

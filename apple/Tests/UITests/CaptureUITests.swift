@@ -38,7 +38,7 @@ final class CaptureUITests: IrisUITestCase {
     pill.press(forDuration: 1.5)
 
     // Processing: the answer replaces the pending turn. The fake answers fast and a hosted runner is slow, so the pending
-    // turn itself is not asserted here (ThreadUITests and ReplyFlowReviewUITests run it on the slowed fake).
+    // turn itself is not asserted here (ThreadUITests runs it on the slowed fake).
     XCTAssertTrue(waitForPresence(label(app, containing: "fake answer to your voice memo"), timeout: 30))
     XCTAssertTrue(waitForAbsence(app.descendants(matching: .any)["thread.turn.pending"], timeout: 5))
 
@@ -64,6 +64,7 @@ final class CaptureUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(app.buttons["thread.reply.lock.cancel"], timeout: 2))
     send.tap()
     XCTAssertTrue(waitForPresence(label(app, containing: "fake answer to your voice memo"), timeout: 30))
+    XCTAssertTrue(waitForPresence(mic, timeout: 5), "the microphone is back after the send")
   }
 
   @MainActor

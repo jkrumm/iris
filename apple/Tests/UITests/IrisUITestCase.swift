@@ -60,8 +60,15 @@ class IrisUITestCase: XCTestCase {
 
   /// Looks for `element` for up to `timeout`: `true` when it is there, `false` when a full wait ended without it (a confirmed
   /// absence), `nil` when every query timed out and nothing is known. A query that times out is asked again until the deadline, and past it (at most 90 s) while no query has answered.
+  /// It asks once before it waits: `waitForExistence` looks for the first time only after about a second, and most elements are there already.
   @MainActor
   func presence(of element: XCUIElement, within timeout: TimeInterval) -> Bool? {
+    if QueryRetry.attempt({ element.exists }) == true { return true }
+    return polledPresence(of: element, within: timeout)
+  }
+
+  @MainActor
+  private func polledPresence(of element: XCUIElement, within timeout: TimeInterval) -> Bool? {
     let deadline = Date().addingTimeInterval(timeout)
     var confirmedAbsent = false
     repeat {
@@ -91,7 +98,7 @@ class IrisUITestCase: XCTestCase {
   /// `waitForAbsence` (it returns the moment the element is gone) does not catch.
   @MainActor
   func staysAbsent(_ element: XCUIElement, for duration: TimeInterval = 1) -> Bool {
-    presence(of: element, within: duration) == false
+    polledPresence(of: element, within: duration) == false
   }
 
   /// Waits until `element` satisfies the predicate `format` (`label == %@`, `value CONTAINS %@`): the wait for an attribute that

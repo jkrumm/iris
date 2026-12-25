@@ -101,6 +101,23 @@ describe("sim-slim stamp", () => {
     expect(await slim()).toContain("sim-slim: disabling");
   });
 
+  it("enables the services taken off the list again in a device an older version slimmed", async () => {
+    await slim();
+    const marker = join(
+      home,
+      "Library/Developer/CoreSimulator/Devices/TEST-UDID/data/.iris-sim-slim",
+    );
+    writeFileSync(marker, "v1 BOOT-A\n");
+    writeFileSync(join(dir, "xcrun.log"), "");
+
+    expect(await slim()).toMatch(/sim-slim: boot \d+ s, disable \d+ s, shutdown \d+ s/);
+    const calls = readFileSync(join(dir, "xcrun.log"), "utf8");
+    for (const label of ["com.apple.gamed", "com.apple.sleepd"]) {
+      expect(calls).toContain(`launchctl enable system/${label}\n`);
+      expect(calls).not.toContain(`launchctl disable system/${label}\n`);
+    }
+  });
+
   it("refuses to stamp an empty boot id, so it never slims on a constant stamp", async () => {
     setBoot("");
     const { code, out } = await runSlim();

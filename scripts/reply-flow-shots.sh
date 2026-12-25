@@ -10,6 +10,8 @@ mkdir -p "$out"
 
 make generate >/dev/null
 make sim >/dev/null
+# TEST_RUNNER_<name> reaches the test process as <name>; without it the class skips itself.
+export TEST_RUNNER_IRIS_REPLY_FLOW_SHOTS=1
 scripts/xcb-retry --watch xcodebuild -packageAuthorizationProvider netrc -project apple/Iris.xcodeproj -scheme Iris -derivedDataPath apple/.dd.noindex CODE_SIGNING_ALLOWED=NO \
   -destination "platform=iOS Simulator,name=${SIM_NAME:-iPhone 17},OS=${SIM_OS:-27.0}" \
   -resultBundlePath "$bundle" -only-testing:IrisUITests/ReplyFlowReviewUITests test

@@ -1,14 +1,21 @@
 import XCTest
 
 /// The reply flow of a thread, walked once per appearance with a screenshot attached at every step, for the owner's
-/// async review (docs/design/README.md). The flow itself is asserted too, so the test is a regression check as well.
-/// The fake pipeline answers a typed memo as it does a voice one, so the text reply runs to its answer too.
-/// Export the PNGs with `scripts/reply-flow-shots.sh`.
+/// async review (docs/design/README.md). The fake pipeline answers a typed memo as it does a voice one, so the text reply runs
+/// to its answer too. `scripts/reply-flow-shots.sh` runs it and exports the PNGs; every other run skips it, because the flows
+/// are asserted by `ThreadUITests` and `CaptureUITests` and a green run throws the pictures away.
 final class ReplyFlowReviewUITests: IrisUITestCase {
+  private let takesPictures = ProcessInfo.processInfo.environment["IRIS_REPLY_FLOW_SHOTS"] == "1"
+
+  override func setUpWithError() throws {
+    try XCTSkipUnless(takesPictures, "this class runs under scripts/reply-flow-shots.sh")
+  }
+
   /// The appearance outlives the test on the simulator, and every UI test class that runs after this one expects light.
   override func tearDown() {
     // The app ends first: switching appearance under a running app is what the next launch would have to terminate.
     super.tearDown()
+    guard takesPictures else { return }
     MainActor.assumeIsolated { XCUIDevice.shared.appearance = .light }
   }
 
@@ -84,7 +91,7 @@ final class ReplyFlowReviewUITests: IrisUITestCase {
       .matching(NSPredicate(format: "label CONTAINS %@", "fake answer to your message")).firstMatch
     if awaitPending(pending, orAnswer: answer) { shot(name, "3-text-pending") }
     XCTAssertTrue(waitForPresence(answer, timeout: 30))
-    XCTAssertTrue(waitForAbsence(pending, timeout: 10))
+    waitForFinishedTurn(app)
     shot(name, "3b-text-answer")
   }
 
@@ -104,7 +111,7 @@ final class ReplyFlowReviewUITests: IrisUITestCase {
       .matching(NSPredicate(format: "label CONTAINS %@", "fake answer to your voice memo")).firstMatch
     if awaitPending(pending, orAnswer: answer) { shot(name, "4-voice-pending") }
     XCTAssertTrue(waitForPresence(answer, timeout: 30))
-    XCTAssertTrue(waitForAbsence(pending, timeout: 10))
+    waitForFinishedTurn(app)
     shot(name, "5-voice-answer")
   }
 
@@ -145,8 +152,18 @@ final class ReplyFlowReviewUITests: IrisUITestCase {
     return false
   }
 
+  /// The answer's text is there while it still streams in under the list of tools; the picture is of the finished turn.
+  @MainActor
+  private func waitForFinishedTurn(_ app: XCUIApplication) {
+    for running in ["thread.turn.pending", "thread.turn.activity", "thread.turn.streaming"] {
+      XCTAssertTrue(waitForAbsence(app.descendants(matching: .any)[running], timeout: 10), running)
+    }
+  }
+
   @MainActor
   private func shot(_ appearance: String, _ step: String) {
+    // An element is in the tree before its transition has ended.
+    sleep(1)
     let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     attachment.name = "reply-flow-\(step)-\(appearance)"
     attachment.lifetime = .keepAlways
