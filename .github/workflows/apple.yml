@@ -2,10 +2,10 @@ name: apple
 on:
   push:
     branches: [master]
-    paths: ["apple/**", "!apple/*.md", "!apple/**/*.md", "contracts/**", ".swift-format", "apple/Makefile.mk", "package.json", ".github/workflows/apple.yml", ".github/actions/apple/**", "scripts/uitest-*", "scripts/apple-slot", "scripts/sim-slim", "scripts/sim-stop", "scripts/xcb-retry", "scripts/mac-shot-check.ts"]
+    paths: ["apple/**", "!apple/*.md", "!apple/**/*.md", "!apple/tools/**", "contracts/**", ".swift-format", "apple/Makefile.mk", "package.json", ".github/workflows/apple.yml", ".github/actions/apple/**", "scripts/uitest-*", "scripts/sim-slim", "scripts/sim-stop", "scripts/xcb-retry", "scripts/mac-shot-check.ts"]
   pull_request:
     branches: [master]
-    paths: ["apple/**", "!apple/*.md", "!apple/**/*.md", "contracts/**", ".swift-format", "apple/Makefile.mk", "package.json", ".github/workflows/apple.yml", ".github/actions/apple/**", "scripts/uitest-*", "scripts/apple-slot", "scripts/sim-slim", "scripts/sim-stop", "scripts/xcb-retry", "scripts/mac-shot-check.ts"]
+    paths: ["apple/**", "!apple/*.md", "!apple/**/*.md", "!apple/tools/**", "contracts/**", ".swift-format", "apple/Makefile.mk", "package.json", ".github/workflows/apple.yml", ".github/actions/apple/**", "scripts/uitest-*", "scripts/sim-slim", "scripts/sim-stop", "scripts/xcb-retry", "scripts/mac-shot-check.ts"]
   # Nightly: the full UI suite, which a push or PR runs only in part (uitest job).
   schedule:
     - cron: "17 2 * * *"
@@ -35,7 +35,7 @@ jobs:
           bun-version-file: package.json
       - uses: ./.github/actions/apple
         with: { step: setup, name: check-apple }
-      - name: Check (theme drift, lint, swift test, build all schemes, IrisMacTests)
+      - name: Check (lint, swift test, build all schemes, IrisMacTests)
         run: make check-apple
       - uses: ./.github/actions/apple
         if: github.event_name != 'pull_request'
