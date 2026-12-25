@@ -30,12 +30,18 @@ XCB=(nice -n 10 xcodebuild -packageAuthorizationProvider netrc -project apple/Ir
   IDEBuildOperationMaxNumberOfConcurrentCompileTasks="${SWIFT_JOBS:-2}" SWIFT_COMPILATION_MODE=incremental)
 # The local stall watch, as in apple/Makefile.mk.
 [[ -n "${CI:-}" ]] || XCB=(scripts/xcb-retry --watch "${XCB[@]}")
-MAC_EXPECTED=(menu menu-dark menu-ask window-all window-all-dark window-shell window-shell-dark speaker-menu window-thread window-chat-mermaid window-details window-details-dark window-details-longest window-details-longest-dark window-details-failed window-delete-dialog window-details-thread window-running window-steps window-streaming window-filtered window-new window-composer window-sent tooltip-icon tooltip-icon-dark tooltip-disabled tooltip-disabled-dark tooltip-shortcut tooltip-shortcut-dark tooltip-long-de tooltip-long-de-dark
-  window-answered window-transcript settings-connection settings-connection-dark settings-recording settings-general settings-general-update window-unreachable window-update sidebar-connected sidebar-unreachable onboarding recording recording-refused artifact-island artifact-island-dark
-  window-toolbar-transcribe window-toolbar-transcribe-dark window-toolbar-stop window-toolbar-stop-dark window-filter window-filter-dark window-filter-active
-  window-library-chats window-library-chats-dark window-library-transcripts window-library-transcripts-dark window-library-all window-library-all-dark
-  window-library-favorites window-library-favorites-dark window-library-archive window-library-archive-dark
-  artifact-cards artifact-cards-dark artifact-viewer artifact-viewer-dark)
+MAC_EXPECTED=(menu menu-dark menu-ask window-all window-all-dark window-shell window-shell-dark speaker-menu window-thread window-chat-mermaid window-details
+  window-details-dark window-details-longest window-details-longest-dark window-details-failed window-delete-dialog window-details-thread window-running
+  window-steps window-streaming window-filtered window-new window-composer window-sent tooltip-icon tooltip-icon-dark tooltip-disabled
+  tooltip-disabled-dark tooltip-shortcut tooltip-shortcut-dark tooltip-long-de tooltip-long-de-dark window-answered window-transcript
+  settings-connection settings-connection-dark settings-recording settings-general settings-general-update window-unreachable window-update
+  sidebar-connected sidebar-unreachable onboarding recording recording-refused window-toolbar-transcribe window-toolbar-transcribe-dark
+  window-toolbar-stop window-toolbar-stop-dark window-filter window-filter-dark window-filter-active window-library-chats window-library-chats-dark
+  window-library-transcripts window-library-transcripts-dark window-library-all window-library-all-dark window-library-favorites
+  window-library-favorites-dark window-library-archive window-library-archive-dark artifact-cards artifact-cards-dark artifact-viewer
+  artifact-viewer-dark window-thread-failed window-details-transcript window-details-transcript-dark window-conversation window-conversation-dark
+  window-toolbar-detail-conversation window-toolbar-detail-conversation-dark window-toolbar-detail-transcript window-toolbar-detail-transcript-dark
+  window-transcript-pane window-transcript-pane-dark menu-ask-open recording-longmic agents agents-dark)
 
 out=.artifacts/proof/$(date +%Y%m%d-%H%M%S)
 mkdir -p "$out/ios" "$out/mac" "$out/mac-de"
@@ -86,18 +92,6 @@ runtime_hint() {
   say "    ${restore//27.0/$SIM_OS}"
 }
 
-# The artifact island spike (WebView islands in the demo screen): light and dark screenshots, then the WebKit memory for 1, 5 and
-# 10 islands. The screenshots count; the memory file is fail-soft (it says why when it could not measure).
-mb_of() { # <pid>: "<MB> footprint|rss" (footprint where the system lets us read it, else resident size)
-  local value
-  value=$(footprint -p "$1" 2>/dev/null | awk '/Footprint:/ { v = $2; if ($3 == "KB") v /= 1024; else if ($3 == "GB") v *= 1024; printf "%.1f", v; exit }')
-  # A simulator process reads 0 (no dirty-page accounting for it): that is not a measurement, fall back to the resident size.
-  [[ -n "$value" && "$value" != "0.0" ]] && { echo "$value footprint"; return; }
-  ps -o rss= -p "$1" 2>/dev/null | awk '{ printf "%.1f rss\n", $1 / 1024 }'
-}
-# The simulator's WebContent processes are host processes (the simulator runtime's WebKit): the ones that appear after the app
-# launches, since the baseline, are the app's. No IrisMac runs here (checked above), other apps' WebContent stays in the baseline.
-sim_webcontent_pids() { pgrep -f 'com.apple.WebKit.WebContent' | sort -u; }
 # The sample reply's artifact cards and the viewer on the sample document (`-IrisArtifactSample cards|viewer`), light and dark.
 artifact_screens() {
   local screen appearance
@@ -111,52 +105,6 @@ artifact_screens() {
     done
   done
   xcrun simctl ui "$udid" appearance light >/dev/null 2>&1 || true
-  xcrun simctl terminate "$udid" "$APP_BUNDLE" >/dev/null 2>&1 || true
-}
-artifact_spike() {
-  local spike=(-IrisArtifactSpike -IrisFakeCapture -AppleLanguages "(en)" -AppleLocale en_US)
-  xcrun simctl terminate "$udid" "$APP_BUNDLE" >/dev/null 2>&1 || true
-  xcrun simctl ui "$udid" appearance light >/dev/null 2>&1 || true
-  xcrun simctl launch "$udid" "$APP_BUNDLE" "${spike[@]}" >"$out/ios/artifact-launch.txt" 2>&1 || true
-  sleep 16
-  xcrun simctl io "$udid" screenshot "$out/ios/artifact-light.png" >/dev/null 2>&1
-  xcrun simctl ui "$udid" appearance dark >/dev/null 2>&1 || true
-  xcrun simctl terminate "$udid" "$APP_BUNDLE" >/dev/null 2>&1 || true
-  xcrun simctl launch "$udid" "$APP_BUNDLE" "${spike[@]}" >>"$out/ios/artifact-launch.txt" 2>&1 || true
-  sleep 16
-  xcrun simctl io "$udid" screenshot "$out/ios/artifact-dark.png" >/dev/null 2>&1
-  xcrun simctl ui "$udid" appearance light >/dev/null 2>&1 || true
-  xcrun simctl terminate "$udid" "$APP_BUNDLE" >/dev/null 2>&1 || true
-
-  local memory="$out/ios/artifact-memory.txt"
-  if ! command -v footprint >/dev/null 2>&1 && ! command -v ps >/dev/null 2>&1; then
-    echo "not measured: neither footprint nor ps found" >"$memory"
-    return
-  fi
-  local baseline n pid app_pid line pids count total app unit
-  baseline=$(sim_webcontent_pids)
-  echo "baseline webcontent_pids=$(echo "$baseline" | grep -c .)" >"$memory"
-  for n in 1 5 10; do
-    xcrun simctl terminate "$udid" "$APP_BUNDLE" >/dev/null 2>&1 || true
-    sleep 1
-    app_pid=$(xcrun simctl launch "$udid" "$APP_BUNDLE" -IrisArtifactSpike -IrisArtifactIslands "$n" -IrisFakeCapture -AppleLanguages "(en)" -AppleLocale en_US 2>&1 | awk -F': ' '/:/ { print $NF; exit }')
-    sleep 16
-    pids=$(comm -13 <(echo "$baseline") <(sim_webcontent_pids))
-    count=0 total=0
-    for pid in $pids; do
-      line=$(mb_of "$pid")
-      [[ -n "$line" ]] || continue
-      count=$((count + 1))
-      total=$(awk -v a="$total" -v b="${line%% *}" 'BEGIN { printf "%.1f", a + b }')
-      unit=${line##* }
-    done
-    app=$(mb_of "${app_pid:-0}")
-    if ((count == 0)); then
-      echo "islands=$n not measured: no new WebContent process appeared on the host (pgrep -f com.apple.WebKit.WebContent)" >>"$memory"
-    else
-      echo "islands=$n webcontent_processes=$count webcontent_footprint_mb=$total webcontent_source=$unit app_footprint_mb=${app%% *}" >>"$memory"
-    fi
-  done
   xcrun simctl terminate "$udid" "$APP_BUNDLE" >/dev/null 2>&1 || true
 }
 
@@ -278,11 +226,10 @@ if [[ "${PROOF_IOS:-1}" != 0 ]]; then
         say "ios: ui tree not read (see ios/ui-snapshot.txt), screenshot still counts"
       [[ -s "$out/ios/launch.png" ]] || fail "ios: no screenshot"
       phase ios-artifact
-      artifact_spike || say "ios: artifact spike measurement failed (see ios/artifact-memory.txt)"
       artifact_screens
       phase ios-tour
       ios_tour
-      for name in artifact-light artifact-dark artifact-cards-light artifact-cards-dark artifact-viewer-light artifact-viewer-dark; do
+      for name in artifact-cards-light artifact-cards-dark artifact-viewer-light artifact-viewer-dark; do
         [[ -s "$out/ios/$name.png" ]] || fail "ios: $name.png missing"
       done
     else

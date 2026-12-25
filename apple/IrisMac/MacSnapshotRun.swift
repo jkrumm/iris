@@ -34,8 +34,6 @@
     let directory: URL
     /// A demo run (`-IrisMacDemo`): the server's own memos, no fakes.
     let isDemo: Bool
-    /// `-IrisMacOnly agents`: only the Agents pane (with the sample pins on the fakes), for a quick look.
-    let only: String?
     /// `-IrisMacDemoPart a|b`: the demo walk's half. a: shell, viewer and library; b: agents, previews and posts (with the gallery).
     /// Unset: the whole walk.
     let demoPart: String?
@@ -64,9 +62,6 @@
       else { return nil }
       directory = URL(filePath: arguments[index + 1], directoryHint: .isDirectory)
       isDemo = demoIndex != nil
-      only = arguments.firstIndex(of: "-IrisMacOnly").flatMap {
-        arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
-      }
       let partFlag = arguments.firstIndex(of: "-IrisMacDemoPart")
       demoPart = partFlag.flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
       self.root = root
@@ -87,38 +82,6 @@
         await runDemo()
         return
       }
-      if only == "agents" {
-        try? await Task.sleep(for: .seconds(4))
-        await root.seedSampleAgents()
-        await root.loadAgents()
-        root.scope = .agents
-        await writeAgentsPane(as: "live-agents")
-        finish()
-        return
-      }
-      if only == "library" {
-        try? await Task.sleep(for: .seconds(4))
-        await seedSampleLibrary()
-        await writeLibrary()
-        finish()
-        return
-      }
-      if only == "main" {
-        await root.seedSampleAgents()
-        await root.loadAgents()
-        root.scope = .agents
-        root.showMainWindow(source: "snapshot")
-        try? await Task.sleep(for: .seconds(6))
-        if ProcessInfo.processInfo.arguments.contains("-IrisMacActive") {
-          NSApp.activate()
-          NSApp.windows.first(where: { $0.title == Self.mainTitle })?.makeKeyAndOrderFront(nil)
-        }
-        resize(windowTitled: Self.mainTitle, width: Theme.Spacing.windowWidth, height: Theme.Spacing.windowHeight)
-        try? await Task.sleep(for: .seconds(8))
-        await write(windowTitled: Self.mainTitle, as: "live-main")
-        finish()
-        return
-      }
       try? await Task.sleep(for: .seconds(4))
       await writeMenuPictures()
       await writeMainWindow()
@@ -133,7 +96,6 @@
       root.fakeTake?.setMicrophones(Microphones(inputs: [FakeAudioDeviceDirectory.builtIn, long], current: long))
       await writeRecordingPanel(as: "recording-longmic")
       await writeRefusedPanel()
-      await writeArtifactIslands()
       await writeArtifactScreens()
       await writeQuickAsk()
       await writeAgents()

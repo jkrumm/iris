@@ -176,8 +176,6 @@ final class ArtifactIsland {
   private(set) var isRefused = false
   /// Counts the payloads the page has rendered (and been measured after); a view waits on it to check `isRefused` or snapshot.
   private(set) var renderCount = 0
-  /// The height SwiftUI's scroll geometry reports for the web view's content. Diagnostic only.
-  var scrollContentHeight: CGFloat = 0
   private(set) var payloadJSON: String
 
   /// Called with the `data:image/…` URL of a picture the reader taps (the viewer opens it full screen). Inline islands set none.
@@ -283,16 +281,6 @@ final class ArtifactIsland {
   // MARK: Payload and theme
 
   /// Hands the page new data (`window.iris.render`). Generated documents have no script, so this is a no-op for them.
-  func render(_ payload: some Encodable) {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.sortedKeys]
-    guard let data = try? encoder.encode(payload), let json = String(data: data, encoding: .utf8) else {
-      failure = "payload not encodable"
-      return
-    }
-    render(payloadJSON: json)
-  }
-
   func render(payloadJSON json: String) {
     payloadJSON = json
     guard isReady else { return }

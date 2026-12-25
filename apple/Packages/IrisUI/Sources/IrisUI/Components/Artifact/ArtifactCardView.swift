@@ -85,7 +85,7 @@ struct ArtifactIslandContent: View {
     ZStack(alignment: .top) {
       if budget?.showsWebView(islandID, snapshotKey: snapshotID) ?? true {
         ArtifactWebView(
-          entry: artifact.entry, payloadJSON: artifact.payloadJSON ?? "null", id: islandID, allowsFullscreen: false,
+          entry: artifact.entry, payloadJSON: artifact.payloadJSON ?? "null", id: islandID,
           bare: true, onHeight: onHeight, onRefused: { isRefused = true },
           onSnapshot: { [snapshotID] image in budget?.store(image, for: snapshotID) })
       } else {

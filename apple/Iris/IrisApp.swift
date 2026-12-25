@@ -23,9 +23,7 @@ struct IrisApp: App {
   var body: some Scene {
     WindowGroup {
       #if DEBUG
-        if let islands = ArtifactSpike.islands() {
-          ArtifactIslandDemo(islands: islands)
-        } else if let sample = ArtifactSample.requested() {
+        if let sample = ArtifactSample.requested() {
           ArtifactSampleScreen(sample: sample)
         } else {
           rootView.preferredColorScheme(DemoConnection.colorScheme())

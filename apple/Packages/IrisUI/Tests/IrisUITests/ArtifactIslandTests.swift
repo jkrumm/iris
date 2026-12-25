@@ -5,6 +5,29 @@ import WebKit
 
 @testable import IrisUI
 
+/// What the bundled `island.html` renders: a title, stat tiles and bars.
+struct IslandSamplePayload: Encodable, Sendable {
+  struct Stat: Encodable, Sendable {
+    let name: String
+    let value: String
+    let delta: String
+  }
+
+  let title: String
+  let stats: [Stat]
+  let bars: [Double]
+
+  static let sample = IslandSamplePayload(
+    // l10n:ignore sample data
+    title: "Latency by step",
+    stats: [
+      Stat(name: "Transcribe", value: "1.8 s", delta: "-0.2"),
+      Stat(name: "Act", value: "6.4 s", delta: "+0.9"),
+      Stat(name: "Notify", value: "0.3 s", delta: "0.0"),
+    ],
+    bars: [1.8, 6.4, 0.3, 2.2, 4.1, 3.0])
+}
+
 /// Real `WebPage`s (macOS host): the bundled page, the scheme handler, the CSP, the navigation decider and the bridge, with no view attached.
 @MainActor
 @Suite(.serialized)
@@ -26,7 +49,7 @@ struct ArtifactIslandTests {
 
   // A page that no view hosts loads on the macOS host only: in the iOS simulator's unhosted test process the WebContent process
   // never becomes ready (the CI `snapshots` job timed out on every one of them). The island on iOS is covered by the
-  // `proof-apple` screenshots (`-IrisArtifactSpike`); the policy, the scheme handler, the theme and the height cache are tested
+  // `proof-apple` screenshots (`-IrisArtifactSample`); the policy, the scheme handler, the theme and the height cache are tested
   // on both.
   #if os(macOS)
 
