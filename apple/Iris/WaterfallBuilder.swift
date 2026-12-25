@@ -36,8 +36,9 @@ enum WaterfallBuilder {
         optionalNote: optional
           ? String(localized: "Optional · the memo is done without it", comment: "Failed step the memo does not need")
           : nil,
-        retryTitle: (memo.state == .failed && memo.failedStep == entry.step) || optional
-          ? String(localized: "Retry from \(entry.step.title)", comment: "Button on the step a memo failed at") : nil,
+        retryTitle: PipelineSteps.retryStep(onRowOf: entry.step, in: detail).map {
+          String(localized: "Retry from \($0.title)", comment: "Button on the step a memo failed at")
+        },
         start: span.fraction(of: entry.startedAt),
         length: span.length == 0 ? 0 : stop.timeIntervalSince(entry.startedAt) / span.length)
     }
@@ -47,6 +48,12 @@ enum WaterfallBuilder {
         metric: String(localized: "waiting", comment: "Step that has not started"))
     }
     return rows
+  }
+
+  /// The footer of the waterfall: the run's wall-clock time and summed cost.
+  static func totalValue(for detail: MemoDetail, now: Date) -> String? {
+    guard let totals = totals(for: detail, now: now) else { return nil }
+    return StepText.metric(milliseconds: totals.milliseconds, costUsd: totals.costUsd)
   }
 
   static func totals(for detail: MemoDetail, now: Date) -> Totals? {

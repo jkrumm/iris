@@ -51,6 +51,8 @@ final class ThreadModel {
   /// Told the unread count the server answered with when this screen set the read mark (History's rows and badge follow it).
   @ObservationIgnored var onRead: (_ threadID: String, _ unread: Int) -> Void = { _, _ in }
 
+  /// The conversation's memos as the screen's reload counts them.
+  private(set) var revisions: ConversationRevisions
   /// Memos sent from this screen before the thread loaded.
   private var sentMemos: [Memo] = []
   /// A typed reply waiting for the first memo's thread.
@@ -89,6 +91,7 @@ final class ThreadModel {
   ) {
     self.sendPictures = sendPictures
     anchor = memo
+    revisions = ConversationRevisions(anchor: memo.id)
     asks = ConversationAsks(api: client, store: askAnswers, now: { Date() })
     self.client = client
     self.sendText = sendText
@@ -257,20 +260,23 @@ final class ThreadModel {
   // MARK: Loading
 
   /// Fetches the thread (the anchor first, when it has no thread id yet) and sends a held reply once there is a thread. A
-  /// failure keeps what is on screen.
-  func load() async {
+  /// failure keeps what is on screen. `counts` are the list's event counts as this load begins (`HistoryModel.revisions`).
+  func load(counts: [String: Int] = [:]) async {
     generation += 1
     let mine = generation
+    var seeded: String?
     do {
       if threadID == nil {
-        let fresh = try await client.memo(id: anchor.id).memo
+        let fresh = try await client.memo(id: anchor.id)
         guard !Task.isCancelled, mine == generation else { return }
-        anchor = fresh
-        if fresh.threadId == nil {
+        anchor = fresh.memo
+        live.seed(fresh)
+        seeded = anchor.id
+        if anchor.threadId == nil {
           dropHeldIfAnchorEnded()
           rebuild()
           loadFailed = false
-          await seedLive()
+          await seedLive(except: seeded)
           await asks.load(memos)
           return
         }
@@ -279,10 +285,11 @@ final class ThreadModel {
       let fresh = try await client.thread(id: id)
       guard !Task.isCancelled, mine == generation else { return }
       detail = fresh
+      revisions.join(fresh.memos.map(\.id), at: counts)
       sentMemos = []
       loadFailed = false
       rebuild()
-      await seedLive()
+      await seedLive(except: seeded)
       await asks.load(memos)
     } catch is CancellationError {
       return
@@ -331,16 +338,16 @@ final class ThreadModel {
   }
 
   /// Seeds the live turn of every running memo from its detail's `partialReply`, so a screen that opens mid-turn (or after a
-  /// reconnect) has a complete base for the deltas that follow.
-  private func seedLive() async {
+  /// reconnect) has a complete base for the deltas that follow. `seeded` is a memo whose detail the caller has just read.
+  private func seedLive(except seeded: String?) async {
     let mine = generation
-    let running = currentMemos.filter { !$0.state.isResultReady && $0.state != .failed }.map(\.id)
+    let running = currentMemos.filter { $0.id != seeded && !$0.state.isResultReady && $0.state != .failed }
+      .map(\.id)
     for id in running {
       do {
         let detail = try await client.memo(id: id)
         guard !Task.isCancelled, mine == generation else { return }
-        live.seed(
-          memoID: id, partial: detail.partialReply, steps: detail.memo.activity, startedAt: detail.actStartedAt)
+        live.seed(detail)
       } catch is CancellationError {
         return
       } catch {
@@ -499,6 +506,7 @@ final class ThreadModel {
       guard !sentMemos.contains(where: { $0.id == memo.id }) else { return }
       sentMemos.append(memo)
     }
+    revisions.join([memo.id], at: [:])
     generation += 1
     rebuild()
   }

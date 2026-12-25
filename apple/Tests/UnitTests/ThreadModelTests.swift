@@ -383,6 +383,36 @@ struct ThreadModelTests {
     #expect(streaming(thread)?.text == "whole base")
   }
 
+  @Test("opening a running conversation asks for its memo once and its thread once, whatever happened before")
+  func opensWithOneFetch() async {
+    let history = HistoryModel(client: client)
+    let running = memo("a", age: 10, state: .transcribed)
+    let earlier = memo("b", age: 100, reply: "x")
+    await client.seed(detail([earlier, running]))
+    await client.seed(
+      MemoDetail(memo: running, steps: [], partialReply: PartialReply(attempt: 1, seq: 2, text: "So far")))
+    await client.seed(MemoDetail(memo: earlier, steps: []))
+    await history.load()
+    for id in ["a", "b"] {
+      await history.handle(.memoUpdated(MemoEvent(id: id, state: .transcribed, at: MemoFactory.now)))
+    }
+    // The first turn has no thread yet as far as this screen knows.
+    let thread = model(anchor: memo("a", age: 10, state: .transcribed, inThread: false))
+    func token() -> Int {
+      history.conversationRevision(thread: thread.threadID, anchor: thread.anchor.id, memos: thread.revisions)
+    }
+    let start = await client.calls.count
+    let opened = token()
+    await thread.load(counts: history.revisions)
+
+    #expect(await Array(client.calls.dropFirst(start)) == [.memo(id: "a"), .thread(id: threadID)])
+    #expect(token() == opened, "the load does not start itself again")
+    #expect(streaming(thread)?.text == "So far")
+
+    await history.handle(.memoUpdated(MemoEvent(id: "b", state: .notified, at: MemoFactory.now)))
+    #expect(token() != opened, "a later event of any of its memos reloads it")
+  }
+
   @Test("ready forgets the live turns and fetches the partial reply again")
   func readyResets() async {
     let running = memo("a", age: 10, state: .transcribed)

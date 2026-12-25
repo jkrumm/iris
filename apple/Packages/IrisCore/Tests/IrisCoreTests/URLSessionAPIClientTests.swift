@@ -332,6 +332,30 @@ struct URLSessionAPIClientTests {
     #expect(server.request?.url.path == "/v1/threads/t1")
   }
 
+  @Test(
+    "a read gives up after 15 s without a byte; result() outlasts its wait by 30 s; a write keeps the session's 60 s")
+  func timeouts() async {
+    let server = StubServer { _ in .empty(500) }
+    let client = server.makeClient()
+    _ = try? await client.listMemos(ListMemosQuery())
+    _ = try? await client.memo(id: memoID)
+    _ = try? await client.listThreads(ListThreadsQuery())
+    _ = try? await client.thread(id: "t")
+    _ = try? await client.topics()
+    _ = try? await client.presets()
+    _ = try? await client.asks(ListAsksQuery())
+    _ = try? await client.ask(id: "q")
+    _ = try? await client.pins()
+    _ = try? await client.pin(key: "p")
+    #expect(server.requests.count == 10)
+    #expect(server.requests.allSatisfy { $0.method == "GET" && $0.timeout == 15 })
+
+    _ = try? await client.result(id: memoID, query: MemoResultQuery(wait: 30))
+    _ = try? await client.result(id: memoID, query: MemoResultQuery())
+    _ = try? await client.markThreadRead(id: "t")
+    #expect(server.requests.suffix(3).map(\.timeout) == [60, 30, 60])
+  }
+
   @Test("result: 200 is ready, 202 is pending, and wait goes in the query")
   func result() async throws {
     let server = StubServer { request in

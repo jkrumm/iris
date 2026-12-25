@@ -70,25 +70,14 @@ final class MemoDetailModel {
   var audioRequest: MediaRequest? { media.audio(for: memo) }
   var speechRequest: MediaRequest? { media.speech(for: memo) }
 
-  /// The parts of the transcript this memo belongs to, oldest first: the loaded thread's, else the memo alone. The open memo is
-  /// always the freshest copy of itself.
-  var parts: [Memo] {
-    guard let thread, thread.thread.kind == "transcript" else { return [memo] }
-    var parts = thread.memos.filter { !$0.isDeleted && $0.id != memo.id }
-    parts.append(memo)
-    return parts.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
-  }
+  /// The parts of the transcript this memo belongs to, oldest first; the memo alone while it has no thread.
+  var parts: [Memo] { TranscriptText.parts(of: memo, in: thread) }
 
   /// Every part's words, joined in order: what Copy transcript copies.
   var wholeTranscript: String? { TranscriptText.whole(of: parts) }
 
-  /// The thread a Continue recording takes belongs to (the first part's id); nil while the memo has no transcript to continue,
-  /// since the server refuses a continuation until the first part has one.
-  var continuationTarget: String? {
-    guard let target = memo.transcriptThreadID else { return nil }
-    let head = parts.first { $0.id == target } ?? memo
-    return head.plainTranscript == nil ? nil : target
-  }
+  /// The thread a Continue recording take belongs to; nil while the memo has no transcript to continue.
+  var continuationTarget: String? { TranscriptText.continuationTarget(of: memo, in: thread) }
 
   /// Reply speech exists once the memo is done and has something to say.
   var canPlayReply: Bool { memo.state == .notified && speechRequest != nil }
@@ -114,10 +103,7 @@ final class MemoDetailModel {
   }
 
   /// The footer of the waterfall: the run's wall-clock time and summed cost.
-  func totalValue(now: Date) -> String? {
-    guard let totals = WaterfallBuilder.totals(for: detail, now: now) else { return nil }
-    return StepText.metric(milliseconds: totals.milliseconds, costUsd: totals.costUsd)
-  }
+  func totalValue(now: Date) -> String? { WaterfallBuilder.totalValue(for: detail, now: now) }
 
   /// What the run cost, summed over the steps that report a cost (the header's meta line); nil while none does.
   var totalCostUsd: Double? {
@@ -204,24 +190,8 @@ final class MemoDetailModel {
 
   // MARK: Retry
 
-  /// The steps a retry can restart from: every step of the memo's pipeline up to the one that failed. A finished memo
-  /// whose optional summarize step failed can restart that step alone (the server refuses any other retry on it).
-  /// Empty otherwise: the server refuses a retry in any other state.
-  var retrySteps: [MemoStep] {
-    if memo.isSkippedOptionalStep(.summarize),
-      detail.steps.contains(where: { $0.step == .summarize && $0.status == .failed })
-    {
-      return [.summarize]
-    }
-    // An old memo failed at a step the new pipeline no longer has.
-    let steps =
-      memo.failedStep == .route || memo.failedStep == .summarize
-      ? PipelineSteps.legacy(for: memo) : PipelineSteps.applicable(to: memo)
-    guard memo.state == .failed, let failed = memo.failedStep, let last = steps.firstIndex(of: failed) else {
-      return []
-    }
-    return Array(steps[...last])
-  }
+  /// The steps a retry can restart from; empty when the server would refuse any.
+  var retrySteps: [MemoStep] { PipelineSteps.retryable(for: detail) }
 
   /// A plain tap on retry restarts at the step that failed.
   var primaryRetryStep: MemoStep? { retrySteps.last }

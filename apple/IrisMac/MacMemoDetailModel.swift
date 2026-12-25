@@ -54,6 +54,8 @@ final class MacMemoDetailModel {
   /// What the last failed action says, until the next action.
   private(set) var failure: String?
   let memoID: String
+  /// The conversation's memos as the pane's reload counts them.
+  private(set) var revisions: ConversationRevisions
   private var baselinesLoaded = false
   /// Bumped by every load and by a retry's answer. A response that finds it changed belongs to a request that was
   /// superseded (an event-triggered load that a retry's load overtook, or the other way round) and is dropped.
@@ -71,6 +73,7 @@ final class MacMemoDetailModel {
   ) {
     asks = ConversationAsks(api: client, store: askAnswers, now: { Date() })
     self.memoID = memoID
+    revisions = ConversationRevisions(anchor: memoID)
     detail = memo.map { MemoDetail(memo: $0, steps: []) }
     self.client = client
     self.pasteboard = pasteboard
@@ -89,15 +92,8 @@ final class MacMemoDetailModel {
   /// The open memo continues a conversation another memo started (a reply, not a first question).
   var continuesThread: Bool { memo?.continuesThread ?? false }
 
-  /// The recordings of the transcript the open memo belongs to, oldest first: the loaded thread's (the open memo as the list has it),
-  /// else the memo alone.
-  var parts: [Memo] {
-    guard let memo else { return [] }
-    guard let thread, thread.thread.kind == "transcript" else { return [memo] }
-    var parts = thread.memos.filter { !$0.isDeleted && $0.id != memo.id }
-    parts.append(memo)
-    return parts.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
-  }
+  /// The recordings of the transcript the open memo belongs to, oldest first; the memo alone while it has no thread.
+  var parts: [Memo] { memo.map { TranscriptText.parts(of: $0, in: thread) } ?? [] }
 
   /// What Copy can put on the pasteboard for the open memo, transcript first: the toolbar is a plain button for one, a menu for two.
   var copyTargets: [CopyTarget] {
@@ -111,13 +107,8 @@ final class MacMemoDetailModel {
   /// Every part's words, joined in order: what Copy transcript copies.
   var wholeTranscript: String? { TranscriptText.whole(of: parts) }
 
-  /// The thread a Continue recording take belongs to (the first part's id); nil while the memo is no transcript or has none to
-  /// continue yet, since the server refuses a continuation until the first part has a transcript.
-  var continuationTarget: String? {
-    guard let target = memo?.transcriptThreadID else { return nil }
-    let head = parts.first { $0.id == target } ?? memo
-    return head?.plainTranscript == nil ? nil : target
-  }
+  /// The thread a Continue recording take belongs to; nil while the memo has no transcript to continue.
+  var continuationTarget: String? { memo.flatMap { TranscriptText.continuationTarget(of: $0, in: thread) } }
 
   /// The composer's thread (and the one the global key continues): only a Hermes memo that has a session can be replied to. A
   /// transcript's memos have a thread too, but the server refuses a Hermes memo in it.
@@ -201,16 +192,15 @@ final class MacMemoDetailModel {
   }
 
   /// Seeds the live turn of every running memo from its detail's `partialReply`, so a pane that opens mid-turn (or after a
-  /// reconnect) has a complete base for the deltas that follow.
-  func seedLive() async {
+  /// reconnect) has a complete base for the deltas that follow. `seeded` is a memo whose detail the caller has just read.
+  func seedLive(except seeded: String? = nil) async {
     let current = generation
     let memos = thread?.memos ?? (memo.map { [$0] } ?? [])
-    for running in memos where !running.state.isResultReady && running.state != .failed {
+    for running in memos where running.id != seeded && !running.state.isResultReady && running.state != .failed {
       do {
         let detail = try await client.memo(id: running.id)
         guard !Task.isCancelled, current == generation else { return }
-        live.seed(
-          memoID: running.id, partial: detail.partialReply, steps: detail.memo.activity, startedAt: detail.actStartedAt)
+        live.seed(detail)
       } catch is CancellationError {
         return
       } catch {
@@ -234,6 +224,7 @@ final class MacMemoDetailModel {
     guard let current = thread, let next = current.appending(sent: memo) else { return }
     generation += 1
     thread = next
+    revisions.join([memo.id], at: [:])
     refreshConversation()
   }
 
@@ -249,15 +240,13 @@ final class MacMemoDetailModel {
   }
 
   /// The footer of the waterfall: the run's wall-clock time and summed cost.
-  func totalValue(now: Date) -> String? {
-    guard let detail, let totals = WaterfallBuilder.totals(for: detail, now: now) else { return nil }
-    return StepText.metric(milliseconds: totals.milliseconds, costUsd: totals.costUsd)
-  }
+  func totalValue(now: Date) -> String? { detail.flatMap { WaterfallBuilder.totalValue(for: $0, now: now) } }
 
   // MARK: Loading
 
-  /// Fetches the memo with its steps, and the stats baselines the first time. A failure keeps what is on screen.
-  func load() async {
+  /// Fetches the memo with its steps, and the stats baselines the first time. A failure keeps what is on screen. `counts` are the
+  /// list's event counts as this load begins (`HistoryModel.revisions`).
+  func load(counts: [String: Int] = [:]) async {
     generation += 1
     let current = generation
     do {
@@ -265,10 +254,14 @@ final class MacMemoDetailModel {
       guard !Task.isCancelled, current == generation else { return }
       detail = fresh
       loadFailed = false
+      live.seed(fresh)
       refreshConversation()
       await loadThread(of: fresh.memo, generation: current)
+      revisions.join(thread?.memos.map(\.id) ?? [], at: counts)
+      // Again: after a retry the thread on screen still had the failed memo, which drops a live turn.
+      if current == generation { live.seed(fresh) }
       refreshConversation()
-      await seedLive()
+      await seedLive(except: memoID)
       await asks.load(conversationMemos)
     } catch is CancellationError {
       return
@@ -334,22 +327,8 @@ final class MacMemoDetailModel {
 
   // MARK: Retry
 
-  /// The steps a retry can restart from: every step of the memo's pipeline up to the one that failed. A finished memo whose
-  /// optional summarize step failed can restart that step alone. Empty otherwise: the server refuses a retry in any other state.
-  var retrySteps: [MemoStep] {
-    guard let detail else { return [] }
-    let memo = detail.memo
-    if memo.isSkippedOptionalStep(.summarize),
-      detail.steps.contains(where: { $0.step == .summarize && $0.status == .failed })
-    {
-      return [.summarize]
-    }
-    let steps = PipelineSteps.applicable(to: memo)
-    guard memo.state == .failed, let failed = memo.failedStep, let last = steps.firstIndex(of: failed) else {
-      return []
-    }
-    return Array(steps[...last])
-  }
+  /// The steps a retry can restart from; empty when the server would refuse any.
+  var retrySteps: [MemoStep] { detail.map { PipelineSteps.retryable(for: $0) } ?? [] }
 
   func retry(from step: MemoStep) async {
     guard retrySteps.contains(step), !isRetrying else { return }

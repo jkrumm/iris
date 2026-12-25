@@ -28,7 +28,7 @@ struct MemoDetailsSection: View {
       // Details collapse before the steps have loaded too: the line never goes away for want of a total.
       totalValue: model.totalValue(now: now) ?? "", copyRows: copyRows, tools: memo.actions, memoID: memo.id,
       threadID: memo.threadId, device: memo.device, segmentCount: memo.segmentCount,
-      presetLabel: (presets?.catalog ?? PresetCatalog()).name(of: memo.preset), onRetry: model.retry(stepID:))
+      presetLabel: (presets?.catalog ?? PresetCatalog()).name(of: memo.preset), onRetry: model.retry(rowID:))
   }
 
   /// One row each for the transcript and the reply the memo has.
@@ -52,7 +52,15 @@ struct MemoDetailsSection: View {
 }
 
 extension MemoDetailModel {
-  /// Retries from the step a Details row or the action bar names.
+  /// The Retry on the row of a step in Details.
+  func retry(rowID: String) {
+    guard let row = MemoStep(rawValue: rowID), let step = PipelineSteps.retryStep(onRowOf: row, in: detail) else {
+      return
+    }
+    Task { await retry(from: step) }
+  }
+
+  /// Retries from the step the action bar names.
   func retry(stepID: String) {
     guard let step = MemoStep(rawValue: stepID) else { return }
     Task { await retry(from: step) }

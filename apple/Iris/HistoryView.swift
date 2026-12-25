@@ -200,12 +200,10 @@ struct HistoryView: View {
     BuiltOnce(make: { makeThread(memo) }) { thread in
       ThreadView(
         model: thread,
-        refreshToken: { threadID, ids in
-          // Any event for a memo of the conversation (the anchor's too: before `act` it has no thread yet), or a new turn of it
-          // showing up in the list (another device's turn).
-          let inThread = threadID.map { model.threadActivity($0) } ?? 0
-          return ids.reduce(inThread) { $0 &+ model.revision(of: $1) }
+        refreshToken: {
+          model.conversationRevision(thread: $0.threadID, anchor: $0.anchor.id, memos: $0.revisions)
         },
+        counts: { model.revisions },
         makeDetail: makeDetail, memoRevision: { model.revision(of: $0) }, onSent: { model.insert($0) },
         liveEvents: model.liveEvents, topicSuggestion: suggestionControls(for: memo),
         onRead: { model.apply(unread: $1, toThread: $0) })

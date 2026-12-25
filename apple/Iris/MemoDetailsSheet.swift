@@ -12,7 +12,8 @@ struct MemoDetailsSheet: View {
   @State private var selected: Int
   private let makeDetail: (Memo) -> MemoDetailModel
   private let memoRevision: (String) -> Int
-  /// The transcript screen has the recording's player on screen already.
+  /// False over the transcript screen: it has the recording's player on screen already, and it lends the sheet its own model, which
+  /// it keeps loading underneath.
   private let showsPlayers: Bool
   @Environment(\.dismiss) private var dismiss
 
@@ -123,7 +124,8 @@ private struct MemoDetailsPage: View {
         .floatingBarBackdrop(edge: .bottom)
       }
     }
-    .task(id: refreshToken()) { await model.load() }
+    // Without players the model is the transcript screen's, which reloads it on the same revision.
+    .task(id: refreshToken()) { if showsPlayers { await model.load() } }
     .task(id: model.audioRequest) { if showsPlayers { await playback.recording.load(model.audioRequest) } }
     .onAppear { if showsPlayers { playback.attach() } }
     .onDisappear { if showsPlayers { playback.teardown() } }

@@ -18,7 +18,8 @@ struct ThreadView: View {
   /// A reply was started from this screen's controls: leaving stops it, as it does on the Details screen.
   @State private var startedReply = false
   @State private var artifactBudget = ArtifactIslandBudget()
-  private let refreshToken: (_ threadID: String?, _ memoIDs: [String]) -> Int
+  private let refreshToken: (ThreadModel) -> Int
+  private let counts: () -> [String: Int]
   private let makeDetail: (Memo) -> MemoDetailModel
   private let memoRevision: (String) -> Int
   private let liveEvents: () -> AsyncStream<ServerEvent>
@@ -54,6 +55,7 @@ struct ThreadView: View {
 
   /// - Parameters:
   ///   - refreshToken: Folds what History knows of this conversation (its memos' revisions, its memo count) into one number the screen reloads on.
+  ///   - counts: History's event counts per memo, read as a load begins.
   ///   - makeDetail: Builds the model of a memo's Details sheet, and the Retry of a failed turn.
   ///   - memoRevision: History's revision of one memo, which the Details sheet reloads on.
   ///   - liveEvents: A stream of the live events (`ready`, `memo.delta`, `memo.activity`) while the screen is up; the default ends at once.
@@ -61,7 +63,8 @@ struct ThreadView: View {
   ///   - topicSuggestion: The "Add to <topic>?" line under the first answer, while the server suggests a topic.
   ///   - onRead: Told the unread count the server answered with when the read mark was set, after `readDelay` on screen.
   init(
-    model: ThreadModel, refreshToken: @escaping (_ threadID: String?, _ memoIDs: [String]) -> Int = { _, _ in 0 },
+    model: ThreadModel, refreshToken: @escaping (ThreadModel) -> Int = { _ in 0 },
+    counts: @escaping () -> [String: Int] = { [:] },
     makeDetail: @escaping (Memo) -> MemoDetailModel, memoRevision: @escaping (String) -> Int = { _ in 0 },
     onSent: @escaping (Memo) -> Void = { _ in },
     liveEvents: @escaping () -> AsyncStream<ServerEvent> = { AsyncStream { $0.finish() } },
@@ -75,6 +78,7 @@ struct ThreadView: View {
     model.onRead = onRead
     _model = State(initialValue: model)
     self.refreshToken = refreshToken
+    self.counts = counts
     self.makeDetail = makeDetail
     self.memoRevision = memoRevision
     self.liveEvents = liveEvents
@@ -151,7 +155,7 @@ struct ThreadView: View {
         .accessibilityIdentifier("thread.details")
       }
     }
-    .task(id: refreshToken(model.threadID, model.memoIDs)) { await model.load() }
+    .task(id: refreshToken(model)) { await model.load(counts: counts()) }
     .task {
       for await event in liveEvents() { await model.apply(event) }
     }

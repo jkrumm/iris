@@ -74,11 +74,25 @@ struct MemoDetailModelTests {
     #expect(detail.failure == nil)
   }
 
-  @Test("a plain tap retries from the step that failed; the choices run up to it")
+  @Test("a plain tap retries from the step that failed; the choices run up to it and never name route")
   func retryChoices() async {
     let detail = await model(failed())
-    #expect(detail.retrySteps == [.transcribe, .route, .act, .summarize])
+    #expect(detail.retrySteps == [.transcribe, .act, .summarize])
     #expect(detail.primaryRetryStep == .summarize)
+  }
+
+  @Test("a memo that failed at route retries from act, also from the failed step's row")
+  func retryOfAFailedRoute() async {
+    let memo = failed(at: .route)
+    let detail = await model(memo, steps: [MemoFactory.step(.route, at: 0, for: 1, status: .failed)])
+    #expect(detail.retrySteps == [.transcribe, .act])
+    #expect(detail.primaryRetryStep == .act)
+    #expect(await model(failed(typed: true, at: .route)).retrySteps == [.act])
+
+    await detail.load()
+    #expect(detail.rows(now: MemoFactory.now).first?.retryTitle == "Retry from \(MemoStep.act.title)")
+    #expect(PipelineSteps.retryStep(onRowOf: .route, in: detail.detail) == .act)
+    #expect(PipelineSteps.retryStep(onRowOf: .transcribe, in: detail.detail) == nil)
   }
 
   @Test("a new memo that failed at act retries from transcribe or act, never from the retired steps")
@@ -91,7 +105,7 @@ struct MemoDetailModelTests {
   @Test("a typed memo has no recording, so it cannot retry from transcribe")
   func typedRetry() async {
     let detail = await model(failed(typed: true))
-    #expect(detail.retrySteps == [.route, .act, .summarize])
+    #expect(detail.retrySteps == [.act, .summarize])
   }
 
   @Test("only a failed memo can retry, and only from a step up to the failure")

@@ -46,7 +46,7 @@ extension Memo {
 
   /// A step that failed for good but that the memo does not need: `notified` with no summary (the server skips a failed
   /// `summarize` and finishes the memo). Only `summarize` is optional.
-  func isSkippedOptionalStep(_ step: MemoStep) -> Bool {
+  nonisolated func isSkippedOptionalStep(_ step: MemoStep) -> Bool {
     step == .summarize && state == .notified && summary == nil
   }
 
@@ -166,7 +166,9 @@ extension Memo {
   var rowSecondary: String? {
     switch state {
     case .failed:
-      let retry = failedStep.map { String(localized: "retry from \($0.title)", comment: "History row hint") }
+      let retry = PipelineSteps.retryable(for: self).last.map {
+        String(localized: "retry from \($0.title)", comment: "History row hint")
+      }
       let parts = [error == rowHeadline ? nil : error, retry].compactMap { $0 }
       return parts.isEmpty ? nil : parts.joined(separator: " — ")
     default:
@@ -234,6 +236,38 @@ nonisolated enum PipelineSteps {
   static func applicable(to memo: Memo) -> [MemoStep] {
     let steps = shown(for: memo.mode)
     return memo.isTyped ? steps.filter { $0 != .transcribe } : steps
+  }
+
+  /// The steps a retry of a failed memo can restart from, in order, the last one being where a plain retry starts. It is the
+  /// server's rule (`canRetryFrom` in `server/src/memo/memo.ts`): every step of the memo's pipeline up to the one that failed, where
+  /// a step no pipeline has any more (`route`) counts as the next one; and `transcribe` never for a typed memo, which has no recording.
+  static func retryable(for memo: Memo) -> [MemoStep] {
+    guard memo.state == .failed, let failed = memo.failedStep else { return [] }
+    let pipeline: [MemoStep] =
+      memo.mode == .transcribe
+      ? [.ingest, .transcribe, .summarize, .notify] : [.ingest, .transcribe, .act, .summarize, .notify]
+    let reached = MemoStep.allCases.drop { $0 != failed }
+    guard let last = pipeline.firstIndex(where: reached.contains) else { return [] }
+    return pipeline[...last].filter { $0 != .ingest && !(memo.isTyped && $0 == .transcribe) }
+  }
+
+  /// As ``retryable(for:)-(Memo)``, and for a finished memo whose optional summarize step failed that step alone: the server refuses
+  /// any other retry on it.
+  static func retryable(for detail: MemoDetail) -> [MemoStep] {
+    if detail.memo.isSkippedOptionalStep(.summarize),
+      detail.steps.contains(where: { $0.step == .summarize && $0.status == .failed })
+    {
+      return [.summarize]
+    }
+    return retryable(for: detail.memo)
+  }
+
+  /// The step the Retry on the row of `step` restarts from: the failed step's, or the next one for a step no pipeline has any
+  /// more. `nil` for a row without a Retry.
+  static func retryStep(onRowOf step: MemoStep, in detail: MemoDetail) -> MemoStep? {
+    let target = retryable(for: detail).last
+    let failed = detail.memo.state == .failed ? detail.memo.failedStep : target
+    return step == failed ? target : nil
   }
 }
 

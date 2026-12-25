@@ -35,6 +35,23 @@ public enum TranscriptText {
     }
     return texts.isEmpty ? nil : texts.joined(separator: separator)
   }
+
+  /// The parts of the transcript `memo` belongs to, oldest first: the loaded thread's, else the memo alone. `memo` is always the
+  /// freshest copy of itself.
+  public static func parts(of memo: Memo, in thread: ThreadDetail?) -> [Memo] {
+    guard let thread, thread.thread.kind == "transcript" else { return [memo] }
+    var parts = thread.memos.filter { !$0.isDeleted && $0.id != memo.id }
+    parts.append(memo)
+    return parts.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+  }
+
+  /// The thread a Continue recording take belongs to (the first part's id); `nil` while `memo` is no transcript or has none to
+  /// continue yet, since the server refuses a continuation until the first part has a transcript.
+  public static func continuationTarget(of memo: Memo, in thread: ThreadDetail?) -> String? {
+    guard let target = memo.transcriptThreadID else { return nil }
+    let head = parts(of: memo, in: thread).first { $0.id == target } ?? memo
+    return whole(of: [head]) == nil ? nil : target
+  }
 }
 
 /// One block of a conversation, in the order it is read: what was said, the answer, an answer still on its way, a turn that failed.
@@ -49,7 +66,7 @@ public struct ConversationEntry: Identifiable, Equatable, Sendable {
     case failed(String?)
   }
 
-  /// `<memoId>.user`, `.reply`, `.pending` or `.failed`.
+  /// `<memoId>.user`, `.reply`, `.pending` or `.failed`; a call's later messages count on (`<memoId>.user.2`).
   public let id: String
   /// The memo this entry belongs to.
   public let memo: Memo
@@ -66,26 +83,42 @@ public struct ConversationEntry: Identifiable, Equatable, Sendable {
 
 /// Derives the entries of a conversation. The iPhone's chat and the Mac's detail pane read the same rules.
 public enum ConversationTimeline {
-  /// The entries of a loaded thread: per memo (oldest first) what was said, then its reply, its failure or its pending answer.
+  /// The entries of a loaded thread: every message in the server's order (a memo is one message a side, a call one per spoken
+  /// run, with the memos made during it in between). A memo without a reply has its failure or its pending answer after its last
+  /// message, or in its own place among the memos while it has none.
   public static func entries(of thread: ThreadDetail) -> [ConversationEntry] {
-    var users: [String: ThreadMessage] = [:]
-    var replies: [String: ThreadMessage] = [:]
-    for message in thread.messages {
-      if message.role == .user { users[message.memoId] = message } else { replies[message.memoId] = message }
-    }
+    let places = Dictionary(thread.memos.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let answered = Set(thread.messages.filter { $0.role != .user }.map(\.memoId))
+    var left: [String: Int] = [:]
+    for message in thread.messages { left[message.memoId, default: 0] += 1 }
+    let silent = Set(places.keys).subtracting(left.keys)
+
     var entries: [ConversationEntry] = []
-    for memo in thread.memos {
-      if let user = users[memo.id] {
-        entries.append(
-          ConversationEntry(id: "\(memo.id).user", memo: memo, date: user.createdAt, kind: .user(user.content)))
-      }
-      if let reply = replies[memo.id] {
-        entries.append(
-          ConversationEntry(id: "\(memo.id).reply", memo: memo, date: reply.createdAt, kind: .reply(reply.content)))
-      } else if let outcome = outcome(of: memo) {
-        entries.append(outcome)
+    var counts: [String: Int] = [:]
+    var next = 0
+    func appendSilent(before end: Int) {
+      while next < end {
+        let memo = thread.memos[next]
+        if silent.contains(memo.id), let outcome = outcome(of: memo) { entries.append(outcome) }
+        next += 1
       }
     }
+    for message in thread.messages {
+      guard let place = places[message.memoId] else { continue }
+      appendSilent(before: place)
+      let memo = thread.memos[place]
+      let isUser = message.role == .user
+      let id = "\(memo.id).\(isUser ? "user" : "reply")"
+      counts[id, default: 0] += 1
+      let count = counts[id, default: 1]
+      entries.append(
+        ConversationEntry(
+          id: count == 1 ? id : "\(id).\(count)", memo: memo, date: message.createdAt,
+          kind: isUser ? .user(message.content) : .reply(message.content)))
+      left[memo.id, default: 1] -= 1
+      if left[memo.id] == 0, !answered.contains(memo.id), let outcome = outcome(of: memo) { entries.append(outcome) }
+    }
+    appendSilent(before: thread.memos.count)
     return entries
   }
 

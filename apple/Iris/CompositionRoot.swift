@@ -456,7 +456,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     }
     // Loads the saved queue and sends what is due: items left over from the last session, or from before a connection change.
     await outbox.resume()
-    await presets.refresh()
+    // The presets and the list load beside the event stream, which opens below without waiting for either.
+    async let presetsLoad: Void = presets.refresh()
     // An outbox that cannot be opened says nothing about its deletes: the persisted hidden ids are left as they are.
     if let pending = await outbox.pendingDeletionIDs() { history.reconcileHidden(pendingDeletions: pending) }
     await logLaunchOnce()
@@ -483,7 +484,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     let callEvents = history.liveEvents()
     let followsCall = Task { await call.observe(callEvents) }
     defer { followsCall.cancel() }
-    await history.load()
+    async let listLoad: Void = history.load()
     // Coming to the front and a network change reconnect the event stream at once.
     let triggers: AsyncStream<Void> =
       mode == .production
@@ -493,7 +494,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       : AsyncStream { $0.finish() }
     async let reconnects: Void = history.reconnect(on: triggers)
     await history.observeEvents()
-    await reconnects
+    _ = await (reconnects, presetsLoad, listLoad)
   }
 
   private var hasLoggedLaunch = false

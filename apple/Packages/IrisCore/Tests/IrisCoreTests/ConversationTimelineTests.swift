@@ -96,6 +96,40 @@ struct ConversationTimelineTests {
     #expect(entries[3].date == detail.memos[1].updatedAt)
   }
 
+  @Test("a call shows every message of both sides in the server's order, with the memos made during it in between")
+  func callMessages() {
+    let memos = [memo("call", transcript: nil), memo("task", reply: "booked"), memo("late", state: .routed)]
+    func said(_ id: String, _ role: ThreadMessageRole, _ content: String) -> ThreadMessage {
+      ThreadMessage(memoId: id, role: role, content: content, createdAt: ConversationFixtures.now)
+    }
+    var detail = ConversationFixtures.detail(memos)
+    detail.messages = [
+      said("call", .assistant, "Hello"), said("call", .user, "Book a table"), said("task", .user, "Book a table"),
+      said("call", .assistant, "On it"), said("task", .assistant, "booked"), said("call", .user, "Thanks"),
+      said("late", .user, "And then?"),
+    ]
+    let entries = ConversationTimeline.entries(of: detail)
+    #expect(
+      entries.map(\.id) == [
+        "call.reply", "call.user", "task.user", "call.reply.2", "task.reply", "call.user.2", "late.user",
+        "late.pending",
+      ])
+    #expect(entries[3].kind == .reply("On it") && entries[5].kind == .user("Thanks"))
+  }
+
+  @Test("a recording without a transcript yet waits in its own place among the memos")
+  func silentMemoKeepsItsPlace() {
+    var detail = ConversationFixtures.detail([
+      memo("a", reply: "first"), memo("b", state: .received, transcript: nil), memo("c", reply: "third"),
+      memo("d", state: .received, transcript: nil),
+    ])
+    detail.messages.removeAll { $0.memoId == "b" || $0.memoId == "d" }
+    #expect(
+      ConversationTimeline.entries(of: detail).map(\.id) == [
+        "a.user", "a.reply", "b.pending", "c.user", "c.reply", "d.pending",
+      ])
+  }
+
   @Test("a hermes memo is a conversation as soon as it exists; transcripts and deleted memos are documents")
   func isConversation() {
     #expect(memo(state: .received, transcript: nil).isConversation, "before act, with no thread id")

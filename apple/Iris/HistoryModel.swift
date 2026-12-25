@@ -440,11 +440,23 @@ final class HistoryModel {
   /// compared for equality within the running process.
   func threadActivity(_ threadID: String) -> Int {
     guard let row = items.first(where: { $0.threadId == threadID }) else { return 0 }
+    return activity(rowID: row.id, turns: row.conversation?.turns)
+  }
+
+  private func activity(rowID: String, turns: Int?) -> Int {
     var hasher = Hasher()
-    hasher.combine(row.id)
-    hasher.combine(row.conversation?.turns ?? 1)
-    hasher.combine(revision(of: row.id))
+    hasher.combine(rowID)
+    hasher.combine(turns ?? 1)
+    hasher.combine(revision(of: rowID))
     return hasher.finalize()
+  }
+
+  /// What an open conversation reloads on: an event for one of its `memos`, or its row in the list moving (another device's turn).
+  /// The load that opens it leaves the number alone: until the thread is known the row is the anchor's own, and a conversation the
+  /// list does not hold yet counts as the anchor alone, which is the row it gets.
+  func conversationRevision(thread: String?, anchor: String, memos: ConversationRevisions) -> Int {
+    let row = items.first { $0.threadId != nil && $0.threadId == thread } ?? items.first { $0.id == anchor }
+    return memos.changes(in: revisions) &+ activity(rowID: row?.id ?? anchor, turns: row?.conversation?.turns)
   }
 
   /// The revision of a transcript as one: the memo's own, its first part's and the thread's activity (any recording of it changing,

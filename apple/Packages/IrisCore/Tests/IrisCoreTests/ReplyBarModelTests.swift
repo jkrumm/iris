@@ -40,6 +40,22 @@ struct ReplyBarModelTests {
     #expect(bar.draft == "older\nnewer")
   }
 
+  @Test("a restored text keeps what was typed while a picture is being reduced, and staged pictures add no empty line")
+  func restoreDraftWithPictures() async {
+    let bar = model(voice: UnavailableVoiceReplyCapture(), clock: Clock(start))
+    let adding = Task { await bar.tray.add(PictureFixtures.data(width: 90, height: 60)) }
+    for _ in 0..<1_000 where bar.tray.preparing == 0 && bar.tray.isEmpty { await Task.yield() }
+    #expect(bar.tray.preparing == 1)
+    bar.draft = "newer"
+    bar.restoreDraft("older")
+    #expect(bar.draft == "older\nnewer")
+
+    await adding.value
+    bar.draft = ""
+    bar.restoreDraft("again")
+    #expect(bar.tray.count == 1 && bar.draft == "again")
+  }
+
   // MARK: Pictures
 
   @Test("pictures alone make a sendable reply, and the send takes both")
@@ -218,6 +234,18 @@ struct ReplyBarModelTests {
     #expect(notices.list == [.tooShort])
   }
 
+  @Test("the microphone's start is no part of the hold: a touch stays too short however long the start takes")
+  func slowStartIsNoHold() async {
+    let clock = Clock(start)
+    let voice = ScriptedVoice(onBegin: { clock.now = start.addingTimeInterval(4) })
+    let bar = model(voice: voice, clock: clock)
+    bar.beginVoice(threadID: "t")
+    clock.now = start.addingTimeInterval(0.5)
+    #expect(await bar.endVoice(cancelled: false) == nil)
+    #expect(voice.cancelledEnds == [true])
+    #expect(notices.list == [.tooShort])
+  }
+
   @Test("without capture the control is unavailable and a hold does nothing")
   func voiceUnavailable() async {
     let bar = model(voice: UnavailableVoiceReplyCapture(), clock: Clock(start))
@@ -248,19 +276,25 @@ private final class ScriptedVoice: VoiceReplyCapture {
   private let outcome: VoiceReplyOutcome
   private let beginFails: Bool
   private let endFails: Bool
+  private let onBegin: () -> Void
   private(set) var requests: [VoiceReplyRequest] = []
   private(set) var cancelledEnds: [Bool] = []
 
-  init(outcome: VoiceReplyOutcome = .discarded, beginFails: Bool = false, endFails: Bool = false) {
+  init(
+    outcome: VoiceReplyOutcome = .discarded, beginFails: Bool = false, endFails: Bool = false,
+    onBegin: @escaping () -> Void = {}
+  ) {
     self.outcome = outcome
     self.beginFails = beginFails
     self.endFails = endFails
+    self.onBegin = onBegin
   }
 
   var isAvailable: Bool { true }
 
   func begin(_ request: VoiceReplyRequest) async throws {
     requests.append(request)
+    onBegin()
     if beginFails { throw VoiceError() }
   }
 

@@ -4,6 +4,9 @@ import Foundation
 /// bearer token are injected; the token is only ever placed in the `Authorization` header.
 public struct URLSessionAPIClient: APIClient {
   private static let maxErrorBodyBytes = 64 * 1024
+  /// How long a read the server answers at once (memos, threads, topics, presets, asks, pins) may go without a byte. The session's
+  /// own 60 s left a screen blank for that long when the connection was dead.
+  static let readTimeout: TimeInterval = 15
 
   private let baseURL: URL
   private let bearerToken: String
@@ -80,19 +83,19 @@ public struct URLSessionAPIClient: APIClient {
   }
 
   public func listMemos(_ query: ListMemosQuery) async throws -> MemoPage {
-    try await decode(MemoPage.self, from: makeRequest("GET", ["v1", "memos"], query: query.queryItems))
+    try await decode(MemoPage.self, from: makeRead(["v1", "memos"], query: query.queryItems))
   }
 
   public func memo(id: String) async throws -> MemoDetail {
-    try await decode(MemoDetail.self, from: makeRequest("GET", ["v1", "memos", id]))
+    try await decode(MemoDetail.self, from: makeRead(["v1", "memos", id]))
   }
 
   public func listThreads(_ query: ListThreadsQuery) async throws -> ThreadPage {
-    try await decode(ThreadPage.self, from: makeRequest("GET", ["v1", "threads"], query: query.queryItems))
+    try await decode(ThreadPage.self, from: makeRead(["v1", "threads"], query: query.queryItems))
   }
 
   public func thread(id: String) async throws -> ThreadDetail {
-    try await decode(ThreadDetail.self, from: makeRequest("GET", ["v1", "threads", id]))
+    try await decode(ThreadDetail.self, from: makeRead(["v1", "threads", id]))
   }
 
   public func markThreadRead(id: String) async throws -> MemoThread {
@@ -128,11 +131,11 @@ public struct URLSessionAPIClient: APIClient {
   }
 
   public func asks(_ query: ListAsksQuery) async throws -> AskList {
-    try await decode(AskList.self, from: makeRequest("GET", ["v1", "asks"], query: query.queryItems))
+    try await decode(AskList.self, from: makeRead(["v1", "asks"], query: query.queryItems))
   }
 
   public func ask(id: String) async throws -> Ask {
-    try await decode(Ask.self, from: makeRequest("GET", ["v1", "asks", id]))
+    try await decode(Ask.self, from: makeRead(["v1", "asks", id]))
   }
 
   public func answerAsk(id: String, request body: AnswerAskRequest) async throws -> Ask {
@@ -140,15 +143,15 @@ public struct URLSessionAPIClient: APIClient {
   }
 
   public func pins() async throws -> PinList {
-    try await decode(PinList.self, from: makeRequest("GET", ["v1", "pins"]))
+    try await decode(PinList.self, from: makeRead(["v1", "pins"]))
   }
 
   public func presets() async throws -> PresetList {
-    try await decode(PresetList.self, from: makeRequest("GET", ["v1", "presets"]))
+    try await decode(PresetList.self, from: makeRead(["v1", "presets"]))
   }
 
   public func pin(key: String) async throws -> Pin {
-    try await decode(Pin.self, from: makeRequest("GET", ["v1", "pins", key]))
+    try await decode(Pin.self, from: makeRead(["v1", "pins", key]))
   }
 
   public func artifacts(_ query: ListArtifactsQuery) async throws -> ArtifactList {
@@ -156,7 +159,7 @@ public struct URLSessionAPIClient: APIClient {
   }
 
   public func topics() async throws -> TopicList {
-    try await decode(TopicList.self, from: makeRequest("GET", ["v1", "topics"]))
+    try await decode(TopicList.self, from: makeRead(["v1", "topics"]))
   }
 
   public func createTopic(_ body: CreateTopicRequest) async throws -> Topic {
@@ -221,6 +224,13 @@ public struct URLSessionAPIClient: APIClient {
     request.httpMethod = method
     request.setValue(accept, forHTTPHeaderField: "Accept")
     if authorized { request.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization") }
+    return request
+  }
+
+  /// A GET that never waits on the server: it gives up after ``readTimeout``.
+  private func makeRead(_ components: [String], query: [URLQueryItem] = []) throws -> URLRequest {
+    var request = try makeRequest("GET", components, query: query)
+    request.timeoutInterval = Self.readTimeout
     return request
   }
 

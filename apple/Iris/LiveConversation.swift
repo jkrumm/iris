@@ -32,6 +32,16 @@ enum LiveConversation {
   }
 }
 
+extension LiveTurns {
+  /// Seeds the live turn of a memo from its detail; a memo that is not running has none.
+  mutating func seed(_ detail: MemoDetail) {
+    guard !detail.memo.state.isResultReady, detail.memo.state != .failed else { return }
+    seed(
+      memoID: detail.memo.id, partial: detail.partialReply, steps: detail.memo.activity,
+      startedAt: detail.actStartedAt)
+  }
+}
+
 extension MemoDetail {
   /// The start of the turn: when `act` began, for a live turn that is seeded after a (re)connect.
   var actStartedAt: Date? { steps.first { $0.step == .act }?.startedAt }

@@ -126,6 +126,54 @@ struct MacMemoDetailModelTests {
     #expect(plain.thread == nil)
   }
 
+  @Test("a memo that failed at route offers transcribe and act, a typed one act alone")
+  func failedRouteRetry() async throws {
+    let api = FakeAPIClient()
+    func model(typed: Bool) async -> MacMemoDetailModel {
+      let memo = Memo(
+        id: typed ? "typed" : "spoken", mode: .hermes, device: "mac", startedAt: .now, state: .failed,
+        failedStep: .route, error: "boom", transcript: "x", isTyped: typed, createdAt: .now, updatedAt: .now)
+      await api.seed(MemoDetail(memo: memo, steps: []))
+      return MacMemoDetailModel(memoID: memo.id, memo: memo, client: api, pasteboard: RecordingPasteboard())
+    }
+    #expect(await model(typed: false).retrySteps == [.transcribe, .act])
+    #expect(await model(typed: true).retrySteps == [.act])
+  }
+
+  @Test("opening a running conversation asks for its memo once and its thread once, whatever happened before")
+  func opensWithOneFetch() async throws {
+    let api = FakeAPIClient()
+    await SampleData.seed(api)
+    let history = HistoryModel(client: api)
+    await history.load()
+    let id = SampleData.hermesFollowUpID
+    let running = try await api.memo(id: id)
+    await api.seed(
+      MemoDetail(memo: running.memo, steps: [], partialReply: PartialReply(attempt: 1, seq: 2, text: "So far")))
+    for memo in [id, SampleData.hermesThreadID] {
+      await history.handle(.memoUpdated(MemoEvent(id: memo, state: .transcribed, at: .now)))
+    }
+    let model = MacMemoDetailModel(memoID: id, memo: running.memo, client: api, pasteboard: RecordingPasteboard())
+    func token() -> Int {
+      history.conversationRevision(thread: model.memo?.threadId, anchor: id, memos: model.revisions)
+    }
+    let start = await api.calls.count
+    let opened = token()
+    await model.load(counts: history.revisions)
+
+    let calls = await api.calls.dropFirst(start).filter { if case .stats = $0 { false } else { true } }
+    #expect(calls == [.memo(id: id), .thread(id: SampleData.hermesThreadID)])
+    #expect(token() == opened, "the load does not start itself again")
+    guard case .streaming(let text, _) = model.turns.last?.content else {
+      Issue.record("expected the partial reply, got \(String(describing: model.turns.last))")
+      return
+    }
+    #expect(text == "So far")
+
+    await history.handle(.memoUpdated(MemoEvent(id: SampleData.hermesThreadID, state: .notified, at: .now)))
+    #expect(token() != opened, "a later event of any of its memos reloads it")
+  }
+
   @Test("a conversation that cannot be read is reported, not left loading; a later success clears it")
   func threadFailure() async {
     let api = FakeAPIClient()

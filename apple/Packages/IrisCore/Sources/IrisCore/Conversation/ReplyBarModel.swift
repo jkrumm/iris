@@ -88,7 +88,7 @@ public final class ReplyBarModel {
   /// Puts a text back that could not be sent. A blank draft becomes the text; a draft the user has typed since is kept, with the
   /// restored text in front of it on its own line, so nothing is lost either way.
   public func restoreDraft(_ text: String) {
-    guard canSendDraft else {
+    guard !draftText.isEmpty else {
       draft = text
       return
     }
@@ -129,11 +129,12 @@ public final class ReplyBarModel {
     // Claim the take before the first suspension: the gesture's release and a cancel from the screen can both arrive.
     guard let beginTask else { return nil }
     self.beginTask = nil
-    let startedAt = voiceStartedAt ?? now()
+    // The hold ends here: the microphone's start, awaited below, is no part of it.
+    let held = now().timeIntervalSince(voiceStartedAt ?? now())
     isEndingVoice = true
     defer { isEndingVoice = false }
     let started = await beginTask.value
-    let tooShort = now().timeIntervalSince(startedAt) < Self.minimumTake
+    let tooShort = held < Self.minimumTake
     voiceStartedAt = nil
     let staged = stagedForTake
     stagedForTake = []

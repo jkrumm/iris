@@ -48,7 +48,7 @@ struct MacMemoDetailPane: View {
     .safeAreaInset(edge: .bottom, spacing: 0) { composer }
     .modifier(PictureDrop(tray: model.isChat ? model.replyThreadID.map { root.composer(for: $0).tray } : nil))
     .toolbar { toolbar }
-    .task(id: refreshToken) { await model.load() }
+    .task(id: refreshToken) { await model.load(counts: root.windowHistory.revisions) }
     // The running turn streams in: the window's list multicasts the stream's tool and text events.
     .task {
       for await event in root.windowHistory.liveEvents() { await model.apply(event) }
@@ -72,19 +72,12 @@ struct MacMemoDetailPane: View {
     .accessibilityIdentifier("mac.detail")
   }
 
-  /// The open memo's revision, the revisions of every memo of its conversation and the list's activity of the thread (a turn another
-  /// device adds), and the stream's returns: any of them moving reloads the pane.
+  /// The changes of the conversation the window's list knows of and the stream's returns: either moving reloads the pane.
   private var refreshToken: Int {
-    let history = root.windowHistory
-    var token = history.revision(of: model.memoID) + root.reconnects
-    if let thread = model.thread {
-      token += thread.memos.reduce(0) { $0 + history.revision(of: $1.id) }
-    }
     // A transcript's first part has no thread until something continues it: its own id names the thread then.
-    if let threadId = model.memo?.threadId ?? model.memo?.transcriptThreadID {
-      token = token &+ history.threadActivity(threadId)
-    }
-    return token
+    root.windowHistory.conversationRevision(
+      thread: model.memo?.threadId ?? model.memo?.transcriptThreadID, anchor: model.memoID, memos: model.revisions)
+      &+ root.reconnects
   }
 
   /// The unread posts of the open conversation while the window is the front one; 0 (nothing to wait for) otherwise.

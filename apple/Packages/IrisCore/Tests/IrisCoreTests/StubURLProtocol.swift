@@ -8,6 +8,8 @@ struct RecordedRequest: Sendable {
   var url: URL
   var headers: [String: String]
   var body: Data
+  /// The longest the request may go without a byte.
+  var timeout: TimeInterval = 60
 
   func header(_ name: String) -> String? {
     headers.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value
@@ -101,7 +103,8 @@ final class StubURLProtocol: URLProtocol {
       return
     }
     let recorded = RecordedRequest(
-      method: request.httpMethod ?? "GET", url: url, headers: request.allHTTPHeaderFields ?? [:], body: readBody())
+      method: request.httpMethod ?? "GET", url: url, headers: request.allHTTPHeaderFields ?? [:], body: readBody(),
+      timeout: request.timeoutInterval)
     do {
       let stub = try server.handle(recorded)
       guard
