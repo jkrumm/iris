@@ -6,6 +6,8 @@ paths:
   - server/src/memo/reply-asks.test.ts
   - server/src/memo/step-label.ts
   - apple/Packages/IrisUI/Tests/IrisUITests/ChunkHeightTests.swift
+issue: 11298
+outcome: done
 facts:
   why: |-
     1. Since 7f11cce14 (row sw-iris-ask-server) a spoken turn withdraws the thread's questions when it is complete, not when it begins. A typed turn made during the take may have asked something since: that question is withdrawn too, and the take's own is skipped as not the newest, so none is left. The same change dropped the check that an answer to a withdrawn question makes no turn.
