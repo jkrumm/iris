@@ -1,21 +1,23 @@
 title: "A slow start and a long turn of Iris say where the time went"
 kind: chore
 prio: 10
+lane: apple
 after: [sw-iris-packages-clean, sw-iris-drain]
 paths:
   - "scripts/launch.sh"
   - "server/src/pipeline/steps.ts"
   - "apple/Packages/IrisCapture/Sources/IrisCapture/AVAudioSessionAdapters.swift"
   - "apple/Packages/IrisCapture/Sources/IrisCapture/CaptureEventDetails.swift"
+  - "apple/Packages/IrisCapture/Sources/IrisCapture/CaptureSession.swift"
 facts:
   why: |-
     After a clean stop of under a second Iris was away 56 s on 24 December, and 29 to 49 s three more times; nothing in the log tells launchd, the secrets read and the server's start apart. A memo turn shows 700 s of work of which 265 s were a wait behind the turn before it. A resume that iOS refuses in the background, which the app handles as planned, is logged as an error.
   what: |-
     Record, second reader's verdict and what must be respected: ~/.local/state/plan/sweep/out/errors/groups/iris.json (local to the mini). Re-check every line before acting and leave out what no longer holds. Entries 4 and 8, and drain.json entry 8. scripts/launch.sh, launchd/com.jkrumm.iris.plist.template, server/src/pipeline/steps.ts:221-223, apple/Packages/IrisCapture/Sources/IrisCapture/AVAudioSessionAdapters.swift:38-47 and CaptureEventDetails.swift:112-117.
   change: |-
-    launch.sh writes a line with the time as its first statement and one before the last exec. The memo.act span carries queued_ms. A setActive refused with !int or !rec is logged with error: false; every other failure stays an error.
+    launch.sh writes a line with the time as its first statement and one inside the zsh -c string, right before "exec bun" (the outer secrets-run reads the secrets again, so a line before it would count that read as server start). The memo.act span carries queued_ms. A setActive refused with !int or !rec is logged with error: false (decide it in CaptureEvents.sessionError so a package test reaches it; an engine.start !rec stays an error). activate() also serves the start of a take, where a refusal discards the take: in the catch of CaptureSession.start a .sessionRefused writes its own record with error: true.
   acceptance: |-
-    Tests for queued_ms and for the refused codes. After the next restart the log gives three times: stop, script start, exec; the ship names them. If the time lies before the script, or in it, propose ProcessType Interactive with these figures, as mail-core got it (argo db8983d). make check-fast passes and one targeted Apple run.
+    Tests for queued_ms, for the refused codes, and with FakeCapture that a refused start still leaves an error record. After the next restart the log gives three times: stop, script start, exec; the ship names them. If the time lies before the script, or in it, propose ProcessType Interactive with these figures, as mail-core got it (dotfiles db8983d). make check-fast passes and one targeted Apple run.
   decided: |-
     The scope and each default here are the sweep's (production record of 10 to 24 December 2026), never the owner's. One revert undoes the row.
   not: |-
