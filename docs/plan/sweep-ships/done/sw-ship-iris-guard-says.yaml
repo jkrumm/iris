@@ -6,6 +6,8 @@ paths:
   - scripts/db-backup.test.ts
   - docs/release-and-ops.md
   - server/src/memo/step-label.ts
+issue: 11271
+outcome: done
 facts:
   why: |-
     1. The guard of 3457efac1 (row sw-iris-backup-guard) tells the reader only to restore. After a wanted mass delete, which the log shows on 10 December (169 memos to 67), that brings back an older database and loses the newer memos. IRIS_BACKUP_ACCEPT=1 stands in the docs alone, and until it is found each night writes no dump at all. When only the share's newest dump is unreadable, a restore does not end the trip either.
