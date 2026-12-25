@@ -2,6 +2,8 @@ title: "The iPhone shows the true state of mute, playback, the outbox and an ope
 kind: bug
 prio: 20
 lane: apple
+issue: 10723
+outcome: done
 facts:
   why: |-
     - A mute set while a call starts is lost: the screen says muted, the microphone is live (apple/Iris/CallModel.swift:205-238, WebRTCCallMedia.swift:82).
