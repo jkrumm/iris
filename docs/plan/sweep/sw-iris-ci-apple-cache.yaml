@@ -13,8 +13,9 @@ facts:
     - Trial dropped: take the commit out of the key and save only when the restore was no exact hit. Then demo-apps' save step loses its `if: ${{ !cancelled() }}`, so a failed build is never saved under that lasting key.
     - The nightly demo schedule stays as it is, with no skip on unchanged code.
   acceptance: |-
-    - Cache usage of the repo and the demo-apps hit before and after a day.
-    - The trial's compile line counts in the closing note; a changed source file is always compiled.
+    - The trial's SwiftCompile line counts of both runs in the closing note. Trial kept: a third dispatch with one edited Swift file compiles that file again.
+    - Trial dropped: a dispatch on a second commit with unchanged manifests restores by the exact key and saves nothing (both log lines).
+    - Trial kept: the closing note says that the entries per commit, and with them the eviction of demo-apps, stay.
   decided: |-
     - Times come from content, never set blindly to an old date: a stale product must not turn a red tree green. The sweep's.
   not: |-
