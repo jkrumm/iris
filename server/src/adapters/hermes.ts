@@ -26,7 +26,6 @@ import { SseIdleError, readSseFrames, type SseFrame } from "./sse.js";
 const DEFAULT_IDLE_MS = 300_000;
 // Plain request timeout for the quick session POST; the chat turn itself has no wall-clock cap.
 const SESSION_TIMEOUT_MS = 30_000;
-const ERROR_BODY_MAX = 300;
 // One read of the session's counters is bookkeeping: a hung one is cut after this.
 const SESSION_READ_TIMEOUT_MS = 5_000;
 
@@ -236,21 +235,45 @@ export interface HermesDestinationOptions {
   now?: () => number;
 }
 
-/** Hermes names a pre-stream failure in an OpenAI error envelope; anything else is truncated. */
-async function failureMessage(res: Response, signal: AbortSignal): Promise<string> {
-  // Bounded by `signal`: a body that stalls after its headers must not hang the turn. A cut-off body is no message.
-  const aborted = new Promise<string>((resolve) => {
-    if (signal.aborted) resolve("");
-    signal.addEventListener("abort", () => resolve(""), { once: true });
+/**
+ * Hermes names a pre-stream failure in an OpenAI error envelope; its message is the failure. Any other body may echo the
+ * request (transcript, reply), so the step error gets a code of ours and the log its length, never the text.
+ */
+async function failureMessage(res: Response, signal: AbortSignal, memoId: string): Promise<string> {
+  // Bounded by `signal`: a body that stalls after its headers must not hang the turn. Null: the body could not be read.
+  const aborted = new Promise<null>((resolve) => {
+    if (signal.aborted) resolve(null);
+    signal.addEventListener("abort", () => resolve(null), { once: true });
   });
-  const text = await Promise.race([res.text().catch(() => ""), aborted]);
-  try {
-    const parsed = ErrorEnvelope.safeParse(JSON.parse(text));
-    if (parsed.success) return parsed.data.error.message;
-  } catch {
-    // not JSON: fall through to the raw body
+  const text = await Promise.race([res.text().catch(() => null), aborted]);
+  if (text !== null) {
+    try {
+      const parsed = ErrorEnvelope.safeParse(JSON.parse(text));
+      if (parsed.success) return parsed.data.error.message;
+    } catch {
+      // not JSON: no envelope
+    }
   }
-  return text.slice(0, ERROR_BODY_MAX);
+  const code = text === null ? "body_unread" : "no_envelope";
+  log("hermes.error_body", {
+    memo_id: memoId,
+    status: res.status,
+    code,
+    ...(text !== null && { body_chars: text.length }),
+  });
+  return code;
+}
+
+/** The message of an `error` frame; a frame that cannot be read is told by a code and its length, never its data. */
+function errorFrameMessage(frame: SseFrame, memoId: string): string {
+  try {
+    const parsed = ErrorEvent.safeParse(JSON.parse(frame.data));
+    if (parsed.success) return parsed.data.message;
+  } catch {
+    // not JSON: unreadable
+  }
+  log("hermes.error_frame", { memo_id: memoId, body_chars: frame.data.length });
+  return "unreadable_frame";
 }
 
 /**
@@ -453,7 +476,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
           if (res.status === 201) return true;
           if (res.status === 409) return false;
           throw httpFailure(
-            `hermes session create failed: ${res.status} ${await failureMessage(res, timeout)}`,
+            `hermes session create failed: ${res.status} ${await failureMessage(res, timeout, memoId)}`,
             res.status,
           );
         });
@@ -486,7 +509,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
           span.setAttributes({ status: res.status });
           if (res.status === 200) return;
           throw httpFailure(
-            `hermes model switch failed: ${res.status} ${await failureMessage(res, timeout)}`,
+            `hermes model switch failed: ${res.status} ${await failureMessage(res, timeout, memoId)}`,
             res.status,
           );
         });
@@ -530,7 +553,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
         span.setAttributes({ status: res.status, headers_ms: sinceSent() });
         if (res.status !== 200 || !res.body) {
           // The abort guard stays armed through the error-body read, so a stalled body cannot hang the turn.
-          const message = await failureMessage(res, controller.signal).finally(() =>
+          const message = await failureMessage(res, controller.signal, memoId).finally(() =>
             clearTimeout(timer),
           );
           throw httpFailure(`hermes chat failed: ${res.status} ${message}`, res.status);
@@ -624,8 +647,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
               const step = said.success ? tracker.comment(said.data.text) : null;
               if (step) progress({ type: "step", step });
             } else if (frame.event === "error") {
-              const failed = ErrorEvent.safeParse(parseData(frame));
-              throw new Error(`hermes error: ${failed.success ? failed.data.message : frame.data}`);
+              throw new Error(`hermes error: ${errorFrameMessage(frame, memoId)}`);
             } else if (frame.event === "done") {
               sawDone = true;
               break;

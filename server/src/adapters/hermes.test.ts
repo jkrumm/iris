@@ -278,13 +278,38 @@ describe("hermes destination", () => {
     await expect(deliver(destination)).rejects.toThrow("hermes chat failed: 404 session_not_found");
   });
 
-  it("falls back to a truncated raw body when the pre-stream error is not an envelope", async () => {
-    const { destination } = fakeHermes({
-      chat: () => new Response("x".repeat(1000), { status: 502 }),
+  it("keeps a non-envelope error body out of the error and the logs, logging its length", async () => {
+    const body = "secret transcript ".repeat(50);
+    const { destination } = fakeHermes({ chat: () => new Response(body, { status: 400 }) });
+    const { result, lines } = await captureLogs(() =>
+      deliver(destination).catch((e: unknown) => e),
+    );
+    expect((result as Error).message).toBe("hermes chat failed: 400 no_envelope");
+    expect(JSON.stringify(lines)).not.toContain("secret transcript");
+    expect(lines.find((l) => l["event"] === "hermes.error_body")).toMatchObject({
+      memo_id: MEMO_ID,
+      status: 400,
+      code: "no_envelope",
+      body_chars: body.length,
     });
-    const error = await deliver(destination).catch((e: Error) => e);
-    expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toBe(`hermes chat failed: 502 ${"x".repeat(300)}`);
+  });
+
+  it.each([
+    ["not JSON", "secret transcript {"],
+    ["JSON without a message", JSON.stringify({ detail: "secret transcript" })],
+  ])("keeps an error event that is %s out of the error and the logs", async (_name, data) => {
+    const { destination } = fakeHermes({
+      chat: () => sseResponse([`event: error\ndata: ${data}\n\n`, done]),
+    });
+    const { result, lines } = await captureLogs(() =>
+      deliver(destination).catch((e: unknown) => e),
+    );
+    expect((result as Error).message).toBe("hermes error: unreadable_frame");
+    expect(JSON.stringify(lines)).not.toContain("secret transcript");
+    expect(lines.find((l) => l["event"] === "hermes.error_frame")).toMatchObject({
+      memo_id: MEMO_ID,
+      body_chars: data.length,
+    });
   });
 
   it("settles a non-200 whose error body never ends, as a transient failure", async () => {
@@ -294,7 +319,7 @@ describe("hermes destination", () => {
     });
     const error = await deliver(destination).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toBe("hermes chat failed: 500 ");
+    expect((error as Error).message).toBe("hermes chat failed: 500 body_unread");
     expect(transientKind(error)).toBe("after_send");
   });
 
