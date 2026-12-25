@@ -2,7 +2,9 @@ title: "One forwarding API client instead of three hand-written copies of 35 met
 kind: chore
 prio: 0
 lane: apple
-after: [sw-iris-mac-registers]
+after: [ sw-iris-mac-registers ]
+issue: 11481
+outcome: done
 facts:
   why: |-
     ReconfigurableAPIClient, ConnectionBoundClient and StreamTappingClient each forward the whole protocol to change one or two calls. APIClient.swift changed in 18 commits since September, and each new route is written three times. Three readers found it [structure#0, s009#2, s014#0]. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
