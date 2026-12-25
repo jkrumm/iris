@@ -1,6 +1,8 @@
 title: "Spoken replies and step labels keep their words: dots, code and \"basic\""
 kind: bug
 prio: 10
+issue: 10724
+outcome: done
 facts:
   why: |-
     - "Open the .env file" is spoken as "the.env": the clean-up removes any space before a dot (server/src/memo/speech-text.ts:326-327).
