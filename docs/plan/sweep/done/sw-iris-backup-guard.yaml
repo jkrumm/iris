@@ -1,7 +1,9 @@
 title: "A nightly backup of an empty database cannot delete the older dumps on the share"
 kind: bug
 prio: 20
-after: [sw-iris-deploy-restarts]
+after: [ sw-iris-deploy-restarts ]
+issue: 11236
+outcome: done
 facts:
   why: |-
     scripts/db-backup.ts:82-118 dumps, keeps 14 and runs rsync with --delete. On a rebuilt mini with an empty iris.db the 03:10 job succeeds with no memo and removes every older dump on the share. Only a manual step in docs/release-and-ops.md:23 prevents it. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
