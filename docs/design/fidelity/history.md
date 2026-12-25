@@ -9,7 +9,7 @@ the mockup is 402 pt wide, the iPhone 15 393 pt. The scale is `Theme.Spacing` (`
 | Light |  |  |  |
 | Dark |  |  |  |
 
-iPhone 17 / 27.0 after: , . Same rhythm as 26.5.
+iPhone 17 / 27.0 after (light and dark; pictures removed with the round): the same rhythm as 26.5.
 
 ## Deltas
 

@@ -43,9 +43,9 @@ play/pause left, scrubbable timeline, one 10 s-back icon right, no speed; waterf
 
 | Where | Observation | Owner |
 |-|-|-|
-| Detail, thread | On iPhone 15 / iOS 26.5 the Record accessory stays on screen under the bottom actions although the tab bar is hidden (AGENTS.md says detail and thread have no record control). The same on the pinned iPhone 17 / iOS 27.0 (). | `RootView` / `RecordAccessory` (not in this group) |
+| Detail, thread | On iPhone 15 / iOS 26.5 the Record accessory stays on screen under the bottom actions although the tab bar is hidden (AGENTS.md says detail and thread have no record control). The same on the pinned iPhone 17 / iOS 27.0. | `RootView` / `RecordAccessory` (not in this group) |
 
-## Screenshots
+## Screenshots (removed with the round)
 
 the deleted `i5b` screenshots (2x, pinned iPhone 17 / iOS 27.0, fake stack, German simulator locale): `ios27-done-light`, `ios27-done-dark`,
 `ios27-failed-dark` (waterfall open), `ios27-needsroute-light` (route card), `ios27-sheet-light` (route sheet). The iPhone 15 / iOS 26.5 run

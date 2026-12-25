@@ -4,7 +4,7 @@ Group i5e of Wave 18 I5. Reference: `mockups/stats.html` (`r2-stats-day-*`, `r2-
 (`r2-diagnostics-*`, the only Settings page the mockups draw; the Settings root, Outbox, Playback and Microphone groups
 follow its card, label and footnote rules). Values are points (the mockup's CSS px at 402 pt).
 
-Pictures (iPhone 15 / iOS 26.5, 2x, `i5e/`): `before-*` and `after-*` for Stats (light), Settings (light) and Diagnostics (dark).
+Pictures (iPhone 15 / iOS 26.5, 2x; removed with the round): `before-*` and `after-*` for Stats (light), Settings (light) and Diagnostics (dark).
 
 Method: UI-test screenshots (a throwaway walk, not committed) on iPhone 15 / iOS 26.5 (the owner's phone class) first, light
 and dark, against the mockup renders. "Before" is the Wave 17 app (batch-1); "After" the screens of this PR.
