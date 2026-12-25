@@ -1,8 +1,10 @@
 title: "A UI test launch on a slimmed simulator takes under 3 s instead of 12"
 kind: chore
 prio: 30
-after: [sw-iris-ci-job-selection]
-seat: {tier: opus, effort: medium, why: "Seat: opus because the service that costs the time has to be found by bisection on hosted runners, and a wrong one brings back the swap."}
+after: [ sw-iris-ci-job-selection ]
+seat: { tier: opus, effort: medium, why: "Seat: opus because the service that costs the time has to be found by bisection on hosted runners, and a wrong one brings back the swap." }
+issue: 10983
+outcome: done
 facts:
   why: |-
     Since scripts/sim-slim runs in CI, "Setting up automation session" comes 11.3 to 11.8 s after each launch; on stock runners the median was 0.8 to 2.1 s (25 job logs, same-day pair 51070252099 and 51140788001). 72 launches make about 12 minutes per full suite. The slim step itself takes 4 to 7 minutes per shard and logs no split. scrollIntoClearBand drags a list that is already at its top up to 12 times, about 140 s per suite (apple/Tests/UITests/Scrolling.swift:8). Six tests of ReplyFlowReviewUITests make design screenshots that a green run throws away, about 330 s. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
