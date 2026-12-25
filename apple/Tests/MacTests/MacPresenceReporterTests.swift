@@ -163,11 +163,12 @@ struct MacPresenceReporterTests {
     #expect(seen.last == .some(nil))
   }
 
-  @Test("with the switch off it never reports")
+  @Test("with the switch off it never reports, but still registers the Mac")
   func switchedOff() async {
     let (reporter, _, api, _) = make(enabled: false)
     await reporter.tick()
-    #expect(await api.calls.isEmpty)
+    #expect(await api.calls == [.registerDevice(RegisterDeviceRequest(name: "Mac", platform: .macos))])
+    #expect(!reporter.reported)
   }
 
   @Test("a failed report is tried again after two minutes, not on the next poll")

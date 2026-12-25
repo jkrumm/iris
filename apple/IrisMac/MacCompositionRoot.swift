@@ -260,16 +260,17 @@ final class MacCompositionRoot {
           }, downloader: .shared))
     }
     presets = PresetStore(client: client, cache: isFakeLaunch ? InMemoryPresetCache() : UserDefaultsPresetCache())
-    let tap = TappedConnection(base: client)
+    let registering = MacRegisteringClient(base: client)
+    let tap = TappedConnection(base: registering)
     streamReady = tap.ready
     memoStates = tap.states
     windowEvents = tap.events
     let tapped = tap.client
     api = tapped
-    baseAPI = client
+    baseAPI = registering
     history = Self.makeHistory(client: tapped, mode: mode, serverBox: serverBox)
-    windowHistory = Self.makeHistory(client: client, mode: mode, serverBox: serverBox, view: .chats)
-    agents = Self.makeAgents(client: client, answers: askAnswers, mode: mode, serverBox: serverBox)
+    windowHistory = Self.makeHistory(client: registering, mode: mode, serverBox: serverBox, view: .chats)
+    agents = Self.makeAgents(client: registering, answers: askAnswers, mode: mode, serverBox: serverBox)
     let isFake = mode == .fake
     notifier = MemoNotifier(
       poster: poster ?? (isFake ? RecordingNotificationPoster() : UserNotificationPoster()),
@@ -1127,8 +1128,8 @@ final class MacCompositionRoot {
   /// what was announced), the client points at the new one, and following starts over.
   private func connectionChanged() {
     following?.cancel()
-    let base: any APIClient =
-      fakeAPI ?? ReconfigurableAPIClient(credentials: credentials.load())
+    let direct: any APIClient = fakeAPI ?? ReconfigurableAPIClient(credentials: credentials.load())
+    let base: any APIClient = MacRegisteringClient(base: direct)
     let tap = TappedConnection(base: base)
     streamReady = tap.ready
     memoStates = tap.states

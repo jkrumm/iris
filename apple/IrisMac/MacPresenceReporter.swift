@@ -35,7 +35,7 @@ nonisolated struct SystemPresence: PresenceSystem {
 /// Active means: the last input is under idleLimit old, the screen is unlocked and banners may show. While active it reports an
 /// activeUntil activeFor ahead, at most every reportEvery; the server counts at most five minutes of it. It clears the report at
 /// once on lock, sleep and quit (the quit is best effort: the process may end first, then the time simply runs out), when the
-/// person turns the switch off, and when the Mac goes idle. The Mac registers as a device first (platform macos, no token), which
+/// person turns the switch off, and when the Mac goes idle. The Mac registers as a device on each connection, switch on or off (platform macos, no token), which
 /// the server needs to accept presence.
 @MainActor
 final class MacPresenceReporter {
@@ -123,6 +123,7 @@ final class MacPresenceReporter {
     reported = false
     reportLogged = false
     lastAttempt = nil
+    Task { await tick() }
   }
 
   /// The switch in Settings moved: a report is cleared at once when it went off, sent at once when it went on.
@@ -130,9 +131,11 @@ final class MacPresenceReporter {
     Task { await tick() }
   }
 
-  /// One look: report when active (and the last report is old enough), clear when a report stands and the Mac is not active.
+  /// One look: register once per connection, then report when active (and the last report is old enough), clear when a report stands
+  /// and the Mac is not active. The registration does not wait for the switch: an answer needs a registered Mac too.
   func tick() async {
     await serialized { [self] in
+      await registerIfNeeded()
       guard isEnabled(), client() != nil, await isActive() else {
         await clearReport()
         return
@@ -147,6 +150,19 @@ final class MacPresenceReporter {
       // The first success after a start, a clear or a failure, and every failure.
       if error != nil || !reportLogged { report("report", error == nil, error) }
       reportLogged = error == nil
+    }
+  }
+
+  /// Registers this Mac as a device once per connection. A failure is not reported here: the next look tries again, and a failed
+  /// report says what failed.
+  private func registerIfNeeded() async {
+    guard !registered, let client = client() else { return }
+    let sent = connection
+    do {
+      _ = try await client.registerDevice(RegisterDeviceRequest(name: deviceName, platform: .macos))
+      if sent == connection { registered = true }
+    } catch {
+      return
     }
   }
 
