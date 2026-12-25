@@ -1,7 +1,9 @@
 title: "check-fast runs only the suites an Apple-only change can reach, and the script tests stop sleeping"
 kind: chore
 prio: 30
-after: [sw-iris-ci-token-bumps]
+after: [ sw-iris-ci-token-bumps ]
+issue: 10926
+outcome: done
 facts:
   why: |-
     check-fast picks nothing by changed input (Makefile:43-46): 81 of 297 commits since 2026-12-10 touch only Apple files or notes and still run the server, contracts, scripts and web suites on the mini. scripts/xcb-retry always sleeps 5 s before the kill (:67-70), which three tests wait out, about 15 s of the scripts step. Its test runs the real `xcrun simctl shutdown all` (:136), so each run on the mini closes the simulators of other jobs. `bun test scripts` (Makefile:73-75) is a substring filter and also runs a server file and a web file. Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
