@@ -10,9 +10,10 @@ facts:
     - A clip that cannot be played stays in the playing state (MacAudioPlayer.swift:155-172).
     - "Could not be discarded" stays until a later discard works (MacOutboxModel.swift:80).
     - Banners of asks closed while the app was off stay (MacAskNotifier.swift:105-127).
+    - "Launch Iris at login" cannot be turned off while macOS waits for the owner's approval: the status is then .requiresApproval, so the guard in MacSettingsView.swift:285-298 returns before unregister() (read at 2026-12-25, not tried).
     Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
   what: |-
-    apple/IrisMac/MacCompositionRoot.swift, apple/IrisMac/MacMemoActions.swift, apple/IrisMac/InputRecovery.swift, apple/IrisMac/MacAudioPlayer.swift, apple/IrisMac/MacOutboxModel.swift, apple/IrisMac/MacAskNotifier.swift; tests in apple/Tests/MacTests: MacComposerTests, MacCompositionRootTests, InputRecoveryTests, MacReplyPlayerTests, MacOutboxModelTests, MacAgentsTests.
+    apple/IrisMac/MacCompositionRoot.swift, apple/IrisMac/MacMemoActions.swift, apple/IrisMac/InputRecovery.swift, apple/IrisMac/MacAudioPlayer.swift, apple/IrisMac/MacOutboxModel.swift, apple/IrisMac/MacAskNotifier.swift, apple/IrisMac/MacSettingsView.swift; tests in apple/Tests/MacTests: MacComposerTests, MacCompositionRootTests, InputRecoveryTests, MacReplyPlayerTests, MacOutboxModelTests, MacAgentsTests.
   change: |-
     - Remove only the sent prefix of the field.
     - Run fetch and copy in a task the root owns.
@@ -20,8 +21,9 @@ facts:
     - Observe the item's status, then stop and show the failure.
     - Clear the notice when the item is gone.
     - On the first list, withdraw ask banners whose ask is not open.
+    - The login switch treats .requiresApproval as on, so turning it off unregisters, as ntfy-mac's SMAppServiceLoginItem.swift does.
   acceptance: |-
-    - One MacTests case for each of the six, red before; one targeted Apple run; a release fragment.
+    - One MacTests case for each of the first six, red before; one targeted Apple run; a release fragment.
     - `make check-fast` passes.
   decided: |-
     - The first list still announces nothing, and ask-notice and memo banners stay: the sweep's.
