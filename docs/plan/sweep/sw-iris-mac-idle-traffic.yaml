@@ -15,7 +15,7 @@ facts:
     - A failed presence carries the error's type or URLError code, never its text: on 23 December the Mac was without live updates for 6 minutes after a launch, each request hanging for 60 s, and the record says only ok=false.
   acceptance: |-
     - Tests: a pin event with no Agents view sends no request; after a failed load it does; the view loads on appear.
-    - Requests of GET /v1/asks and /v1/pins per day before and after the release, from agw hdx query.
+    - Requests of GET /v1/asks and /v1/pins per day before the change, from agw hdx query, named in the result. Do not wait for an after figure: it needs a later Mac release.
     - One targeted Apple run.
     - `make check-fast` passes.
   decided: |-

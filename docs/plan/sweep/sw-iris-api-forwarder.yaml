@@ -12,7 +12,7 @@ facts:
     A ForwardingAPIClient protocol in IrisCore with one requirement, the target, and default forwards; each of the three keeps only what it changes.
   acceptance: |-
     - About 105 lines fewer; a new route needs no edit in the three files.
-    - ConnectionBoundClientTests, ServerBindingTests and ServerBoundOutboxTests stay green in one targeted run.
+    - ConnectionBoundClientTests (Mac bundle), ServerBindingTests and ServerBoundOutboxTests (iOS bundle) stay green in apple.yml on the change. Locally at most one targeted run: `make check-apple` runs the Mac bundle, not the iOS one.
     - `make check-fast` passes.
   decided: |-
     - The server check stays inside the same lock that picks the target, and the epoch check on creates stays: the sweep's.
