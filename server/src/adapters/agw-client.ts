@@ -5,7 +5,6 @@ import { withSpan } from "../telemetry/trace.js";
 import { RUN_ID_ATTR } from "../telemetry/run-id.js";
 
 const RUN_ID_HEADER = "agw-run-id";
-const BODY_MAX = 300;
 // Name iris on the run record and in the ledger; labels, not scopes. The host validates them:
 // caller `[a-z][a-z0-9-]{0,31}`, project `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`, a malformed value is a 400.
 const PURPOSE = "iris";
@@ -96,12 +95,10 @@ export function createAgwClient(opts: AgwClientOptions): AgwClient {
 
         if (!res.ok) {
           // The guard also covers this read: a 5xx whose body stalls is the same hang, not a transient failure.
-          const text = (
-            await res.text().catch((err: unknown) => {
-              if (err instanceof Error && err.name === "TimeoutError") throw hungOr(what, err);
-              return "";
-            })
-          ).slice(0, BODY_MAX);
+          const text = await res.text().catch((err: unknown) => {
+            if (err instanceof Error && err.name === "TimeoutError") throw hungOr(what, err);
+            return "";
+          });
           const code = errorCode(text);
           // The step error is stored and served: status, host code and run id only. The body may echo the request
           // (transcript, reply), so the log gets its length and the code, never the text.

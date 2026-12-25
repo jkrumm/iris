@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { SpanKind } from "basalt-server/telemetry";
+import { SpanKind, SpanStatusCode } from "basalt-server/telemetry";
 import { until } from "basalt-server/test";
 import { recorded } from "../telemetry/test-support.js";
 import { MemoError } from "./errors.js";
@@ -46,6 +46,34 @@ describe("drive", () => {
     const { id } = seedMemo(store, "received");
     const { spans } = await recorded(() => runner.drive(id));
     expect(spans.find((s) => s.name === "memo")?.kind).toBe(SpanKind.INTERNAL);
+  });
+
+  it("marks the root span errored and logs one step.failed when a required step fails", async () => {
+    const { store, runner } = setup({
+      act: async () => {
+        throw new Error("hermes down");
+      },
+    });
+    const { id } = seedMemo(store, "received");
+    const { spans, logs } = await recorded(() => runner.drive(id));
+
+    expect(spans.find((s) => s.name === "memo")?.status.code).toBe(SpanStatusCode.ERROR);
+    const failed = logs.filter((l) => l.body === "step.failed");
+    expect(failed.map((l) => [l.attributes["memo_id"], l.attributes["step"]])).toEqual([[id, "act"]]);
+  });
+
+  it("leaves the root span Ok when an optional step is skipped", async () => {
+    const { store, runner } = setup({
+      summarize: async () => {
+        throw new Error("triage down");
+      },
+    });
+    const { id } = seedMemo(store, "received");
+    const { spans, logs } = await recorded(() => runner.drive(id));
+
+    expect(store.getMemo(id)?.state).toBe("notified");
+    expect(spans.find((s) => s.name === "memo")?.status.code).toBe(SpanStatusCode.OK);
+    expect(logs.filter((l) => l.body === "step.failed")).toEqual([]);
   });
 
   it("runs a received memo to notified, recording the timeline and an event per step", async () => {
@@ -568,9 +596,10 @@ describe("driveAll concurrency", () => {
     const all = runner.driveAll();
     await until(() => active === 3, "three plain memos hold the slots behind the waiters");
     busy.resolve();
+    await Bun.sleep(5);
     release.resolve();
     await all;
-    expect(peak).toBeLessThanOrEqual(3);
+    expect(peak).toBe(3);
   });
 
   it("keeps the bound and returns every slot when the same memos are driven by two driveAll calls", async () => {
@@ -605,9 +634,10 @@ describe("driveAll concurrency", () => {
     const both = Promise.all([runner.driveAll(), runner.driveAll()]);
     await until(() => active === 3, "three plain memos hold the slots behind the waiters");
     busy.resolve();
+    await Bun.sleep(5);
     release.resolve();
     await both;
-    expect(peak).toBeLessThanOrEqual(3);
+    expect(peak).toBe(3);
 
     // Every slot came back, none twice: five new memos start exactly three at a time.
     phase = "second";

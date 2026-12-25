@@ -176,6 +176,8 @@ export function createApnsNotifier(deps: {
     activityToken: string | null;
   }) {
     const { memo, summary, ask, activityToken } = params;
+    // Read before the sends: a refused push clears the token, and that failure has its own line.
+    const held = devices.listDevices().some((d) => d.apnsToken);
     if (activityToken) {
       await push({
         kind: "live_activity_end",
@@ -185,11 +187,8 @@ export function createApnsNotifier(deps: {
         clearToken: clearActivityToken(memo, activityToken),
       });
     }
-    const delivered = await toEveryDevice(
-      "ask_alert",
-      buildAskAlert({ topic, ask: ask.ask, badge: ask.badge }),
-    );
-    if (delivered === 0) logger("notify.no_token", { memo_id: memo.id, device: memo.device });
+    await toEveryDevice("ask_alert", buildAskAlert({ topic, ask: ask.ask, badge: ask.badge }));
+    if (!held) logger("notify.no_token", { memo_id: memo.id, device: memo.device });
   }
 
   return {

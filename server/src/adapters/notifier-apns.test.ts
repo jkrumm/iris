@@ -398,6 +398,15 @@ describe("notify with an ask", () => {
     });
   });
 
+  it("logs no no_token when a device held a token and its push was refused", async () => {
+    const { notifier, memo, devices, lines } = setup({
+      results: [{ ok: false, status: 410, reason: "Unregistered" }],
+    });
+    devices.registerDevice({ ...phone, apnsToken: "aa11" });
+    await notifier.notify({ memo, summary, ask: { ask, badge: 1 } });
+    expect(events(lines)).toEqual(["notify.apns_rejected"]);
+  });
+
   it("logs and sends nothing when no device has a token", async () => {
     const { notifier, memo, transport, lines } = setup();
     await notifier.notify({ memo, summary, ask: { ask, badge: 1 } });

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { imageSize, sniffImageType } from "../media/sniff.js";
 import { contains, drawImage, WEBP, withExif } from "../media/test-support.js";
-import { ffmpegImageNormalizer, MAX_SIDE, TARGET_BYTES } from "./image-ffmpeg.js";
+import {
+  createFfmpegImageNormalizer,
+  ffmpegImageNormalizer,
+  MAX_SIDE,
+  TARGET_BYTES,
+} from "./image-ffmpeg.js";
 
 const normalize = (bytes: Uint8Array) => ffmpegImageNormalizer.normalize(bytes);
 
@@ -52,6 +57,12 @@ describe("ffmpegImageNormalizer", () => {
     expect(Buffer.from(out.bytes).includes(Buffer.from([0xff, 0xe1]))).toBe(false);
     // Orientation 6 means "rotate 90 degrees clockwise to view": a 80x40 frame is upright at 40x80.
     expect([out.width, out.height]).toEqual([40, 80]);
+  });
+
+  it("answers unavailable, not bad_request, when the hang guard kills the run", async () => {
+    const slow = createFfmpegImageNormalizer({ hangGuardMs: 1 });
+    const image = drawImage({ format: "png", width: 300, height: 200 });
+    await expect(slow.normalize(image)).rejects.toMatchObject({ code: "unavailable" });
   });
 
   it("refuses bytes that look like an image but do not decode", async () => {

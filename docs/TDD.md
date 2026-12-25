@@ -169,7 +169,9 @@ mode transcribe:  received ──> transcribed ──summarize──> summarized
   (clients read `status`, never `error != null`, as failure), and the error clears on success. No `memo.updated` event goes out for a
   retry (the event is per state change); `attempts` shows on the next event or detail fetch. Every try is its own `memo.<step>`
   span (attribute `attempt`) and each wait a `memo.retry_wait` span under the `memo` root, and each retry logs `step.retry`
-  (`memo_id`, `step`, `attempt` = the try about to start, `delay_ms`, `error`). `POST /retry` still resets the row, so the re-run
+  (`memo_id`, `step`, `attempt` = the try about to start, `delay_ms`, `error`).
+  A required step that fails for good logs `step.failed` (`memo_id`, `step`, `error`) and ends the `memo` root span errored;
+  a skipped optional step leaves it Ok. `POST /retry` still resets the row, so the re-run
   starts at `attempts` 1.
 - **Retry rules:** `POST /retry` works on `failed` memos only and only for a step of the memo's pipeline (`stepsOf(mode)`); a retry from `act` posts a second turn into the same Hermes session (`act` is at-least-once).
   An old `failed(route)` memo counts as failed at `act` (`canRetryFrom`), so it retries from `act`.
@@ -1406,8 +1408,8 @@ the `IrisCore` dependency when R1 wires them together.
     the contract, the Swift `TelemetryBatch` encodes it. Dates are ISO 8601 UTC
     (milliseconds from the clients), ids lowercase hex (32 trace, 16 span),
     attribute values plain scalars. `dropped` is the client's overflow count
-    since its previous batch; the server logs it (`telemetry.relayed`) and does
-    not turn it into a metric.
+    since its previous batch; the server logs a batch that dropped any
+    (`telemetry.relayed`) and does not turn it into a metric.
   - **Bounds:** body over 256 KiB is 413 `too_large` (cut off while streaming,
     after the bearer check); more than 500 spans and logs together is 400.
   - **Delivery:** the answer does not wait for the collector. A failed export

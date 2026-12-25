@@ -295,6 +295,7 @@ export function createRunner(deps: {
       log("runner.lost_fail", { memo_id: memo.id, step, from: memo.state, error });
       return;
     }
+    log("step.failed", { memo_id: memo.id, step, error });
     publish(memo.id, step);
   }
 
@@ -375,9 +376,11 @@ export function createRunner(deps: {
         kind: "internal",
         attrs: { memo_id: id, mode: first.memo.mode, device: first.memo.device },
       },
-      async () => {
+      async (root) => {
         for (let next = nextRunnable(id); next; next = nextRunnable(id)) {
-          if (!(await runStep(next))) return;
+          if (await runStep(next)) continue;
+          if (store.getMemo(id)?.state === "failed") root.fail();
+          return;
         }
       },
     );

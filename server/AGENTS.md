@@ -31,7 +31,7 @@ Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pip
 
 ## Pins
 
-- `src/pin/` is the generic Pin offering (a card any script keeps current under a key): it knows a title, a one-line summary and a show spec or document, never a sender; no sender-specific field or branch goes in. `PUT` takes `content` as any object (a union would report only its first branch) and `normalizePin` names the path of a fault; the exported contract keeps the strict `PutPinContract`. Logs carry the key and bytes, never a title, summary or content. Routes and rules: the `/pins` rows of `docs/http-api.md`.
+- `src/pin/` is the generic Pin offering (a card any script keeps current under a key): it knows a title, a one-line summary and a show spec or document, never a sender; no sender-specific field or branch goes in. `PUT` takes `content` as any object (a union would report only its first branch) and `normalizePin` names the path of a fault; the exported contract keeps the strict `PutPinContract`. A put is told on its request span (`pin_key`, `pin_result`, `pin_bytes`), create and delete also in a log line; never a title, summary or content. Routes and rules: the `/pins` rows of `docs/http-api.md`.
 - Posts (`src/post/`): a post is a memo with `from` set; filter `from === null` for the owner's turns.
 
 ## Uploaded images

@@ -188,6 +188,13 @@ describe("createTelemetryRelay", () => {
     expect(lines[0]?.fields).not.toHaveProperty("device");
   });
 
+  it("logs nothing for a batch that dropped no records", async () => {
+    const { lines, relay } = setup();
+    relay.relay(fixture("telemetry.request.logs-only.json"));
+    await relay.idle();
+    expect(lines).toEqual([]);
+  });
+
   it("counts a failing exporter in a log line per signal and does not throw", async () => {
     const { lines, relay } = setup(true);
     const accepted = relay.relay(fixture("telemetry.request.json"));
@@ -221,7 +228,7 @@ describe("createTelemetryRelay", () => {
       logs: 1,
     });
     await relay.idle();
-    expect(lines).toEqual(["telemetry.relay_failed", "telemetry.relayed"]);
+    expect(lines).toEqual(["telemetry.relay_failed"]);
   });
 
   it("sends nothing and logs nothing when a timestamp is invalid", () => {

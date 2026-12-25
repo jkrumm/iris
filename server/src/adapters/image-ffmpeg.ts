@@ -31,20 +31,26 @@ const HAS_ALPHA = /^(rgba|bgra|argb|abgr|ya|yuva|gbrap|pal8)/;
 
 interface Run {
   code: number;
+  /** The hang guard killed the process: the exit code says nothing about the input. */
+  killed: boolean;
   stdout: string;
   stderr: string;
 }
 
-async function run(cmd: string[]): Promise<Run> {
+async function run(cmd: string[], hangGuardMs: number): Promise<Run> {
   const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-  const timer = setTimeout(() => proc.kill(), HANG_GUARD_MS);
+  let fired = false;
+  const timer = setTimeout(() => {
+    fired = true;
+    proc.kill();
+  }, hangGuardMs);
   try {
     const [stdout, stderr, code] = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
       proc.exited,
     ]);
-    return { code, stdout, stderr };
+    return { code, stdout, stderr, killed: fired && code !== 0 };
   } finally {
     clearTimeout(timer);
   }
@@ -53,13 +59,22 @@ async function run(cmd: string[]): Promise<Run> {
 const unreadable = () => new MemoError("bad_request", "the body is not an image that can be read");
 
 /** The ffmpeg normaliser: decodes the first frame, scales it down, drops every tag and re-encodes it as a JPEG or, with transparency, a PNG. */
-export const ffmpegImageNormalizer: ImageNormalizer = {
-  async normalize(bytes) {
+export function createFfmpegImageNormalizer({ hangGuardMs = HANG_GUARD_MS } = {}): ImageNormalizer {
+  const guarded = async (cmd: string[]) => {
+    const result = await run(cmd, hangGuardMs);
+    // 503, not 400: the outbox sends the picture again, a 400 it gives up on.
+    if (result.killed) {
+      throw new MemoError("unavailable", "the image could not be converted in time, try again");
+    }
+    return result;
+  };
+  return {
+    async normalize(bytes) {
     const dir = await mkdtemp(join(tmpdir(), "iris-image-"));
     try {
       const input = join(dir, "input");
       await writeFile(input, bytes);
-      const probe = await run([
+      const probe = await guarded([
         "ffprobe",
         "-v",
         "error",
@@ -91,7 +106,7 @@ export const ffmpegImageNormalizer: ImageNormalizer = {
       let last: NormalizedImage | undefined;
       for (const [n, { side, quality }] of attempts.entries()) {
         const output = join(dir, `output-${n}.${alpha ? "png" : "jpg"}`);
-        const encode = await run([
+        const encode = await guarded([
           "ffmpeg",
           "-v",
           "error",
@@ -131,5 +146,8 @@ export const ffmpegImageNormalizer: ImageNormalizer = {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  },
-};
+    },
+  };
+}
+
+export const ffmpegImageNormalizer = createFfmpegImageNormalizer();

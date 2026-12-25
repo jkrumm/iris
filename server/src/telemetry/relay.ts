@@ -177,12 +177,15 @@ export function createTelemetryRelay(deps: {
       const { spans, logs } = { spans: batch.spans.length, logs: batch.logs.length };
       if (payloads.traces) ship({ signal: "traces", payload: payloads.traces, records: spans });
       if (payloads.logs) ship({ signal: "logs", payload: payloads.logs, records: logs });
-      log("telemetry.relayed", {
-        service: batch.resource.serviceName,
-        spans,
-        logs,
-        dropped: batch.dropped,
-      });
+      // The request span already says a batch arrived; only a client that lost records is news.
+      if (batch.dropped > 0) {
+        log("telemetry.relayed", {
+          service: batch.resource.serviceName,
+          spans,
+          logs,
+          dropped: batch.dropped,
+        });
+      }
       return { spans, logs };
     },
     async idle() {

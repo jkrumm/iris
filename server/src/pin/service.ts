@@ -1,6 +1,7 @@
 import { MemoError } from "../memo/errors.js";
 import type { Clock } from "../ports/clock.js";
 import { log } from "../telemetry/log.js";
+import { getActiveSpan } from "../telemetry/trace.js";
 import { canonicalJson } from "../ask/ask.js";
 import {
   contentBytes,
@@ -64,6 +65,9 @@ export function createPinService(deps: {
       const stored = store.get(key);
       const at = now();
       const bytes = contentBytes(request.content);
+      // A put is repeated all day, so it is told on the request span rather than in a line of its own.
+      const onSpan = (result: "created" | "replaced" | "same") =>
+        getActiveSpan().setAttributes({ pin_key: key, pin_result: result, pin_bytes: bytes });
       if (!stored) {
         if (store.count() >= limit) {
           throw new MemoError(
@@ -73,16 +77,17 @@ export function createPinService(deps: {
         }
         store.insert({ key, request, createdAt: at, updatedAt: at, checkedAt: at });
         log("pin.created", { pin_key: key, bytes });
+        onSpan("created");
         publish(key);
         return { pin: view(mustGet(key)), result: "created" };
       }
       if (canonicalJson(stored.request) === canonicalJson(request)) {
         store.touch({ key, at });
-        log("pin.checked", { pin_key: key, bytes });
+        onSpan("same");
         return { pin: view(mustGet(key)), result: "same" };
       }
       store.replace({ key, request, at });
-      log("pin.replaced", { pin_key: key, bytes });
+      onSpan("replaced");
       publish(key);
       return { pin: view(mustGet(key)), result: "replaced" };
     },

@@ -72,6 +72,15 @@ describe("agw client", () => {
     expect((err as Error).message).toContain(`${status} ${code} (run ${RUN_ID})`);
   });
 
+  it("reads the code from a long error body and keeps the 502 INVALID_OUTPUT final", async () => {
+    const { call } = setup(() =>
+      json({ message: "x".repeat(2_000), code: "INVALID_OUTPUT" }, 502),
+    );
+    const err = await call().catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(TransientError);
+    expect((err as Error).message).toContain("502 INVALID_OUTPUT");
+  });
+
   it("a 502 that is not INVALID_OUTPUT is transient", async () => {
     const { call } = setup(() => new Response("Bad Gateway", { status: 502 }));
     expect(transientKind(await call().catch((e: unknown) => e))).toBe("after_send");

@@ -21,6 +21,11 @@ export interface Span {
   setAttributes(attrs: SpanAttributes): void;
 }
 
+export interface RootSpan extends Span {
+  /** Marks the root errored although `fn` returns: what it ran failed and was handled there. */
+  fail(): void;
+}
+
 const KINDS = { internal: SpanKind.INTERNAL, client: SpanKind.CLIENT };
 type Kind = keyof typeof KINDS;
 
@@ -67,17 +72,24 @@ export function withSpan<T>(
  */
 export function withRootSpan<T>(
   params: { traceId: string; name: string; attrs?: SpanAttributes; kind?: Kind },
-  fn: (span: Span) => Promise<T>,
+  fn: (span: RootSpan) => Promise<T>,
 ): Promise<T> {
   const span = startRootSpan(tracer(), params.name, {
     traceId: params.traceId,
     kind: KINDS[params.kind ?? "internal"],
     attributes: present(params.attrs),
   });
+  let failed = false;
+  const root: RootSpan = {
+    ...facade(span),
+    fail() {
+      failed = true;
+    },
+  };
   return context.with(trace.setSpan(context.active(), span), async () => {
     try {
-      const result = await fn(facade(span));
-      span.setStatus({ code: SpanStatusCode.OK });
+      const result = await fn(root);
+      span.setStatus({ code: failed ? SpanStatusCode.ERROR : SpanStatusCode.OK });
       return result;
     } catch (err) {
       span.setStatus({

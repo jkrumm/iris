@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { captureLogs } from "../memo/test-support.js";
 import { MAX_PINS } from "../pin/pin.js";
+import { recorded } from "../telemetry/test-support.js";
 import { call, MAC, PHONE, testApp } from "./test-support.js";
 
 // The test clock starts at 2026-01-01T00:00:00Z.
@@ -190,6 +191,22 @@ describe("PUT /v1/pins/:key", () => {
     expect(res.status).toBe(401);
   });
 
+  it("puts the key and the result of each put on the request span", async () => {
+    const { app } = testApp();
+    const { spans } = await recorded(async () => {
+      await put(app, "agents", CARD);
+      await put(app, "agents", CARD);
+      await put(app, "agents", { ...CARD, summary: "4 running" });
+    });
+    expect(
+      spans.map((s) => [s.name, s.attributes["pin_key"], s.attributes["pin_result"]]),
+    ).toEqual([
+      ["PUT /v1/pins/:key", "agents", "created"],
+      ["PUT /v1/pins/:key", "agents", "same"],
+      ["PUT /v1/pins/:key", "agents", "replaced"],
+    ]);
+  });
+
   it("logs the key and the bytes, never the content", async () => {
     const { app } = testApp();
     const { lines } = await captureLogs(async () => {
@@ -201,8 +218,6 @@ describe("PUT /v1/pins/:key", () => {
     const pinLines = lines.filter((l) => String(l["event"]).startsWith("pin."));
     expect(pinLines.map((l) => [l["event"], l["pin_key"]])).toEqual([
       ["pin.created", "agents"],
-      ["pin.checked", "agents"],
-      ["pin.replaced", "agents"],
       ["pin.deleted", "agents"],
     ]);
     expect(pinLines[0]?.["bytes"]).toBeGreaterThan(0);
