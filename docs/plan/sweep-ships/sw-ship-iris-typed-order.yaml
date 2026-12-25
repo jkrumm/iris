@@ -1,0 +1,28 @@
+title: "Text typed during a send keeps its order, and an unreadable photo always shows the notice"
+kind: bug
+prio: 35
+lane: apple
+after: [sw-iris-mac-registers, sw-iris-app-errors]
+paths:
+  - apple/IrisMac/MacComposerBar.swift
+  - apple/IrisMac/MacCompositionRoot.swift
+  - apple/Packages/IrisUI/Sources/IrisUI/Components/Attachments/AttachmentSource.swift
+  - apple/Packages/IrisCore/Sources/IrisCore/Conversation/AttachmentTray.swift
+facts:
+  why: |-
+    1. Follows 383ef9bd6 and feda89e72 (row sw-iris-mac-lost-input): in a conversation whose question must be looked up first and takes no text, "A" typed during the lookup and "B" typed during the send come back as "B" before "A". Nothing is lost.
+    2. Follows b8dedfc92 (row sw-iris-media-retry): the notice survives only for a photo that gives no data. One whose bytes cannot be decoded sets the notice in tray.add, and the next good photo of the same pick clears it, so the photo is missing without a word. The file chooser's loop does the same. Older than the change.
+    A second reader confirmed it by walking the code; not tried on a device. Re-check each line before acting.
+  what: |-
+    apple/IrisMac/MacComposerBar.swift:251-282 (send(through:)), apple/IrisMac/MacCompositionRoot.swift:760-785 (sendTyped, clear); AttachmentSource.swift:162-176 (both loops), AttachmentTray.swift:43-61.
+  change: |-
+    1. sendTyped returns whether the memo was taken (sent or queued). If taken, the field is joined(typed, model.text); otherwise it stays joined(model.text, typed), so refused text comes first.
+    2. One batch method in AttachmentTray for both loops: a pick in which any item was unreadable ends with the notice. A single add still clears it, as today's test asserts.
+  acceptance: |-
+    - New test, red before: typing in both waits gives "A" before "B"; a refused memo still stands before the text typed after it.
+    - New test in AttachmentTrayTests, red before: bad bytes and then a good picture in one batch end with one picture and the notice .unreadable.
+    - The repo's check passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. Both in one row, because Apple rows run one at a time.
+  not: |-
+    The wording of the notice.
