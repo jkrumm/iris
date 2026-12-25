@@ -53,7 +53,7 @@ async function tick(paths: string[]) {
   return { restarted: await Bun.file(join(home, "kicked")).exists(), out };
 }
 
-describe.skipIf(!ready)("mini-deploy restart filter", () => {
+describe.skipIf(!ready)("mini-deploy", () => {
   beforeEach(async () => {
     home = await mkdtemp(join(tmpdir(), "mini-deploy-test-"));
     app = join(home, ".iris", "app");
@@ -95,6 +95,45 @@ describe.skipIf(!ready)("mini-deploy restart filter", () => {
       expect({ restarted, out }).toEqual({ restarted: restarts, out: expect.any(String) });
     },
     30_000,
+  );
+
+  // A tick that died between the reset and the marker leaves the clone's HEAD on the commit about to be deployed.
+  it.each([
+    ["the restart never comes back healthy", "server/src/app.ts"],
+    ["bun install fails", "server/bun.lock"],
+  ])(
+    "rolls back to the deployed commit, not to HEAD, when %s",
+    async (_name, path) => {
+      const origin = join(home, "origin");
+      await mkdir(join(origin, "server", "src"), { recursive: true });
+      git(origin, "init", "-q", "-b", "master");
+      await writeFile(join(origin, "server", "keep"), "x\n");
+      git(origin, "add", "-A");
+      git(origin, "commit", "-q", "-m", "base");
+      const deployed = git(origin, "rev-parse", "HEAD");
+      await writeFile(join(home, ".iris", "deployed-sha"), deployed);
+      await writeFile(join(origin, path), "x\n");
+      git(origin, "add", "-A", "-f");
+      git(origin, "commit", "-q", "-m", "broken");
+      git(home, "clone", "-q", origin, app);
+      await stub("sleep", "exit 0");
+      await stub("bun", "exit 1");
+      await stub(
+        "curl",
+        `case "$*" in *check-runs*) echo '{"check_runs":[{"name":"check","status":"completed","conclusion":"success"}]}' ;; *) [ -f "$HOME/kicked" ] && exit 22; echo '{"inflight":0}' ;; esac`,
+      );
+
+      const r = Bun.spawnSync(["zsh", SCRIPT], {
+        env: { ...process.env, HOME: home, ZDOTDIR: home },
+      });
+
+      expect(r.exitCode).toBe(1);
+      expect(git(app, "rev-parse", "HEAD")).toBe(deployed);
+      expect(await readFile(join(home, ".iris", "failed-sha"), "utf8")).toBe(
+        `${git(origin, "rev-parse", "HEAD")}\n`,
+      );
+    },
+    60_000,
   );
 
   it("warns about a launchd template without a restart", async () => {

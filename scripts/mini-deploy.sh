@@ -179,8 +179,14 @@ main() {
   [[ -n "$deployed_sha" ]] && from_label="${deployed_sha[1,12]}"
   log "deploying $from_label -> ${origin_head[1,12]} (${#changed_arr} changed path(s): ${(j:, :)changed_arr[1,20]}${${changed_arr[21]:+, …}:-})"
 
+  # The rollback target is the deployed commit, not the clone's HEAD: a tick that died after the reset below left HEAD on the
+  # commit about to be deployed. HEAD only when there is no usable marker (first deploy).
   local prev_head
-  prev_head=$(git -C "$APP_DIR" rev-parse HEAD)
+  if [[ -n "$deployed_sha" ]] && git -C "$APP_DIR" cat-file -e "${deployed_sha}^{commit}" 2>/dev/null; then
+    prev_head="$deployed_sha"
+  else
+    prev_head=$(git -C "$APP_DIR" rev-parse HEAD)
+  fi
 
   if ! git -C "$APP_DIR" reset --hard origin/master >/dev/null; then
     log "ERROR: git reset --hard origin/master failed"

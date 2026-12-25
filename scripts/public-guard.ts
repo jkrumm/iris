@@ -141,8 +141,8 @@ function collect(staged: boolean): Array<{ path: string; text: string }> {
     : splitNul(git(["ls-files", "-z"]));
   const files: Array<{ path: string; text: string }> = [];
   for (const path of paths) {
-    // A tracked symlink to a directory (the vendored skills carry them) has no content to scan.
-    if (!staged && !statSync(path).isFile()) continue;
+    // A tracked symlink to a directory (the vendored skills carry them) and a file deleted but not staged have no content to scan.
+    if (!staged && !statSync(path, { throwIfNoEntry: false })?.isFile()) continue;
     const blob = staged ? git(["show", `:${path}`]) : readFileSync(path);
     if (isBinary(blob)) continue;
     files.push({ path, text: blob.toString("utf8") });

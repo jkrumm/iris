@@ -1,4 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { loadExtraLiterals, scanText } from "./public-guard";
 
 /* oxlint-disable typescript/no-unnecessary-template-expression -- the interpolations split the token shapes below, so this file never trips the guard it tests */
@@ -128,5 +131,23 @@ describe("token shapes", () => {
 
   it("does not exempt docs/research", () => {
     expect(rules(`host ${dot(10, 0, 0, 5)}`, "docs/research/note.md")).toEqual(["ipv4"]);
+  });
+});
+
+describe("full mode", () => {
+  it("passes over a tracked file that is deleted but not staged", () => {
+    const repo = mkdtempSync(join(tmpdir(), "public-guard-test-"));
+    try {
+      Bun.spawnSync(["git", "-C", repo, "init", "-q"]);
+      writeFileSync(join(repo, "gone.md"), "x\n");
+      Bun.spawnSync(["git", "-C", repo, "add", "gone.md"]);
+      rmSync(join(repo, "gone.md"));
+      const r = Bun.spawnSync([process.execPath, join(import.meta.dir, "public-guard.ts")], {
+        cwd: repo,
+      });
+      expect({ code: r.exitCode, err: r.stderr.toString() }).toEqual({ code: 0, err: "" });
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
   });
 });

@@ -103,11 +103,12 @@ async function secret(field: string): Promise<string> {
   return out.trim();
 }
 
-function livePorts(credentials: AscCredentials, baseUrl: string): Ports {
-  const token = createJwt(credentials, Math.floor(Date.now() / 1000));
+export function livePorts(credentials: AscCredentials, baseUrl: string): Ports {
   return {
     sleep: (ms) => Bun.sleep(ms),
     async request(method, path, body) {
+      // A token per request: it lives ten minutes and the wait for processing can be longer.
+      const token = createJwt(credentials, Math.floor(Date.now() / 1000));
       const response = await fetch(`${baseUrl}${path}`, {
         method,
         headers: {

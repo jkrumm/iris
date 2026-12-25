@@ -5,6 +5,7 @@ import {
   demoStreak,
   evaluate,
   headState,
+  judge,
   masterRed,
   matchesPaths,
 } from "./merge-guard";
@@ -221,5 +222,32 @@ describe("evaluate: the head's CI", () => {
   it("refuses when it cannot tell whether apple.yml applies", () => {
     expect(evaluate(ports({ files: null })).refusals).toHaveLength(1);
     expect(evaluate(ports({ paths: null })).refusals).toHaveLength(1);
+  });
+});
+
+describe("judge: one round of --wait", () => {
+  it("fetches every round, so a master that moved during the wait is refused", () => {
+    let fetched = 0;
+    const base = ports({});
+    const moving: GuardPorts = {
+      ...base,
+      git(args) {
+        if (args[0] === "fetch") fetched += 1;
+        if (args[0] === "merge-base" && fetched > 1) return null;
+        return base.git(args);
+      },
+    };
+    expect(judge(moving).refusals).toEqual([]);
+    expect(judge(moving).refusals[0]).toContain("master moved");
+  });
+
+  it("is pending, never clear, when the fetch fails", () => {
+    const base = ports({});
+    const offline: GuardPorts = {
+      ...base,
+      git: (args) => (args[0] === "fetch" ? null : base.git(args)),
+    };
+    expect(judge(offline).pending[0]).toContain("fetch");
+    expect(judge(offline, { noFetch: true }).pending).toEqual([]);
   });
 });

@@ -149,6 +149,20 @@ export function evaluate(ports: GuardPorts, options: { allowRed?: boolean } = {}
   return { warnings, refusals, pending };
 }
 
+/**
+ * One round: fetch master, then judge, so a master that moved during a `--wait` is seen. A failed fetch is pending, never a
+ * verdict on a stale ref.
+ */
+export function judge(
+  ports: GuardPorts,
+  options: { allowRed?: boolean; noFetch?: boolean } = {},
+): Verdict {
+  const fetched = options.noFetch || ports.git(["fetch", "--quiet", "origin", "master"]) !== null;
+  const verdict = evaluate(ports, options);
+  if (!fetched) verdict.pending.push("git fetch origin master failed: origin/master may be stale");
+  return verdict;
+}
+
 const APPLE_WORKFLOW = ".github/workflows/apple.yml";
 
 /** The `pull_request` path filter of the workflow file (`push` holds the same list); null when it cannot be read. */
@@ -242,8 +256,11 @@ if (import.meta.main) {
     process.exit(2);
   }
   const ports = realPorts();
-  if (!args.includes("--no-fetch")) ports.git(["fetch", "--quiet", "origin", "master"]);
-  const evaluateNow = () => evaluate(ports, { allowRed: args.includes("--allow-red") });
+  const evaluateNow = () =>
+    judge(ports, {
+      allowRed: args.includes("--allow-red"),
+      noFetch: args.includes("--no-fetch"),
+    });
   let verdict = evaluateNow();
   const deadline = Date.now() + WAIT_LIMIT_MS;
   while (

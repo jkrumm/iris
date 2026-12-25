@@ -1,5 +1,6 @@
-import { describe, expect, it } from "bun:test";
-import { setWhatToTest, type Ports } from "./testflight-notes";
+import { describe, expect, it, setSystemTime } from "bun:test";
+import { generateKeyPairSync } from "node:crypto";
+import { livePorts, setWhatToTest, type Ports } from "./testflight-notes";
 
 type Call = { method: string; path: string; body?: unknown };
 
@@ -62,5 +63,35 @@ describe("setWhatToTest", () => {
     );
     const none = fake(() => ({ data: [] }));
     await expect(setWhatToTest({ ports: none.ports, ...args })).rejects.toThrow(/no app/);
+  });
+});
+
+describe("livePorts", () => {
+  it("sends an unexpired token after a wait longer than one token's lifetime", async () => {
+    const expiries: number[] = [];
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request) {
+        const payload = request.headers.get("authorization")?.split(".")[1] ?? "";
+        expiries.push(JSON.parse(Buffer.from(payload, "base64url").toString()).exp);
+        return Response.json({ data: [] });
+      },
+    });
+    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const keyPem = privateKey.export({ type: "pkcs8", format: "pem" }) as string;
+    const start = new Date("2026-01-01T00:00:00Z");
+    const later = new Date(start.getTime() + 15 * 60_000);
+    try {
+      setSystemTime(start);
+      const ports = livePorts({ keyId: "k", issuerId: "i", keyPem }, server.url.origin);
+      await ports.request("GET", "/v1/builds");
+      setSystemTime(later);
+      await ports.request("GET", "/v1/builds");
+      expect(expiries[1]).toBeGreaterThan(later.getTime() / 1000);
+    } finally {
+      setSystemTime();
+      await server.stop(true);
+    }
   });
 });

@@ -6,7 +6,7 @@
 #                          (with its private key) in the login keychain: the Account Holder creates it, not this script.
 #   PUBLISH=draft          a draft GitHub release: `releases/latest` never serves it (default for development)
 #   PUBLISH=release        a published release: every installed app finds it (default for developer-id; needs a clean tree)
-#   Both need a HEAD that is on origin (the release's target).
+#   Both need the released commit (HEAD, or a resumed archive's) on origin: it is the release's target.
 #
 # Version: MARKETING_VERSION = `bun scripts/version.ts` (0.MINOR.PATCH from git, deterministic for the sha; the TestFlight build of the same sha gets the
 # same number), CURRENT_PROJECT_VERSION = `git rev-list --count HEAD` (what Sparkle compares). The tag is mac-v<version>-<build>. The release notes are
@@ -29,7 +29,8 @@
 #
 # Notarization can queue for hours (first submissions especially): NOTARY_TIMEOUT (default 30m) bounds the wait. When it runs out the
 # script stops with the submission id; RESUME_BUILD=<build> RESUME_NOTARY_ID=<id> picks the same archive up again (no rebuild, no
-# re-sign: a changed byte would void the submission) and waits on that submission.
+# re-sign: a changed byte would void the submission) and waits on that submission. Version, notes, name and target then come
+# from the commit that archive was built from (its IrisBuildSHA), not from HEAD; DRY_RUN=1 shows them.
 #
 # SIGNING_ONLY=1 stops after the signature check (no zip, no release). The team key helpers are scripts/apple-signing-key.sh.
 set -euo pipefail
@@ -54,13 +55,23 @@ REPO="${RELEASE_REPO:-jkrumm/iris}"
 APPLE_DIR="${APPLE_DIR:-apple}"
 SPARKLE_KEY_FILE="${SPARKLE_KEY_FILE:-$HOME/.local/state/apple-developer/sparkle-ed25519.key}"
 BUILD="${RESUME_BUILD:-$(git rev-list --count HEAD)}"
-SHA="$(git rev-parse HEAD)"
 WORK="$PWD/.artifacts/mac-release/$BUILD"
 ARCHIVE="$WORK/IrisMac.xcarchive"
 UPLOAD="$WORK/upload"
 DERIVED="$PWD/$APPLE_DIR/.dd.noindex"
 JOBS="${SWIFT_JOBS:-2}"  # the same build-jobs cap as the Makefile and apple-proof
-MARKETING="$(bun scripts/version.ts)"
+# What is released: HEAD, or on a resume the commit the archive was built from, whatever HEAD is by now.
+if [ -n "${RESUME_BUILD:-}" ]; then
+  INFO="$ARCHIVE/Products/Applications/IrisMac.app/Contents/Info.plist"
+  [ -r "$INFO" ] || { echo "  RESUME_BUILD=$BUILD: no archived app at $ARCHIVE" >&2; exit 1; }
+  BUILT="$(/usr/libexec/PlistBuddy -c 'Print :IrisBuildSHA' "$INFO")"
+  SHA="$(git rev-parse --verify --quiet "$BUILT^{commit}")" ||
+    { echo "  RESUME_BUILD=$BUILD: the archive's IrisBuildSHA '$BUILT' is no commit of this clone" >&2; exit 1; }
+  MARKETING="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO")"
+else
+  SHA="$(git rev-parse HEAD)"
+  MARKETING="$(bun scripts/version.ts)"
+fi
 KEY_FILE=""
 NOTES_TMP="$(mktemp -d)"
 # The bundled history (IrisCore's resource): a tracked placeholder the build overwrites.
@@ -80,13 +91,13 @@ if [ -z "${GH_TOKEN:-}" ]; then
   if [ -n "$GH_TOKEN" ]; then export GH_TOKEN; else unset GH_TOKEN; fi
 fi
 bun install --frozen-lockfile --silent  # the pinned changie; a release worktree starts without node_modules
-RELEASE_REPO="$REPO" bun scripts/release-notes.ts --version "$MARKETING" --build "$BUILD" --html "$NOTES_TMP/notes.html" --history "$NOTES_TMP/history.json" \
+RELEASE_REPO="$REPO" bun scripts/release-notes.ts --head "$SHA" --version "$MARKETING" --build "$BUILD" --html "$NOTES_TMP/notes.html" --history "$NOTES_TMP/history.json" \
   --name "$NOTES_TMP/name.txt" >"$NOTES_TMP/notes.md"
 # `v<version>`, or `v<version> — <title>` when the lead has a title: the GitHub release name, and the appcast item's title below.
 RELEASE_NAME="$(cat "$NOTES_TMP/name.txt")"
 
 if [ "${DRY_RUN:-0}" = 1 ]; then
-  echo "  mac-release (dry run): version=$MARKETING build=$BUILD tag=mac-v$MARKETING-$BUILD name=$RELEASE_NAME identity=$IDENTITY publish=$PUBLISH"
+  echo "  mac-release (dry run): target=$SHA version=$MARKETING build=$BUILD tag=mac-v$MARKETING-$BUILD name=$RELEASE_NAME identity=$IDENTITY publish=$PUBLISH"
   cat "$NOTES_TMP/notes.md"
   echo "  history the app would bundle:"
   cat "$NOTES_TMP/history.json"
@@ -97,8 +108,8 @@ for tool in xcodebuild xcodegen codesign ditto jq secrets-run xcrun; do
   command -v "$tool" >/dev/null || { echo "  missing tool: $tool" >&2; exit 1; }
 done
 [ -r "$SPARKLE_KEY_FILE" ] || { echo "  no Sparkle EdDSA key file at $SPARKLE_KEY_FILE (generate_keys -x <file>, or SPARKLE_KEY_FILE=)" >&2; exit 1; }
-# The release's target is HEAD: GitHub rejects a commit it does not have (422 target_commitish), a draft included.
-[ -n "$(git branch -r --contains "$SHA" 2>/dev/null)" ] || { echo "  HEAD is not on origin (push first)" >&2; exit 1; }
+# GitHub rejects a target commit it does not have (422 target_commitish), a draft included.
+[ -n "$(git branch -r --contains "$SHA" 2>/dev/null)" ] || { echo "  $SHA is not on origin (push first)" >&2; exit 1; }
 if [ "$PUBLISH" = "release" ]; then
   [ -z "$(git status --porcelain)" ] || { echo "  refusing a release from a dirty tree" >&2; exit 1; }
 fi
@@ -144,7 +155,6 @@ esac
 
 echo "  mac-release: identity=$IDENTITY publish=$PUBLISH version=$MARKETING build=$BUILD team=<resolved>"
 if [ -n "${RESUME_BUILD:-}" ]; then
-  [ -d "$ARCHIVE" ] || { echo "  RESUME_BUILD=$BUILD: no archive at $ARCHIVE" >&2; exit 1; }
   rm -rf "$UPLOAD"
   mkdir -p "$UPLOAD"
 else
