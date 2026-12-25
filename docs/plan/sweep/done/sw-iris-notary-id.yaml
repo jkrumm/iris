@@ -1,7 +1,9 @@
 title: "A stopped notary wait can be resumed, and the slot script keeps no second log"
 kind: chore
 prio: 5
-after: [sw-iris-tool-edges, sw-iris-check-scope, sw-iris-ci-token-bumps]
+after: [ sw-iris-tool-edges, sw-iris-check-scope, sw-iris-ci-token-bumps ]
+issue: 11354
+outcome: done
 facts:
   why: |-
     A Mac release that is stopped while it waits for the notary never prints the id that RESUME_NOTARY_ID needs, so the submission is lost. scripts/apple-slot writes a log of waits that nothing reads; the factory records the same waits, and one of its tests sleeps 2 s for it.
