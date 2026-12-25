@@ -315,6 +315,21 @@ struct MacAgentsTests {
     #expect(await eventually { await poster.delivered.isEmpty })
   }
 
+  @Test("a banner answer from a Mac that never registered registers it and is sent once more")
+  func rootRegistersBeforeAnswering() async throws {
+    let root = fakeRoot()
+    await root.loadAgents()
+    await root.fakeAPI?.seed(AskSamples.twoOptions)
+    await root.loadAgents()
+    await root.fakeAPI?.enqueueFailure(.unexpectedStatus(403), for: .answerAsk)
+    root.answerFromNotification(
+      askID: "ask-two", connection: root.notifier.connectionID, response: .answer(AskChoice(option: "deploy")))
+    #expect(await eventually { !root.hasOpenAsk })
+    let registers = await root.fakeAPI?.calls.filter { if case .registerDevice = $0 { true } else { false } }.count
+    #expect(registers == 1)
+    #expect(try await root.fakeAPI?.ask(id: "ask-two").answer?.option == "deploy")
+  }
+
   @Test("a click on the banner opens the Agents view on that ask")
   func rootOpensFromBanner() {
     let root = fakeRoot()

@@ -75,7 +75,8 @@ final class MacPresenceReporter {
   /// - Parameter client: the current connection's client; nil without a saved connection.
   init(
     system: any PresenceSystem = SystemPresence(), client: @escaping () -> (any APIClient)?,
-    deviceName: String = "Mac", isEnabled: @escaping () -> Bool = { MacPresenceReporter.isEnabled() },
+    deviceName: String = MacRegisteringClient.deviceName,
+    isEnabled: @escaping () -> Bool = { MacPresenceReporter.isEnabled() },
     now: @escaping () -> Date = Date.init, report: @escaping (String, Bool, String?) -> Void = { _, _, _ in }
   ) {
     self.system = system
@@ -156,14 +157,21 @@ final class MacPresenceReporter {
   /// Registers this Mac as a device once per connection. A failure is not reported here: the next look tries again, and a failed
   /// report says what failed.
   private func registerIfNeeded() async {
-    guard !registered, let client = client() else { return }
-    let sent = connection
+    guard let client = client() else { return }
     do {
-      _ = try await client.registerDevice(RegisterDeviceRequest(name: deviceName, platform: .macos))
-      if sent == connection { registered = true }
+      try await register(client)
     } catch {
       return
     }
+  }
+
+  /// The one registration of this Mac per connection (`registered` says it is done).
+  /// Throws what the server or the transport said.
+  private func register(_ client: any APIClient) async throws {
+    guard !registered else { return }
+    let sent = connection
+    _ = try await client.registerDevice(RegisterDeviceRequest(name: deviceName, platform: .macos))
+    if sent == connection { registered = true }
   }
 
   /// Takes the report back now (lock, sleep, quit).
@@ -201,10 +209,7 @@ final class MacPresenceReporter {
     guard let client = client() else { return "no_client" }
     let sent = connection
     do {
-      if !registered {
-        _ = try await client.registerDevice(RegisterDeviceRequest(name: deviceName, platform: .macos))
-        if sent == connection { registered = true }
-      }
+      try await register(client)
       try await client.setPresence(PresenceRequest(activeUntil: activeUntil))
       return nil
     } catch {
