@@ -71,6 +71,8 @@ struct MacAgentsView: View {
       focus(id)
     }
     .task { keysFocused = true }
+    // Pin events load nothing while this view is away. A task of its own: leaving must not cancel a load into "offline".
+    .onAppear { Task { await root.loadAgents() } }
     .onDisappear { model.leave() }
     .accessibilityIdentifier("mac.agents")
   }

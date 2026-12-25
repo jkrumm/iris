@@ -1,0 +1,3 @@
+kind: Changed
+body: The Mac app reads pinned cards only while the Agents view is open, and sends far fewer requests while idle.
+time: 2026-12-25T13:58:11.043729+01:00

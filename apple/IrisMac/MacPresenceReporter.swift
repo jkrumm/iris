@@ -58,11 +58,15 @@ final class MacPresenceReporter {
   private let deviceName: String
   private let isEnabled: () -> Bool
   private let now: () -> Date
-  private let report: (_ action: String, _ ok: Bool) -> Void
+  private let report: (_ action: String, _ ok: Bool, _ error: String?) -> Void
 
   /// The server holds an active report of ours.
   private(set) var reported = false
   private var registered = false
+  /// The standing report is already in the log: the next successes say nothing new.
+  private var reportLogged = false
+  /// Bumped by a connection change: an answer of the earlier server sets nothing.
+  private var connection = 0
   private var lastAttempt: Date?
   private var tail: Task<Void, Never>?
   private var loop: Task<Void, Never>?
@@ -72,7 +76,7 @@ final class MacPresenceReporter {
   init(
     system: any PresenceSystem = SystemPresence(), client: @escaping () -> (any APIClient)?,
     deviceName: String = "Mac", isEnabled: @escaping () -> Bool = { MacPresenceReporter.isEnabled() },
-    now: @escaping () -> Date = Date.init, report: @escaping (String, Bool) -> Void = { _, _ in }
+    now: @escaping () -> Date = Date.init, report: @escaping (String, Bool, String?) -> Void = { _, _, _ in }
   ) {
     self.system = system
     self.client = client
@@ -114,8 +118,10 @@ final class MacPresenceReporter {
 
   /// The saved connection changed: the new server knows nothing of this Mac yet, and holds no report of ours.
   func connectionChanged() {
+    connection += 1
     registered = false
     reported = false
+    reportLogged = false
     lastAttempt = nil
   }
 
@@ -134,9 +140,13 @@ final class MacPresenceReporter {
       let at = now()
       if let last = lastAttempt, at.timeIntervalSince(last) < Self.reportEvery { return }
       lastAttempt = at
-      let ok = await send(activeUntil: at.addingTimeInterval(Self.activeFor))
-      if ok { reported = true }
-      report("report", ok)
+      let sent = connection
+      let error = await send(activeUntil: at.addingTimeInterval(Self.activeFor))
+      guard sent == connection else { return }
+      if error == nil { reported = true }
+      // The first success after a start, a clear or a failure, and every failure.
+      if error != nil || !reportLogged { report("report", error == nil, error) }
+      reportLogged = error == nil
     }
   }
 
@@ -159,25 +169,43 @@ final class MacPresenceReporter {
       lastAttempt = nil
       return
     }
-    let ok = await send(activeUntil: nil)
-    report("clear", ok)
-    if ok {
+    let sent = connection
+    let error = await send(activeUntil: nil)
+    guard sent == connection else { return }
+    report("clear", error == nil, error)
+    reportLogged = false
+    if error == nil {
       reported = false
       lastAttempt = nil
     }
   }
 
-  private func send(activeUntil: Date?) async -> Bool {
-    guard let client = client() else { return false }
+  /// `nil` when the server took it, else what failed (see `errorName`). A failure registers again next time.
+  private func send(activeUntil: Date?) async -> String? {
+    guard let client = client() else { return "no_client" }
+    let sent = connection
     do {
       if !registered {
         _ = try await client.registerDevice(RegisterDeviceRequest(name: deviceName, platform: .macos))
-        registered = true
+        if sent == connection { registered = true }
       }
       try await client.setPresence(PresenceRequest(activeUntil: activeUntil))
-      return true
+      return nil
     } catch {
-      return false
+      if sent == connection { registered = false }
+      return Self.errorName(error)
+    }
+  }
+
+  /// The error's case or type, with the `URLError` code or HTTP status; never its text, which may name the server.
+  nonisolated static func errorName(_ error: any Error) -> String {
+    switch error {
+    case APIError.transport(let code): "transport \(code.rawValue)"
+    case APIError.server(let status, _): "server \(status)"
+    case APIError.unexpectedStatus(let status): "status \(status)"
+    case let error as APIError: Mirror(reflecting: error).children.first?.label ?? String(describing: error)
+    case let error as URLError: "url \(error.code.rawValue)"
+    default: String(describing: type(of: error))
     }
   }
 

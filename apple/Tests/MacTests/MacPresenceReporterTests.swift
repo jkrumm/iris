@@ -46,6 +46,60 @@ struct MacPresenceReporterTests {
     return (reporter, system, api, clock)
   }
 
+  /// What the reporter logged: `report ok`, `clear ok`, `report transport -1001`.
+  private final class Records {
+    var all: [String] = []
+  }
+
+  @Test("logs the first success after a start, a clear or a failure, and every failure and clear")
+  func logsChanges() async {
+    let system = ScriptedPresenceSystem()
+    let api = FakeAPIClient()
+    let clock = TestClock(start)
+    let records = Records()
+    let reporter = MacPresenceReporter(
+      system: system, client: { api }, isEnabled: { true }, now: { clock.at },
+      report: { action, ok, error in records.all.append("\(action) \(ok ? "ok" : error ?? "")") })
+    func next() async {
+      clock.at += MacPresenceReporter.reportEvery
+      await reporter.tick()
+    }
+    await next()
+    await next()
+    await api.enqueueFailure(.transport(.timedOut), for: .setPresence)
+    await next()
+    await api.enqueueFailure(.transport(.timedOut), for: .setPresence)
+    await next()
+    await next()
+    await next()
+    await reporter.clear()
+    await next()
+    #expect(
+      records.all == [
+        "report ok", "report transport -1001", "report transport -1001", "report ok", "clear ok", "report ok",
+      ])
+  }
+
+  @Test("a failed send registers again")
+  func failureRegistersAgain() async {
+    let (reporter, _, api, clock) = make()
+    await reporter.tick()
+    await api.enqueueFailure(.unauthorized, for: .setPresence)
+    clock.at = start.addingTimeInterval(MacPresenceReporter.reportEvery)
+    await reporter.tick()
+    clock.at = start.addingTimeInterval(2 * MacPresenceReporter.reportEvery)
+    await reporter.tick()
+    let registers = await api.calls.filter { if case .registerDevice = $0 { true } else { false } }
+    #expect(registers.count == 2)
+  }
+
+  @Test("a failure names the error's case or code, never its text")
+  func errorNames() {
+    #expect(MacPresenceReporter.errorName(APIError.decoding("https://example.com")) == "decoding")
+    #expect(MacPresenceReporter.errorName(APIError.unauthorized) == "unauthorized")
+    #expect(MacPresenceReporter.errorName(URLError(.timedOut)) == "url -1001")
+  }
+
   /// The presence calls in order: the time of a report, nil for a clear.
   private func presences(_ api: FakeAPIClient) async -> [Date?] {
     var seen: [Date?] = []

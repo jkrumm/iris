@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import IrisCore
+import SwiftUI
 import Testing
 import UserNotifications
 
@@ -20,6 +22,52 @@ struct MacAgentsTests {
     MacCompositionRoot(
       arguments: [MacCompositionRoot.fakeDataArgument], credentials: InMemoryCredentialStore(),
       poster: RecordingNotificationPoster(), askPoster: poster)
+  }
+
+  // MARK: Loading
+
+  private func listRequests(_ root: MacCompositionRoot) async -> Int {
+    await root.fakeAPI?.calls.filter {
+      switch $0 {
+      case .asks, .pins: true
+      default: false
+      }
+    }.count ?? 0
+  }
+
+  private var pinEvent: ServerEvent { .pinUpdated(PinEvent(key: "usage")) }
+
+  @Test("a pin event sends no request without the Agents view; with it, or after a failed load, it does")
+  func pinEvents() async {
+    let root = fakeRoot()
+    await root.followAgents(pinEvent)?.value
+    root.scope = .agents
+    await root.followAgents(pinEvent)?.value
+    root.scope = .chats
+    root.windowDidAppear()
+    await root.followAgents(pinEvent)?.value
+    #expect(await listRequests(root) == 0)
+
+    root.scope = .agents
+    await root.followAgents(pinEvent)?.value
+    #expect(await listRequests(root) == 2)
+
+    root.windowDidDisappear()
+    await root.fakeAPI?.enqueueFailure(.transport(.notConnectedToInternet), for: .listAsks)
+    await root.loadAgents()
+    let failed = await listRequests(root)
+    await root.followAgents(pinEvent)?.value
+    #expect(await listRequests(root) == failed + 2)
+  }
+
+  @Test("the Agents view loads when it appears", .timeLimit(.minutes(1)))
+  func viewLoadsOnAppear() async throws {
+    let root = fakeRoot()
+    let window = NSWindow(contentViewController: NSHostingController(rootView: MacAgentsView(root: root)))
+    window.isReleasedWhenClosed = false
+    window.orderFrontRegardless()
+    defer { window.close() }
+    while await listRequests(root) < 2 { try await Task.sleep(for: .milliseconds(20)) }
   }
 
   // MARK: Keys

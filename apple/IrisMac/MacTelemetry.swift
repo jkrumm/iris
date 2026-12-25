@@ -76,9 +76,11 @@ struct MacEvents {
   }
 
   /// `mac.presence`: this Mac told the server it is in use (`report`) or took that back (`clear`), and whether the server took it. No time,
-  /// no activity.
-  func presence(_ action: String, ok: Bool) {
-    log.event("mac.presence", severity: ok ? .info : .warn, ["action": .string(action), "ok": .bool(ok)])
+  /// no activity. A failure carries the error's type or code.
+  func presence(_ action: String, ok: Bool, error: String? = nil) {
+    var attributes: [String: AttributeValue] = ["action": .string(action), "ok": .bool(ok)]
+    if let error { attributes["error"] = .string(error) }
+    log.event("mac.presence", severity: ok ? .info : .warn, attributes)
   }
 
   /// `mac.window`: a window or scene of the desktop app opened or closed (`main`, `settings`, `onboarding`) and what asked for it

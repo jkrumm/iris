@@ -537,7 +537,7 @@ final class MacCompositionRoot {
     let events = events
     let reporter = MacPresenceReporter(
       client: { [weak self] in self?.isConfigured == true ? self?.baseAPI : nil },
-      report: { action, ok in events.presence(action, ok: ok) })
+      report: { action, ok, error in events.presence(action, ok: ok, error: error) })
     presence = reporter
     reporter.start()
   }
@@ -666,18 +666,20 @@ final class MacCompositionRoot {
     await reconcileAskBanners(of: current)
   }
 
-  /// `ready`, `ask.updated` and `pin.updated` reload the lists; the load is a task of its own, so it never holds the window's
-  /// list back.
-  private func followAgents(_ event: ServerEvent) {
+  /// `ready` and `ask.updated` reload the lists. `pin.updated` does only while the Agents view is on screen, which alone shows
+  /// pins, or after a failed load; the view loads when it appears. The load is a task of its own, so it never holds the window's
+  /// list back. Returns it, `nil` for an event that loads nothing.
+  @discardableResult
+  func followAgents(_ event: ServerEvent) -> Task<Void, Never>? {
     switch event {
-    case .ready, .askUpdated, .pinUpdated:
-      let current = agents
-      Task {
-        await current.handle(event)
-        await reconcileAskBanners(of: current)
-      }
-    default:
-      break
+    case .ready, .askUpdated: break
+    case .pinUpdated where (isWindowOpen && scope == .agents) || agents.isOffline: break
+    default: return nil
+    }
+    let current = agents
+    return Task {
+      await current.handle(event)
+      await reconcileAskBanners(of: current)
     }
   }
 
