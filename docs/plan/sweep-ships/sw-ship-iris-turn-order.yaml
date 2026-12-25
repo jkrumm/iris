@@ -1,0 +1,26 @@
+title: "A late voice reply leaves a newer question open, and a Basic credential leaves the label whole"
+kind: bug
+prio: 35
+paths:
+  - server/src/memo/reply-asks.ts
+  - server/src/memo/reply-asks.test.ts
+  - server/src/memo/step-label.ts
+  - apple/Packages/IrisUI/Tests/IrisUITests/ChunkHeightTests.swift
+facts:
+  why: |-
+    1. Since 7f11cce14 (row sw-iris-ask-server) a spoken turn withdraws the thread's questions when it is complete, not when it begins. A typed turn made during the take may have asked something since: that question is withdrawn too, and the take's own is skipped as not the newest, so none is left. The same change dropped the check that an answer to a withdrawn question makes no turn.
+    2. 987dd2e80 (row sw-ship-iris-guard-says) runs the authorization rule first. It eats two words, and when the second is "Basic" itself the credential behind it stays readable in a step label.
+    3. 3f76a16b1 (row sw-iris-ci-apple-build) moved the benchmark out of CI. It was the only check of a reply's height after an update while it streams.
+  what: |-
+    server/src/memo/reply-asks.ts:170-192 (onTurn, sync), service.ts:532; reply-asks.test.ts:313; server/src/memo/step-label.ts:59 and 82-88; ChunkHeightTests.swift:87-98.
+  change: |-
+    1. onTurn leaves a question open when its memo stands after the completing one in listThreadMemos. After the 409 in the test of a withdrawn question, expect that no memo was made for the answer.
+    2. The authorization rule takes a scheme's value along when basic or bearer stands within the next words. A pattern that was tried stands in ~/.local/state/plan/sweep/out/ships/read/sw-ship-iris-guard-says.judge.json.
+    3. streamedEndsAsWhole keeps the heights it now drops: each is above 0 and the last is larger than the first.
+  acceptance: |-
+    - Red before: a take begins, a typed turn's reply asks, the take completes: the question is still open. The forms "authorization === ..." and "Authorization: use Basic ..." and the same with Bearer are wholly redacted; "Authorization: Basic dXNlcjpwYXNz then restart" still keeps "then restart".
+    - The height check turns red when the view is given an empty text for a moment. make check passes.
+  decided: |-
+    The sweep's: the smallest change that closes the fault. A second reader confirmed it by walking the code. Re-check each line before acting; drop a point that no longer holds and say so.
+  not: |-
+    The benchmark in CI. Banners for memos of an old device name.
