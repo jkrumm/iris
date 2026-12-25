@@ -733,8 +733,8 @@ struct ThreadModelTests {
     await thread.load()
 
     thread.beginVoice()
-    // The microphone's start runs before the release, as in the app.
-    await Task.yield()
+    // The release comes after the microphone has started, as in the app: the take's clock starts there.
+    #expect(await waitForCondition { thread.replyBar.recordingStartedAt != nil })
     #expect(thread.replyBar.voiceStartedAt == MemoFactory.now)
     clock.now = MemoFactory.now.addingTimeInterval(3)
     await thread.endVoice(cancelled: false)
