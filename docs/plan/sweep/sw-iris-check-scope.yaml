@@ -8,7 +8,7 @@ facts:
   what: |-
     Makefile, scripts/xcb-retry, scripts/xcb-retry.test.ts, scripts/apple-slot.test.ts, AGENTS.md, docs/validate.md.
   change: |-
-    - In check-fast only, list the changed files against the merge base, with uncommitted and untracked ones (diff with --no-renames). When the list is not empty and all lie under apple/ or .changes/ or are AGENTS.md, run `bun install --frozen-lockfile` at the root (check-fragment runs node_modules/changie, which only check-server installs today), check-strings, guard, check-fragment, scripts/uitest-select.test.ts (through the slot and junit macros) and check-fast-apple.
+    - In check-fast only, list the changed files against the merge base, with uncommitted and untracked ones (diff with --no-renames). When the list is not empty and all lie under apple/ or .changes/ or are AGENTS.md, run `bun install --frozen-lockfile` at the root (check-fragment runs node_modules/changie, which only check-server installs today), check-strings, guard, check-fragment, scripts/uitest-select.test.ts (through the slot and junit macros), check-theme (the drift gate that sw-iris-ci-token-bumps moved out of check-fast-apple) and check-fast-apple.
     - IrisUI Resources/Artifact, ArtifactTheme.swift and BasaltTokens.generated.swift also need check-web.
     - XCB_KILL_GRACE (default 5) and an override for the mirror flush, small in the two test files.
     - Scope the scripts tests to the directory.
