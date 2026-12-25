@@ -60,6 +60,19 @@ export function createSqliteDeviceStore(params: { db: Database; clock: Clock }):
       at,
       at,
     );
+    // A token is one app install: registered under another device name, the old row lets go of it, or every push arrives twice.
+    // Only a token this request sends moves; one merely kept from before says nothing about who holds it now.
+    if (input.apnsToken) {
+      db.query("UPDATE devices SET apns_token = NULL WHERE device <> ? AND apns_token = ?").run(
+        device,
+        input.apnsToken,
+      );
+    }
+    if (input.pushToStartToken) {
+      db.query(
+        "UPDATE devices SET push_to_start_token = NULL WHERE device <> ? AND push_to_start_token = ?",
+      ).run(device, input.pushToStartToken);
+    }
     return toDevice(deviceById(device) as DeviceRow);
   });
 

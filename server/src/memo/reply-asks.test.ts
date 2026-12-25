@@ -274,27 +274,66 @@ describe("a question in a reply", () => {
     expect(((await t.memo(id))["replyAsk"] as { index: number }).index).toBe(0);
   });
 
-  it("is withdrawn by a spoken follow-up in the conversation", async () => {
+  const speak = async (t: ReturnType<typeof setup>) => {
+    const id = crypto.randomUUID();
+    const res = await call(t.app, {
+      method: "POST",
+      path: "/v1/memos",
+      json: { id, mode: "auto", startedAt: "2026-01-01T00:01:00.000Z", threadId: "session-1" },
+    });
+    expect(res.status).toBe(201);
+    return id;
+  };
+  const complete = async (t: ReturnType<typeof setup>, id: string) => {
+    const segment = await t.app.handle(
+      new Request(`http://localhost/v1/memos/${id}/segments/0`, {
+        method: "PUT",
+        headers: { ...MAC, "content-type": "application/octet-stream" },
+        body: new Uint8Array([1, 2, 3]),
+      }),
+    );
+    expect(segment.status).toBeLessThan(300);
+    const res = await call(t.app, {
+      method: "POST",
+      path: `/v1/memos/${id}/complete`,
+      json: { segmentCount: 1 },
+    });
+    expect(res.status).toBeLessThan(300);
+  };
+
+  it("is withdrawn by a spoken follow-up once it is complete, not when its take starts", async () => {
     const t = setup();
     const id = await t.turn({ text: "Ist der Release fertig?" });
     const ref = (await t.memo(id))["replyAsk"] as { askId: string };
 
-    const spoken = await call(t.app, {
-      method: "POST",
-      path: "/v1/memos",
-      json: {
-        id: crypto.randomUUID(),
-        mode: "auto",
-        startedAt: "2026-01-01T00:01:00.000Z",
-        threadId: "session-1",
-      },
-    });
-    expect(spoken.status).toBe(201);
+    const spoken = await speak(t);
+    expect(await (await t.ask(ref.askId)).json()).toMatchObject({ state: "open" });
+    await complete(t, spoken);
     expect(await (await t.ask(ref.askId)).json()).toMatchObject({ state: "withdrawn" });
     // A withdrawn ask takes no answer and makes no turn.
-    const late = await t.answer(ref.askId, { option: "yes" });
-    expect(late.status).toBe(409);
-    expect(t.calls).toHaveLength(1);
+    expect((await t.answer(ref.askId, { option: "yes" })).status).toBe(409);
+  });
+
+  it("stays open when the voice reply is thrown away", async () => {
+    const t = setup();
+    const id = await t.turn({ text: "Ist der Release fertig?" });
+    const ref = (await t.memo(id))["replyAsk"] as { askId: string };
+
+    const spoken = await speak(t);
+    const deleted = await call(t.app, { method: "DELETE", path: `/v1/memos/${spoken}` });
+    expect(deleted.status).toBe(200);
+    expect(await (await t.ask(ref.askId)).json()).toMatchObject({ state: "open" });
+  });
+
+  it("is made by a reply that commits while a voice reply is still being recorded", async () => {
+    const t = setup([REPLY, REPLY]);
+    t.state.broken = true;
+    const id = await t.turn({ text: "Ist der Release fertig?" });
+    t.state.broken = false;
+    await speak(t);
+    await call(t.app, { method: "POST", path: `/v1/memos/${id}/retry`, json: { from: "act" } });
+    await call(t.app, { path: `/v1/memos/${id}/result?wait=5` });
+    expect(await t.openAsks()).toHaveLength(1);
   });
 
   it("is withdrawn by a typed turn that does not answer it, not by the one that does", async () => {

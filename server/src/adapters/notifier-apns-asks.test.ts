@@ -39,7 +39,7 @@ function setup() {
     clock: fixedClock("2026-01-01T12:00:00.000Z"),
     logger: () => {},
   });
-  return { notifier, transport };
+  return { notifier, transport, devices };
 }
 
 describe("ask pushes to APNs", () => {
@@ -53,6 +53,19 @@ describe("ask pushes to APNs", () => {
       ["aa11", "alert", "ask-42"],
       ["cc33", "alert", "ask-42"],
     ]);
+  });
+
+  it("alerts a phone registered under a second name once", async () => {
+    const { notifier, transport, devices } = setup();
+    devices.registerDevice({
+      device: "iphone-2",
+      name: "iPhone",
+      platform: "ios",
+      apnsToken: "aa11",
+    });
+    const ask = sampleAsk({ id: "ask-42" });
+    expect(await notifier.askAlert({ ask, badge: 1, reminder: false })).toEqual({ delivered: 2 });
+    expect(transport.calls.map((c) => c.deviceToken).sort()).toEqual(["aa11", "cc33"]);
   });
 
   it("sends the reminder as the same alert", async () => {

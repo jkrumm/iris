@@ -108,6 +108,38 @@ describe("registerDevice", () => {
     expect(next).toMatchObject({ apnsToken: "cc33", pushToStartToken: null });
   });
 
+  it("takes a token it is sent out of every other row", () => {
+    const { devices } = setup();
+    devices.registerDevice({ ...phone, apnsToken: "aa11", pushToStartToken: "bb22" });
+    devices.registerDevice({
+      device: "macbook",
+      name: "MacBook",
+      platform: "macos",
+      apnsToken: "dd44",
+    });
+    devices.registerDevice({
+      ...phone,
+      device: "iphone-2",
+      apnsToken: "aa11",
+      pushToStartToken: "bb22",
+    });
+    expect(devices.listDevices().map((d) => [d.device, d.apnsToken, d.pushToStartToken])).toEqual([
+      ["iphone", null, null],
+      ["macbook", "dd44", null],
+      ["iphone-2", "aa11", "bb22"],
+    ]);
+  });
+
+  it("does not move a token on a registration that sends none", () => {
+    const { db, devices } = setup();
+    devices.registerDevice({ ...phone, apnsToken: "aa11" });
+    devices.registerDevice({ ...phone, device: "iphone-2" });
+    // A double row from before this rule.
+    db.query("UPDATE devices SET apns_token = 'aa11' WHERE device = 'iphone-2'").run();
+    devices.registerDevice(phone);
+    expect(devices.listDevices().map((d) => d.apnsToken)).toEqual(["aa11", "aa11"]);
+  });
+
   it("keeps devices apart and lists them oldest first", () => {
     const { devices } = setup();
     devices.registerDevice(phone);

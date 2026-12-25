@@ -392,7 +392,6 @@ export function createMemoService(deps: {
       }
       const memo = fileNew(result.memo, topicId);
       events.publish(memoEvent({ memo, step: null, clock }));
-      if (threadId !== undefined) replyAsks?.onTurn({ threadId, memoId: id });
       return { memo, created: true };
     },
 
@@ -529,6 +528,9 @@ export function createMemoService(deps: {
         throw new MemoError("bad_state", `memo ${id} is no longer receiving`);
       }
       const received = mustGet(id);
+      // A spoken follow-up is a turn once it is whole: a take thrown away leaves the open question standing.
+      if (received.threadId !== null)
+        replyAsks?.onTurn({ threadId: received.threadId, memoId: id });
       events.publish(memoEvent({ memo: received, step: "ingest", clock }));
       void drive(id);
       return received;

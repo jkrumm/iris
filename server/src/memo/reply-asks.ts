@@ -132,7 +132,8 @@ export interface ReplyAsks {
   /** The memo's reply is gone (a retry from `act`): its ask goes with it. Never throws. */
   drop(memoId: string): void;
   /**
-   * A new turn of the conversation exists: every open reply ask of it is withdrawn, the one the turn answers excepted. Never throws.
+   * A new turn of the conversation exists (a typed one when created, a spoken one when its take is complete): every open reply
+   * ask of it is withdrawn, the one the turn answers excepted. Never throws.
    */
   onTurn(params: { threadId: string; memoId: string }): void;
   /** The memo is deleted: its open ask is withdrawn. Never throws. */
@@ -165,8 +166,11 @@ export function createReplyAsks(deps: {
           return;
         }
         // A reply that is not the conversation's last turn was answered or overtaken already: there is nothing to ask into.
-        // A post that landed since is no turn of the owner's.
-        if (store.listThreadMemos(threadId).findLast((turn) => turn.from === null)?.id !== memoId) {
+        // A post that landed since is no turn of the owner's, and neither is a take still being recorded or thrown away.
+        const newest = store
+          .listThreadMemos(threadId)
+          .findLast((turn) => turn.from === null && turn.state !== "receiving");
+        if (newest?.id !== memoId) {
           log("reply.ask_skipped", { memo_id: memoId, reason: "not_newest" });
           return;
         }
