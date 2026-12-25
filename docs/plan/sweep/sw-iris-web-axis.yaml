@@ -15,12 +15,12 @@ facts:
   what: |-
     web/src/show/timeAxis.ts, web/src/show/Chart.tsx, web/src/doc/HtmlDoc.tsx, web/src/DocArtifact.tsx, web/src/payload.ts, web/src/render.tsx, web/src/App.tsx, web/tests, the committed bundle in apple/Packages/IrisUI/Sources/IrisUI/Resources/Artifact.
   change: |-
-    - Hour steps restart at each midnight of the zone.
+    - Hour ticks fall on the zone's clock hours divisible by the step, also on the change day after the change (restarting the millisecond steps at each midnight is not enough). The skipped spring hour gets no tick, the repeated autumn hour one.
     - A step needs two ticks, else both ends get a label.
-    - Delete the frame for HTML documents in the page: both apps load such a document themselves.
+    - Delete the frame for HTML documents in the page: both apps load such a document themselves. The web/AGENTS.md sentence saying HtmlDoc.tsx stays and the HTML docs part of docs/web-renderer.md change in the same commit.
     - Parse the payload once.
   acceptance: |-
-    - A Europe/Berlin test over the October night and one for a span of three minutes; day steps give the same output as today.
+    - A Europe/Berlin test with 3 or 6 hour ticks asserts grid hours on 2026-10-25 itself after the change (today 05:00, 11:00); a span of three minutes with no 5 minute mark gets both ends labelled; day steps give the same output as today.
     - Bytes of artifact.js before and after; `make web-build` committed.
     - `make check-fast` passes, CI's web job is green; only the two baselines of the deleted frame (html-light, html-dark) go.
   decided: |-
