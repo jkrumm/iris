@@ -1,5 +1,5 @@
 // GENERATED FILE. DO NOT EDIT.
-// Source: basalt-ui 3.59.0 (the `--basalt-*` tokens, read via `basalt-ui/tokens`).
+// Source: basalt-ui (the `--basalt-*` tokens, read via `basalt-ui/tokens`).
 // Regenerate: cd apple/tools && bun install --frozen-lockfile && bun gen-theme.ts
 // CI gate:    cd apple/tools && bun gen-theme.ts --check
 
@@ -18,8 +18,6 @@ struct ColorPair: Equatable, Sendable {
 }
 
 enum BasaltTokens {
-  static let basaltVersion = "3.59.0"
-
   enum Colors {
     static let surfaceBg = ColorPair(
       light: RGBA(red: 0.937255, green: 0.937255, blue: 0.952941, alpha: 1.0),

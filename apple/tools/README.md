@@ -16,5 +16,5 @@ cd apple/tools && bun install --frozen-lockfile && bun gen-theme.ts --check  # C
 - **Source of values:** the script reads `buildPaletteCss()` (public API) with a `data-theme` scheme selector and
   parses the light and dark `--basalt-*` blocks, so the Swift tokens match what the web renders. Hex and `rgb()` values
   are converted to sRGB components; any other color format fails the run instead of being guessed.
-- **Bumping basalt-ui:** change the version in `package.json`, `bun install`, `bun gen-theme.ts`, commit the lockfile
-  and the regenerated Swift file together.
+- **Bumping basalt-ui:** change the version in `package.json`, `bun install`, `bun gen-theme.ts`, commit the lockfile.
+  The Swift file changes only when a token value does: its header and enum carry no version, so a bump that moves no token leaves it alone.

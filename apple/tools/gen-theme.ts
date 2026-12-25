@@ -108,7 +108,7 @@ const constLines = (names: string[], prefix: string, map: Map<string, string>) =
   names.map((n) => `    static let ${lowerFirst(camel(n))}: Double = ${num(px(map, `${prefix}${n}`))}`);
 
 const swift = `// GENERATED FILE. DO NOT EDIT.
-// Source: basalt-ui ${version} (the \`--basalt-*\` tokens, read via \`basalt-ui/tokens\`).
+// Source: basalt-ui (the \`--basalt-*\` tokens, read via \`basalt-ui/tokens\`).
 // Regenerate: cd apple/tools && bun install --frozen-lockfile && bun gen-theme.ts
 // CI gate:    cd apple/tools && bun gen-theme.ts --check
 
@@ -127,8 +127,6 @@ struct ColorPair: Equatable, Sendable {
 }
 
 enum BasaltTokens {
-  static let basaltVersion = "${version}"
-
   enum Colors {
 ${colorLines.join("\n")}
   }
