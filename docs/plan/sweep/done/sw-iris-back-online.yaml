@@ -2,7 +2,9 @@ title: "When the server is back, an open conversation shows the reply and waitin
 kind: bug
 prio: 20
 lane: apple
-after: [sw-iris-server-switch, sw-iris-mac-idle-traffic]
+after: [ sw-iris-server-switch, sw-iris-mac-idle-traffic ]
+issue: 11375
+outcome: done
 facts:
   why: |-
     - An iPhone conversation that was open while the stream was down stays "pending" although the reply is there: ready resets the live text and seedLive reads only the partial reply of the memo it fetched, not its state (apple/Iris/ThreadModel.swift:302-351). The Mac puts its reconnect count into the reload token (MacMemoDetailPane.swift:77).
