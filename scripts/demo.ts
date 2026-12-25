@@ -8,13 +8,13 @@
  *   make demo                      # every scenario (about 65 s warm: a pin has to wait out its 60 s stale floor)
  *   bun scripts/demo.ts --only ask-roundtrip,ask-lapse [--no-render] [--out <dir>] [--apps <dir>]
  */
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { readAppShots } from "./demo/apps";
 import { demoPage, type ScenarioResult, type Shown } from "./demo/page";
 import { openRenderer, type Renderer } from "./demo/render";
+import { bootFakeServer } from "./fake-server";
 import {
   client,
   scenarios,
@@ -26,7 +26,6 @@ import {
 } from "./demo/scenarios";
 
 const ROOT = dirname(import.meta.dir);
-const HEALTH_DEADLINE_MS = 20_000;
 const TAIL_LINES = 60;
 const DEFAULT_POLL_SECONDS = 20;
 
@@ -61,71 +60,19 @@ export interface DemoServer {
   stop(): Promise<void>;
 }
 
-function freePort(): number {
-  const listener = Bun.serve({ port: 0, fetch: () => new Response() });
-  const port = listener.port;
-  void listener.stop(true);
-  if (port === undefined) throw new Error("no free port");
-  return port;
-}
-
-async function waitHealthy(base: string, server: Bun.Subprocess, deadlineMs: number) {
-  const deadline = Date.now() + deadlineMs;
-  while (Date.now() < deadline) {
-    if (server.exitCode !== null) throw new Error(`server exited ${server.exitCode} during boot`);
-    const res = await fetch(`${base}/health`).catch(() => null);
-    if (res?.ok) return;
-    await Bun.sleep(200);
-  }
-  throw new Error(`server not healthy within ${deadlineMs / 1000}s`);
-}
-
 /**
- * Boots iris-server like scripts/e2e.ts does (free port, IRIS_FAKES=1, a temp data dir) and registers the phone. Shared by `make demo`
- * and `make demo-apple` (scripts/demo-apps.ts), where the apps are the phone.
+ * Boots the fake server (scripts/fake-server.ts) and registers the phone. Shared by `make demo` and `make demo-apple`
+ * (scripts/demo-apps.ts), where the apps are the phone.
  */
 export async function startDemoServer(
   options: { healthDeadlineMs?: number } = {},
 ): Promise<DemoServer> {
-  const dataDir = await mkdtemp(join(tmpdir(), "iris-demo-"));
-  const port = freePort();
-  const base = `http://127.0.0.1:${port}`;
   const tokens = Object.fromEntries(
     ["builder", "reports", "phone"].map((name) => [name, `${name}-${crypto.randomUUID()}`]),
   ) as DemoServer["tokens"];
-  const output: string[] = [];
-  const capture = async (stream: ReadableStream<Uint8Array>) => {
-    for await (const chunk of stream) output.push(new TextDecoder().decode(chunk));
-  };
-
-  const server = Bun.spawn(["bun", "server/src/index.ts"], {
-    cwd: ROOT,
-    stdout: "pipe",
-    stderr: "pipe",
-    env: {
-      ...process.env,
-      IRIS_FAKES: "1",
-      HOST: "127.0.0.1",
-      PORT: String(port),
-      IRIS_DATA: dataDir,
-      IRIS_DEVICE_TOKENS: Object.entries(tokens)
-        .map(([name, token]) => `${token}=${name}`)
-        .join(","),
-      OTEL_EXPORTER_OTLP_ENDPOINT: "",
-    },
-  });
-  void capture(server.stdout as ReadableStream<Uint8Array>);
-  void capture(server.stderr as ReadableStream<Uint8Array>);
-  const stop = async () => {
-    server.kill();
-    // A server stuck in disk wait does not answer the signal: it is given up on, the run goes on.
-    await Promise.race([server.exited, Bun.sleep(15_000)]);
-    await rm(dataDir, { recursive: true, force: true });
-  };
-
+  const server = await bootFakeServer({ tokens, healthDeadlineMs: options.healthDeadlineMs });
   try {
-    await waitHealthy(base, server, options.healthDeadlineMs ?? HEALTH_DEADLINE_MS);
-    const phone = client(base, tokens.phone);
+    const phone = client(server.base, tokens.phone);
     const registered = await phone.post("/devices/register", {
       name: "demo phone",
       platform: "ios",
@@ -133,19 +80,19 @@ export async function startDemoServer(
     if (registered.status !== 200)
       throw new Error(`the phone could not register (${registered.status})`);
     return {
-      base,
+      base: server.base,
       tokens,
       clients: {
-        builder: client(base, tokens.builder),
-        reports: client(base, tokens.reports),
+        builder: client(server.base, tokens.builder),
+        reports: client(server.base, tokens.reports),
         phone,
       },
-      tail: () => output.join("").split("\n").slice(-TAIL_LINES).join("\n"),
-      stop,
+      tail: server.tail,
+      stop: server.stop,
     };
   } catch (err) {
-    process.stderr.write(`${output.join("").split("\n").slice(-TAIL_LINES).join("\n")}\n`);
-    await stop();
+    process.stderr.write(`${server.tail()}\n`);
+    await server.stop();
     throw err;
   }
 }

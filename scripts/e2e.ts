@@ -5,58 +5,43 @@
  *
  *   make e2e
  */
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { FAKE_ARTIFACTS, FAKE_CALL_QUESTION } from "../server/src/ports/fakes.js";
+import { bootFakeServer, type FakeServer } from "./fake-server";
 
 const ROOT = dirname(import.meta.dir);
-const HEALTH_DEADLINE_MS = 20_000;
-const TAIL_LINES = 60;
 
 // What the fake Hermes (compose.ts fakePorts) streams and then delivers.
 const FAKE_REPLY = `Notiert. Zwei Dinge sind erledigt.\n\n${FAKE_ARTIFACTS}`;
 
 const TOKEN = `e2e-${crypto.randomUUID()}`;
-const output: string[] = [];
-let server: Bun.Subprocess | undefined;
-let dataDir: string | undefined;
+
+/** A GET of the v1 API as the e2e device. */
+const api = (base: string, path: string) =>
+  fetch(`${base}/v1${path}`, { headers: { authorization: `Bearer ${TOKEN}` } });
+
+/** The id of the newest memo (`GET /v1/memos?limit=1`), or undefined when there is none. */
+async function latestMemo(base: string): Promise<string | undefined> {
+  const list = (await (await api(base, "/memos?limit=1")).json()) as { items: { id: string }[] };
+  return list.items[0]?.id;
+}
+
+/** Runs scripts/send-memo.ts against `base` as the e2e device; its output goes to `stdio`. */
+function sendMemo(base: string, args: string[], stdio: "inherit" | "ignore") {
+  return Bun.spawn(["bun", "scripts/send-memo.ts", ...args, "--url", base, "--token", TOKEN], {
+    cwd: ROOT,
+    stdout: stdio,
+    stderr: stdio,
+  });
+}
+
+let server: FakeServer | undefined;
 
 const out = (line: string) => process.stdout.write(`${line}\n`);
 const err = (line: string) => process.stderr.write(`${line}\n`);
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`assertion failed: ${message}`);
-}
-
-function freePort(): number {
-  const listener = Bun.serve({ port: 0, fetch: () => new Response() });
-  const port = listener.port;
-  void listener.stop(true);
-  if (port === undefined) throw new Error("no free port");
-  return port;
-}
-
-async function capture(stream: ReadableStream<Uint8Array>) {
-  for await (const chunk of stream) output.push(new TextDecoder().decode(chunk));
-}
-
-async function waitHealthy(base: string) {
-  const deadline = Date.now() + HEALTH_DEADLINE_MS;
-  while (Date.now() < deadline) {
-    if (server?.exitCode !== null) throw new Error(`server exited ${server?.exitCode} during boot`);
-    const res = await fetch(`${base}/health`).catch(() => null);
-    if (res?.ok) {
-      const body = (await res.json()) as { status: string; degraded: string[] };
-      assert(
-        body.degraded.includes("fakes"),
-        `/health lists "fakes" (got ${body.degraded.join(", ")})`,
-      );
-      return;
-    }
-    await Bun.sleep(200);
-  }
-  throw new Error(`server not healthy within ${HEALTH_DEADLINE_MS / 1000}s`);
 }
 
 interface SseEvent {
@@ -129,8 +114,7 @@ interface ArtifactWire {
 
 /** The fake reply carries eight iris-show specs (every type, the chart in four kinds) and two iris-doc fences: all are listed and served with their content type. */
 async function probeArtifacts(base: string, id: string) {
-  const call = (path: string) =>
-    fetch(`${base}/v1${path}`, { headers: { authorization: `Bearer ${TOKEN}` } });
+  const call = (path: string) => api(base, path);
   const detail = (await (await call(`/memos/${id}`)).json()) as { replyArtifacts?: ArtifactWire[] };
   const artifacts = detail.replyArtifacts ?? [];
   const shows = artifacts.filter((a) => a.kind === "show");
@@ -206,8 +190,7 @@ async function probe(base: string) {
     });
   const json = { "content-type": "application/json" };
 
-  const list = (await (await call("/memos?limit=1")).json()) as { items: { id: string }[] };
-  const id = list.items[0]?.id;
+  const id = await latestMemo(base);
   assert(id, "GET /memos?limit=1 returns the memo send-memo created");
 
   // The fake Hermes reports a kind, a headline and two tool names, like the `iris` skill's block and the stream would; the fake summarizer writes the summary.
@@ -256,27 +239,15 @@ async function probe(base: string) {
 
 /** A typed memo skips transcribe: it reaches notified with no ingest or transcribe rows. */
 async function probeTyped(base: string) {
-  const send = Bun.spawn(
-    [
-      "bun",
-      "scripts/send-memo.ts",
-      "--text",
-      "Erinnere mich morgen an den Zahnarzt.",
-      "--url",
-      base,
-      "--token",
-      TOKEN,
-      "--mode",
-      "hermes",
-    ],
-    { cwd: ROOT, stdout: "ignore", stderr: "ignore" },
+  const send = sendMemo(
+    base,
+    ["--text", "Erinnere mich morgen an den Zahnarzt.", "--mode", "hermes"],
+    "ignore",
   );
   assert((await send.exited) === 0, "send-memo --text reached notified (exit 0)");
 
-  const call = (path: string) =>
-    fetch(`${base}/v1${path}`, { headers: { authorization: `Bearer ${TOKEN}` } });
-  const list = (await (await call("/memos?limit=1")).json()) as { items: { id: string }[] };
-  const id = list.items[0]?.id;
+  const call = (path: string) => api(base, path);
+  const id = await latestMemo(base);
   assert(id, "GET /memos?limit=1 returns the typed memo");
   const detail = (await (await call(`/memos/${id}`)).json()) as {
     state: string;
@@ -331,54 +302,26 @@ async function sendTyped(
   mode: string,
   threadId?: string,
 ): Promise<TypedMemo> {
-  const send = Bun.spawn(
-    [
-      "bun",
-      "scripts/send-memo.ts",
-      "--text",
-      text,
-      "--url",
-      base,
-      "--token",
-      TOKEN,
-      "--mode",
-      mode,
-      ...(threadId ? ["--thread", threadId] : []),
-    ],
-    { cwd: ROOT, stdout: "ignore", stderr: "ignore" },
+  const send = sendMemo(
+    base,
+    ["--text", text, "--mode", mode, ...(threadId ? ["--thread", threadId] : [])],
+    "ignore",
   );
   assert((await send.exited) === 0, `send-memo --text --mode ${mode} reached notified (exit 0)`);
 
-  const call = (path: string) =>
-    fetch(`${base}/v1${path}`, { headers: { authorization: `Bearer ${TOKEN}` } });
-  const list = (await (await call("/memos?limit=1")).json()) as { items: { id: string }[] };
-  const id = list.items[0]?.id;
+  const call = (path: string) => api(base, path);
+  const id = await latestMemo(base);
   assert(id, `GET /memos?limit=1 returns the ${mode} memo`);
   return (await (await call(`/memos/${id}`)).json()) as TypedMemo;
 }
 
 /** Mode transcribe: a recording ends notified after transcribe, summarize and notify, with the transcript, a headline and no route or reply. */
 async function probeTranscribe(base: string) {
-  const send = Bun.spawn(
-    [
-      "bun",
-      "scripts/send-memo.ts",
-      "fixtures/audio/de-90s.m4a",
-      "--url",
-      base,
-      "--token",
-      TOKEN,
-      "--mode",
-      "transcribe",
-    ],
-    { cwd: ROOT, stdout: "inherit", stderr: "inherit" },
-  );
+  const send = sendMemo(base, ["fixtures/audio/de-90s.m4a", "--mode", "transcribe"], "inherit");
   assert((await send.exited) === 0, "send-memo --mode transcribe reached notified (exit 0)");
 
-  const call = (path: string) =>
-    fetch(`${base}/v1${path}`, { headers: { authorization: `Bearer ${TOKEN}` } });
-  const list = (await (await call("/memos?limit=1")).json()) as { items: { id: string }[] };
-  const id = list.items[0]?.id;
+  const call = (path: string) => api(base, path);
+  const id = await latestMemo(base);
   assert(id, "GET /memos?limit=1 returns the transcribe memo");
   const memo = (await (await call(`/memos/${id}`)).json()) as TypedMemo & {
     transcript: string | null;
@@ -432,21 +375,10 @@ async function probeTranscriptContinue(base: string, firstId: string) {
   const post = (path: string, body: unknown) =>
     call(path, { method: "POST", body: JSON.stringify(body) });
 
-  const send = Bun.spawn(
-    [
-      "bun",
-      "scripts/send-memo.ts",
-      "fixtures/audio/de-90s.m4a",
-      "--url",
-      base,
-      "--token",
-      TOKEN,
-      "--mode",
-      "transcribe",
-      "--thread",
-      firstId,
-    ],
-    { cwd: ROOT, stdout: "inherit", stderr: "inherit" },
+  const send = sendMemo(
+    base,
+    ["fixtures/audio/de-90s.m4a", "--mode", "transcribe", "--thread", firstId],
+    "inherit",
   );
   assert(
     (await send.exited) === 0,
@@ -603,8 +535,7 @@ async function probeThreads(base: string, threadId: string) {
     `the reply stays in the thread (got ${continued.threadId})`,
   );
 
-  const call = (path: string) =>
-    fetch(`${base}/v1${path}`, { headers: { authorization: `Bearer ${TOKEN}` } });
+  const call = (path: string) => api(base, path);
   const list = (await (await call("/threads")).json()) as {
     items: ThreadWire[];
     nextCursor: string | null;
@@ -806,41 +737,19 @@ async function probeCall(base: string) {
 }
 
 async function main() {
-  dataDir = await mkdtemp(join(tmpdir(), "iris-e2e-"));
-  const port = freePort();
-  const base = `http://127.0.0.1:${port}`;
-
-  server = Bun.spawn(["bun", "server/src/index.ts"], {
-    cwd: ROOT,
-    stdout: "pipe",
-    stderr: "pipe",
-    env: {
-      ...process.env,
-      IRIS_FAKES: "1",
-      IRIS_CALLS: "on",
-      HOST: "127.0.0.1",
-      PORT: String(port),
-      IRIS_DATA: dataDir,
-      IRIS_DEVICE_TOKENS: `${TOKEN}=e2e`,
-      OTEL_EXPORTER_OTLP_ENDPOINT: "",
-    },
-  });
-  void capture(server.stdout as ReadableStream<Uint8Array>);
-  void capture(server.stderr as ReadableStream<Uint8Array>);
-
-  await waitHealthy(base);
-  const watcher = await watchEvents(base);
-  const send = Bun.spawn(
-    ["bun", "scripts/send-memo.ts", "fixtures/audio/de-90s.m4a", "--url", base, "--token", TOKEN],
-    { cwd: ROOT, stdout: "inherit", stderr: "inherit" },
+  server = await bootFakeServer({ tokens: { e2e: TOKEN }, env: { IRIS_CALLS: "on" } });
+  const base = server.base;
+  const health = (await (await fetch(`${base}/health`)).json()) as { degraded: string[] };
+  assert(
+    health.degraded.includes("fakes"),
+    `/health lists "fakes" (got ${health.degraded.join(", ")})`,
   );
+  const watcher = await watchEvents(base);
+  const send = sendMemo(base, ["fixtures/audio/de-90s.m4a"], "inherit");
   assert((await send.exited) === 0, "send-memo reached notified (exit 0)");
   await Bun.sleep(100);
   await watcher.stop();
-  const first = (await (
-    await fetch(`${base}/v1/memos?limit=1`, { headers: { authorization: `Bearer ${TOKEN}` } })
-  ).json()) as { items: { id: string }[] };
-  const firstId = first.items[0]?.id;
+  const firstId = await latestMemo(base);
   assert(firstId, "GET /memos?limit=1 returns the first memo");
   assertStreamed(watcher.events, firstId);
   await probeArtifacts(base, firstId);
@@ -854,9 +763,7 @@ async function main() {
 }
 
 async function cleanup() {
-  server?.kill();
-  await server?.exited;
-  if (dataDir) await rm(dataDir, { recursive: true, force: true });
+  await server?.stop();
 }
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -875,8 +782,8 @@ try {
 if (failure) {
   const reason = failure instanceof Error ? failure.message : JSON.stringify(failure);
   err(`e2e FAILED: ${reason}`);
-  err(`--- server output (last ${TAIL_LINES} lines) ---`);
-  err(output.join("").split("\n").slice(-TAIL_LINES).join("\n"));
+  err("--- server output ---");
+  err(server?.tail() ?? "");
   process.exit(1);
 }
 out("e2e ok");

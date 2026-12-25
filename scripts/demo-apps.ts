@@ -124,57 +124,29 @@ export const IOS_RUNS: IosRun[] = [
   { test: "testCall", config: "de-dark", seed: "none", group: "b", steps: CALL_STEPS },
 ];
 
-export const MAC_PICTURES = [
-  { name: "window-shell", step: "window-shell", config: "light", part: "a" },
-  { name: "window-shell-dark", step: "window-shell", config: "dark", part: "a" },
-  { name: "window-viewer", step: "window-viewer", config: "light", part: "a" },
-  { name: "window-viewer-dark", step: "window-viewer", config: "dark", part: "a" },
-  { name: "window-agents", step: "window-agents", config: "light", part: "b" },
-  { name: "window-agents-dark", step: "window-agents", config: "dark", part: "b" },
-  { name: "window-library-chats", step: "window-library-chats", config: "light", part: "a" },
-  { name: "window-library-chats-dark", step: "window-library-chats", config: "dark", part: "a" },
-  {
-    name: "window-library-transcripts",
-    step: "window-library-transcripts",
-    config: "light",
-    part: "a",
-  },
-  {
-    name: "window-library-transcripts-dark",
-    step: "window-library-transcripts",
-    config: "dark",
-    part: "a",
-  },
-  { name: "window-library-all", step: "window-library-all", config: "light", part: "a" },
-  { name: "window-library-all-dark", step: "window-library-all", config: "dark", part: "a" },
-  {
-    name: "window-library-favorites",
-    step: "window-library-favorites",
-    config: "light",
-    part: "a",
-  },
-  {
-    name: "window-library-favorites-dark",
-    step: "window-library-favorites",
-    config: "dark",
-    part: "a",
-  },
-  { name: "window-library-archive", step: "window-library-archive", config: "light", part: "a" },
-  {
-    name: "window-library-archive-dark",
-    step: "window-library-archive",
-    config: "dark",
-    part: "a",
-  },
-  { name: "window-filter", step: "window-filter", config: "light", part: "a" },
-  { name: "window-filter-dark", step: "window-filter", config: "dark", part: "a" },
-  { name: "window-previews", step: "window-previews", config: "light", part: "b" },
-  { name: "window-previews-dark", step: "window-previews", config: "dark", part: "b" },
-  { name: "window-gallery", step: "window-gallery", config: "light", part: "b" },
-  { name: "window-gallery-dark", step: "window-gallery", config: "dark", part: "b" },
-  { name: "window-posts", step: "window-posts", config: "light", part: "b" },
-  { name: "window-posts-dark", step: "window-posts", config: "dark", part: "b" },
+const MAC_STEPS = [
+  { step: "window-shell", part: "a" },
+  { step: "window-viewer", part: "a" },
+  { step: "window-agents", part: "b" },
+  ...(["chats", "transcripts", "all", "favorites", "archive"] as const).map((name) => ({
+    step: `window-library-${name}` as const,
+    part: "a" as const,
+  })),
+  { step: "window-filter", part: "a" },
+  { step: "window-previews", part: "b" },
+  { step: "window-gallery", part: "b" },
+  { step: "window-posts", part: "b" },
 ] as const;
+
+// Each step is taken in light and dark; the dark picture's name ends in `-dark`.
+export const MAC_PICTURES = MAC_STEPS.flatMap(({ step, part }) =>
+  (["light", "dark"] as const).map((config) => ({
+    name: config === "dark" ? `${step}-dark` : step,
+    step,
+    config,
+    part,
+  })),
+);
 
 interface Options {
   out: string;

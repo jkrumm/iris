@@ -506,6 +506,33 @@ export async function seedPins({ builder, reports }: Pick<DemoClients, "builder"
 }
 
 /**
+ * One typed memo sent as the phone sends one, waited for, and required to be notified: every seed below only reads what it made.
+ * Resolves to the memo's id.
+ */
+async function sendTyped(
+  phone: Client,
+  memo: {
+    mode: "hermes" | "transcribe";
+    text: string;
+    threadId?: string | undefined;
+    topicId?: string | undefined;
+    images?: string[];
+    language?: string;
+  },
+): Promise<string> {
+  const id = crypto.randomUUID();
+  await must(
+    phone.post("/memos/text", { id, startedAt: new Date().toISOString(), ...memo }),
+    202,
+    "POST /memos/text",
+  );
+  await must(phone.get(`/memos/${id}/result?wait=30`), 200, "GET /memos/:id/result");
+  const state = (await phone.get(`/memos/${id}`)).json<{ state: string }>().state;
+  if (state !== "notified") throw new Error(`the demo memo is ${state}, not notified`);
+  return id;
+}
+
+/**
  * The Mac's content: one conversation whose reply holds a question, a table, a chart and a report, as a Hermes reply does (the fake Hermes
  * answers a memo that opens with an `iris-ask` fence with that fence). Resolves to the memo's id once it is notified.
  */
@@ -558,16 +585,7 @@ export async function seedMemo({ phone }: DemoClients): Promise<string> {
     "Die Kosten liegen **7 % über dem Vormonat**; der größte Posten ist die Plattform.",
     "```",
   ].join("\n");
-  const id = crypto.randomUUID();
-  await must(
-    phone.post("/memos/text", { id, mode: "hermes", startedAt: new Date().toISOString(), text }),
-    202,
-    "POST /memos/text",
-  );
-  await must(phone.get(`/memos/${id}/result?wait=30`), 200, "GET /memos/:id/result");
-  const state = (await phone.get(`/memos/${id}`)).json<{ state: string }>().state;
-  if (state !== "notified") throw new Error(`the demo memo is ${state}, not notified`);
-  return id;
+  return sendTyped(phone, { mode: "hermes", text });
 }
 
 /**
@@ -575,16 +593,7 @@ export async function seedMemo({ phone }: DemoClients): Promise<string> {
  * sidebar entry and no value of the list's switch is empty.
  */
 export async function seedMacLibrary({ phone }: DemoClients, favorite: string): Promise<void> {
-  const typed = async (mode: "hermes" | "transcribe", text: string): Promise<string> => {
-    const id = crypto.randomUUID();
-    await must(
-      phone.post("/memos/text", { id, mode, startedAt: new Date().toISOString(), text }),
-      202,
-      "POST /memos/text",
-    );
-    await must(phone.get(`/memos/${id}/result?wait=30`), 200, "GET /memos/:id/result");
-    return id;
-  };
+  const typed = (mode: "hermes" | "transcribe", text: string) => sendTyped(phone, { mode, text });
   await typed("transcribe", "Notiz für morgen: den Kostenbericht noch einmal gegenlesen.");
   const archived = await typed("hermes", "Welche Termine stehen nächste Woche an?");
   await must(
@@ -623,22 +632,13 @@ export async function seedPictures({ phone }: DemoClients): Promise<string> {
     );
     refs.push(uploaded.json<{ ref: string }>().ref);
   }
-  const id = crypto.randomUUID();
-  await must(
-    phone.post("/memos/text", {
-      id,
-      mode: "hermes",
-      startedAt: new Date().toISOString(),
-      text: "Bitte lege diese drei Entwürfe zum Kostenbericht ab.",
-      images: refs,
-      language: "de",
-    }),
-    202,
-    "POST /memos/text",
-  );
-  await must(phone.get(`/memos/${id}/result?wait=30`), 200, "GET /memos/:id/result");
-  const memo = (await phone.get(`/memos/${id}`)).json<{ state: string; images?: unknown[] }>();
-  if (memo.state !== "notified") throw new Error(`the demo memo is ${memo.state}, not notified`);
+  const id = await sendTyped(phone, {
+    mode: "hermes",
+    text: "Bitte lege diese drei Entwürfe zum Kostenbericht ab.",
+    images: refs,
+    language: "de",
+  });
+  const memo = (await phone.get(`/memos/${id}`)).json<{ images?: unknown[] }>();
   if (memo.images?.length !== 3) throw new Error("the demo memo does not list its three pictures");
   return id;
 }
@@ -662,21 +662,7 @@ export async function seedTopics({ phone }: DemoClients): Promise<Record<string,
     ["Japan", "Wie weit im Voraus sollte ich Hotels in Kyoto buchen?"],
     ["Haus", "Was kostet ein neues Dach für ein Haus mit hundert Quadratmetern?"],
   ] as const) {
-    const id = crypto.randomUUID();
-    await must(
-      phone.post("/memos/text", {
-        id,
-        mode: "hermes",
-        startedAt: new Date().toISOString(),
-        text,
-        topicId: topics[topic],
-      }),
-      202,
-      "POST /memos/text",
-    );
-    await must(phone.get(`/memos/${id}/result?wait=30`), 200, "GET /memos/:id/result");
-    const state = (await phone.get(`/memos/${id}`)).json<{ state: string }>().state;
-    if (state !== "notified") throw new Error(`the demo memo is ${state}, not notified`);
+    await sendTyped(phone, { mode: "hermes", text, topicId: topics[topic] });
   }
   return topics;
 }
@@ -832,19 +818,11 @@ export async function seedPosts({
     ["Die Woche ist ausgewertet.", "", fence("iris-show", JSON.stringify(table))].join("\n"),
   );
   await send("Ein Nachtrag: der zweite Lauf ist auch durch.");
-  const id = crypto.randomUUID();
-  await must(
-    phone.post("/memos/text", {
-      id,
-      mode: "hermes",
-      startedAt: new Date().toISOString(),
-      text: "Warum ist die Plattform so teuer?",
-      threadId: first.conversationId,
-    }),
-    202,
-    "POST /memos/text",
-  );
-  await must(phone.get(`/memos/${id}/result?wait=30`), 200, "GET /memos/:id/result");
+  await sendTyped(phone, {
+    mode: "hermes",
+    text: "Warum ist die Plattform so teuer?",
+    threadId: first.conversationId,
+  });
   return first.id;
 }
 
