@@ -165,6 +165,18 @@ struct ArtifactContentTests {
     #expect(budget.isLive("pin"))
   }
 
+  @Test("A new version of a pin replaces the snapshot of the one before, in the same colour scheme only")
+  func oldVersionsLeaveNoSnapshot() throws {
+    let budget = ArtifactIslandBudget()
+    let image = try #require(Self.pixel())
+    budget.store(image, for: "pin/my-key-100/light")
+    budget.store(image, for: "pin/my-key-101/dark")
+    budget.store(image, for: "pin/my-key-200/light")
+    #expect(budget.snapshot(for: "pin/my-key-100/light") == nil)
+    #expect(budget.snapshot(for: "pin/my-key-101/dark") != nil)
+    #expect(budget.snapshot(for: "pin/my-key-200/light") != nil)
+  }
+
   private func status(
     height: Double = 120, ready: Bool = true, renders: Int = 1, reports: Int = 3, failure: String? = nil,
     age: Double = 30
@@ -220,5 +232,16 @@ struct ArtifactContentTests {
     #expect(store.phase(for: ref) == .loaded(Data("{}".utf8)))
     await store.load(ref)
     #expect(calls.count == 2)
+  }
+
+  @Test("A seeded file stays loaded through a retry that fails: the retry never drops the only copy")
+  func seededFileSurvivesRetry() async {
+    let calls = ScriptedLoader.Calls()
+    let store = ArtifactStore(loader: ScriptedLoader(calls: calls))
+    let ref = ReplyAssetRef(memoID: "m", assetID: "seeded")
+    store.seed(Data("{}".utf8), for: ref)
+    await store.retry(ref)
+    #expect(calls.count == 1)
+    #expect(store.phase(for: ref) == .loaded(Data("{}".utf8)))
   }
 }

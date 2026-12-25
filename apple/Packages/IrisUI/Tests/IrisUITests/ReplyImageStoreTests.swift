@@ -55,6 +55,29 @@ private final class GatedLoader: ReplyAssetLoader {
   }()
 }
 
+/// A loader that fails its first `failures` requests, then serves a 1 × 1 picture.
+private final class FlakyLoader: ReplyAssetLoader {
+  struct Failure: Error {}
+  private let state: Mutex<(failuresLeft: Int, calls: Int)>
+
+  init(failures: Int) {
+    state = Mutex((failuresLeft: failures, calls: 0))
+  }
+
+  var calls: Int { state.withLock { $0.calls } }
+
+  func data(for ref: ReplyAssetRef) async throws -> Data {
+    let fails = state.withLock { s -> Bool in
+      s.calls += 1
+      guard s.failuresLeft > 0 else { return false }
+      s.failuresLeft -= 1
+      return true
+    }
+    if fails { throw Failure() }
+    return GatedLoader.png
+  }
+}
+
 @MainActor
 @Suite("ReplyImageStore")
 struct ReplyImageStoreTests {
@@ -163,5 +186,22 @@ struct ReplyImageStoreTests {
       Issue.record("the joiner did not get the image")
       return
     }
+  }
+
+  @Test("a failed load is tried again when it is asked for again")
+  func failedLoadIsTriedAgain() async {
+    let loader = FlakyLoader(failures: 1)
+    let store = ReplyImageStore(loader: loader)
+    await store.load(ref(0))
+    guard case .failed = store.phase(for: ref(0)) else {
+      Issue.record("the first load did not fail")
+      return
+    }
+    await store.load(ref(0))
+    guard case .loaded = store.phase(for: ref(0)) else {
+      Issue.record("the second load did not show the picture")
+      return
+    }
+    #expect(loader.calls == 2)
   }
 }

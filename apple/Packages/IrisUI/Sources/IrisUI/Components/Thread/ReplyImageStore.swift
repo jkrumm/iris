@@ -80,6 +80,7 @@ public final class ReplyImageStore {
   /// view went away) cancels the load: one still waiting for a slot never fetches, and a caller that joined it and was not
   /// cancelled starts the load again.
   public func load(_ ref: ReplyAssetRef) async {
+    failed.remove(ref)
     while !Task.isCancelled, images[ref] == nil, !failed.contains(ref) {
       let task = inFlight[ref] ?? startLoad(ref)
       await withTaskCancellationHandler {
@@ -91,7 +92,6 @@ public final class ReplyImageStore {
   }
 
   private func startLoad(_ ref: ReplyAssetRef) -> Task<Void, Never> {
-    failed.remove(ref)
     let loader = loader
     let task = Task { [weak self] in
       guard let self else { return }

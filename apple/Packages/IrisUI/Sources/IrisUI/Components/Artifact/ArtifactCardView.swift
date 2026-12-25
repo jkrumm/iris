@@ -35,6 +35,7 @@ struct IslandArtifactCard: View {
   var body: some View {
     content
       .task(id: asset.ref) { await store?.load(asset.ref) }
+      .onChange(of: asset.ref) { _, _ in isRefused = false }
   }
 
   @ViewBuilder private var content: some View {

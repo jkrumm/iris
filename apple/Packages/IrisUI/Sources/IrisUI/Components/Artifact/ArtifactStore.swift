@@ -42,12 +42,12 @@ public final class ArtifactStore {
     await task.value
   }
 
-  /// Forgets a failure (or a file the page refused) and loads `ref` again.
+  /// Fetches `ref` again, also when a file is held (a page that refused it asks again). A held file stays while the fetch runs and
+  /// when it fails: a retry never drops the only copy.
   public func retry(_ ref: ReplyAssetRef) async {
-    guard inFlight[ref] == nil else { return await load(ref) }
-    files[ref] = nil
     failed.remove(ref)
-    await load(ref)
+    let task = inFlight[ref] ?? start(ref)
+    await task.value
   }
 
   private func start(_ ref: ReplyAssetRef) -> Task<Void, Never> {
@@ -62,7 +62,7 @@ public final class ArtifactStore {
 
   private func finish(_ ref: ReplyAssetRef, data: Data?) {
     inFlight[ref] = nil
-    if let data { files[ref] = data } else { failed.insert(ref) }
+    if let data { files[ref] = data } else if files[ref] == nil { failed.insert(ref) }
   }
 }
 
@@ -150,8 +150,22 @@ public final class ArtifactIslandBudget {
 
   public func snapshot(for id: String) -> CGImage? { snapshots[id] }
 
+  /// One snapshot per island and colour scheme: a new version of a pin drops the snapshot of the one before.
   public func store(_ image: CGImage, for id: String) {
+    let island = Self.versionless(id)
+    snapshots = snapshots.filter { Self.versionless($0.key) != island }
     snapshots[id] = image
+  }
+
+  /// A pin's snapshot key without its version: the asset id of a pin ends in `-<unix time>` (`PinCard.assetID`), so
+  /// `pin/<key>-<time>/light` is `pin/<key>/light`. A pin key may hold dashes, so only an all-digit tail counts.
+  private static func versionless(_ key: String) -> String {
+    guard key.hasPrefix("pin/"), let slash = key.lastIndex(of: "/") else { return key }
+    let asset = key[..<slash]
+    guard let dash = asset.lastIndex(of: "-") else { return key }
+    let version = asset[asset.index(after: dash)...]
+    guard !version.isEmpty, version.allSatisfy(\.isNumber) else { return key }
+    return String(asset[..<dash]) + String(key[slash...])
   }
 }
 

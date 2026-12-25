@@ -159,9 +159,16 @@ private struct AttachmentSourcesModifier: ViewModifier {
         guard !items.isEmpty else { return }
         photoItems = []
         Task {
+          var unreadable = false
           for item in items {
-            if let data = try? await item.loadTransferable(type: Data.self) { await tray.add(data) }
+            guard let data = try? await item.loadTransferable(type: Data.self) else {
+              unreadable = true
+              continue
+            }
+            await tray.add(data)
           }
+          // After the pictures that did load: an add clears the notice of the one before.
+          if unreadable { await tray.add(Data()) }
         }
       }
       .fileImporter(isPresented: $showsFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
