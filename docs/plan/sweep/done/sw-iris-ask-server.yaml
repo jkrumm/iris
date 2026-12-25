@@ -1,7 +1,9 @@
 title: "A cancelled voice reply leaves the question open, and one phone gets each question once"
 kind: bug
 prio: 20
-after: [sw-iris-failed-memo-seen]
+after: [ sw-iris-failed-memo-seen ]
+issue: 11268
+outcome: done
 facts:
   why: |-
     - The server withdraws an open question when the follow-up memo is created, which is the first 10 s segment of a voice reply, not its end (server/src/memo/service.ts:393). A cancelled take loses the question for good; nothing opens it again. The test at server/src/memo/reply-asks.test.ts:277 pins the early moment.
