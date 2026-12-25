@@ -132,7 +132,7 @@ describe("the artifact list", () => {
       const res = await call(h.app, { path: "/v1/artifacts" + query });
       return { status: res.status, body: (await res.json()) as ArtifactPage };
     };
-    return { h, older, newer, list };
+    return { h, older, newer, list, answer };
   }
 
   it("pages newest memo first, each artifact once, and a cursor resumes inside a memo", async () => {
@@ -149,6 +149,20 @@ describe("the artifact list", () => {
     const { list, older, newer } = await library();
     expect((await list("?q=BUDGET")).body.items.map((a) => a.memoId)).toEqual([newer]);
     expect((await list("?q=wochen")).body.items.map((a) => a.memoId)).toEqual([older, older]);
+  });
+
+  it("q finds a capital umlaut in a title and in a headline", async () => {
+    const { answer, list } = await library();
+    const titled = await answer(
+      "Ölstand",
+      fence('iris-doc title="Ärger im Büro" format=markdown', "# x"),
+    );
+    const untitled = await answer("Übersicht", fence("iris-doc format=markdown", "# y"));
+    const found = async (q: string) =>
+      (await list("?q=" + encodeURIComponent(q))).body.items.map((a) => a.memoId);
+    expect(await found("ärger")).toEqual([titled]);
+    expect(await found("öl")).toEqual([titled]);
+    expect(await found("ÜBERSICHT")).toEqual([untitled]);
   });
 
   it("q keeps its limits: a deleted memo stays absent and a cursor still advances", async () => {

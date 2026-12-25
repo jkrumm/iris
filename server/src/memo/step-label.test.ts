@@ -271,8 +271,17 @@ describe("scrub", () => {
     }
   });
 
+  it("redacts after Basic only what looks like a credential", () => {
+    expect(scrub("see Basic dXNlcjpwYXNz now")).toBe("see [redacted] now");
+    for (const word of ["abcdefgh1234", "abcdefgh+ijk", "abcd/efghijk", "abcdefghij=="]) {
+      expect(scrub(`BASIC ${word}`)).toBe("[redacted]");
+    }
+  });
+
   it("leaves ordinary words alone", () => {
     for (const text of [
+      "Basic authentication with nginx",
+      "basic configuration",
       "builder read flow",
       "how does api key rotation work",
       "swift 6.4 release date",

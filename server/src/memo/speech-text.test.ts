@@ -198,6 +198,23 @@ describe("markdownToSpeech", () => {
     );
   });
 
+  it("keeps the space before a dot that starts a word", () => {
+    expect(markdownToSpeech("Open the .env file, then run ./setup.")).toBe(
+      "Open the .env file, then run ./setup.",
+    );
+    expect(markdownToSpeech("- Anlegen\n- .env")).toBe("Anlegen. .env.");
+    expect(markdownToSpeech("Anlegen.\n\n.env anpassen.")).toBe("Anlegen.\n\n.env anpassen.");
+  });
+
+  it("reads an escape inside inline code literally", () => {
+    expect(markdownToSpeech("Das Muster `a\\.b` und \\*das\\* bleibt.")).toBe(
+      "Das Muster a\\.b und *das* bleibt.",
+    );
+    expect(markdownToSpeech("Ein \\` Zeichen und `x\\` danach.")).toBe(
+      "Ein ` Zeichen und x\\ danach.",
+    );
+  });
+
   it("drops reference link definitions and html tags", () => {
     expect(markdownToSpeech("See [the spec][1] for it.\n\n[1]: https://example.com/spec\n")).toBe(
       "See the spec for it.",

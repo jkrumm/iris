@@ -264,9 +264,11 @@ function summarizeBlocks(lines: string[], phrases: Phrases): string[] {
 function stripInline(line: string): string {
   const literal: string[] = [];
   const park = (value: string) => `\uE000${literal.push(value) - 1}\uE000`;
-  let text = line
-    .replace(/\\([\\`*_{}[\]()#+\-.!|~>])/g, (_, char: string) => park(char))
-    .replace(/(`+)(.+?)\1/g, (_, __, body: string) => park(body.trim()));
+  // One pass from left to right: an escape outside a code span parks its character, inside one it stays literal.
+  let text = line.replace(
+    /\\([\\`*_{}[\]()#+\-.!|~>])|(`+)(.+?)\2/g,
+    (_, char: string | undefined, __, body: string) => park(char ?? body.trim()),
+  );
   text = text
     .replace(/<\/?[a-zA-Z][^>\n]*>/g, "") // inline html and <https://autolinks>
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1") // images keep their alt text
@@ -321,12 +323,15 @@ export function markdownToSpeech(
   }
   flush();
 
-  return paragraphs
-    .join("\n\n")
-    .replace(/\s+([.,;:!?])/g, "$1") // where a url or link was dropped
-    .replace(/([.!?])(\s*[.,;])+/g, "$1")
-    .replace(/[ \t]{2,}/g, " ")
-    .trim();
+  return (
+    paragraphs
+      .join("\n\n")
+      // Where a url or link was dropped. Only a mark that ends a word: the dot of `.env` or `./setup` starts one.
+      .replace(/\s+(?=[.,;:!?]+(?:$|[\s"'“”»)\]]))/g, "")
+      .replace(/([.!?])(?:\s*[.,;](?=$|[\s.,;:!?"'“”»)\]]))+/g, "$1")
+      .replace(/[ \t]{2,}/g, " ")
+      .trim()
+  );
 }
 
 /** The longest run of whole sentences that fits `max`, else a hard cut at a word. */

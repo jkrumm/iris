@@ -1,0 +1,3 @@
+kind: Fixed
+body: Spoken replies keep names like .env and escapes in code, step labels keep ordinary words such as basic authentication, and artifact search finds titles with capital umlauts.
+time: 2026-12-25T11:37:12.526996+01:00

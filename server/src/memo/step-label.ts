@@ -57,7 +57,7 @@ export function parseToolLabels(raw: string | undefined): ToolLabelRule[] {
 const REDACTED = "[redacted]";
 const SECRET_PATTERNS: RegExp[] = [
   /\bauthorization\s*[:=]\s*\S+(?:\s+\S+)?/gi,
-  /\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi,
+  /\bbearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
   /[\w-]*(?:token|secret|passw(?:or)?d|pwd|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credential)s?\s*[=:]\s*\S+/gi,
   /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}/g,
   /\bgh[pousr]_[A-Za-z0-9]{16,}/g,
@@ -73,9 +73,16 @@ const SECRET_PATTERNS: RegExp[] = [
   /\b(?=[A-Za-z0-9+/_-]*\d)(?=[A-Za-z0-9+/_-]*[A-Za-z])[A-Za-z0-9+/_-]{24,}\b/g,
 ];
 
+/** "Basic" is also a word: what follows it is redacted only with a digit, one of `+/=` or a change from lower to upper case. */
+const BASIC_PATTERN = /\bbasic\s+([A-Za-z0-9._~+/=-]{8,})/gi;
+const CREDENTIAL_SIGN = /[0-9+/=]|[a-z][A-Z]/;
+
 /** Replaces whatever looks like a token, key, password or Authorization value. */
 export function scrub(text: string): string {
-  return SECRET_PATTERNS.reduce((out, pattern) => out.replace(pattern, REDACTED), text);
+  const basic = text.replace(BASIC_PATTERN, (match, value: string) =>
+    CREDENTIAL_SIGN.test(value) ? REDACTED : match,
+  );
+  return SECRET_PATTERNS.reduce((out, pattern) => out.replace(pattern, REDACTED), basic);
 }
 
 const clean = (text: string, max: number): string => clipCodePoints(scrub(text).trim(), max);

@@ -120,6 +120,10 @@ interface ArtifactRow {
   favorite: number;
 }
 
+/** SQLite's `lower()` folds ASCII only, so the capital umlauts are folded by hand. */
+const lowered = (sql: string) =>
+  `replace(replace(replace(lower(${sql}), 'Ä', 'ä'), 'Ö', 'ö'), 'Ü', 'ü')`;
+
 const toArtifactListItem = (row: ArtifactRow): ArtifactListItem => ({
   memoId: row.memo_id,
   threadId: row.thread_id,
@@ -810,7 +814,7 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       const term = q?.trim().toLowerCase() ?? "";
       if (term !== "") {
         where.push(
-          `(instr(lower(COALESCE(r.title, ${headline}, '')), ?) > 0 OR instr(lower(COALESCE(${headline}, '')), ?) > 0)`,
+          `(instr(${lowered(`COALESCE(r.title, ${headline}, '')`)}, ?) > 0 OR instr(${lowered(`COALESCE(${headline}, '')`)}, ?) > 0)`,
         );
         args.push(term, term);
       }
