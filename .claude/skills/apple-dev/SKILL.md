@@ -142,7 +142,7 @@ make testflight UPLOAD=1                         # destination upload: the expor
 `make mac-release IDENTITY=development|developer-id [PUBLISH=draft|release]` (`scripts/mac-release.sh`; docs/release-and-ops.md). The target
 takes the Apple slot itself; add a deadline with `scripts/apple-slot timeout 2400 make mac-release IDENTITY=development PUBLISH=draft`.
 
-- Tools: Sparkle 2.10.1's `generate_keys`, `sign_update`, `generate_appcast` come with the SPM package
+- Tools: Sparkle's `generate_keys`, `sign_update`, `generate_appcast` come with the SPM package
   (`apple/.dd.noindex/SourcePackages/artifacts/sparkle/Sparkle/bin`); a download of the release tarball in `~/.local/share/sparkle/<version>/bin` is the
   fallback (`gh release download <version> -R sparkle-project/Sparkle -p 'Sparkle-*.tar.xz'`, unpack in its own directory).
 - EdDSA key: `generate_keys` stored it in the login keychain (works headless); `generate_keys -p` prints the public half; `-x <file>` exports the
@@ -166,4 +166,4 @@ takes the Apple slot itself; add a deadline with `scripts/apple-slot timeout 240
 | `snapshot-ui` times out | app or sim not settled; wait and retry |
 | snapshot test diffs on a clean tree | different simulator or runtime than the reference |
 | `Source is not authorized` on push | notification permission not granted |
-| `xcodebuild` / `swift package resolve` hangs at "Downloading binary artifact" (an SPM `binaryTarget`, Sparkle) | SwiftPM blocks on its artifact-cache lock while `curl` of the URL takes a second. Put the zip at `~/Library/Caches/org.swift.swiftpm/artifacts/<url with every non-alphanumeric char as _>` (for Sparkle 2.10.1: `https___github_com_sparkle_project_Sparkle_releases_download_2_10_1_Sparkle_for_Swift_Package_Manager_zip`) and resolve again: "Fetched … from cache" |
+| `xcodebuild` / `swift package resolve` hangs at "Downloading binary artifact" (an SPM `binaryTarget`, Sparkle) | SwiftPM blocks on its artifact-cache lock while `curl` of the URL takes a second. Put the zip at `~/Library/Caches/org.swift.swiftpm/artifacts/<url with every non-alphanumeric char as _>` (for Sparkle, with `<v>` the `exactVersion` in `apple/project.yml` and its dots as `_`: `https___github_com_sparkle_project_Sparkle_releases_download_<v>_Sparkle_for_Swift_Package_Manager_zip`) and resolve again: "Fetched … from cache" |
