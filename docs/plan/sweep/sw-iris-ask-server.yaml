@@ -9,12 +9,12 @@ facts:
     Read at 02c07b54 on a walk through the whole path, and the sweep's lead opened the lines; not tried on a device. Re-check each line before acting.
     - It happened in production on 24 December, 23:46 UTC: a voice reply begun and thrown away withdrew the open question.
   what: |-
-    server/src/memo/service.ts, server/src/memo/reply-asks.ts, server/src/adapters/sqlite-devices.ts and their tests.
+    server/src/memo/service.ts, server/src/memo/reply-asks.ts, server/src/adapters/sqlite-devices.ts and their tests; docs/TDD.md (the reply ask: "Created with the reply" and "Withdrawn").
   change: |-
     - A spoken follow-up withdraws the question at complete; a typed one at once, as today. The comparison with the newest turn skips a memo that is still receiving.
     - Registration takes the same push token out of every other row, in its transaction.
   acceptance: |-
-    - Tests, red before: created then deleted leaves the question open; completed withdraws it; two names with one token get one push.
+    - Tests, red before: created then deleted leaves the question open; it is open after the create and withdrawn after complete; a reply that commits while a voice reply is still receiving makes its question; two names with one token get one push.
     - The present test completes its memo first.
     - A release fragment; `make check-fast` and `make e2e` pass.
   decided: |-

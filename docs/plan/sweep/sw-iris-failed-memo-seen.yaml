@@ -16,12 +16,12 @@ facts:
     - One event in failStep and an errored root span; the runner alone cannot do it, since withRootSpan sets Ok afterwards.
     - Read the code from the full body, log its length only.
     - A fired guard answers 503, which the outbox tries again.
-    - no_token only when no device holds one.
+    - In notifyAsk, no_token only when no device held a token before the sends (a refused push clears one). notify() keeps its line: it is about the memo's own device.
     - Log a relay only when records were dropped; put pin key and result on the request span and drop the two lines.
     - In runner.test.ts:570 and :607 the tests for the limit of three parallel memos cannot fail; make them see a fourth [s052#0].
   acceptance: |-
-    - A test for each, red before; an optional step that is skipped leaves the root Ok.
-    - Server log lines per day before (about 1,230) and after.
+    - A test for each, red before; an optional step that is skipped leaves the root Ok. The two runner tests are green on today's code: show once that each goes red without the takeSlot loop in whileWaiting, and leave that loop as it is.
+    - After the deploy, production logs hold no new pin.replaced and no telemetry.relayed with dropped 0 while the request spans of both routes go on; about 1,230 server log lines a day before. Do not wait a day for the figure after.
     - `make check-fast` and `make e2e` pass.
   decided: |-
     - No body text in an error or a log: 1b368919.
