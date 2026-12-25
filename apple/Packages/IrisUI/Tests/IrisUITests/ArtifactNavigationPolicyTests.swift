@@ -64,6 +64,7 @@ struct ArtifactNavigationPolicyTests {
     Case("ftp://example.com/file", link: true, .cancel),
     Case("someapp://open", link: true, .cancel),
     Case("someapp://open", .cancel),
+    Case("iris://memo/abc", link: true, .cancel),
     // No URL at all.
     Case(nil, .cancel),
     Case(nil, link: true, .cancel),

@@ -74,6 +74,7 @@ struct MacMainWindow: View {
         root.noteWindow("main", "close")
       }
       .accessibilityIdentifier("mac.window")
+      .replyLinks()
   }
 
   /// The Agents view takes the place of the list and the memo: two columns, the sidebar and one wide pane.

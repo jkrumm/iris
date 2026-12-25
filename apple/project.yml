@@ -48,11 +48,11 @@ packages:
   WebRTC:
     url: https://github.com/stasel/WebRTC.git
     exactVersion: 159.0.0
-  # The Mac's updater (TDD §5 "Updates"). 2.9.6 fixed a local privilege escalation, so never below it; the release script takes
+  # The Mac's updater (TDD §5 "Updates"). 2.9.6 fixed a local privilege escalation, so never below it. Pinned exactly: the release script runs tools beside the update key; it takes
   # `generate_appcast` / `sign_update` from this package's artifact bundle, so tools and framework always match.
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    from: 2.10.1
+    exactVersion: 2.11.1
 
 targets:
   Iris:

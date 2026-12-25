@@ -9,8 +9,6 @@ enum ArtifactNavigationPolicy {
     case openExternally(URL)
   }
 
-  private static let externalSchemes: Set<String> = ["http", "https", "mailto", "tel"]
-
   /// - Parameters:
   ///   - isLinkActivation: The navigation is the user following a link (`WKNavigationType.linkActivated`).
   ///   - scheme: The island's own URL scheme.
@@ -19,7 +17,7 @@ enum ArtifactNavigationPolicy {
     guard let url, let urlScheme = url.scheme?.lowercased() else { return .cancel }
     if urlScheme == scheme.lowercased() { return .allow }
     if urlScheme == "about", url.absoluteString == "about:blank" { return .allow }
-    guard isMainFrame, isLinkActivation, externalSchemes.contains(urlScheme) else { return .cancel }
+    guard isMainFrame, isLinkActivation, LinkPolicy.webSchemes.contains(urlScheme) else { return .cancel }
     return .openExternally(url)
   }
 }

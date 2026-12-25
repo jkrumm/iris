@@ -1294,7 +1294,7 @@ run shows nothing and never blocks or fails a take.
   `~/Library/Application Support/Iris` and the old signature's Keychain item may not be readable (unverified: expect an access prompt or a re-entered connection once). The microphone prompt and a
   real take need a Mac with a microphone and a person: hands-on rows in
   `docs/spikes/device-checklist.md` ("Mac hands-on rows").
-- **Updates (Wave 22 M2):** Sparkle 2.10.x (floor 2.9.6) through SPM, `SPUStandardUpdaterController` behind the `UpdateEngine`
+- **Updates (Wave 22 M2):** Sparkle pinned exactly in `apple/project.yml` (floor 2.9.6) through SPM, `SPUStandardUpdaterController` behind the `UpdateEngine`
   port (`Updater` is the observable the menu items read; `SparkleUpdateEngine` is the adapter, `ScriptedUpdateEngine` the fake).
   The root owns the updater only when `IrisMacApp` hands it an engine, which it does outside `-IrisFakeData`. Info.plist:
   `SUFeedURL` (the `releases/latest/download/appcast.xml` URL of this repo), `SUPublicEDKey`, `SUEnableAutomaticChecks`, and

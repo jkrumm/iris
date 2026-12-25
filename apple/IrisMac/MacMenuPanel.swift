@@ -20,6 +20,7 @@ struct MacMenuPanel: View {
       .macToast(root: root, model: root.history)
       .macDeleteConfirmation(root: root, inWindow: false)
       .accessibilityIdentifier("mac.panel")
+      .replyLinks()
   }
 }
 
