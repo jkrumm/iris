@@ -2,7 +2,9 @@ title: "The Mac app fetches pins only for a view that shows them and logs presen
 kind: chore
 prio: 10
 lane: apple
-after: [sw-iris-mac-lost-input]
+after: [ sw-iris-mac-lost-input ]
+issue: 11067
+outcome: done
 facts:
   why: |-
     Pins are replaced about 370 times a day. Each time the Mac fetches all asks, the pin list and the pin and rewrites agents.json, with no window open (MacCompositionRoot.swift:669-680, apple/Iris/AgentsModel.swift:157-195): about 9,100 requests in the week to 2026-12-24. Every 120 s heartbeat also writes a log line that travels as a POST of its own (MacPresenceReporter.swift:139), about 40 % of POST /v1/telemetry. And the reporter stays "registered" when a server switch or a refused send says otherwise (:116, :173). Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
