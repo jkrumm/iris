@@ -1,7 +1,9 @@
 title: "A failed memo is an error in the trace, and three server failures get their true reason"
 kind: bug
 prio: 20
-after: [sw-iris-drain]
+after: [ sw-iris-drain ]
+issue: 11241
+outcome: done
 facts:
   why: |-
     - A memo whose required step fails leaves the root span Ok and writes no log line (server/src/memo/runner.ts:292, server/src/telemetry/trace.ts:94).
