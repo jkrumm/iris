@@ -30,6 +30,8 @@ public actor Outbox: SegmentOutbox {
   /// The server the uploader sends to right now (a digest of its URL), `nil` when it is not known or not connected. Items are
   /// bound to it when they are queued, and work bound to another server is held back (`OutboxItem.serverKey`).
   private let serverKey: @Sendable () -> String?
+  /// Where a save that starts to fail is reported (the device log).
+  private let events: any CaptureEvents
 
   private var inFlight: [TransferID: Task<Void, Never>] = [:]
   private var wakeTask: Task<Void, Never>?
@@ -69,8 +71,10 @@ public actor Outbox: SegmentOutbox {
     clock: any CaptureClock,
     policy: OutboxPolicy = OutboxPolicy(),
     deletesFilesWhenDone: Bool = true,
-    serverKey: @escaping @Sendable () -> String? = { nil }
+    serverKey: @escaping @Sendable () -> String? = { nil },
+    events: any CaptureEvents = NoCaptureEvents()
   ) async throws {
+    self.events = events
     self.serverKey = serverKey
     self.deletesFilesWhenDone = deletesFilesWhenDone
     self.policy = policy
@@ -564,6 +568,8 @@ public actor Outbox: SegmentOutbox {
         lastSaveError = nil
       } catch {
         Log.outbox.error("outbox save failed: \(String(describing: error), privacy: .public)")
+        // Once when saving starts to fail, not once per retry.
+        if lastSaveError == nil { reportSaveFailure(error) }
         lastSaveError = String(describing: error)
       }
     }
@@ -588,6 +594,17 @@ public actor Outbox: SegmentOutbox {
     for waiter in waiters { waiter.continuation.resume(returning: savedThrough >= waiter.generation) }
     resolveIdleWaiters()
     return savedThrough >= mine
+  }
+
+  /// The error's type, domain and code, never its message (it names file paths).
+  private func reportSaveFailure(_ error: any Error) {
+    let underlying = error as NSError
+    events.event(
+      "outbox.save.failed", memoID: nil, error: true,
+      [
+        "error.type": .string(String(describing: type(of: error))), "error.domain": .string(underlying.domain),
+        "error.code": .int(underlying.code),
+      ])
   }
 
   private func resolveIdleWaiters() {

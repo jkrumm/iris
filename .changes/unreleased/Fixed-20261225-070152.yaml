@@ -1,3 +1,0 @@
-kind: Fixed
-body: Tapping a picture, diagram or artifact that failed to load loads it again, and a picked photo that cannot be read now shows the notice.
-time: 2026-12-25T07:01:52.367387+01:00

@@ -30,10 +30,19 @@ private func attributes(_ record: [String: Any]) -> [String: Any] { record["attr
 
 private struct ScriptedUploader: SegmentUploader {
   var failure: (any Error)?
-  func create(_ item: OutboxItem) async throws {}
+  func create(_ item: OutboxItem) async throws { if let failure { throw failure } }
   func upload(_ segment: ClosedSegment) async throws { if let failure { throw failure } }
   func complete(memoID: MemoID, segmentCount: Int) async throws { if let failure { throw failure } }
-  func delete(memoID: MemoID) async throws {}
+  func delete(memoID: MemoID) async throws { if let failure { throw failure } }
+}
+
+private actor FullDiskStore: OutboxStore {
+  private var isFull = true
+  func load() -> OutboxRecord { OutboxRecord() }
+  func save(_ record: OutboxRecord) throws {
+    if isFull { throw CocoaError(.fileWriteOutOfSpace, userInfo: [NSFilePathErrorKey: "/private/outbox.json"]) }
+  }
+  func setFull(_ full: Bool) { isFull = full }
 }
 
 @Suite("Capture device events")
@@ -97,6 +106,52 @@ struct CaptureDeviceEventsTests {
     #expect(upload["ms"] is Int)
     #expect(attributes(records[1])["segment_count"] as? Int == 3)
     #expect(records[0]["traceId"] as? String == segment.memoID.wireID.replacing("-", with: ""))
+  }
+
+  @Test("create and delete are lines with their status, a failure with the error's type and never its message")
+  func createAndDelete() async throws {
+    let dump = Dump()
+    let memo = UUID()
+    let item = OutboxItem(
+      memoID: memo, kind: .text("hello"), mode: "auto", startedAt: Date(timeIntervalSince1970: 0),
+      queuedAt: Date(timeIntervalSince1970: 0), title: "hello")
+    try await ObservedSegmentUploader(ScriptedUploader(), log: dump.log).create(item)
+    let refusing = ObservedSegmentUploader(
+      ScriptedUploader(failure: PermanentTransferError("the server refused it")), log: dump.log)
+    await #expect(throws: PermanentTransferError.self) { try await refusing.create(item) }
+    await #expect(throws: PermanentTransferError.self) { try await refusing.delete(memoID: memo) }
+
+    let records = try await dump.records()
+    #expect(
+      records.map { attributes($0)["event.name"] as? String } == [
+        "outbox.create.sent", "outbox.create.sent", "outbox.delete.sent",
+      ])
+    #expect(records.map { attributes($0)["status"] as? String } == ["ok", "permanent", "permanent"])
+    #expect(attributes(records[2])["error"] as? String == "PermanentTransferError")
+    let wire = String(describing: records)
+    #expect(!wire.contains("refused") && !wire.contains("hello"))
+  }
+
+  @Test("a queue that cannot be saved is one error when it starts, not one per retry")
+  func saveFailure() async throws {
+    let dump = Dump()
+    let store = FullDiskStore()
+    let outbox = try await Outbox(
+      store: store, uploader: ScriptedUploader(), clock: ManualClock(),
+      events: DeviceLogCaptureEvents(log: dump.log))
+    await outbox.flush()
+    await outbox.flush()
+    await store.setFull(false)
+    await outbox.flush()
+    await store.setFull(true)
+    await outbox.flush()
+    await outbox.shutdown()
+
+    let records = try await dump.records()
+    #expect(records.map { attributes($0)["event.name"] as? String } == ["outbox.save.failed", "outbox.save.failed"])
+    #expect(records[0]["severity"] as? String == "error")
+    #expect(attributes(records[0])["error.code"] as? Int == CocoaError.fileWriteOutOfSpace.rawValue)
+    #expect(!String(describing: records).contains("outbox.json"), "no message or path in a record")
   }
 
   @Test("a refused upload names what answered: the HTTP status and the server's error code, never its message")

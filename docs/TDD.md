@@ -1326,7 +1326,7 @@ run shows nothing and never blocks or fails a take.
   `DeviceLogCaptureEvents`, `ObservedSegmentUploader` and credentialed transport are compiled into `IrisMac`, and `MacTelemetry`
   builds the log with `service.name=iris-macos` (crash file `telemetry.jsonl` in `~/Library/Application Support/Iris`; under `-IrisFakeData` the
   records stay in memory). The capture session, the recorder and the uploader report through it (`take.phase`, `capture.*`,
-  `outbox.segment.upload`, `outbox.complete.sent`; trace id = memo id without dashes), `take.phase` names the control that asked
+  `outbox.*`; trace id = memo id without dashes), `take.phase` names the control that asked
   (`source`: `hotkey` or `panel`). Mac-only records: `mac.panel` (the panel's phase, and a failure's enum name), `mac.hotkey`,
   `audio.input_switch` (`pick` / `restore` and whether it worked) and `audio.input_recovery` (`restored`, `dropped`, `failed`),
   `notify.mac` (`posted`, `withdrawn`, `catchup` with the banner's kind or counts), `outbox.user_action` (`retry`, `discard` and
@@ -1420,7 +1420,7 @@ the `IrisCore` dependency when R1 wires them together.
     resent batch shows twice (`(traceId, spanId)` identifies a span). The export
     is waited for by the drain's `client relay` step. Without `OTEL_EXPORTER_OTLP_ENDPOINT`
     the batch is accepted and discarded (`degraded` already lists `otel`).
-  - On iOS, MetricKit crash and hang diagnostics are relayed on the next launch (`metrickit.*`, below).
+  - On iOS and the Mac, MetricKit crash and hang diagnostics are relayed on a later launch (`metrickit.*`, below).
 - **Device events (iOS).** Device testing does not depend on the owner narrating what he saw: every capture, route,
   interruption, outbox, intent and Live Activity event goes through one `DeviceLog` and is **an `os.Logger` line and a
   relayed log record** (`service.name=iris-ios`, `Body` = the event name).
@@ -1480,6 +1480,8 @@ the `IrisCore` dependency when R1 wires them together.
     | `take.discarded` | `segments` (closed so far); the take was dropped on purpose, so its segments never upload |
     | `outbox.segment.upload` | `index`, `attempt`, `status` (`ok`\|`permanent`\|`transient`\|`error`), `ms`, `error` (the error's type, never its message) |
     | `outbox.complete.sent` | `segment_count`, `status`, `ms`, `error` |
+    | `outbox.create.sent` / `outbox.delete.sent` | `status`, `ms`, `error`, `http_status`, `error.code` |
+    | `outbox.save.failed` | `error.type`, `error.domain`, `error.code`; once when saving the queue starts to fail, not per retry |
     | `capture.quarantine` | `file`, `bytes`, `has_moov` (once per set-aside file, at the first launch that finds it; the launch record carries the count) |
     | `capture.level` | `rms_db`, `peak_db` (dBFS, measured twice a second while a take records, reported about every 5 s or when the RMS moves 10 dB) |
     | `intent.perform` / `intent.result` | `intent`, `process`, `handler.present`, `mode`, `can_continue_in_foreground`, `press_lag_ms`; `ok`, `error` (type and case only); both carry the take's `memo.id` (Start: the new memo, on its result) |

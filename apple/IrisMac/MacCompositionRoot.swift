@@ -122,6 +122,8 @@ final class MacCompositionRoot {
   let outbox: MacOutboxModel
   /// The device log (`service.name=iris-macos`) and the Mac's own records on it.
   let log: DeviceLog
+  /// Held for the life of the app: the system hands it crash and hang diagnostics.
+  @ObservationIgnored private var metricKit: MetricKitRelay?
   /// "Check for Updates…" and Sparkle's schedule. Nil unless the launch passed an engine (`IrisMacApp` does, outside `-IrisFakeData`),
   /// so fake runs, snapshots and tests never start an updater.
   let updater: Updater?
@@ -331,6 +333,10 @@ final class MacCompositionRoot {
     events.lifecycle(.launch)
     guard mode == .production else { return }
     log.start()
+    // Never `MetricKitRelay.shared`: it logs through `DeviceLog.shared`, an `iris-ios` log this app never flushes.
+    let metricKit = MetricKitRelay(log: log)
+    metricKit.start()
+    self.metricKit = metricKit
     // Delivered on the main queue, so the main actor is where this runs.
     NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main)
     {

@@ -233,7 +233,7 @@ actor CaptureStack {
     do {
       outbox = try await Outbox(
         store: parts.store, uploader: parts.uploader, clock: parts.clock, policy: parts.policy,
-        deletesFilesWhenDone: parts.deletesFilesWhenDone, serverKey: parts.serverKey)
+        deletesFilesWhenDone: parts.deletesFilesWhenDone, serverKey: parts.serverKey, events: parts.events)
     } catch {
       logger.error("outbox store cannot be opened, nothing is queued: \(String(describing: error), privacy: .public)")
       return .failure(error)

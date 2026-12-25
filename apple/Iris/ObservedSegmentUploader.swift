@@ -3,7 +3,8 @@ import IrisCapture
 import IrisTelemetry
 import Synchronization
 
-/// The outbox's uploader with its calls on the device log: `outbox.segment.upload` per attempt and `outbox.complete.sent`.
+/// The outbox's uploader with its calls on the device log: `outbox.segment.upload` per attempt, `outbox.create.sent`,
+/// `outbox.image.upload`, `outbox.complete.sent` and `outbox.delete.sent`.
 /// A segment that closed (`capture.segment.closed`) and has no upload line is the data-loss alarm, visible while the take is
 /// still running. Decorates the real uploader, so the outbox and the API adapter stay as they are.
 nonisolated final class ObservedSegmentUploader: SegmentUploader {
@@ -16,7 +17,16 @@ nonisolated final class ObservedSegmentUploader: SegmentUploader {
     self.log = log
   }
 
-  func create(_ item: OutboxItem) async throws { try await base.create(item) }
+  func create(_ item: OutboxItem) async throws {
+    let started = ContinuousClock.now
+    do {
+      try await base.create(item)
+      report("outbox.create.sent", item.memoID, started, [:])
+    } catch {
+      report("outbox.create.sent", item.memoID, started, [:], error)
+      throw error
+    }
+  }
 
   func upload(_ segment: ClosedSegment) async throws {
     let attempt = attempts.withLock { counts -> Int in
@@ -71,7 +81,16 @@ nonisolated final class ObservedSegmentUploader: SegmentUploader {
     }
   }
 
-  func delete(memoID: MemoID) async throws { try await base.delete(memoID: memoID) }
+  func delete(memoID: MemoID) async throws {
+    let started = ContinuousClock.now
+    do {
+      try await base.delete(memoID: memoID)
+      report("outbox.delete.sent", memoID, started, [:])
+    } catch {
+      report("outbox.delete.sent", memoID, started, [:], error)
+      throw error
+    }
+  }
 
   private func report(
     _ name: String, _ memoID: MemoID, _ started: ContinuousClock.Instant, _ attributes: [String: AttributeValue],

@@ -1,3 +1,0 @@
-kind: Fixed
-body: Cancelled voice replies now leave the question open, and a phone registered under two device names gets each question once instead of twice.
-time: 2026-12-25T12:35:55.197104+01:00
