@@ -55,8 +55,12 @@ export function parseToolLabels(raw: string | undefined): ToolLabelRule[] {
 // ── Redaction ────────────────────────────────────────────────────────────────
 
 const REDACTED = "[redacted]";
-/** Runs first: its scheme and value go together, before a later rule breaks the value up. */
-const AUTHORIZATION_PATTERN = /\bauthorization\s*[:=]\s*\S+(?:\s+\S+)?/gi;
+/**
+ * Runs first: its scheme and value go together, before a later rule breaks the value up. A scheme within the next words
+ * (`=== "Basic …`, `use Bearer …`) takes its value along.
+ */
+const AUTHORIZATION_PATTERN =
+  /\bauthorization\s*[:=]\s*(?:(?:\S+\s+){0,2}?\S*\b(?:basic|bearer)\s+\S+|\S+(?:\s+\S+)?)/gi;
 const SECRET_PATTERNS: RegExp[] = [
   /\bbearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
   /[\w-]*(?:token|secret|passw(?:or)?d|pwd|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credential)s?\s*[=:]\s*\S+/gi,

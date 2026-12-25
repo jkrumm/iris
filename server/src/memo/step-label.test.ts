@@ -282,6 +282,18 @@ describe("scrub", () => {
     expect(scrub("Authorization: Basic dXNlcjpwYXNz then restart")).toBe("[redacted] then restart");
   });
 
+  it("redacts a scheme's value when the scheme is not the first word", () => {
+    for (const scheme of ["Basic", "Bearer"]) {
+      for (const text of [
+        `authorization === "${scheme} dXNlcjpwYXNz")`,
+        `authorization == "${scheme} dXNlcjpwYXNz")`,
+        `Authorization: use ${scheme} dXNlcjpwYXNz`,
+      ]) {
+        expect(scrub(`if ${text}`)).toBe("if [redacted]");
+      }
+    }
+  });
+
   it("redacts a long Basic value whole", () => {
     expect(scrub("Basic Ab.abcdefghijklmnopqrstuvwx12 now")).toBe("[redacted] now");
   });

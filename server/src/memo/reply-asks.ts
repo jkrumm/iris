@@ -133,7 +133,7 @@ export interface ReplyAsks {
   drop(memoId: string): void;
   /**
    * A new turn of the conversation exists (a typed one when created, a spoken one when its take is complete): every open reply
-   * ask of it is withdrawn, the one the turn answers excepted. Never throws.
+   * ask of it is withdrawn, the one the turn answers excepted, and one of a memo after it (asked during the take). Never throws.
    */
   onTurn(params: { threadId: string; memoId: string }): void;
   /** The memo is deleted: its open ask is withdrawn. Never throws. */
@@ -191,8 +191,11 @@ export function createReplyAsks(deps: {
 
     onTurn({ threadId, memoId }) {
       try {
+        const turns = store.listThreadMemos(threadId).map((turn) => turn.id);
+        const at = turns.indexOf(memoId);
         for (const ask of asks.openInThread(threadId)) {
           if (answerMemoId(ask.id) === memoId) continue;
+          if (ask.link && turns.indexOf(ask.link.memoId) > at) continue;
           asks.withdraw({ id: ask.id, caller: CALLER });
         }
       } catch (err) {

@@ -84,11 +84,13 @@
     func streamedEndsAsWhole(role: Theme.TextRole) {
       let host = HostingMeasure()
       let full = ProseFixture.reply
-      for snapshot in ProseFixture.snapshots(step: 400) {
-        _ = host.height(
+      let heights = ProseFixture.snapshots(step: 400).map { snapshot in
+        host.height(
           of: MessageContentView(
             markdown: snapshot, isStreaming: true, isBuffered: false, prepared: nil, textRole: role))
       }
+      #expect(heights.allSatisfy { $0 > 0 }, "a streamed update leaves the reply empty: \(heights)")
+      #expect((heights.last ?? 0) > (heights.first ?? 0), "the reply grows while it streams: \(heights)")
       let ended = host.height(
         of: MessageContentView(markdown: full, isStreaming: false, isBuffered: false, prepared: nil, textRole: role))
       let whole = host.height(

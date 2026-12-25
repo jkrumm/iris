@@ -312,6 +312,18 @@ describe("a question in a reply", () => {
     expect(await (await t.ask(ref.askId)).json()).toMatchObject({ state: "withdrawn" });
     // A withdrawn ask takes no answer and makes no turn.
     expect((await t.answer(ref.askId, { option: "yes" })).status).toBe(409);
+    const made = await call(t.app, { path: `/v1/memos/${answerMemoId(ref.askId)}` });
+    expect(made.status).toBe(404);
+  });
+
+  it("stays open when a typed turn asked it while the voice reply was being recorded", async () => {
+    const t = setup([REPLY, REPLY]);
+    await t.turn({ text: "Ist der Release fertig?" });
+    const spoken = await speak(t);
+    const typed = await t.turn({ text: "Und die Doku?", threadId: "session-1" });
+    const ref = (await t.memo(typed))["replyAsk"] as { askId: string };
+    await complete(t, spoken);
+    expect(await (await t.ask(ref.askId)).json()).toMatchObject({ state: "open" });
   });
 
   it("stays open when the voice reply is thrown away", async () => {
