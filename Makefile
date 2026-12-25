@@ -40,9 +40,34 @@ check: check-server check-contracts check-strings check-web guard check-fragment
 # Web: the Playwright e2e is CI's `web` job (WEB_E2E=0). Theme drift runs everywhere (check-theme, bun only); Apple: swift format lint where swift exists; the swift test of the packages is CI's (apple.yml check-apple, minutes in the Apple slot per lead run), `make test-packages` is the one targeted local run.
 CHECK_FAST_APPLE := $(if $(shell command -v swift 2>/dev/null),check-fast-apple)
 
+# check-fast alone picks by changed input (scripts/check-scope.sh): a change that only the Apple side can see skips the server, contracts,
+# scripts and web suites. `check` and CI pick nothing.
+CHECK_BASE ?= origin/master
+
 .PHONY: check-fast
-check-fast: check-server check-contracts check-strings guard check-fragment check-theme ## Lead tier: server, contracts, strings, web (no e2e), guard, release-note fragment, theme drift, Apple lint; CI runs the full gate
+check-fast: ## Lead tier: server, contracts, strings, web (no e2e), guard, release-note fragment, theme drift, Apple lint (an Apple-only change skips the rest); CI runs the full gate
+	@scope=$$(bash scripts/check-scope.sh '$(CHECK_BASE)') || exit 1; \
+	case "$$scope" in \
+	  apple*) echo "  check-fast: only apple/, .changes/ and AGENTS.md changed against $(CHECK_BASE) ($$scope)"; \
+	    $(MAKE) --no-print-directory check-fast-apple-only && { [ "$$scope" != "apple web" ] || $(MAKE) --no-print-directory check-web WEB_E2E=0; } ;; \
+	  *) $(MAKE) --no-print-directory check-fast-all ;; \
+	esac
+
+.PHONY: check-fast-all
+check-fast-all: check-server check-contracts check-strings guard check-fragment check-theme
 	$(MAKE) --no-print-directory check-web WEB_E2E=0
+	$(if $(CHECK_FAST_APPLE),$(MAKE) --no-print-directory $(CHECK_FAST_APPLE))
+
+# The root install is check-fragment's (changie); uitest-select.test.ts is the one scripts test that reads apple/.
+.PHONY: check-fast-apple-only
+check-fast-apple-only:
+	bun install --frozen-lockfile
+	$(MAKE) --no-print-directory check-strings
+	$(MAKE) --no-print-directory guard
+	$(MAKE) --no-print-directory check-fragment
+	@echo "bun test scripts/uitest-select.test.ts"
+	@$(call slot,uitest-select) sh -c 'bun test ./scripts/uitest-select.test.ts $(call junit,uitest-select)'
+	$(MAKE) --no-print-directory check-theme
 	$(if $(CHECK_FAST_APPLE),$(MAKE) --no-print-directory $(CHECK_FAST_APPLE))
 
 .PHONY: check-fast-apple
@@ -69,9 +94,9 @@ test-server: ## server/ unit and integration tests (bun test, coverage floor); i
 	@echo "cd server && bun run test"
 	@cd server && $(call slot,server) sh -c 'bun install --frozen-lockfile && bun run test $(call junit,server)'
 
-test-scripts: ## scripts/ tests (bun test scripts)
-	@echo "bun test scripts"
-	@$(call slot,scripts) sh -c 'bun test scripts $(call junit,scripts)'
+test-scripts: ## scripts/ tests (bun test ./scripts/: the directory, not every path that contains "scripts")
+	@echo "bun test ./scripts/"
+	@$(call slot,scripts) sh -c 'bun test ./scripts/ $(call junit,scripts)'
 
 # CI has no base branch to compare, so there the gate skips itself and the local run is the one that counts.
 .PHONY: check-fragment

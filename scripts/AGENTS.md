@@ -1,6 +1,6 @@
 # scripts/ (drivers, deploy poller, release hooks, device and Apple wrappers)
 
-Tests sit next to the scripts and run with `bun test scripts`. Deploy, release hooks, versions, Mac releases, TestFlight crash intake and the downstream env: `docs/release-and-ops.md`; read it before changing `mini-deploy.sh`, `release-hooks.sh`, `mac-release.sh`, `testflight*.{sh,ts}` or the plists in `launchd/`. Device build and signing: `docs/device.md` and skill `device`. CI jobs, the uitest subset and simulator memory: `docs/validate.md`.
+Tests sit next to the scripts and run with `bun test ./scripts/`. Deploy, release hooks, versions, Mac releases, TestFlight crash intake and the downstream env: `docs/release-and-ops.md`; read it before changing `mini-deploy.sh`, `release-hooks.sh`, `mac-release.sh`, `testflight*.{sh,ts}` or the plists in `launchd/`. Device build and signing: `docs/device.md` and skill `device`. CI jobs, the uitest subset and simulator memory: `docs/validate.md`.
 
 ## Apple wrappers
 

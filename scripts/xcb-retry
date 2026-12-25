@@ -57,7 +57,7 @@ run_watched() {
   watch_idle "$runner" "$log"
   local rc=0
   wait "$runner" || rc=$?
-  sleep 1
+  sleep "${XCB_FLUSH_PAUSE:-1}"
   kill "$mirror" 2>/dev/null
   wait "$mirror" 2>/dev/null || true
   return "$rc"
@@ -66,7 +66,7 @@ run_watched() {
 # The run is its own process group (set -m), so the group takes xcodebuild's test runner and simulator children with it.
 stop_run() {
   kill -TERM -- -"$1" 2>/dev/null
-  sleep 5
+  sleep "${XCB_KILL_GRACE:-5}"
   kill -KILL -- -"$1" 2>/dev/null
 }
 

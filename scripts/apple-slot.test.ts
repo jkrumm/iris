@@ -246,7 +246,12 @@ describe("apple-slot and a silent run", () => {
   it("stops it with its children, frees the slot and remembers no failure", async () => {
     // As under make: the watch's 74 becomes another exit code on the way up.
     const hang = `"${repo}/scripts/xcb-retry" --watch bash -c 'echo start; sleep 60 & echo $! > "${dir}/child"; wait' || exit 2`;
-    const proc = start(hang, { XCB_STALL_SECONDS: "2", XCB_STALL_POLL: "1" });
+    const proc = start(hang, {
+      XCB_STALL_SECONDS: "2",
+      XCB_STALL_POLL: "1",
+      XCB_KILL_GRACE: "0.2",
+      XCB_FLUSH_PAUSE: "0.2",
+    });
     expect(await proc.exited).toBe(74);
     const child = Number(readFileSync(join(dir, "child"), "utf8").trim());
     expect(() => process.kill(child, 0)).toThrow();

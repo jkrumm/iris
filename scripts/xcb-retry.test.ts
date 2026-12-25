@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,7 +8,30 @@ const script = new URL("./xcb-retry", import.meta.url).pathname;
 let dir = "";
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "xcb-retry-"));
+  // A retry runs `xcrun simctl shutdown all`: the real one would close the simulators of other jobs on the host.
+  mkdirSync(join(dir, "bin"));
+  writeFileSync(join(dir, "bin", "xcrun"), `#!/bin/sh\necho "$*" >> "${dir}/xcrun"\n`, {
+    mode: 0o755,
+  });
 });
+
+/** The script's environment: the stubbed `xcrun`, no retry pause and short waits around a stopped run. */
+function env(extra: Record<string, string> = {}): Record<string, string> {
+  return {
+    ...Bun.env,
+    PATH: `${join(dir, "bin")}:${Bun.env["PATH"]}`,
+    XCB_RETRY_PAUSE: "0",
+    XCB_KILL_GRACE: "0.2",
+    XCB_FLUSH_PAUSE: "0.2",
+    ...extra,
+  } as Record<string, string>;
+}
+
+/** What the stubbed `xcrun` was called with: the retries shut the simulators down through it, never through the real one. */
+function xcrunCalls(): string[] {
+  const log = join(dir, "xcrun");
+  return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+}
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A fake xcodebuild: prints `first` on its first run and `second` on later ones, exiting with `codes`; counts its runs. */
@@ -27,10 +50,7 @@ async function run(first: string, firstCode: number, second = "", secondCode = 0
   rmSync(join(dir, "runs"), { force: true });
   const path = fake(first, firstCode, second, secondCode);
   const proc = Bun.spawn(["bash", script, path], {
-    env: { ...Bun.env, FIRST: first, SECOND: second, XCB_RETRY_PAUSE: "0" } as Record<
-      string,
-      string
-    >,
+    env: env({ FIRST: first, SECOND: second }),
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -43,12 +63,14 @@ describe("xcb-retry", () => {
   it("passes a green run through once", async () => {
     const result = await run("ok", 0);
     expect(result).toMatchObject({ code: 0, runs: 1 });
+    expect(xcrunCalls()).toEqual([]);
   });
 
   it("runs once more on a runner signature and returns the second run's exit code", async () => {
     const found =
       "xcodebuild: error: Unable to find a device matching the provided destination specifier:";
     expect(await run(found, 65, "all passed", 0)).toMatchObject({ code: 0, runs: 2 });
+    expect(xcrunCalls()).toEqual(["simctl shutdown all"]);
     expect(await run(found, 65, "still no device", 65)).toMatchObject({ code: 65, runs: 2 });
     const boot =
       "encountered an error (Early unexpected exit, operation never finished bootstrapping";
@@ -78,12 +100,7 @@ echo ok
       { mode: 0o755 },
     );
     const proc = Bun.spawn(["bash", script, path], {
-      env: {
-        ...Bun.env,
-        XCB_RETRY_PAUSE: "0",
-        XCB_STALL_SECONDS: "2",
-        XCB_STALL_POLL: "1",
-      } as Record<string, string>,
+      env: env({ XCB_STALL_SECONDS: "2", XCB_STALL_POLL: "1" }),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -106,13 +123,7 @@ echo started; echo "Test Case '-[IrisUITests.DeepLinkUITests testA]' exceeded ex
       { mode: 0o755 },
     );
     const proc = Bun.spawn(["bash", script, path], {
-      env: {
-        ...Bun.env,
-        XCB_RETRY_PAUSE: "0",
-        XCB_STALL_SECONDS: "600",
-        XCB_STALL_POLL: "1",
-        XCB_MAX_SECONDS: "2",
-      } as Record<string, string>,
+      env: env({ XCB_STALL_SECONDS: "600", XCB_STALL_POLL: "1", XCB_MAX_SECONDS: "2" }),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -144,12 +155,7 @@ exit 0
       { mode: 0o755 },
     );
     const proc = Bun.spawn(["bash", script, path], {
-      env: {
-        ...Bun.env,
-        XCB_RETRY_PAUSE: "0",
-        XCB_STALL_SECONDS: "600",
-        XCB_STALL_POLL: "1",
-      } as Record<string, string>,
+      env: env({ XCB_STALL_SECONDS: "600", XCB_STALL_POLL: "1" }),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -162,7 +168,7 @@ exit 0
   }, 30000);
 
   it("reruns whole without XCB_STALL_SECONDS or when every started UI test passed", async () => {
-    const rerun = async (env: Record<string, string>, extra: string) => {
+    const rerun = async (extraEnv: Record<string, string>, extra: string) => {
       const path = join(dir, "whole");
       rmSync(join(dir, "runs"), { force: true });
       writeFileSync(
@@ -182,10 +188,7 @@ exit 0
         { mode: 0o755 },
       );
       const proc = Bun.spawn(["bash", script, path], {
-        env: { ...Bun.env, XCB_RETRY_PAUSE: "0", XCB_STALL_POLL: "1", ...env } as Record<
-          string,
-          string
-        >,
+        env: env({ XCB_STALL_POLL: "1", ...extraEnv }),
         stdout: "pipe",
         stderr: "pipe",
       });
