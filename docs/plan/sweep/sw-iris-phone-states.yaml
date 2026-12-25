@@ -11,15 +11,16 @@ facts:
     - A recognizer failure leaves old preview text up (LivePreviewSpeechEngine.swift:61-79).
     Read at 02c07b54, each claim confirmed by a second reader; re-check each line before acting.
   what: |-
-    apple/Iris/CallModel.swift, apple/Iris/WebRTCCallMedia.swift, apple/Iris/MemoPlayer.swift, apple/Iris/SettingsModel.swift, apple/Iris/SettingsView.swift, apple/Iris/RootView.swift, apple/Iris/LivePreviewSpeechEngine.swift; tests in apple/Tests/UnitTests: CallModelTests, MemoPlayerTests, SettingsModelTests, ConversationRouterTests.
+    apple/Iris/CallModel.swift, apple/Iris/WebRTCCallMedia.swift, apple/Iris/MemoPlayer.swift, apple/Iris/SettingsModel.swift, apple/Iris/SettingsView.swift, apple/Iris/RootView.swift, apple/Iris/LivePreviewSpeechEngine.swift, apple/Iris/CallMedia.swift (FakeCallMedia); tests in apple/Tests/UnitTests: CallModelTests, MemoPlayerTests, SettingsModelTests, ConversationRouterTests.
   change: |-
     - Apply the mute again once the track exists.
-    - Follow the player's own status; a wait for data is not a pause.
+    - Follow the player's own status; a wait for data is not a pause. The player also pauses itself at the end of a clip: the audio session is still given back there.
     - Refresh the queue before the health request and drop the second copy; key the observing task on whether the queue is open.
     - Load the asks in a task the view does not cancel.
     - Take the first error of the task group instead of waiting for all.
   acceptance: |-
-    - A test for each, red before, except the recognizer (it runs only on a device: say so).
+    - A test for each, red before (the ask load moves out of the view to get one), except the recognizer (device only) and the view's task key in SettingsView: say so.
+    - A test that the session is released at the end of a clip.
     - FakeCallMedia must drop a mute set before the offer, or the test passes on the bug.
     - One targeted Apple run; a release fragment.
     - `make check-fast` passes.
