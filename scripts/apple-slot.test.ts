@@ -28,7 +28,7 @@ beforeEach(async () => {
     join(repo, "scripts", "xcb-retry"),
   );
   writeFileSync(join(repo, "a.swift"), "let a = 1\n");
-  // A stand-in for `factory slot run --name <n> -- <cmd>`: notes <n>, waits SLOT_WAIT s for the grant, then runs <cmd>.
+  // A stand-in for `factory slot run --name <n> -- <cmd>`: notes <n>, then runs <cmd>.
   // SLOT_FULL=1 is the real one's "no slot in time": exit 75, <cmd> never runs.
   mkdirSync(join(dir, "bin"));
   writeFileSync(
@@ -37,7 +37,6 @@ beforeEach(async () => {
       "#!/usr/bin/env bash",
       `echo "$4" >> "${dir}/names"`,
       'while [ "$1" != "--" ]; do shift; done; shift',
-      'sleep "${SLOT_WAIT:-0}"',
       '[ -z "${SLOT_FULL:-}" ] || exit 75',
       'exec "$@"',
     ].join("\n"),
@@ -57,7 +56,7 @@ function git(...args: string[]) {
   ).exited;
 }
 
-/** Starts `apple-slot bash -c <body>` with the test's repo, memo, wait log and stand-in factory. */
+/** Starts `apple-slot bash -c <body>` with the test's repo, memo and stand-in factory. */
 function start(body: string, env: Record<string, string> = {}) {
   return Bun.spawn(["bash", join(repo, "scripts", "apple-slot"), "bash", "-c", body], {
     env: {
@@ -65,7 +64,6 @@ function start(body: string, env: Record<string, string> = {}) {
       PATH: `${join(dir, "bin")}:${Bun.env["PATH"]}`,
       CI: "",
       IRIS_APPLE_SLOT: "",
-      APPLE_WAIT_LOG: join(dir, "wait.log"),
       IRIS_APPLE_MEMO: join(dir, "memo"),
       FACTORY_ROLE: "lead",
       IRIS_APPLE_FAILS: "99", // the worktree budget has its own describe below
@@ -87,41 +85,17 @@ async function run(rc: number, env: Record<string, string> = {}, tag = "run") {
   try {
     runs = readFileSync(join(dir, "runs"), "utf8").trim().split("\n").length;
   } catch {}
-  return { code, runs, out, pid: proc.pid };
+  return { code, runs, out };
 }
 
-/** The wait log's lines, oldest first. */
-function waitLog(): string[] {
-  try {
-    return readFileSync(join(dir, "wait.log"), "utf8").trim().split("\n");
-  } catch {
-    return [];
-  }
-}
-
-describe("apple-slot wait log", () => {
-  it("queues for the factory's apple class and logs queued, then waited, once granted", async () => {
-    const r = await run(0);
-    expect(r.code).toBe(0);
-    expect(r.out).toMatch(/waited [01]s for the Apple slot/);
+describe("apple-slot and the factory slot", () => {
+  it("queues for the factory's apple class", async () => {
+    expect(await run(0)).toMatchObject({ code: 0, runs: 1 });
     expect(readFileSync(join(dir, "names"), "utf8")).toBe("iris-apple\n");
-    const lines = waitLog();
-    expect(lines).toHaveLength(2);
-    expect(lines[0]).toContain("iris-apple pid=" + r.pid + " queued");
-    expect(lines[1]).toMatch(new RegExp("iris-apple pid=" + r.pid + " waited=[01]s$"));
   });
 
-  it("counts the seconds until the slot is granted", async () => {
-    const r = await run(0, { SLOT_WAIT: "2" });
-    expect(r.code).toBe(0);
-    expect(waitLog()[1]).toMatch(/waited=[2-9]s$/);
-  });
-
-  it("leaves a queued line and no waited line for a run that gets no slot", async () => {
-    const r = await run(0, { SLOT_FULL: "1" });
-    expect(r).toMatchObject({ code: 75, runs: 0 });
-    expect(waitLog()).toHaveLength(1);
-    expect(waitLog()[0]).toContain("queued");
+  it("runs nothing when it gets no slot", async () => {
+    expect(await run(0, { SLOT_FULL: "1" })).toMatchObject({ code: 75, runs: 0 });
   });
 });
 

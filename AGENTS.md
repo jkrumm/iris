@@ -25,8 +25,7 @@ A nested `AGENTS.md` loads when you work in its directory. Read the pointer line
 
 ## Time and cost
 
-- Locally, at most one targeted Apple run per change. Every heavy Apple target (`check-apple`, `build-apple`, `test-packages`, `snapshots`, `uitest`, `sim`, `run-sim`, `screenshot`, `ui-snapshot`, `proof-apple`, `device`, `testflight`, `mac-release`) holds the one Apple slot through `scripts/apple-slot` (the factory's `apple` class), so a second job waits or exits 75 (not while the factory server is down: its fallback slots have no class). The wait for the slot is logged to ~/Library/Logs/apple-slot.log (queued, then waited=<n>s).
-- A stock iOS 27 simulator holds about 11 GiB and peaks near 19 GiB under a UI test; two of them put the mini into swap. Run one simulator, slimmed by `scripts/sim-slim`.
+- Locally, at most one targeted Apple run per change. Every heavy Apple target (`check-apple`, `build-apple`, `test-packages`, `snapshots`, `uitest`, `sim`, `run-sim`, `screenshot`, `ui-snapshot`, `proof-apple`, `device`, `testflight`, `mac-release`) holds the one Apple slot through `scripts/apple-slot` (the factory's `apple` class), so a second job waits or exits 75 (not while the factory server is down: its fallback slots have no class).- A stock iOS 27 simulator holds about 11 GiB and peaks near 19 GiB under a UI test; two of them put the mini into swap. Run one simulator, slimmed by `scripts/sim-slim`.
 - `make uitest` without `ONLY="<Class>[/<test>]"` refuses outside CI. A Mac archive with notarization can run past 30 minutes.
 
 ## Deploy

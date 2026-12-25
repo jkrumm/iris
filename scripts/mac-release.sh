@@ -27,8 +27,8 @@
 # The GitHub token is the mini's (op://mini/github/token) unless GH_TOKEN is set.
 # `make mac-release` runs this through scripts/apple-slot like every xcodebuild job; a bare call takes `scripts/apple-slot timeout 2400 make mac-release ...`.
 #
-# Notarization can queue for hours (first submissions especially): NOTARY_TIMEOUT (default 30m) bounds the wait. When it runs out the
-# script stops with the submission id; RESUME_BUILD=<build> RESUME_NOTARY_ID=<id> picks the same archive up again (no rebuild, no
+# Notarization can queue for hours (first submissions especially): NOTARY_TIMEOUT (default 30m) bounds the wait. The submission id and the resume
+# command are printed before the wait, so a run that times out or is killed there keeps them; RESUME_BUILD=<build> RESUME_NOTARY_ID=<id> picks the same archive up again (no rebuild, no
 # re-sign: a changed byte would void the submission) and waits on that submission. Version, notes, name and target then come
 # from the commit that archive was built from (its IrisBuildSHA), not from HEAD; DRY_RUN=1 shows them.
 #
@@ -213,20 +213,24 @@ check_signature "$APP"
 
 if [ "$IDENTITY" = "developer-id" ]; then
   NOTARY_TIMEOUT="${NOTARY_TIMEOUT:-30m}"
-  # `submit --wait` exits 0 on an Invalid verdict: read the status, and show Apple's log when it is not Accepted.
-  if [ -n "${RESUME_NOTARY_ID:-}" ]; then
-    NOTARY="$(xcrun notarytool wait "$RESUME_NOTARY_ID" --key "$KEY_FILE" --key-id "$KEY_ID" --issuer "$ISSUER" \
-      --timeout "$NOTARY_TIMEOUT" --output-format json || true)"
-  else
+  NOTARY_ID="${RESUME_NOTARY_ID:-}"
+  if [ -z "$NOTARY_ID" ]; then
     ditto -c -k --sequesterRsrc --keepParent "$APP" "$WORK/notary.zip"
-    NOTARY="$(xcrun notarytool submit "$WORK/notary.zip" --key "$KEY_FILE" --key-id "$KEY_ID" --issuer "$ISSUER" --wait \
-      --timeout "$NOTARY_TIMEOUT" --output-format json || true)"
+    SUBMITTED="$(xcrun notarytool submit "$WORK/notary.zip" --key "$KEY_FILE" --key-id "$KEY_ID" --issuer "$ISSUER" \
+      --output-format json)" || { echo "  notarytool submit failed: $SUBMITTED" >&2; exit 1; }
+    NOTARY_ID="$(jq -r '.id // empty' <<<"$SUBMITTED" || true)"
+    [ -n "$NOTARY_ID" ] || { echo "  notarytool submit returned no submission id: $SUBMITTED" >&2; exit 1; }
   fi
-  NOTARY_ID="${RESUME_NOTARY_ID:-$(jq -r '.id // empty' <<<"$NOTARY")}"
-  NOTARY_STATUS="$(jq -r '.status // empty' <<<"$NOTARY")"
-  echo "  notarytool: id=$NOTARY_ID status=$NOTARY_STATUS"
+  # Printed before the wait, so a run stopped while it waits still leaves the resume command.
+  RESUME="RESUME_BUILD=$BUILD RESUME_NOTARY_ID=$NOTARY_ID make mac-release IDENTITY=$IDENTITY PUBLISH=$PUBLISH"
+  echo "  notarytool: submitted id=$NOTARY_ID; to continue: $RESUME"
+  # `wait` exits 0 on an Invalid verdict: read the status, and show Apple's log when it is not Accepted.
+  NOTARY="$(xcrun notarytool wait "$NOTARY_ID" --key "$KEY_FILE" --key-id "$KEY_ID" --issuer "$ISSUER" \
+    --timeout "$NOTARY_TIMEOUT" --output-format json || true)"
+  NOTARY_STATUS="$(jq -r '.status // empty' <<<"$NOTARY" || true)"
+  echo "  notarytool: id=$NOTARY_ID status=${NOTARY_STATUS:-unknown}"
   if [ "$NOTARY_STATUS" != "Accepted" ]; then
-    echo "  to continue: RESUME_BUILD=$BUILD RESUME_NOTARY_ID=$NOTARY_ID make mac-release IDENTITY=$IDENTITY PUBLISH=$PUBLISH" >&2
+    echo "  to continue: $RESUME" >&2
     xcrun notarytool log "$NOTARY_ID" --key "$KEY_FILE" --key-id "$KEY_ID" --issuer "$ISSUER" >&2 || true
     echo "  notarization was not accepted" >&2
     exit 1

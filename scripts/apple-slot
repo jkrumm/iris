@@ -14,7 +14,6 @@
 # Exit 74 = a command printed nothing for 10 minutes and was stopped (scripts/xcb-retry --watch); it is not a failed run of the tree.
 #           (Without a memo, outside factory sessions, the caller's own code comes through, e.g. make's 2.)
 # Exit 76 = a factory session asked for a run that already failed on this exact tree, or its worktree already spent its one failed run (see the memo block below).
-# Every run appends to APPLE_WAIT_LOG (default ~/Library/Logs/apple-slot.log): a `queued` line, then a `waited=<n>s` line once the slot is granted; a queued line with no waited line is a run that gave up (exit 75), died in the queue, or was refused by the memo (exit 76).
 set -u
 
 sim=0
@@ -71,13 +70,7 @@ if [[ -n "${FACTORY_ROLE:-}" && -z "${CI:-}" ]]; then
   fi
   rm -f "$tmp"
 fi
-APPLE_WAIT_FROM=$(date +%s); APPLE_WAIT_PID=$$; APPLE_WAIT_NAME=iris-apple; APPLE_WAIT_LOG="${APPLE_WAIT_LOG:-$HOME/Library/Logs/apple-slot.log}"
-export APPLE_WAIT_FROM APPLE_WAIT_PID APPLE_WAIT_NAME APPLE_WAIT_LOG
-mkdir -p "$(dirname "$APPLE_WAIT_LOG")" 2>/dev/null
-echo "$(date -u +%FT%TZ) $APPLE_WAIT_NAME pid=$$ queued" 2>/dev/null >> "$APPLE_WAIT_LOG"
-# shellcheck disable=SC2016
-held='waited=$(( $(date +%s) - APPLE_WAIT_FROM )); echo "apple-slot: waited ${waited}s for the Apple slot" >&2; echo "$(date -u +%FT%TZ) $APPLE_WAIT_NAME pid=$APPLE_WAIT_PID waited=${waited}s" 2>/dev/null >> "$APPLE_WAIT_LOG"; exec "$@"'
-slot=(factory slot run --name "$APPLE_WAIT_NAME" -- sh -c "$held" apple-slot "${inner[@]}")
+slot=(factory slot run --name iris-apple -- "${inner[@]}")
 if [[ -z "$key" ]]; then
   exec "${slot[@]}"
 fi
