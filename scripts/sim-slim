@@ -18,11 +18,11 @@ fi
 
 name="${SIM_NAME:-iPhone 17}"
 os="${SIM_OS:-27.0}"
-version=2
+version=3
 
 # Launchd labels (system domain) that no Iris unit, snapshot or UI test needs. Accessibility, notifications, location, pasteboard,
 # LaunchServices, media, keychain and the app extension stack stay: XCUITest and the app depend on them. com.apple.nanoregistryd
-# (and its nano* siblings) also stays: with it disabled the boot never completes (`bootstatus -b` hangs, so does xcodebuild); so does
+# also stays: with it disabled the boot never completes (`bootstatus -b` hangs, so does xcodebuild); so does
 # the store stack (itunesstored, appstored, itunescloudd, ams*): with itunesstored disabled the boot does not finish either (bisected).
 # com.apple.sleepd stays: without it SpringBoard asks for it again thousands of times a second and logs each try, which took 2.6 cores
 # of the host for as long as a simulator was up (0.03 with it, 2026-12-23).
@@ -62,6 +62,14 @@ labels=(
   com.apple.companionappd com.apple.brook.brookcompaniond com.apple.wcd com.apple.bulletindistributord com.apple.mobiletimerd
   com.apple.communicationtrustd com.apple.featureaccessd com.apple.localizationswitcherd
   com.apple.GameController.gamecontrollerd com.apple.AuthenticationServicesCore.AuthenticationServicesAgent
+  # nanoregistrylaunchd (not nanoregistryd) enables and starts the Watch daemons at every boot, undoing their disable above, so it
+  # and every one of its services stay off.
+  com.apple.nanoregistrylaunchd com.apple.nanoappregistryd com.apple.nanomapscd com.apple.nanosystemsettingsd
+  com.apple.pairedsyncd com.apple.pairedunlockd com.apple.schooltimed com.apple.security.otpaird
+  com.apple.companionfindlocallyd com.apple.companionmessagesd
+  # Family Controls, AirDrop-style discovery, ID documents, wallet merchants, TV and video, photo analysis, web search, App Clips
+  com.apple.FamilyControlsAgent com.apple.rapportd com.apple.coreidvd com.apple.merchantd com.apple.videosubscriptionsd
+  com.apple.deviceaccessd com.apple.assetsd.nebulad com.apple.parsec-fbf com.apple.tvremoted com.apple.ClipServices.clipserviced
 )
 
 # Labels that were on the list before: a disabled label stays disabled in the device, so a slimmed device needs them enabled. A label
