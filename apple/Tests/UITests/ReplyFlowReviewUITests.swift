@@ -51,12 +51,12 @@ final class ReplyFlowReviewUITests: IrisUITestCase {
 
   /// Launches in `appearance` and opens the seeded chat thread: question, rendered answer, follow-up, the reply bar.
   @MainActor
-  private func openThread(appearance: XCUIDevice.Appearance, name: String) -> XCUIApplication {
+  private func openThread(appearance: XCUIDevice.Appearance, name: String, stepMs: Int = 3000) -> XCUIApplication {
     XCUIDevice.shared.appearance = appearance
 
     let app = XCUIApplication()
     // A slower fake server, so the pending turn is still there when the screenshot is taken.
-    app.launchArguments = SampleClock.arguments + ["-IrisFakeStepMs", "3000"]
+    app.launchArguments = SampleClock.arguments + ["-IrisFakeStepMs", "\(stepMs)"]
     start(app)
     let list = app.descendants(matching: .any)["history.list"]
     XCTAssertTrue(waitForPresence(list, timeout: 10))
@@ -72,7 +72,8 @@ final class ReplyFlowReviewUITests: IrisUITestCase {
 
   @MainActor
   private func textReply(appearance: XCUIDevice.Appearance, name: String) {
-    let app = openThread(appearance: appearance, name: name)
+    // The typed turn's pending bubble ends at its first tool, 15 % into the step: 20 s keeps it on screen for 3 s.
+    let app = openThread(appearance: appearance, name: name, stepMs: 20_000)
 
     // The reply bar's field is bound to the thread.
     let field = app.descendants(matching: .any)["thread.reply.field"]
@@ -89,9 +90,10 @@ final class ReplyFlowReviewUITests: IrisUITestCase {
     let pending = app.descendants(matching: .any)["thread.turn.pending"]
     let answer = app.descendants(matching: .any)
       .matching(NSPredicate(format: "label CONTAINS %@", "fake answer to your message")).firstMatch
-    if awaitPending(pending, orAnswer: answer) { shot(name, "3-text-pending") }
-    XCTAssertTrue(waitForPresence(answer, timeout: 30))
-    waitForFinishedTurn(app)
+    XCTAssertTrue(awaitPending(pending, orAnswer: answer), "the pending turn shows before its answer")
+    shot(name, "3-text-pending")
+    XCTAssertTrue(waitForPresence(answer, timeout: 60))
+    waitForFinishedTurn(app, timeout: 60)
     shot(name, "3b-text-answer")
   }
 
@@ -109,7 +111,8 @@ final class ReplyFlowReviewUITests: IrisUITestCase {
     let pending = app.descendants(matching: .any)["thread.turn.pending"]
     let answer = app.descendants(matching: .any)
       .matching(NSPredicate(format: "label CONTAINS %@", "fake answer to your voice memo")).firstMatch
-    if awaitPending(pending, orAnswer: answer) { shot(name, "4-voice-pending") }
+    XCTAssertTrue(awaitPending(pending, orAnswer: answer), "the pending turn shows before its answer")
+    shot(name, "4-voice-pending")
     XCTAssertTrue(waitForPresence(answer, timeout: 30))
     waitForFinishedTurn(app)
     shot(name, "5-voice-answer")
@@ -140,8 +143,8 @@ final class ReplyFlowReviewUITests: IrisUITestCase {
   }
 
   /// Waits for the pending turn, which the slowed fake keeps up for several seconds, or for the answer when it replaced it
-  /// already. `true` when the pending turn was seen (a runner that was too slow to catch it is not a failure: the answer stands
-  /// in), so a render of the pending state is taken only when there is one.
+  /// already. `true` only when the pending turn was seen; the caller fails the test on `false`, so a missing pending picture
+  /// cannot pass as a green run.
   @MainActor
   private func awaitPending(_ pending: XCUIElement, orAnswer answer: XCUIElement) -> Bool {
     let deadline = Date().addingTimeInterval(15)
@@ -154,9 +157,9 @@ final class ReplyFlowReviewUITests: IrisUITestCase {
 
   /// The answer's text is there while it still streams in under the list of tools; the picture is of the finished turn.
   @MainActor
-  private func waitForFinishedTurn(_ app: XCUIApplication) {
+  private func waitForFinishedTurn(_ app: XCUIApplication, timeout: TimeInterval = 10) {
     for running in ["thread.turn.pending", "thread.turn.activity", "thread.turn.streaming"] {
-      XCTAssertTrue(waitForAbsence(app.descendants(matching: .any)[running], timeout: 10), running)
+      XCTAssertTrue(waitForAbsence(app.descendants(matching: .any)[running], timeout: timeout), running)
     }
   }
 

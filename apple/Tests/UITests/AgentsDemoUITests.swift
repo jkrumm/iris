@@ -379,6 +379,8 @@ final class AgentsDemoUITests: IrisUITestCase {
 
   @MainActor
   private func shot(_ step: String) {
+    // An element is in the tree before its transition has ended, as in ReplyFlowReviewUITests: the picture is of the settled screen.
+    sleep(1)
     let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     attachment.name = "demo-\(step)-\(config)"
     attachment.lifetime = .keepAlways
