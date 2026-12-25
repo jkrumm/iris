@@ -150,6 +150,8 @@ final class MacCompositionRoot {
   /// The composer whose memo went to the outbox instead of the server: its bar says so for a few seconds.
   private(set) var queuedNote: ObjectIdentifier?
   @ObservationIgnored private var queuedTimer: Task<Void, Never>?
+  /// The row Copy that is reading its transcript (``copyTranscript(of:to:)``).
+  @ObservationIgnored private var copying: Task<Bool, Never>?
   /// How long the "Queued" note stays.
   @ObservationIgnored var queuedNoteDuration = Duration.seconds(4)
   private var hotkeyListening: Task<Void, Never>?
@@ -757,17 +759,25 @@ final class MacCompositionRoot {
   /// which shows it at once.
   func sendTyped(_ model: ComposerModel, mode: MemoMode) async {
     let revision = connectionRevision
+    let sent = model.text
     guard let outcome = await model.send(mode: mode), revision == connectionRevision else { return }
     switch outcome {
     case .sent(let memo):
-      model.text = ""
+      clear(sent, from: model)
       didSend(memo, from: model)
     case .queued:
-      model.text = ""
+      clear(sent, from: model)
       noteQueued(model)
     case .refused, .stalled:
       return
     }
+  }
+
+  /// Takes what was sent out of the field. What was typed behind it while the send was out stays; a text changed within the
+  /// sent part is left whole.
+  private func clear(_ sent: String, from model: ComposerModel) {
+    guard model.text.hasPrefix(sent) else { return }
+    model.text.removeFirst(sent.count)
   }
 
   private func didSend(_ memo: Memo, from model: ComposerModel) {
@@ -1088,6 +1098,20 @@ final class MacCompositionRoot {
     return model.wholeTranscript ?? memo.plainTranscript
   }
 
+  /// A row's Copy: reads the whole transcript and puts it on the pasteboard in a task the root owns, so the copy still happens
+  /// when the row's button goes with the pointer. A newer Copy replaces one still reading. True when something was copied.
+  @discardableResult
+  func copyTranscript(of memo: Memo, to pasteboard: any Pasteboard = MacPasteboard()) async -> Bool {
+    copying?.cancel()
+    let task = Task {
+      guard let text = await wholeTranscript(of: memo) else { return false }
+      pasteboard.copy(text)
+      return true
+    }
+    copying = task
+    return await task.value
+  }
+
   /// A model of its own for one memo of the open conversation, for the Details popover's steps (the pane's cached model belongs
   /// to the memo it shows). Not cached: the popover builds it once per memo it shows.
   func detailsModel(for memo: Memo) -> MacMemoDetailModel {
@@ -1124,6 +1148,7 @@ final class MacCompositionRoot {
     composers = [:]
     queuedTimer?.cancel()
     queuedNote = nil
+    copying?.cancel()
     capture?.reconnect(credentials.load())
     presence?.connectionChanged()
     log.serverChanged(credentials.load()?.serverURL)

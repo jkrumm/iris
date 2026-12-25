@@ -80,9 +80,7 @@ struct MacMemoContextMenu: View {
   var body: some View {
     if memo.macRowCopyText != nil {
       Button(String(localized: "Copy transcript", comment: "Detail toolbar menu"), systemImage: "doc.on.doc") {
-        Task {
-          if let text = await actions.root.wholeTranscript(of: memo) { MacPasteboard().copy(text) }
-        }
+        Task { await actions.root.copyTranscript(of: memo) }
       }
       .help(MacMemoControl.copyTranscriptRow.help)
       Divider()
@@ -225,10 +223,9 @@ struct MacRowCopyButton: View {
     .buttonStyle(.plain)
     .macTip(MacMemoControl.copyTranscriptRow.tip())
     .onHover { onHover($0) }
-    // The copy and its confirmation run in the view's task, so a row that leaves the list takes them along.
+    // The confirmation runs in the view's task and goes with the button; the copy itself is the root's and happens anyway.
     .task(id: requests) {
-      guard requests > 0, let text = await root.wholeTranscript(of: memo) else { return }
-      MacPasteboard().copy(text)
+      guard requests > 0, await root.copyTranscript(of: memo) else { return }
       copied = true
       guard (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
       copied = false

@@ -16,6 +16,11 @@ func eventually(seconds: Double = 10, _ condition: () async -> Bool) async -> Bo
   return await condition()
 }
 
+private final class RecordingPasteboard: Pasteboard {
+  private(set) var copied: String?
+  func copy(_ text: String) { copied = text }
+}
+
 @MainActor
 @Suite("Mac composition root")
 struct MacCompositionRootTests {
@@ -85,6 +90,20 @@ struct MacCompositionRootTests {
     let text = await root.wholeTranscript(of: first)
     #expect(text?.contains(SampleData.transcriptFirstText) == true)
     #expect(text?.contains(SampleData.transcriptSecondText) == true)
+  }
+
+  @Test("a row's Copy still fills the pasteboard when the row's own task is cancelled before the fetch ends")
+  func rowCopyOutlivesTheRow() async throws {
+    let root = fakeRoot()
+    root.begin()
+    #expect(await eventually { !root.history.memos.isEmpty })
+    let row = try #require(root.history.memos.first { $0.rowID == SampleData.transcriptThreadID })
+    let pasteboard = RecordingPasteboard()
+    // The pointer leaves: the row's task is cancelled while the thread is still being read.
+    let rowTask = Task { await root.copyTranscript(of: row, to: pasteboard) }
+    rowTask.cancel()
+    _ = await rowTask.value
+    #expect(pasteboard.copied?.contains(SampleData.transcriptSecondText) == true)
   }
 
   @Test("a row's Copy of a continued transcript whose thread cannot be read copies nothing, not one part")

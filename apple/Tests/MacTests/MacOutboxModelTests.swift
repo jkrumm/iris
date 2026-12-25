@@ -129,6 +129,26 @@ struct MacOutboxModelTests {
     #expect(model.discardFailed && model.items.count == 1)
   }
 
+  @Test("the notice of a failed Discard goes once the queue no longer holds the item")
+  func discardNoticeEndsWithItsItem() async {
+    let (model, queue) = await model([Self.stalled, Self.sending])
+    queue.setDiscardReachesQueue(false)
+    await model.discard(Self.stalled)
+    #expect(model.discardFailed)
+    queue.set([Self.sending])
+    await model.refresh()
+    #expect(!model.discardFailed)
+  }
+
+  @Test("a Discard that failed on an unavailable queue still shows its notice")
+  func discardNoticeSurvivesAnUnavailableQueue() async {
+    let (model, queue) = await model([Self.stalled])
+    queue.setAvailable(false)
+    queue.setDiscardReachesQueue(false)
+    await model.discard(Self.stalled)
+    #expect(model.isUnavailable && model.discardFailed)
+  }
+
   @Test("an unavailable queue or a failed save is shown even with no items")
   func unavailableAndSaveFailure() async {
     let (model, queue) = await model([])

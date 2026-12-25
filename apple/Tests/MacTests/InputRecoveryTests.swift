@@ -121,6 +121,39 @@ struct InputRecoveryTests {
     #expect(store.load() == nil)
   }
 
+  @Test("a take with two picks while the original is detached keeps it: the launch with it attached restores it")
+  func picksAfterACrashKeepTheDetachedOriginal() async throws {
+    let devices = FakeAudioDeviceDirectory(inputs: [usb, other, builtIn])
+    let store = InMemoryInputRecoveryStore()
+    // The crashed run left `usb` as the default, and the original microphone is gone now.
+    store.save(InputRecovery(original: builtIn.uid, chosen: usb.uid, replaced: builtIn.uid))
+    devices.setDevices([usb, other])
+    try devices.setDefaultInput(uid: usb.uid)
+    let routes = RecoveringRouteManager(
+      DirectoryRouteManager(directory: devices, suiteName: "iris.mac.tests.\(UUID().uuidString)"), store: store)
+    try await routes.setPreferredInput(uid: other.uid)
+    try await routes.setPreferredInput(uid: usb.uid)
+    try await routes.setPreferredInput(uid: other.uid)
+    try await routes.setPreferredInput(uid: nil)
+    devices.setDevices([usb, other, builtIn])
+    #expect(RecoveringRouteManager.recover(store: store, directory: devices) == .restored)
+    #expect(devices.defaultInput()?.uid == builtIn.uid)
+  }
+
+  @Test("a default the user chose after the crash is left alone by a later take and the next launch")
+  func picksAfterTheUsersChoiceDropTheStaleOriginal() async throws {
+    let devices = FakeAudioDeviceDirectory(inputs: [builtIn, usb, other])
+    let store = InMemoryInputRecoveryStore()
+    store.save(InputRecovery(original: builtIn.uid, chosen: usb.uid, replaced: builtIn.uid))
+    try devices.setDefaultInput(uid: other.uid)
+    let routes = RecoveringRouteManager(
+      DirectoryRouteManager(directory: devices, suiteName: "iris.mac.tests.\(UUID().uuidString)"), store: store)
+    try await routes.setPreferredInput(uid: usb.uid)
+    try await routes.setPreferredInput(uid: nil)
+    #expect(RecoveringRouteManager.recover(store: store, directory: devices) == .none)
+    #expect(devices.defaultInput()?.uid == other.uid)
+  }
+
   @Test("the original device is not attached yet: the record stays, and restores once it shows up")
   func launchKeepsTheRecordUntilTheOriginalIsAttached() async throws {
     let (devices, store, routes) = rig()

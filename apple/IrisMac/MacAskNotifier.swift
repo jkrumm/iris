@@ -70,6 +70,8 @@ nonisolated protocol AskNotificationPoster: Sendable {
   /// The permission as it is now (the memo notifier asks for it; a banner is never the reason to prompt).
   func permission() async -> NotificationPermission
   func post(_ notification: MacAskNotification) async throws
+  /// The asks whose banner Notification Center still shows, one an earlier run posted included. Notices are not ask banners.
+  func shownAskIDs() async -> [String]
   /// Takes the ask's banner back (shown or still pending): the ask is closed.
   func withdraw(askID: String) async
   /// A notice that an answer from a button did not go through. A second notice for the same ask replaces the first.
@@ -77,7 +79,8 @@ nonisolated protocol AskNotificationPoster: Sendable {
 }
 
 /// Announces open asks. The first list of a connection is the baseline: what is open then is recorded, not announced (an ask
-/// asked while the app was not running is not announced, as with memos). Every later list announces the asks it newly holds, and
+/// asked while the app was not running is not announced, as with memos), and a banner still shown for an ask it does not hold
+/// open is taken back. Every later list announces the asks it newly holds, and
 /// takes back the banner of an ask it no longer holds open (answered here, on another device, lapsed or withdrawn).
 @MainActor
 final class MacAskNotifier {
@@ -107,6 +110,10 @@ final class MacAskNotifier {
     guard hasBaseline else {
       hasBaseline = true
       announced = open
+      // `announced`, not `open`: a later list may have posted a new ask while the banners were being read.
+      for closed in await poster.shownAskIDs() where !announced.contains(closed) {
+        await poster.withdraw(askID: closed)
+      }
       return
     }
     for closed in announced.subtracting(open).sorted() {
@@ -242,6 +249,14 @@ actor UserAskNotificationPoster: AskNotificationPoster {
     try await center.add(UNNotificationRequest(identifier: notification.askID, content: content, trigger: nil))
   }
 
+  func shownAskIDs() async -> [String] {
+    // An ask banner's request id is its ask id; a notice (`ask-notice.<id>`) and a memo banner are not.
+    await UNUserNotificationCenter.current().deliveredNotifications().compactMap {
+      let request = $0.request
+      return request.content.userInfo[Self.askIDKey] as? String == request.identifier ? request.identifier : nil
+    }
+  }
+
   func withdraw(askID: String) async {
     let center = UNUserNotificationCenter.current()
     center.removeDeliveredNotifications(withIdentifiers: [askID])
@@ -308,6 +323,8 @@ actor RecordingAskNotificationPoster: AskNotificationPoster {
     delivered.removeAll { $0.askID == notification.askID }
     delivered.append(notification)
   }
+
+  func shownAskIDs() -> [String] { delivered.map(\.askID) }
 
   func withdraw(askID: String) { delivered.removeAll { $0.askID == askID } }
 

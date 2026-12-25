@@ -76,6 +76,8 @@ actor RecoveringRouteManager: RouteManager {
   /// This process changed the default input and has not put it back: the inner manager remembers an original to restore. A
   /// record left by an earlier run (a recovery that failed or is waiting for a device) is not this process's to clear.
   private var changedByThisProcess = false
+  /// The default input before this take's first pick: what the inner manager's restore puts back.
+  private var inputBeforeTake: String?
 
   init(_ inner: any RouteManager, store: any InputRecoveryStore, events: any CaptureEvents = NoCaptureEvents()) {
     self.inner = inner
@@ -105,15 +107,20 @@ actor RecoveringRouteManager: RouteManager {
         events.event("audio.input_switch", memoID: nil, error: true, ["action": "restore", "ok": false])
         throw error
       }
-      if owned { store.clear() }
+      if owned { await settleRecord() }
       events.event("audio.input_switch", ["action": "restore", "ok": true])
       return
     }
     let before = await inner.currentRoute().currentInput?.uid
     let existing = store.load()
+    // An earlier run's original is still owed only while the default is a side of its switch; else somebody chose since, the
+    // record is stale and this pick starts its own.
+    let owed = existing.flatMap { record in
+      changedByThisProcess || before == record.chosen || before == record.replaced ? record.original : nil
+    }
     // Already the default: the inner manager changes nothing and remembers no original, so there is nothing to write down.
     if let before, before != uid {
-      store.save(InputRecovery(original: existing?.original ?? before, chosen: uid, replaced: before))
+      store.save(InputRecovery(original: owed ?? before, chosen: uid, replaced: before))
     }
     do {
       try await inner.setPreferredInput(uid: uid)
@@ -123,9 +130,26 @@ actor RecoveringRouteManager: RouteManager {
       events.event("audio.input_switch", memoID: nil, error: true, ["action": "pick", "ok": false])
       throw error
     }
-    if before != nil, before != uid { changedByThisProcess = true }
+    if before != nil, before != uid {
+      if !changedByThisProcess { inputBeforeTake = before }
+      changedByThisProcess = true
+    }
     // No device id or name in the record: the action and the outcome are what a trace needs.
     events.event("audio.input_switch", ["action": "pick", "ok": true])
+  }
+
+  /// Ends this take's record after its restore. An original taken over from an earlier run is not back yet when the restore
+  /// only reached the input from before the take, so the record stays, on that input: ``recover(store:directory:)`` drops
+  /// one when neither of its sides is the default.
+  private func settleRecord() async {
+    let current = await inner.currentRoute().currentInput?.uid
+    guard let record = store.load(), let inputBeforeTake, current == inputBeforeTake,
+      record.original != inputBeforeTake
+    else {
+      store.clear()
+      return
+    }
+    store.save(InputRecovery(original: record.original, chosen: inputBeforeTake))
   }
 
   /// What launch did about a record left by an earlier run.

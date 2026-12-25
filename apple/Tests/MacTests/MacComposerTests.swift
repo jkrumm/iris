@@ -56,6 +56,22 @@ struct MacComposerTests {
     }
   }
 
+  @Test("text typed while the memo is sending stays: only the sent part leaves the field")
+  func typedWhileSending() async {
+    let root = await loadedRoot()
+    // An unreachable server: the outbox waits its first-attempt window, so the send is out while the user types on.
+    await root.fakeAPI?.enqueueFailure(.transport(.notConnectedToInternet), for: .createTextMemo)
+    let composer = root.composer(for: nil)
+    composer.text = "Sent words"
+    let sending = Task { await root.sendTyped(composer, mode: .hermes) }
+    // Bounded: the send marks itself before its first suspension, so a few turns of the main actor reach it.
+    for _ in 0..<100 where !composer.isSending { await Task.yield() }
+    #expect(composer.isSending)
+    composer.text += " and the next thought"
+    await sending.value
+    #expect(composer.text == " and the next thought")
+  }
+
   @Test("Transcribe only sends the memo in mode transcribe")
   func transcribeOnly() async {
     let root = await loadedRoot()

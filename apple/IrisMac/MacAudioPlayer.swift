@@ -42,6 +42,7 @@ final class MacAudioPlayer {
   private var player: AVPlayer?
   private var timeObserver: Any?
   private var endObserver: (any NSObjectProtocol)?
+  private var statusObserver: NSKeyValueObservation?
   /// Bumped by every start and stop; a download that finds it changed belongs to a request that is gone.
   private var generation = 0
   private let downloader: MediaDownloader
@@ -130,9 +131,7 @@ final class MacAudioPlayer {
       } catch {
         guard started == generation else { return }
         logger.error("clip not loaded: \(String(describing: error), privacy: .public)")
-        failure = String(localized: "Could not load the audio", comment: "Detail: playback failed")
-        failedMemoID = memoID
-        stop()
+        fail(memoID)
       }
     }
   }
@@ -147,6 +146,7 @@ final class MacAudioPlayer {
     duration = 0
     if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
     endObserver = nil
+    statusObserver = nil
     current = nil
     isPlaying = false
     isLoading = false
@@ -166,9 +166,28 @@ final class MacAudioPlayer {
     ) { [weak self] _ in
       MainActor.assumeIsolated { self?.stop() }
     }
+    // A file AVFoundation cannot play downloads fine and only fails on the item.
+    let started = generation
+    // KVO answers on any thread: the handler only hops, and the item is read on the main actor.
+    statusObserver = item.observe(\.status, options: [.initial, .new]) { @Sendable [weak self] _, _ in
+      Task { @MainActor [weak self] in self?.checkItem(generation: started) }
+    }
     isLoading = false
     isPlaying = true
     player.play()
+  }
+
+  private func checkItem(generation started: Int) {
+    guard started == generation, let memoID = current?.memoID, let item = player?.currentItem, item.status == .failed
+    else { return }
+    logger.error("clip not played: \(String(describing: item.error), privacy: .public)")
+    fail(memoID)
+  }
+
+  private func fail(_ memoID: String) {
+    failure = String(localized: "Could not load the audio", comment: "Detail: playback failed")
+    failedMemoID = memoID
+    stop()
   }
 
   /// One tick: the position, and the item's own length once AVFoundation knows it.

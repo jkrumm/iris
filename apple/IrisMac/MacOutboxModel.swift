@@ -16,7 +16,9 @@ final class MacOutboxModel {
   /// Why the queue could not be saved to disk; `nil` while it can. New segments wait for a save before they go up.
   private(set) var saveFailure: String?
   /// A Discard did not reach the queue (it could not be opened), so nothing was dropped.
-  private(set) var discardFailed = false
+  var discardFailed: Bool { undiscardedID != nil }
+  /// The item of that Discard: the notice goes once the queue no longer holds it.
+  private var undiscardedID: String?
 
   @ObservationIgnored private let source: any QueuedItemSource
   /// Counts refreshes: one whose answer arrives after a later one started is stale and is dropped.
@@ -64,6 +66,8 @@ final class MacOutboxModel {
     items = queued
     isUnavailable = !available
     saveFailure = failure
+    // An unavailable queue reads as empty: only a queue that can be read says the item is gone.
+    if available, !queued.contains(where: { $0.id == undiscardedID }) { undiscardedID = nil }
   }
 
   /// Sends a failed or stalled item again now.
@@ -77,7 +81,7 @@ final class MacOutboxModel {
     guard item.offersDiscard, discarding.insert(item.id).inserted else { return }
     defer { discarding.remove(item.id) }
     let reached = await source.discardQueued(id: item.id)
-    discardFailed = !reached
+    undiscardedID = reached ? nil : item.id
     report("discard", item, reached)
     await refresh()
   }

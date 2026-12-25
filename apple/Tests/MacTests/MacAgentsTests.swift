@@ -144,6 +144,18 @@ struct MacAgentsTests {
     #expect(await denied.posted.isEmpty)
   }
 
+  @Test("the first list takes back the banner of an ask that closed while the app was off")
+  func firstListWithdrawsClosedAsks() async throws {
+    let poster = RecordingAskNotificationPoster()
+    // Banners an earlier run left in Notification Center.
+    try await poster.post(MacAskNotification(ask: AskSamples.twoOptions, connectionID: "c1"))
+    try await poster.post(MacAskNotification(ask: AskSamples.noOptions, connectionID: "c1"))
+    let notifier = MacAskNotifier(poster: poster, connectionID: "c1")
+    await notifier.reconcile(open: [AskSamples.noOptions])
+    #expect(await poster.delivered.map(\.askID) == ["ask-none"])
+    #expect(await poster.posted.count == 2, "the first list announces nothing")
+  }
+
   @Test("a banner that failed to post is tried again with the next list")
   func retriesAFailedPost() async {
     let poster = RecordingAskNotificationPoster()

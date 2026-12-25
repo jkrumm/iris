@@ -218,7 +218,7 @@ struct MacGeneralForm: View {
   /// Nil under `-IrisFakeData`: the switch still shows, nothing reports.
   let presence: MacPresenceReporter?
   @AppStorage(MacPresenceReporter.defaultsKey) private var keepPhoneQuiet = true
-  @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+  @State private var launchAtLogin = Self.isLoginItem
   @State private var failed = false
   @State private var showsHistory = false
 
@@ -282,9 +282,17 @@ struct MacGeneralForm: View {
     .sheet(isPresented: $showsHistory) { MacWhatsNewHistorySheet() }
   }
 
+  /// Registered counts as on while macOS still waits for the owner's approval, so turning it off unregisters.
+  private static var isLoginItem: Bool {
+    switch SMAppService.mainApp.status {
+    case .enabled, .requiresApproval: true
+    default: false
+    }
+  }
+
   private func setLaunchAtLogin(_ wanted: Bool) {
     // The revert after a failure changes the toggle again: nothing to do when it already matches the system.
-    guard wanted != (SMAppService.mainApp.status == .enabled) else { return }
+    guard wanted != Self.isLoginItem else { return }
     failed = false
     do {
       if wanted {
@@ -294,7 +302,7 @@ struct MacGeneralForm: View {
       }
     } catch {
       failed = true
-      launchAtLogin = SMAppService.mainApp.status == .enabled
+      launchAtLogin = Self.isLoginItem
     }
   }
 }

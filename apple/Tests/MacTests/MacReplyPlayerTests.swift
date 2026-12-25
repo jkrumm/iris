@@ -54,6 +54,18 @@ struct MacReplyPlayerTests {
     #expect(controls.playback(Self.finished) == .idle)
   }
 
+  @Test("a clip that cannot be played stops and says so")
+  func unplayableClip() async throws {
+    let url = FileManager.default.temporaryDirectory.appending(path: "iris-unplayable-\(UUID().uuidString).m4a")
+    try Data("not audio".utf8).write(to: url)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let player = MacAudioPlayer()
+    player.start(Self.finished, .recording, request: MediaRequest(url: url, headers: [:]))
+    #expect(await eventually { player.failure != nil })
+    #expect(player.current == nil && !player.isPlaying && !player.isLoading)
+    #expect(player.failedMemoID == Self.finished)
+  }
+
   @Test("the toolbar's speaker and the inline player share one clip: starting the recording ends the reply")
   func oneClipAtATime() async {
     let (controls, player) = await controls()
