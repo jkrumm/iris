@@ -38,6 +38,10 @@ public final class ShareModel {
   public private(set) var phase: Phase = .editing
   /// The items are still being read.
   public private(set) var isLoading = false
+  /// A chat of the factory instead of Hermes; `nil` sends a memo. A chat takes words and links, no pictures.
+  public var destination: FactoryTarget?
+  /// The chats to choose from, once the factory answered; `nil` offers none.
+  public private(set) var factoryChats: FactoryChats?
 
   @ObservationIgnored private let client: (any APIClient)?
   @ObservationIgnored private let presets: PresetStore?
@@ -46,6 +50,8 @@ public final class ShareModel {
   @ObservationIgnored private let now: @Sendable () -> Date
   @ObservationIgnored private let makeID: @Sendable () -> String
   @ObservationIgnored private var pending: PendingShare?
+  @ObservationIgnored private let makeFactory: (@Sendable () async -> (any FactoryAPI)?)?
+  @ObservationIgnored private var factory: (any FactoryAPI)?
   /// The reference the server gave each picture, so a retry sends only what is missing.
   @ObservationIgnored private var uploaded: [UUID: String] = [:]
 
@@ -55,8 +61,10 @@ public final class ShareModel {
   public init(
     client: (any APIClient)?, presets: PresetStore? = nil, store: any PendingShareStore = InMemoryPendingShareStore(),
     language: String? = nil, now: @escaping @Sendable () -> Date = { Date() },
-    makeID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
+    makeID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
+    factory: (@Sendable () async -> (any FactoryAPI)?)? = nil
   ) {
+    self.makeFactory = factory
     self.client = client
     self.presets = presets
     self.store = store
@@ -66,6 +74,14 @@ public final class ShareModel {
   }
 
   public var hasConnection: Bool { client != nil }
+
+  public var offersFactory: Bool { factoryChats != nil && tray.count == 0 && tray.preparing == 0 }
+
+  public func refreshFactory() async {
+    guard let factory = await makeFactory?() else { return }
+    self.factory = factory
+    factoryChats = try? await factory.chats()
+  }
 
   // MARK: Items
 
@@ -143,7 +159,7 @@ public final class ShareModel {
 
   public var canSend: Bool {
     hasConnection && hasContent && !isOverLimit && !isLoading && tray.preparing == 0 && phase != .sending
-      && phase != .sent
+      && phase != .sent && (destination == nil || tray.count == 0)
   }
 
   /// Uploads the pictures that the server does not have yet, then creates the memo. The outcome is `phase`: `.sent`, or `.failed`
@@ -158,6 +174,9 @@ public final class ShareModel {
         fingerprint: PendingShare.fingerprint(link: link, pictures: tray.pictures))
     record.text = text
     record.preset = chosenPreset
+    if let destination {
+      return await send(record, to: destination)
+    }
     do {
       var refs: [String] = []
       for picture in tray.pictures {
@@ -195,6 +214,36 @@ public final class ShareModel {
     } catch {
       if case APIError.unknownImages = error { uploaded = [:] }
       phase = .failed(Self.failure(of: error))
+    }
+  }
+
+  /// The words as a message of a factory chat. A retry carries the same id, so the factory stores it once; changed words or
+  /// another chat are a new message.
+  private func send(_ pendingRecord: PendingShare, to destination: FactoryTarget) async {
+    var record = pendingRecord
+    let text = memoText
+    let body = [text, String(describing: destination)].joined(separator: "\u{1F}")
+    if let attempted = record.attempted, attempted != body {
+      record.id = makeID()
+      record.startedAt = Self.wholeSeconds(now())
+    }
+    record.attempted = body
+    pending = record
+    store.save(record)
+    guard let factory else {
+      phase = .failed(.offline)
+      return
+    }
+    do throws(FactoryError) {
+      _ = try await factory.send(text, id: record.id, to: destination)
+      store.clear()
+      pending = nil
+      phase = .sent
+    } catch {
+      switch error {
+      case .away: phase = .failed(.offline)
+      case .refused(let reason): phase = .failed(.rejected(reason: reason))
+      }
     }
   }
 

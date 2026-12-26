@@ -30,6 +30,8 @@ final class TakeController {
   let canRecord: Bool
   /// A call with Hermes runs: a take and a call never run together, so a start is refused with one line. Set by the composition root.
   var callRunning: () -> Bool = { false }
+  /// Told the id of a take the user discarded.
+  var onDiscard: ((String) -> Void)?
   /// The start in flight: a second start while it runs joins it instead of racing it (the Control and the record button
   /// pressed together, a double tap), so the two calls yield one take.
   private var starting: Task<MemoID, any Error>?
@@ -233,7 +235,10 @@ final class TakeController {
     guard let session = try? await stack.session() else { throw StartMemoError.queueUnavailable }
     let id = await session.cancel()
     await releaseCapture(claim)
-    if let id { await outbox.created.forget(id.wireID) }
+    if let id {
+      onDiscard?(id.wireID)
+      await outbox.created.forget(id.wireID)
+    }
   }
 
   /// Whether a control that names `memoID` (a Live Activity button) is about the take the session holds. A stale button of an

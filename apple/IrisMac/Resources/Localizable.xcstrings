@@ -183,6 +183,16 @@
         }
       }
     },
+    "Its words go to a chat of the software factory." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Worte gehen an einen Chat der Software Factory."
+          }
+        }
+      }
+    },
     "Name" : {
       "localizations" : {
         "de" : {

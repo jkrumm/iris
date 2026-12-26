@@ -87,6 +87,7 @@ struct MacMemoDetailPane: View {
     if let memo = model.memo {
       VStack(alignment: .leading, spacing: Theme.Spacing.macSectionGap) {
         MacMemoHeader(memo: memo, totals: totals, showsError: !model.isChat)
+        FactorySendRow(sends: root.factory, memoID: memo.id)
         if let failure = player.failure, player.failedMemoID == memo.id {
           Label(failure, systemImage: "speaker.slash")
             .macFont(.body)

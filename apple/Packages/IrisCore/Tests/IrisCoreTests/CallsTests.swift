@@ -35,6 +35,15 @@ struct CallsTests {
     #expect(request.method == "GET" && request.url.path == "/v1/capabilities")
   }
 
+  @Test("capabilities: the factory's address comes along when the server has one")
+  func capabilitiesFactory() async throws {
+    let server = StubServer { _ in try .json(200, fixture: "capabilities.response.factory") }
+
+    #expect(
+      try await server.makeClient().capabilities()
+        == Capabilities(calls: false, factory: "https://factory.example.com"))
+  }
+
   @Test("startCall: POST /v1/calls with the offer and the language, the answer comes back")
   func startCall() async throws {
     let server = StubServer { _ in try .json(201, fixture: "calls.start.response") }

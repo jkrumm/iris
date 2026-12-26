@@ -494,7 +494,13 @@ describe("flows: every response conforms", () => {
   it("capabilities", async () => {
     const { app } = testApp({ handlers: handlers() });
     const res = await call(app, { path: "/v1/capabilities" });
-    expect(await conformingBody({ route: "GET /v1/capabilities", res })).toEqual({ calls: true });
+    // `factory` is there only with a configured Console.
+    const body = await conformingBody({
+      route: "GET /v1/capabilities",
+      res,
+      optional: ["factory"],
+    });
+    expect(body).toEqual({ calls: true });
   });
 
   it("devices, stats, health and whoami", async () => {

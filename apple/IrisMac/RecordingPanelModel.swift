@@ -66,6 +66,9 @@ final class RecordingPanelModel {
   @ObservationIgnored var onPhaseChange: ((Phase) -> Void)?
   /// Told which control a command came from, before it runs: `hotkey` or `panel` (the device log's `source`).
   @ObservationIgnored var onCommand: ((String) -> Void)?
+  /// Told the id of a take started for a chat of the software factory, and the id of a take that was discarded.
+  @ObservationIgnored var onFactoryTake: ((String, FactoryTarget) -> Void)?
+  @ObservationIgnored var onDiscard: ((String) -> Void)?
 
   static let waveformBars = 48
 
@@ -157,6 +160,21 @@ final class RecordingPanelModel {
   func toggle(mode: MemoMode, threadID: String? = nil) {
     onCommand?("panel")
     run(mode: mode, threadID: threadID)
+  }
+
+  /// `iris://record?to=factory…`: a Transcribe take whose words go to that chat. A take that runs is left alone: its words
+  /// were not meant for the chat.
+  func record(for target: FactoryTarget) {
+    onCommand?("link")
+    perform { model in
+      switch model.phase {
+      case .idle, .failed:
+        await model.begin(mode: .transcribe, threadID: nil)
+        guard model.isRecording, let id = await model.engine.memoID() else { return }
+        model.onFactoryTake?(id, target)
+      case .starting, .recording, .stopping: break
+      }
+    }
   }
 
   private func run(mode: MemoMode, threadID: String?) {
@@ -376,6 +394,7 @@ final class RecordingPanelModel {
     guard isRecording else { return }
     phase = .stopping
     unfollow()
+    if let id = await engine.memoID() { onDiscard?(id) }
     await engine.cancel()
     phase = .idle
   }

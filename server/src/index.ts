@@ -209,6 +209,7 @@ const server = await lifecycle.boot("composition", () => {
     posts,
     calls: liveCalls,
     callsOn: env.IRIS_CALLS === "on",
+    factoryConsoleUrl: env.FACTORY_CONSOLE_URL,
     topics,
     media,
     images,

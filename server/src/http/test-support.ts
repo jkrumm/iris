@@ -90,6 +90,8 @@ export function testApp(
     live?: FakeLiveDoor | false;
     /** `false` is `IRIS_CALLS=off`; default on. */
     callsOn?: false;
+    /** `FACTORY_CONSOLE_URL`; default none. */
+    factoryConsoleUrl?: string;
     /** How long a speaker of a call is quiet before the run is stored as a message; default the service's. */
     callFlushMs?: number;
   } = {},
@@ -219,6 +221,7 @@ export function testApp(
     posts,
     calls,
     callsOn: options.callsOn !== false,
+    factoryConsoleUrl: options.factoryConsoleUrl,
     topics,
     media,
     images,

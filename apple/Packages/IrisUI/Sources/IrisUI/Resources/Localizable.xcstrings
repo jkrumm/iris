@@ -83,6 +83,16 @@
         }
       }
     },
+    "Choose chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat wählen"
+          }
+        }
+      }
+    },
     "Choose what to read" : {
       "localizations" : {
         "de" : {
@@ -159,6 +169,26 @@
         }
       }
     },
+    "New chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Chat"
+          }
+        }
+      }
+    },
+    "New chat: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Chat: %@"
+          }
+        }
+      }
+    },
     "New topic" : {
       "comment" : "Starts a new topic from the topic chips",
       "localizations" : {
@@ -170,6 +200,16 @@
         }
       }
     },
+    "No product" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Produkt"
+          }
+        }
+      }
+    },
     "No topic" : {
       "comment" : "VoiceOver label of the cross that turns a suggested topic down",
       "localizations" : {
@@ -177,6 +217,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kein Thema"
+          }
+        }
+      }
+    },
+    "Not sent: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht gesendet: %@"
+          }
+        }
+      }
+    },
+    "Open chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat öffnen"
+          }
+        }
+      }
+    },
+    "Open chats" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offene Chats"
           }
         }
       }
@@ -425,6 +495,26 @@
         }
       }
     },
+    "Send to a factory chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An einen Factory-Chat senden"
+          }
+        }
+      }
+    },
+    "Sending to the chat…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird an den Chat gesendet …"
+          }
+        }
+      }
+    },
     "Sending…" : {
       "comment" : "Share sheet while the pictures upload and the memo is created",
       "localizations" : {
@@ -443,6 +533,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gesendet"
+          }
+        }
+      }
+    },
+    "Sent to the chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An den Chat gesendet"
           }
         }
       }
@@ -1319,6 +1419,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Task"
+          }
+        }
+      }
+    },
+    "The factory does not answer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Factory antwortet nicht"
+          }
+        }
+      }
+    },
+    "The factory is away. Kept, and sent later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Factory ist nicht erreichbar. Aufbewahrt und später gesendet."
           }
         }
       }

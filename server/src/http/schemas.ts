@@ -500,8 +500,11 @@ export const HealthResponse = t.Object({
 
 export const WhoamiResponse = t.Object({ device: t.String() });
 
-/** `GET /v1/capabilities`: what an app may offer right now. `calls`: a voice call is switched on and can be opened. */
-export const Capabilities = t.Object({ calls: t.Boolean() });
+/**
+ * `GET /v1/capabilities`: what an app may offer right now. `calls`: a voice call is switched on and can be opened. `factory`:
+ * the address of the software factory's Console, where an app sends a memo's words itself; absent when none is configured.
+ */
+export const Capabilities = t.Object({ calls: t.Boolean(), factory: t.Optional(t.String()) });
 
 // ── Telemetry ────────────────────────────────────────────────────────────────
 

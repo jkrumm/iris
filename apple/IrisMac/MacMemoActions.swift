@@ -85,6 +85,12 @@ struct MacMemoContextMenu: View {
       .help(MacMemoControl.copyTranscriptRow.help)
       Divider()
     }
+    if actions.model === actions.root.windowHistory, actions.root.factory.base != nil, memo.plainTranscript != nil,
+      actions.root.factory.send(of: memo.id) == nil
+    {
+      Button(FactoryWords.send, systemImage: "paperplane") { actions.root.factoryRequest = memo }
+      Divider()
+    }
     Button(
       memo.done
         ? String(localized: "Not done", comment: "Context menu") : String(localized: "Done", comment: "Context menu"),

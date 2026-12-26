@@ -42,6 +42,7 @@ public struct ShareSheetView: View {
       onFinished()
     }
     .task { await model.refreshPresets() }
+    .task { await model.refreshFactory() }
   }
 
   private var header: some View {
@@ -70,7 +71,8 @@ public struct ShareSheetView: View {
         onRemove: { id in Task { await model.remove(picture: id) } })
       linkRow
       field
-      presetRow
+      destinationRow
+      if model.destination == nil { presetRow }
       status
       Spacer(minLength: 0)
       sendButton
@@ -139,6 +141,70 @@ public struct ShareSheetView: View {
     }
   }
 
+  /// Hermes, or a chat of the software factory, when the factory answers and nothing but words and a link are shared.
+  @ViewBuilder private var destinationRow: some View {
+    if let chats = model.factoryChats, model.offersFactory {
+      Menu {
+        Button {
+          model.destination = nil
+        } label: {
+          Text(verbatim: "Hermes")  // l10n:ignore a name
+        }
+        Section {
+          ForEach(chats.open) { chat in
+            Button {
+              model.destination = .chat(chat.thread)
+            } label: {
+              Text(verbatim: chat.title)
+            }
+          }
+        } header: {
+          Text("Open chats", bundle: #bundle, comment: "Section of the factory chat picker")
+        }
+        Section {
+          ForEach(chats.on) { product in
+            Button {
+              model.destination = .newChat(product: product.product)
+            } label: {
+              Text(verbatim: product.name)
+            }
+          }
+          Button {
+            model.destination = .newChat(product: nil)
+          } label: {
+            Text(verbatim: FactoryWords.noProduct)
+          }
+        } header: {
+          Text("New chat", bundle: #bundle, comment: "Section of the factory chat picker")
+        }
+      } label: {
+        Label {
+          Text(verbatim: destinationName(chats))
+            .lineLimit(1)
+        } icon: {
+          Image(systemName: "paperplane")
+        }
+        .themeFont(.footnote, weight: .medium)
+      }
+      .accessibilityIdentifier("share.destination")
+    }
+  }
+
+  private func destinationName(_ chats: FactoryChats) -> String {
+    switch model.destination {
+    case nil: FactoryWords.send
+    case .chat(let number): chats.open.first { $0.thread == number }?.title ?? "#\(number)"
+    case .newChat(let slug):
+      newChatName(chats.on.first { $0.product == slug }?.name ?? FactoryWords.noProduct)
+    }
+  }
+
+  private func newChatName(_ product: String) -> String {
+    String(
+      localized: "New chat: \(product)", bundle: #bundle,
+      comment: "Share sheet: the words begin a new factory chat for this product")
+  }
+
   @ViewBuilder private var status: some View {
     if isSending {
       HStack(spacing: Theme.Spacing.sm) {
@@ -205,9 +271,15 @@ public struct ShareSheetView: View {
       Text("Sent", bundle: #bundle, comment: "Confirmation the share sheet shows once the memo is sent")
         .themeFont(.title3, weight: .semibold)
         .foregroundStyle(Theme.Ink.primary)
-      Text(
-        "Hermes answers as a notification.", bundle: #bundle, comment: "Second line of the share sheet's confirmation"
-      )
+      Group {
+        if model.destination == nil {
+          Text(
+            "Hermes answers as a notification.", bundle: #bundle,
+            comment: "Second line of the share sheet's confirmation")
+        } else {
+          Text("Sent to the chat", bundle: #bundle, comment: "Memo line once its words are in a factory chat")
+        }
+      }
       .themeFont(.footnote)
       .foregroundStyle(Theme.Ink.secondary)
       Spacer(minLength: 0)

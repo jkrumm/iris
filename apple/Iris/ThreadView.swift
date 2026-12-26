@@ -32,6 +32,8 @@ struct ThreadView: View {
   @Environment(ConversationRouter.self) private var router: ConversationRouter?
   @Environment(ConversationPresence.self) private var presence: ConversationPresence?
   @Environment(CallModel.self) private var call: CallModel?
+  @Environment(FactorySends.self) private var factory: FactorySends?
+  @State private var choosesChat = false
   /// Counts the keyboard requests of a link or notification (the reply bar focuses its field on each).
   @State private var keyboardRequest = 0
   /// The source the plus button of the reply bar chose; `attachmentSources` takes it up.
@@ -145,6 +147,15 @@ struct ThreadView: View {
           .accessibilityIdentifier("thread.call")
         }
       }
+      // The newest finished turn's words, as the Details button takes the newest turn.
+      if factory?.base != nil, let spoken = model.memos.last(where: { $0.plainTranscript != nil }),
+        factory?.send(of: spoken.id) == nil
+      {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button(FactoryWords.send, systemImage: "paperplane") { choosesChat = true }
+            .accessibilityIdentifier("thread.factory")
+        }
+      }
       ToolbarItem(placement: .topBarTrailing) {
         Button(
           String(localized: "Details", comment: "Toolbar button that opens a memo's details"),
@@ -153,6 +164,16 @@ struct ThreadView: View {
           if let newest = model.memos.last { details = DetailsTarget(memoID: newest.id) }
         }
         .accessibilityIdentifier("thread.details")
+      }
+    }
+    .factoryChatPicker(isPresented: $choosesChat, sends: factory) { target in
+      guard let spoken = model.memos.last(where: { $0.plainTranscript != nil }) else { return }
+      factory?.expect(memoID: spoken.id, target: target, text: spoken.plainTranscript)
+    }
+    .safeAreaInset(edge: .top, spacing: 0) {
+      if let factory, let sent = model.memos.last(where: { factory.send(of: $0.id) != nil }) {
+        FactorySendRow(sends: factory, memoID: sent.id)
+          .padding(.horizontal, Theme.Spacing.screenMargin)
       }
     }
     .task(id: refreshToken(model)) { await model.load(counts: counts()) }

@@ -25,6 +25,14 @@ describe("GET /v1/capabilities", () => {
     expect(await capabilities(testApp().app)).toEqual({ calls: true });
   });
 
+  it("says the Console's address when one is configured", async () => {
+    const { app } = testApp({ factoryConsoleUrl: "https://factory.example.com" });
+    expect(await capabilities(app)).toEqual({
+      calls: true,
+      factory: "https://factory.example.com",
+    });
+  });
+
   it("refuses POST /v1/calls with 503 while off, without asking the door", async () => {
     const door = fakeLiveDoor();
     const { app } = testApp({ live: door, callsOn: false });

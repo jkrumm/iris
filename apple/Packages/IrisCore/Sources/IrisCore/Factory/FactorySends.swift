@@ -1,0 +1,217 @@
+import Foundation
+import Observation
+
+/// One memo whose words go to a chat of the factory, and how far that is.
+public struct FactorySend: Sendable, Hashable, Codable {
+  public enum State: Sendable, Hashable, Codable {
+    /// The transcript is not there yet, or has not gone out.
+    case waiting
+    /// The factory did not take it; it is kept and tried again.
+    case kept
+    case sent(chat: Int)
+    /// The factory said no (its words): it is not tried again unless the user picks a chat.
+    case refused(String)
+  }
+
+  public var memoID: String
+  public var target: FactoryTarget
+  /// The words, when they are known at the start (an action on a finished memo); else read from the memo once transcribed.
+  public var text: String?
+  public var since: Date
+  public var state: State
+
+  public var isPending: Bool { state == .waiting || state == .kept }
+}
+
+public protocol FactorySendStore: Sendable {
+  func load() -> [FactorySend]
+  func save(_ sends: [FactorySend])
+}
+
+/// The sends in one JSON file, so a kill or a restart loses none.
+public struct FileFactorySendStore: FactorySendStore {
+  private let fileURL: URL
+
+  public init(fileURL: URL) {
+    self.fileURL = fileURL
+  }
+
+  /// The app's own file in Application Support.
+  public static func standard() -> FileFactorySendStore {
+    let folder =
+      FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+      ?? FileManager.default.temporaryDirectory
+    return FileFactorySendStore(fileURL: folder.appending(path: "factory-sends.json"))
+  }
+
+  public func load() -> [FactorySend] {
+    guard let data = try? Data(contentsOf: fileURL) else { return [] }
+    return (try? JSONDecoder().decode([FactorySend].self, from: data)) ?? []
+  }
+
+  public func save(_ sends: [FactorySend]) {
+    try? FileManager.default.createDirectory(
+      at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? JSONEncoder().encode(sends).write(to: fileURL, options: .atomic)
+  }
+}
+
+// `sends` is read and written under `lock` only.
+public final class InMemoryFactorySendStore: FactorySendStore, @unchecked Sendable {
+  private let lock = NSLock()
+  private var sends: [FactorySend] = []
+
+  public init() {}
+
+  public func load() -> [FactorySend] { lock.withLock { sends } }
+  public func save(_ sends: [FactorySend]) { lock.withLock { self.sends = sends } }
+}
+
+/// Sends the words of memos to the factory's chats. The message's id is the memo's id, so a retry never doubles it.
+@MainActor
+@Observable
+public final class FactorySends {
+  /// A send that never found its memo, or never got through, is given up after this long.
+  public static let lifetime: TimeInterval = 7 * 24 * 60 * 60
+  /// Sent and refused sends stay this long, so the memo goes on saying where its words went.
+  public static let historyLimit = 200
+  private static let retryCeiling = 30.0
+
+  public private(set) var sends: [String: FactorySend]
+  /// The factory's address, once the server has said it.
+  public private(set) var base: URL?
+
+  @ObservationIgnored private let store: any FactorySendStore
+  @ObservationIgnored private let address: @MainActor () async -> URL?
+  @ObservationIgnored private let makeClient: @MainActor (URL) -> any FactoryAPI
+  @ObservationIgnored private let memo: @MainActor (String) async throws -> Memo
+  @ObservationIgnored private let now: @Sendable () -> Date
+  /// Holds the process awake while something is pending (iOS's background task); returns what ends it.
+  @ObservationIgnored public var keepAwake: (@MainActor () -> @MainActor () -> Void)?
+  @ObservationIgnored private var loop: Task<Void, Never>?
+  @ObservationIgnored private var delay = 1.0
+  @ObservationIgnored private var flushing = false
+
+  public init(
+    store: any FactorySendStore,
+    address: @escaping @MainActor () async -> URL?,
+    memo: @escaping @MainActor (String) async throws -> Memo,
+    client: @escaping @MainActor (URL) -> any FactoryAPI = { URLSessionFactoryClient(baseURL: $0) },
+    now: @escaping @Sendable () -> Date = { Date() }
+  ) {
+    self.store = store
+    self.address = address
+    self.memo = memo
+    self.makeClient = client
+    self.now = now
+    sends = Dictionary(store.load().map { ($0.memoID, $0) }, uniquingKeysWith: { _, last in last })
+  }
+
+  public func send(of memoID: String) -> FactorySend? { sends[memoID] }
+
+  /// The page of the chat a memo's words went to.
+  public func chatURL(of send: FactorySend) -> URL? {
+    guard case .sent(let chat) = send.state, let base else { return nil }
+    return URLSessionFactoryClient.chatURL(base: base, chat: chat)
+  }
+
+  /// Records that the memo's words go to `target`, and starts sending. A memo that is sent already stays as it is.
+  public func expect(memoID: String, target: FactoryTarget, text: String? = nil) {
+    if case .sent = sends[memoID]?.state { return }
+    sends[memoID] = FactorySend(
+      memoID: memoID, target: target, text: text ?? sends[memoID]?.text, since: now(), state: .waiting)
+    persist()
+    kick()
+  }
+
+  /// The memo was discarded.
+  public func forget(memoID: String) {
+    guard sends.removeValue(forKey: memoID) != nil else { return }
+    persist()
+  }
+
+  /// Asks for the factory's address, so the apps know whether to offer it at all.
+  public func refreshAddress() async { _ = await resolveBase() }
+
+  public func chats() async throws(FactoryError) -> FactoryChats {
+    guard let base = await resolveBase() else { throw .away }
+    return try await makeClient(base).chats()
+  }
+
+  /// Sends what is pending now, and goes on trying while something is left.
+  public func kick() {
+    delay = 1
+    guard loop == nil, sends.values.contains(where: \.isPending) else {
+      if loop != nil { Task { await flush() } }
+      return
+    }
+    loop = Task { [weak self] in
+      let release = self?.keepAwake?()
+      defer { release?() }
+      while let self, self.sends.values.contains(where: \.isPending), !Task.isCancelled {
+        await self.flush()
+        guard self.sends.values.contains(where: \.isPending) else { break }
+        try? await Task.sleep(for: .seconds(self.delay))
+        self.delay = min(self.delay * 1.5, Self.retryCeiling)
+      }
+      self?.loop = nil
+    }
+  }
+
+  /// One pass over what is pending.
+  public func flush() async {
+    guard !flushing else { return }
+    flushing = true
+    defer { flushing = false }
+    if base == nil, !sends.isEmpty { _ = await resolveBase() }
+    for pending in sends.values.filter(\.isPending).sorted(by: { $0.since < $1.since }) {
+      await deliver(pending)
+    }
+  }
+
+  private func deliver(_ pending: FactorySend) async {
+    guard now().timeIntervalSince(pending.since) < Self.lifetime else {
+      return finish(pending, nil)
+    }
+    var text = pending.text
+    if text == nil {
+      // Not on the server yet (the outbox still has it), or the server is away: the next pass asks again.
+      guard let memo = try? await memo(pending.memoID) else { return }
+      guard !memo.isDeleted else { return finish(pending, nil) }
+      text = memo.transcript
+    }
+    guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    guard let base = await resolveBase() else { return finish(pending, .kept) }
+    do throws(FactoryError) {
+      let chat = try await makeClient(base).send(text, id: pending.memoID, to: pending.target)
+      finish(pending, .sent(chat: chat))
+    } catch {
+      switch error {
+      case .away: finish(pending, .kept)
+      case .refused(let words): finish(pending, .refused(words))
+      }
+    }
+  }
+
+  /// Stores the outcome, unless the user chose another chat or discarded the memo while the request ran.
+  private func finish(_ pending: FactorySend, _ state: FactorySend.State?) {
+    guard sends[pending.memoID] == pending else { return }
+    if let state {
+      sends[pending.memoID]?.state = state
+    } else {
+      sends[pending.memoID] = nil
+    }
+    persist()
+  }
+
+  private func resolveBase() async -> URL? {
+    if let fresh = await address() { base = fresh }
+    return base
+  }
+
+  private func persist() {
+    let done = sends.values.filter { !$0.isPending }.sorted { $0.since > $1.since }
+    for old in done.dropFirst(Self.historyLimit) { sends[old.memoID] = nil }
+    store.save(sends.values.sorted { $0.since < $1.since })
+  }
+}

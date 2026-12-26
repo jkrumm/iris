@@ -68,6 +68,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   let presets: PresetStore
   /// Deep links, notification taps and Live Activity buttons that open a conversation.
   let router = ConversationRouter()
+  /// Memos whose words go to a chat of the software factory, recorded from `iris://record` or sent by hand.
+  let factory: FactorySends
   /// The conversation on screen, for the foreground notification decision.
   let presence = ConversationPresence()
   /// The What's new sheet after an update; the bundled history is empty in a development build, so nothing shows there.
@@ -247,6 +249,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
           source: { Self.mediaSource(for: credentials.load()) }, downloader: .shared))
       take = TakeModel(controller: takeController, presets: presetStore)
     }
+    factory = Self.makeFactory(api: api, isFake: mode == .fake)
+    takeController.onDiscard = { [factory] in factory.forget(memoID: $0) }
     let outbox = outbox
     call = Self.makeCall(
       arguments: arguments, fake: fakeAPI, production: reconfigurable, take: take, controller: takeController,
@@ -276,7 +280,10 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       // Production only, as on foreground: a fake keeps its queue (a UI test reads a queued item).
       if !fake { Task { await outbox.resume() } }
     }
-    history.onMemoUpdated = { id in reader.memoUpdated(id: id) }
+    history.onMemoUpdated = { [factory] id in
+      reader.memoUpdated(id: id)
+      factory.kick()
+    }
     history.onMemoDone = { id in
       // Sampled here, on the event, not after the task hop: a take that opens in between still blocks the reply.
       let takes = reader.consumeSample(id: id)
@@ -311,6 +318,45 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       }
       await outbox.created.setForgottenHandler { id in hiddenChanged.yield(.hide(id)) }
       await outbox.created.setSettledHandler { id in hiddenChanged.yield(.unhide(id)) }
+    }
+  }
+
+  private static func makeFactory(api: any APIClient, isFake: Bool) -> FactorySends {
+    let address = FactoryAddress()
+    let factory = FactorySends(
+      store: isFake ? InMemoryFactorySendStore() : FileFactorySendStore.standard(),
+      address: {
+        await address.resolve {
+          guard let server = api as? any CallAPI else { throw APIError.unauthorized }
+          return try await server.capabilities()
+        }
+      },
+      memo: { try await api.memo(id: $0).memo })
+    guard !isFake else { return factory }
+    // Stop, then the pocket: the words still leave in the background time the system grants.
+    factory.keepAwake = {
+      let application = UIApplication.shared
+      var task = UIBackgroundTaskIdentifier.invalid
+      task = application.beginBackgroundTask(withName: "factory.send") {
+        application.endBackgroundTask(task)
+      }
+      return { if task != .invalid { application.endBackgroundTask(task) } }
+    }
+    return factory
+  }
+
+  /// `iris://record?to=factory…`: a Transcribe take whose words go to a chat of the factory, never to Hermes. A take that
+  /// runs already is left alone: its words were not meant for the chat.
+  func recordForFactory(_ target: FactoryTarget) async {
+    guard !take.isCapturing else {
+      DeviceLog.shared.event("ui.route", ["opened": false, "reason": "take_running"])
+      return
+    }
+    do {
+      let id = try await takeController.start(mode: .transcribe, source: "link", activityFirst: false)
+      factory.expect(memoID: id.wireID, target: target)
+    } catch {
+      take.reportStartFailure(error)
     }
   }
 
@@ -454,6 +500,10 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     }
     // Loads the saved queue and sends what is due: items left over from the last session, or from before a connection change.
     await outbox.resume()
+    Task {
+      await factory.refreshAddress()
+      factory.kick()
+    }
     // The presets and the list load beside the event stream, which opens below without waiting for either.
     async let presetsLoad: Void = presets.refresh()
     // An outbox that cannot be opened says nothing about its deletes: the persisted hidden ids are left as they are.
@@ -702,6 +752,10 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     liveActivity.snapshot(reason: "foreground")
     guard mode == .production, isConfigured else { return }
     Task { await call.refreshOffer() }
+    Task {
+      await factory.refreshAddress()
+      factory.kick()
+    }
     await outbox.resume()
     await reportOutboxRecovery()
     // The stream says so only once it is back; without a connection the Agents tab marks what it shows as old now.

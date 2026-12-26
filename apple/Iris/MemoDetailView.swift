@@ -14,6 +14,8 @@ struct MemoDetailView: View {
   @State private var isRecordingExpanded = false
   @State private var showsDetails = false
   @Environment(TakeModel.self) private var take: TakeModel?
+  @Environment(FactorySends.self) private var factory: FactorySends?
+  @State private var choosesChat = false
   private let refreshToken: () -> Int
 
   init(model: MemoDetailModel, refreshToken: @escaping () -> Int = { 0 }) {
@@ -28,6 +30,7 @@ struct MemoDetailView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: Theme.Spacing.sectionTop) {
         header
+        if let factory { FactorySendRow(sends: factory, memoID: model.memo.id) }
         document
       }
       .padding(.horizontal, Theme.Spacing.screenMargin)
@@ -56,6 +59,12 @@ struct MemoDetailView: View {
     .toolbar {
       if model.wholeTranscript != nil {
         ToolbarItem(placement: .topBarTrailing) { copyTranscriptButton }
+        if factory?.base != nil, factory?.send(of: model.memo.id) == nil {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button(FactoryWords.send, systemImage: "paperplane") { choosesChat = true }
+              .accessibilityIdentifier("detail.factory")
+          }
+        }
       }
       ToolbarItem(placement: .topBarTrailing) {
         Button(
@@ -71,6 +80,9 @@ struct MemoDetailView: View {
       MemoDetailsSheet(
         memos: [model.memo], selectedID: model.memo.id, showsPlayers: false, makeDetail: { _ in model },
         memoRevision: { _ in refreshToken() })
+    }
+    .factoryChatPicker(isPresented: $choosesChat, sends: factory) { target in
+      factory?.expect(memoID: model.memo.id, target: target, text: model.wholeTranscript)
     }
     .task(id: refreshToken()) { await model.load() }
     .task(id: model.audioRequest) { await playback.recording.load(model.audioRequest) }

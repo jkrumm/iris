@@ -48,6 +48,10 @@ struct IrisApp: App {
       fetchMemo: root.fetchMemo(id:), whatsNew: root.whatsNew
     )
     .onOpenURL { url in
+      if let record = FactoryRecordLink(url: url) {
+        Task { await root.recordForFactory(record.target) }
+        return
+      }
       guard let link = ConversationLink(url: url) else {
         DeviceLog.shared.event("ui.route", ["opened": false, "reason": "unknown_url"])
         return
@@ -60,6 +64,7 @@ struct IrisApp: App {
     .environment(\.replyImageStore, root.replyImages)
     .environment(\.artifactStore, root.artifacts)
     .environment(root.presets)
+    .environment(root.factory)
     .replyLinks()
     .task { DeviceLog.shared.sceneChanged(to: scenePhase.telemetryName) }
     .task(id: root.connectionRevision) { await root.start() }

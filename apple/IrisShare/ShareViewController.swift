@@ -51,7 +51,13 @@ final class ShareViewController: UIViewController {
     return ShareModel(
       client: client, presets: presets,
       store: FilePendingShareStore(fileURL: caches.appending(path: "pending-share.json")),
-      language: Locale.current.language.languageCode?.identifier)
+      language: Locale.current.language.languageCode?.identifier,
+      factory: client.map { client in
+        { @Sendable () async -> (any FactoryAPI)? in
+          let address = await FactoryAddress().resolve { try await client.capabilities() }
+          return address.map { URLSessionFactoryClient(baseURL: $0) }
+        }
+      })
   }
 
   private func cancel() {

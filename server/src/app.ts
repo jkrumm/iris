@@ -60,6 +60,8 @@ export interface AppDeps {
   calls?: CallService | undefined;
   /** `IRIS_CALLS` is `on`; unset, no call is offered and `POST /v1/calls` is 503. */
   callsOn?: boolean | undefined;
+  /** The Console's address as an app reaches it (`GET /v1/capabilities`). */
+  factoryConsoleUrl?: string | undefined;
   /** Unset: `/v1/topics` answers 503. */
   topics?: TopicService | undefined;
   /** Uploaded images: unset, `POST /v1/uploads` answers 503 and `iris-image:` references are served as they are. */
@@ -107,6 +109,7 @@ export function createApp(deps: AppDeps) {
         .get("/whoami", { response: WhoamiResponse }, ({ device }) => ({ device }))
         .get("/capabilities", { response: Capabilities }, () => ({
           calls: callsOn && calls?.connectable === true,
+          ...(deps.factoryConsoleUrl && { factory: deps.factoryConsoleUrl }),
         }))
         .use(memoRoutes({ memos, auth, progress: deps.progress, images, closing: deps.closing }))
         .use(presetRoutes({ presets, auth }))

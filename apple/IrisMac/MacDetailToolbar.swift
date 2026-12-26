@@ -26,6 +26,7 @@ struct MacDetailToolbar {
     MacSpeakerMenu(root: root, player: player, memo: memo)
     continueButton
     copyControl
+    factoryControl
     retryControl
     MacRecordingButton(root: root, player: player, memo: memo)
     detailsButton
@@ -70,6 +71,19 @@ struct MacDetailToolbar {
         MacMemoControl.delete.tip(
           disabledBecause: root.deletingIDs.contains(flagged.id) ? MacMemoControl.deleteRunning : nil)
       )
+    }
+  }
+
+  @ViewBuilder private var factoryControl: some View {
+    if root.factory.base != nil, memo.plainTranscript != nil, root.factory.send(of: memo.id) == nil {
+      Button(FactoryWords.send, systemImage: "paperplane") { root.factoryRequest = memo }
+        .macToolbarInk()
+        .macTip(
+          MacTip(
+            FactoryWords.send,
+            String(localized: "Its words go to a chat of the software factory.", comment: "Tooltip of the action"))
+        )
+        .accessibilityIdentifier("mac.detail.factory")
     }
   }
 

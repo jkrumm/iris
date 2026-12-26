@@ -12,9 +12,12 @@ public struct Whoami: Codable, Hashable, Sendable {
 public struct Capabilities: Codable, Hashable, Sendable {
   /// A voice call is switched on at the server and can be opened.
   public var calls: Bool
+  /// The address of the software factory's Console, where a memo's words can go; absent when the server knows none.
+  public var factory: String?
 
-  public init(calls: Bool) {
+  public init(calls: Bool, factory: String? = nil) {
     self.calls = calls
+    self.factory = factory
   }
 }
 

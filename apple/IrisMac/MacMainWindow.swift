@@ -51,6 +51,13 @@ struct MacMainWindow: View {
       .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
       .macDeleteConfirmation(root: root, inWindow: true)
       .macNewTopicAlert(root: root)
+      .factoryChatPicker(
+        isPresented: Binding(get: { root.factoryRequest != nil }, set: { if !$0 { root.factoryRequest = nil } }),
+        sends: root.factory
+      ) { target in
+        guard let memo = root.factoryRequest else { return }
+        Task { root.factory.expect(memoID: memo.id, target: target, text: await root.wholeTranscript(of: memo)) }
+      }
       .macClearsTextSelection()
       .environment(\.replyImageStore, root.replyImages)
       .environment(\.artifactStore, root.artifacts)

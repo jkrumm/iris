@@ -40,9 +40,13 @@ protocol TakeEngine: Sendable {
   func select(microphone uid: String) async throws
   /// Changes the model preset of the take that runs; it is saved with the take (`nil` leaves it to the server).
   func setPreset(_ preset: String?) async
+  /// The id of the memo the running take becomes; `nil` outside one.
+  func memoID() async -> String?
 }
 
 extension TakeEngine {
+  func memoID() async -> String? { nil }
+
   /// An engine with no presets to offer keeps what it does.
   func setPreset(_ preset: String?) async {}
 
@@ -160,6 +164,10 @@ final class CaptureTakeEngine: TakeEngine {
     try await stack.session().switchInput(to: uid)
   }
 
+  func memoID() async -> String? {
+    await (try? await stack.session())?.current.memoID?.wireID
+  }
+
   func setPreset(_ preset: String?) async {
     await (try? await stack.session())?.setPreset(preset)
   }
@@ -237,6 +245,7 @@ final class FakeTakeEngine: TakeEngine, @unchecked Sendable {
 
   var levels: AsyncStream<Float> { levelFeed.subscribe() }
   func failures() -> AsyncStream<Void> { failureFeed.subscribe() }
+  func memoID() async -> String? { "fake-take" }
   func microphones() async -> Microphones {
     await lock.withLock { state.microphonesGate }?.wait()
     return lock.withLock { state.mics }

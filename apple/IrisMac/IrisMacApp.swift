@@ -1,4 +1,5 @@
 import AppKit
+import IrisCore
 import IrisUI
 import SwiftUI
 
@@ -60,7 +61,13 @@ struct IrisMacApp: App {
     activation.install()
     // `iris://debug/shot`: pictures of the app's own windows, only while the owner's default allows them.
     let shots = MacShots(root: root)
-    MacAppDelegate.onOpenURLs = { shots.open($0) }
+    MacAppDelegate.onOpenURLs = { [root] urls in
+      if let record = urls.lazy.compactMap({ FactoryRecordLink(url: $0) }).first {
+        root.recording.record(for: record.target)
+      } else {
+        shots.open(urls)
+      }
+    }
     MacAppDelegate.onReopen = { [root] in
       // The main window is asked for in every case: SwiftUI opens it, or raises it above Settings and the other windows.
       switch MacActivationPolicy.reopenAction(mainWindowOpen: root.isWindowOpen, needsOnboarding: root.needsOnboarding)
