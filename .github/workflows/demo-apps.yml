@@ -51,12 +51,13 @@ jobs:
       - name: ffmpeg
         run: command -v ffmpeg >/dev/null || brew install ffmpeg
       - name: Build the app
+        id: build
         timeout-minutes: 20
         run: make demo-apple-build-${{ matrix.kind }}
-      # Right after the build, not at the end: a walk that breaks must not throw the build away (the cache is saved only from a run that
-      # got this far, and this workflow once never did).
+      # Right after the build, not at the end: a walk that breaks must not throw the build away (this workflow once never saved one).
+      # A failed build saves nothing: the parts share one key and its first writer keeps it.
       - uses: ./.github/actions/apple
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with: { step: save, name: "demo-apps-${{ matrix.kind }}" }
       # Each scene has its own limit in scripts/demo-apps.ts; this one is the part as a whole. When it fires the script writes its manifest
       # with the scene it stopped in and the scenes it never reached, and the step is red.

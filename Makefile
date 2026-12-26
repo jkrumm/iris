@@ -320,12 +320,12 @@ demo: ## Questions, pins and documents end to end, rendered into one page of pic
 demo-apple-build-ios: generate ## The iPhone app built for testing, CI only (the workflow saves the cache after it)
 	@if [ -z "$$CI" ]; then echo "  make demo-apple is CI's job (.github/workflows/demo-apps.yml): hosted runners render the apps, not the mini."; exit 1; fi
 	cd server && bun install --frozen-lockfile
-	$(XCB) -scheme Iris -destination '$(SIM_DEST)' build-for-testing
+	$(XCB_RETRY) $(XCB) -scheme Iris -destination '$(SIM_DEST)' build-for-testing
 
 demo-apple-build-mac: generate ## The Mac app built, CI only
 	@if [ -z "$$CI" ]; then echo "  make demo-apple is CI's job (.github/workflows/demo-apps.yml): hosted runners render the apps, not the mini."; exit 1; fi
 	cd server && bun install --frozen-lockfile
-	$(XCB) -scheme IrisMac -destination 'platform=macOS' build
+	$(XCB_RETRY) $(XCB) -scheme IrisMac -destination 'platform=macOS' build
 
 demo-apple-build: demo-apple-build-ios demo-apple-build-mac ## Both builds the demo walk needs, CI only
 

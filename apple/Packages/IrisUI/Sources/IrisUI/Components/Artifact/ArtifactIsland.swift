@@ -238,6 +238,15 @@ final class ArtifactIsland {
           variables: ArtifactTheme.json(for: colorScheme), scale: Self.scaleVariable(textScale), scrollable: scrollable,
           bare: bare),
         injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.bridgeWorld))
+    #if DEBUG
+      // The Mac demo walk runs on a hosted runner with no GPU, where an accelerated canvas throws `InvalidStateError` and a chart is
+      // never drawn: there the page gets software canvases.
+      if ProcessInfo.processInfo.arguments.contains("-IrisMacDemo") {
+        controller.addUserScript(
+          WKUserScript(
+            source: Self.softwareCanvasScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+      }
+    #endif
 
     if failure == nil, let url = ArtifactSchemeHandler.url(for: entry) {
       load(url)
@@ -256,6 +265,15 @@ final class ArtifactIsland {
       }
     }
   }
+
+  #if DEBUG
+    private static let softwareCanvasScript = """
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (kind, options) {
+        return getContext.call(this, kind, { ...options, willReadFrequently: true });
+      };
+      """
+  #endif
 
   var status: ArtifactIslandStatus {
     ArtifactIslandStatus(
