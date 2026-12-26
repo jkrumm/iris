@@ -138,6 +138,17 @@ describe("timeAxis labels", () => {
     ]);
   });
 
+  test("a span from one run of the repeated hour to the other keeps its marks in order", () => {
+    expect(berlin("2026-10-25T00:30:00Z", "2026-10-25T01:30:00Z")).toEqual([
+      ["00:30", "02:30"],
+      ["00:40", "02:40"],
+      ["00:50", "02:50"],
+      ["01:00", "02:00"],
+      ["01:10", "02:10"],
+      ["01:20", "02:20"],
+    ]);
+  });
+
   test("a span with fewer than two marks of any step gets both ends labelled", () => {
     for (const [from, to] of [
       ["18:01", "18:04"],

@@ -121,7 +121,8 @@ function ticksOf({ unit, step }: Step, from: number, to: number, zone: Zone): nu
       const t = instantOf(wall, from, to, zone);
       if (t !== undefined) out.push(t);
     }
-    return out;
+    // Where the clocks go back, a later reading can be the earlier instant.
+    return out.toSorted((a, b) => a - b);
   }
   const first = fields(from, zone);
   let date = new Date(Date.UTC(first.year, first.month - 1, first.day));
