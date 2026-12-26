@@ -3,7 +3,7 @@
  * free: a `null` on either side ends the comparison there (a nullable object is absent in one
  * and present in the other), arrays compare their first elements, `freeKeys` (a schema's
  * `unknown` fields) are not entered, and `optionalKeys` (a schema's optional properties) may be
- * absent on either side.
+ * absent on either side; one that both sides carry is entered like any other.
  */
 export function keyDifferences(params: {
   live: unknown;
@@ -45,7 +45,8 @@ export function keyDifferences(params: {
       .filter((k) => !liveKeys.includes(k))
       .map((k) => `${path}.${k}: not in live body`),
   ];
-  for (const key of liveKeys.filter((k) => fixtureKeys.includes(k) && !freeKeys.includes(k))) {
+  for (const key of Object.keys(live).toSorted()) {
+    if (!Object.hasOwn(fixture as object, key) || freeKeys.includes(key)) continue;
     problems.push(
       ...keyDifferences({
         live: (live as Record<string, unknown>)[key],

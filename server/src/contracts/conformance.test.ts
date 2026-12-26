@@ -105,6 +105,20 @@ async function conformingBody(params: {
   }) as Record<string, unknown>;
 }
 
+describe("keyDifferences", () => {
+  it("names a renamed key under an optional property, and lets that property be absent", () => {
+    const params = {
+      fixture: { id: "a", images: [{ index: 0, width: 1 }] },
+      optionalKeys: ["images"],
+    };
+    expect(keyDifferences({ ...params, live: { id: "a", images: [{ index: 0, w: 1 }] } })).toEqual([
+      "$.images[0].w: missing in fixture",
+      "$.images[0].width: not in live body",
+    ]);
+    expect(keyDifferences({ ...params, live: { id: "a" } })).toEqual([]);
+  });
+});
+
 const SUMMARY = { headline: "Plan steht", detail: "Release am Donnerstag.", spoken: "Plan steht." };
 const handlers = (overrides: Partial<Record<HandlerStep, StepHandler>> = {}) => ({
   transcribe: async () => ({

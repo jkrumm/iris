@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { Speaker } from "../ports/speaker.js";
 import { fakeAssetStore, fakeCombiner, fakeSpeechCache } from "../ports/fakes.js";
 import { createMemoMedia } from "./media.js";
-import { deferred, fakeAudio, seedMemo, testStore } from "./test-support.js";
+import { deferred, fakeAudio, markFailed, seedMemo, testStore } from "./test-support.js";
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
@@ -78,6 +78,31 @@ describe("recording", () => {
     const { id } = seedMemo(store, "notified");
     const error = await media.recording(id).catch((err: unknown) => err);
     expect(error).toMatchObject({ code: "not_found" });
+    expect(combiner.calls).toEqual([]);
+  });
+
+  it("answers not_found once the audio of a failed memo expired, also after a retry moved it on", async () => {
+    const { store } = testStore();
+    const combiner = fakeCombiner();
+    const media = createMemoMedia({
+      store,
+      audio: fakeAudio(),
+      combiner,
+      speechCache: fakeSpeechCache(),
+      assets: fakeAssetStore(),
+    });
+    const { id } = seedMemo(store, "received");
+    store.completeStep({
+      id,
+      step: "transcribe",
+      from: "received",
+      to: "transcribed",
+      patch: { transcript: "kauf Milch" },
+    });
+    markFailed(store, { id, step: "act", error: "boom" });
+    await expect(media.recording(id)).rejects.toMatchObject({ code: "not_found" });
+    store.resetForRetry({ id, from: "act" });
+    await expect(media.recording(id)).rejects.toMatchObject({ code: "not_found" });
     expect(combiner.calls).toEqual([]);
   });
 

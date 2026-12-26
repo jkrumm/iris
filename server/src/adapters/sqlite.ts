@@ -534,7 +534,6 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       // The reply they were rendered from is gone; their files go with the next render or the purge.
       db.query("DELETE FROM reply_assets WHERE memo_id = ?").run(id);
       db.query("DELETE FROM reply_artifacts WHERE memo_id = ?").run(id);
-      db.query("UPDATE memos SET reply_assets_failed = 0 WHERE id = ?").run(id);
     }
     db.query(
       `DELETE FROM memo_steps WHERE memo_id = ? AND step IN (${cleared.map(() => "?").join(",")})`,
@@ -613,10 +612,6 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
         insertReplyAssets(db, id, own?.assets ?? []);
         db.query("DELETE FROM reply_artifacts WHERE memo_id = ?").run(id);
         insertReplyArtifacts(db, id, own?.artifacts ?? []);
-        db.query("UPDATE memos SET reply_assets_failed = ? WHERE id = ?").run(
-          own?.failed ? 1 : 0,
-          id,
-        );
       }
       db.query(
         `UPDATE memo_steps SET status = 'done', finished_at = ?, error = NULL, usage_json = ?, cost_usd = ?
@@ -696,18 +691,6 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
     db.query("UPDATE memos SET updated_at = ? WHERE id = ?").run(at, id);
     return true;
   });
-
-  const attachReplyAssets = db.transaction(
-    (params: { id: string; replyText: string; assets: readonly ReplyAsset[] }): boolean => {
-      const { id, replyText, assets } = params;
-      const live = db
-        .query("SELECT 1 FROM memos WHERE id = ? AND deleted_at IS NULL AND reply_text = ?")
-        .get(id, replyText);
-      if (!live || db.query("SELECT 1 FROM reply_assets WHERE memo_id = ?").get(id)) return false;
-      insertReplyAssets(db, id, assets);
-      return true;
-    },
-  );
 
   const purge = db.transaction((id: string): boolean => {
     const row = db
@@ -1172,30 +1155,6 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       // Its caller is done with it: the newer staging owns the memo's next commit.
       if (older) older.onSettled("discarded");
       return true;
-    },
-
-    attachReplyAssets(params) {
-      return attachReplyAssets(params);
-    },
-
-    listReplyAssetCandidates({ beforeSeq, limit }) {
-      return db
-        .query<{ id: string; seq: number; reply_text: string }, [number, number]>(
-          `SELECT id, seq, reply_text FROM memos
-           WHERE deleted_at IS NULL AND reply_text LIKE '%mermaid%' AND seq < ?
-             AND reply_assets_failed = 0
-             AND NOT EXISTS (SELECT 1 FROM reply_assets a WHERE a.memo_id = memos.id)
-           ORDER BY seq DESC LIMIT ?`,
-        )
-        .all(beforeSeq ?? Number.MAX_SAFE_INTEGER, limit)
-        .map((row) => ({ id: row.id, seq: row.seq, replyText: row.reply_text }));
-    },
-
-    markReplyAssetsFailed({ id, replyText }) {
-      const result = db
-        .query("UPDATE memos SET reply_assets_failed = 1 WHERE id = ? AND reply_text = ?")
-        .run(id, replyText);
-      return result.changes === 1;
     },
 
     getReplyAsset(id, assetId) {

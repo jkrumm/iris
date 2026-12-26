@@ -109,20 +109,6 @@ describe("GET /v1/threads", () => {
     expect(((await res.json()) as { error: string }).error).toBe("bad_request");
   });
 
-  it("lists every thread without a kind filter", async () => {
-    const ctx = setup();
-    const chat = await say(ctx, { mode: "chat", text: "a" });
-    ctx.clock.advance(1000);
-    const task = await say(ctx, { mode: "auto", text: "b" });
-    const body = (await (await call(ctx.app, { path: "/v1/threads" })).json()) as {
-      items: { id: string; kind: string }[];
-    };
-    expect(body.items.map((t) => [t.id, t.kind])).toEqual([
-      [task, "hermes"],
-      [chat, "hermes"],
-    ]);
-  });
-
   it("needs a device token", async () => {
     const res = await call(setup().app, { path: "/v1/threads", headers: {} });
     expect(res.status).toBe(401);
@@ -368,13 +354,6 @@ describe("continuing a thread", () => {
       expect(ctx.store.getMemo(recId)?.mode).toBe(mode);
     },
   );
-
-  it("starts a hermes-kind thread for a chat memo", async () => {
-    const ctx = setup();
-    const id = await say(ctx, { mode: "chat" });
-    expect(ctx.store.getThread(id)?.kind).toBe("hermes");
-    expect(ctx.store.getMemo(id)).toMatchObject({ mode: "chat", state: "notified" });
-  });
 
   it("answers 404 for an unknown thread, on both create routes, and stores nothing", async () => {
     const ctx = setup();

@@ -26,12 +26,12 @@ import { TELEMETRY_MAX_RECORDS } from "../telemetry/limits.js";
 // Every request and response shape on the wire, in one file. Pure TypeBox (no Transform or custom
 // codec) so they export to JSON Schema as they are. Response schemas mirror what `serialize.ts`
 // emits field for field; the serializers stay the single mapping from domain to wire.
-// Two deliberate exceptions to "pure": `ListQuery.limit` and `ResultQuery.wait` use `t.Numeric`
-// because query strings arrive as text. `GET /events` (SSE) and the binary routes
+// The deliberate exception to "pure" is a number in a query schema: it uses `t.Numeric`, because
+// query strings arrive as text. `GET /events` (SSE) and the binary routes
 // (`/memos/:id/audio`, `/memos/:id/speech`, `/memos/:id/assets/:assetId`) have no JSON success body; the guard's 401 is the
 // plain text "Unauthorized".
 
-// Elysia's own `t.Integer` is a Transform that also accepts numeric strings; this stays a plain number.
+// Elysia coerces its own `t.Integer` when it composes a route, so numeric strings pass; this stays a plain number.
 const Int = t.Number({ multipleOf: 1 });
 const Nullable = t.Nullable;
 const Step = t.UnionEnum([...STEPS]);

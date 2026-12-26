@@ -643,16 +643,6 @@ describe("artifact lifecycle", () => {
     expect(artifacts().map((a) => a.id)).toEqual(held);
     expect(assets.files.size).toBe(1);
   });
-
-  it("the boot backfill leaves artifacts alone: a committed reply without them gets none", async () => {
-    const { store, id, replies, artifacts, assets } = setup();
-    const replyText = `${show(TABLE)}\n\n\`\`\`mermaid\nA-->B\n\`\`\``;
-    store.completeStep({ id, step: "act", from: "acted", to: "acted", patch: { replyText } });
-    expect(await replies.backfill()).toBe(1);
-    expect(artifacts()).toEqual([]);
-    expect(store.getMemo(id)?.replyBlocks).toHaveLength(1);
-    expect(assets.files.size).toBe(4);
-  });
 });
 
 describe("factory artifact references", () => {

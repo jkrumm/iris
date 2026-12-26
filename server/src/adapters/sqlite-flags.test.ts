@@ -1,9 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { MemoPatch } from "../memo/memo.js";
 import { legacyParkedMemo, seedMemo, testStore } from "../memo/test-support.js";
-import { Database } from "bun:sqlite";
-import { migrate } from "./sqlite.js";
-import { MIGRATIONS } from "./sqlite-migrations.js";
 
 const ids = (page: { memos: { id: string }[] }) => page.memos.map((m) => m.id);
 
@@ -282,20 +279,5 @@ describe("threads and soft-deleted memos", () => {
         .threads.map((t) => t.id)
         .toSorted(),
     ).toEqual(["other", "session"]);
-  });
-});
-
-describe("flags migration", () => {
-  it("gives memos from before it no flags", () => {
-    const db = new Database(":memory:");
-    migrate(db, MIGRATIONS.slice(0, -1));
-    db.query(
-      `INSERT INTO memos (id, mode, device, started_at, state, created_at, updated_at)
-       VALUES ('old', 'auto', 'iphone', 't', 'notified', 't', 't')`,
-    ).run();
-    migrate(db);
-    expect(
-      db.query("SELECT done, favorite, archived_at, deleted_at FROM memos WHERE id = 'old'").get(),
-    ).toEqual({ done: 0, favorite: 0, archived_at: null, deleted_at: null });
   });
 });

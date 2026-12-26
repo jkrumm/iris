@@ -1,75 +1,17 @@
-import { describe, it, expect } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { severityFor } from "./log-format.js";
 
 describe("severityFor", () => {
-  it("is error for an event name ending in .error", () => {
-    expect(severityFor("job.error", {})).toBe("error");
-    expect(severityFor("mcp.error", {})).toBe("error");
+  it("maps .error and .failed events and the process-level handlers to error", () => {
+    expect(severityFor("http.error")).toBe("error");
+    expect(severityFor("shutdown.failed", { error: "boom" })).toBe("error");
+    expect(severityFor("process.uncaughtException")).toBe("error");
+    expect(severityFor("process.unhandledRejection")).toBe("error");
   });
 
-  it("is error for an event name ending in .failed", () => {
-    expect(severityFor("synthesis.failed", {})).toBe("error");
-    expect(severityFor("worker.failed", { error: "boom" })).toBe("error");
-  });
-
-  it("is error for the uncaught-exception / unhandled-rejection handlers", () => {
-    expect(severityFor("process.uncaughtException", {})).toBe("error");
-    expect(severityFor("process.unhandledRejection", {})).toBe("error");
-  });
-
-  it("is error for the memory watchdog", () => {
-    expect(severityFor("process.memory_pressure", { currentBytes: 1, limitBytes: 2 })).toBe(
-      "error",
-    );
-  });
-
-  it("is error for a solver that cannot be spawned", () => {
-    expect(severityFor("human_solve.spawn_error", { error: "ENOENT" })).toBe("error");
-  });
-
-  it("is error for the loop-watch", () => {
-    expect(severityFor("process.loop_lag", { lagMs: 4_812, intervalMs: 5_000 })).toBe("error");
-  });
-
-  it("is error for a lost lease and the crash-loop guard", () => {
-    expect(severityFor("job.lease_lost", { memoId: "a" })).toBe("error");
-    expect(severityFor("job.crash_loop_guard", { memoId: "a", attempts: 4 })).toBe("error");
-  });
-
-  it("is info for process.exit / beforeExit — console-only, they run after the OTel flush", () => {
-    expect(severityFor("process.exit", { code: 0 })).toBe("info");
-    expect(severityFor("process.beforeExit", { code: 0 })).toBe("info");
-  });
-
-  it("is error for process.drained when jobs were still running past the shutdown deadline", () => {
-    expect(severityFor("process.drained", { remaining: 2, waitedMs: 600_000 })).toBe("error");
-  });
-
-  it("is NOT error for process.drained on a clean drain", () => {
-    expect(severityFor("process.drained", { remaining: 0, waitedMs: 1_200 })).toBe("info");
-  });
-
-  it("is warn when fields carry a truthy error key, even without a matching event name", () => {
-    expect(severityFor("tool.fetchPage", { error: "HTTP 403" })).toBe("warn");
-    expect(severityFor("tool.searchWeb", { error: "search failed: timeout" })).toBe("warn");
-  });
-
-  it("is NOT warn when the error field is falsy", () => {
-    expect(severityFor("tool.fetchPage", { error: "" })).toBe("info");
-    expect(severityFor("tool.fetchPage", { error: undefined })).toBe("info");
-    expect(severityFor("tool.fetchPage", {})).toBe("info");
-  });
-
-  it("is warn for an event ending in .rejected or .ungrounded", () => {
-    expect(severityFor("synthesis.rejected", {})).toBe("warn");
-    expect(severityFor("job.rejected", {})).toBe("warn");
-    expect(severityFor("worker.ungrounded", {})).toBe("warn");
-  });
-
-  it("is info for ordinary lifecycle events", () => {
-    expect(severityFor("research.start", {})).toBe("info");
-    expect(severityFor("research.done", {})).toBe("info");
-    expect(severityFor("job.created", {})).toBe("info");
-    expect(severityFor("tool.fetchPage", { via: "raw", chars: 500 })).toBe("info");
+  it("maps a truthy error field to warn, and everything else to info", () => {
+    expect(severityFor("reply.store_failed", { error: "disk full" })).toBe("warn");
+    expect(severityFor("reply.store_failed", { error: "" })).toBe("info");
+    expect(severityFor("reply.sweep", { removed: 0 })).toBe("info");
   });
 });

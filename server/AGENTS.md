@@ -16,7 +16,7 @@ Design is `docs/TDD.md` §3. The skill `iris-server` has the steps for a new pip
 
 ## Wire contract
 
-- Every request and response shape is a pure TypeBox schema in `src/http/schemas.ts`, because it is the contract source. No Transform: Elysia's `t.Integer` is one, so integers are `t.Number({multipleOf: 1})` (`schemas.test.ts` fails otherwise; the two `t.Numeric` query params are the exception).
+- Every request and response shape is a pure TypeBox schema in `src/http/schemas.ts`, because it is the contract source. No Transform or codec, which the export drops silently; numbers in a query schema are the exception (`t.Numeric`, they arrive as text). Integers are `t.Number({multipleOf: 1})`, because Elysia coerces its own `t.Integer`.
 - A route or schema change means `make contracts`, updated `contracts/fixtures` (rules in `contracts/AGENTS.md`), a `manifest.json` entry, then `make check-contracts`.
 - Elysia mutates the shared TypeBox objects when it composes routes (it adds `additionalProperties: false`), so `src/contracts/export.ts` strips that keyword to stay order-independent.
 - Wire JSON is camelCase. Errors are `{error: <code>, message}` through the single `MemoError` mapping in `http/errors.ts`; routes and codes are in `docs/http-api.md`.

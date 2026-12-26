@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { createKeyedQueue, KeyedQueueFull, KeyedQueueTimeout } from "./keyed-queue.js";
+import { createKeyedQueue, KeyedQueueTimeout } from "./keyed-queue.js";
 
 describe("createKeyedQueue", () => {
   it("runs the tasks of one key in call order and the tasks of other keys alongside", async () => {
@@ -164,26 +164,6 @@ describe("createKeyedQueue, bounded wait", () => {
     first.open();
     await a1;
     await expect(a2).resolves.toBe("two");
-  });
-});
-
-describe("createKeyedQueue, bounded depth", () => {
-  it("rejects a caller past maxDepth without running its task, and frees the place when the line drains", async () => {
-    const queue = createKeyedQueue({ maxDepth: 2 });
-    const first = gate();
-    const ran: string[] = [];
-    const a1 = queue("a", () => first.opened);
-    const a2 = queue("a", async () => void ran.push("a2"));
-    const err = await queue("a", async () => void ran.push("a3")).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(KeyedQueueFull);
-    expect(err).toMatchObject({ key: "a", depth: 2 });
-    // Another key has its own line.
-    await expect(queue("b", () => Promise.resolve("b"))).resolves.toBe("b");
-
-    first.open();
-    await Promise.all([a1, a2]);
-    await expect(queue("a", () => Promise.resolve("again"))).resolves.toBe("again");
-    expect(ran).toEqual(["a2"]);
   });
 });
 

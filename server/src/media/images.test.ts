@@ -128,6 +128,26 @@ describe("sweep", () => {
     expect((await images.sweep()).removed).toBe(1);
   });
 
+  it("keeps a picture attached again while the sweep reads the documents", async () => {
+    const clock = manualClock("2026-01-01T00:00:00.000Z");
+    const store = fakeImageStore(clock);
+    let onRead = async () => {};
+    const images = createImages({
+      store,
+      normalizer: fakeImageNormalizer(),
+      clock,
+      referrers: async () => {
+        await onRead();
+        return [];
+      },
+    });
+    const { ref } = await images.upload(png());
+    clock.advance(UNREFERENCED_GRACE_MS);
+    onRead = async () => void (await images.attach([ref]));
+    expect(await images.sweep()).toEqual({ removed: 0, kept: 1 });
+    expect(store.files.has(idOf(ref))).toBe(true);
+  });
+
   it("does nothing, and reads no document, when there are no images", async () => {
     let read = 0;
     const clock = manualClock("2026-01-01T00:00:00.000Z");

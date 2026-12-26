@@ -19,7 +19,12 @@ export function createFsAudioStore(root: string): AudioStore {
   };
 
   const combinedOf = (id: string) => join(dirOf(id), "combined.m4a");
-  const namesIn = (dir: string) => readdir(dir).catch(() => [] as string[]);
+  /** The names in `dir`, none when it does not exist; any other failure is not "no audio" and rejects. */
+  const namesIn = (dir: string) =>
+    readdir(dir).catch((err: NodeJS.ErrnoException) => {
+      if (err.code === "ENOENT") return [] as string[];
+      throw err;
+    });
 
   return {
     async put({ id, index, bytes }) {

@@ -301,9 +301,6 @@ await lifecycle.boot("schedules", () => {
   liveCalls.recover().catch((err: unknown) => log("call.recover_failed", { error: String(err) }));
   // Resume memos that were mid-pipeline when the process stopped; never blocks the boot.
   runner.driveAll().catch((err: unknown) => log("runner.drive_all_failed", { error: String(err) }));
-  // Replies from before the Mermaid renders (or whose render was lost) get their assets: at most BACKFILL_LIMIT memos
-  // per start, in this process so it shares the per-memo queue with live renders and the drain above.
-  void replyAssets.backfill();
   // Files a crash between a commit and its prune left under assets/: at most SWEEP_LIMIT memo directories per start.
   void replyAssets.sweep();
 });

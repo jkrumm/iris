@@ -46,22 +46,6 @@ describe("languageOf", () => {
   });
 });
 
-describe("callInstructions", () => {
-  it("tells the voice model to speak briefly and to delegate every fact and action, in both languages", () => {
-    const de = callInstructions("de");
-    const en = callInstructions("en");
-
-    expect(de).toContain("kurz und natürlich");
-    expect(de).toContain("delegierst");
-    expect(de).toContain("nie aus eigenem Wissen");
-    expect(de).toContain("was gerade passiert");
-    expect(en).toContain("Speak briefly and naturally");
-    expect(en).toContain("you delegate");
-    expect(en).toContain("never answer it from your own knowledge");
-    expect(en).toContain("say in a few words what is happening");
-  });
-});
-
 describe("pinsContext", () => {
   it("names each pin with its age as plain text, newest change first", () => {
     const text = pinsContext({

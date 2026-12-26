@@ -622,20 +622,6 @@ describe("GET /v1/memos/:id/result", () => {
   });
 });
 
-describe("removed routes", () => {
-  it("404s POST /memos/:id/route and GET /herd", async () => {
-    const { app, store } = testApp();
-    const { id } = seedMemo(store, "notified");
-    const route = await call(app, {
-      method: "POST",
-      path: `/v1/memos/${id}/route`,
-      json: { destination: "hermes" },
-    });
-    expect(route.status).toBe(404);
-    expect((await call(app, { path: "/v1/herd" })).status).toBe(404);
-  });
-});
-
 describe("memo kind and actions on the wire", () => {
   it("omits kind and actions while empty and carries them once set", async () => {
     const { app, store } = testApp();
@@ -660,8 +646,6 @@ describe("memo kind and actions on the wire", () => {
       unknown
     >;
     expect(set).toMatchObject({ kind: "note", actions: ["web_search", "terminal"] });
-    expect(set).not.toHaveProperty("routeReason");
-    expect(set).not.toHaveProperty("routeSuggestion");
     const listed = (await (await call(app, { path: "/v1/memos" })).json()) as {
       items: Record<string, unknown>[];
     };
@@ -775,14 +759,6 @@ describe("GET /v1/memos filters", () => {
       const { res } = await list(app, query);
       expect([query, res.status]).toEqual([query, 400]);
     }
-  });
-
-  it("ignores the removed route param", async () => {
-    const { app, store } = testApp();
-    const id = seedMemo(store, "notified").id;
-    const { res, body } = await list(app, "?route=nope");
-    expect(res.status).toBe(200);
-    expect(body.items.map((m) => m.id)).toEqual([id]);
   });
 });
 

@@ -331,7 +331,8 @@ describe("listMemos search and filters", () => {
 
   it("backfills the index for memos that existed before the migration", () => {
     const db = new Database(":memory:");
-    migrate(db, MIGRATIONS.slice(0, MIGRATIONS.length - 1));
+    // Entry 19 builds this index; the rows below are older than it.
+    migrate(db, MIGRATIONS.slice(0, 18));
     db.query(
       `INSERT INTO memos (id, mode, device, started_at, state, transcript, summary_json, reply_text, created_at, updated_at)
        VALUES (?, 'auto', 'iphone', 't', 'notified', 'Der Kalender spinnt', ?, 'Zahnarzttermin notiert', 't', 't')`,
@@ -1061,38 +1062,6 @@ describe("threads", () => {
   });
 });
 
-describe("route decisions history", () => {
-  it("keeps the table for old rows: it rejects an unknown source or outcome and cascades with the memo", () => {
-    const { store, db } = testStore();
-    const { id } = seedMemo(store, "transcribed");
-    const insert = (source: string, outcome: string) =>
-      db
-        .query(
-          "INSERT INTO route_decisions (memo_id, created_at, source, outcome) VALUES (?, 't', ?, ?)",
-        )
-        .run(id, source, outcome);
-    expect(() => insert("guess", "routed")).toThrow();
-    expect(() => insert("answer", "maybe")).toThrow();
-    insert("correction", "routed");
-    db.query("DELETE FROM memos WHERE id = ?").run(id);
-    expect(db.query("SELECT * FROM route_decisions WHERE memo_id = ?").all(id)).toEqual([]);
-  });
-
-  it("is never written by a step", () => {
-    const { store, db } = testStore();
-    const { id } = seedMemo(store, "transcribed");
-    store.markStepStarted({ id, step: "act" });
-    store.completeStep({
-      id,
-      step: "act",
-      from: "transcribed",
-      to: "acted",
-      patch: { kind: "task" },
-    });
-    expect(db.query("SELECT * FROM route_decisions").all()).toEqual([]);
-  });
-});
-
 describe("migrations", () => {
   it("run where ALTER TABLE RENAME checks views and triggers (Linux builds default to it, Apple's does not)", () => {
     const db = new Database(":memory:");
@@ -1139,19 +1108,6 @@ describe("migrations", () => {
     expect(store.getSegment({ id, index: 0 })).toEqual({ bytes: 5, sha256: "" });
     expect(store.recordSegment({ id, index: 1, bytes: 5, sha256: "ab" })).toBe(true);
     expect(store.listSegmentIndices(id)).toEqual([0, 1]);
-  });
-
-  it("adds route_decisions on top of an existing version-4 database", () => {
-    const db = new Database(":memory:");
-    migrate(db, MIGRATIONS.slice(0, 4));
-    const id = crypto.randomUUID();
-    db.query(
-      "INSERT INTO memos (id, mode, device, started_at, state, created_at, updated_at) VALUES (?, 'auto', 'iphone', 't', 'transcribed', 't', 't')",
-    ).run(id);
-
-    const store = sqliteTestStore({ db, clock: testStore().clock });
-    expect(db.query("SELECT * FROM route_decisions WHERE memo_id = ?").all(id)).toEqual([]);
-    expect(store.getMemo(id)?.state).toBe("transcribed");
   });
 
   it("indexes the columns the stats reads filter on", () => {
@@ -1356,30 +1312,18 @@ function commitReply(params: {
   id: string;
   replyText: string;
   assets?: ReplyAsset[];
-  failed?: boolean;
   from?: "transcribed" | "acted";
   settled?: string[];
 }) {
-  const {
-    store,
-    id,
-    replyText,
-    assets = [],
-    failed = false,
-    from = "transcribed",
-    settled,
-  } = params;
+  const { store, id, replyText, assets = [], from = "transcribed", settled } = params;
   store.stageReplyAssets(id, {
     replyText,
     assets,
     artifacts: [],
-    failed,
     onSettled: (outcome) => void settled?.push(`${replyText}:${outcome}`),
   });
   return store.completeStep({ id, step: "act", from, to: "acted", patch: { replyText } });
 }
-
-const candidates = (store: Store) => store.listReplyAssetCandidates({ limit: 10 }).map((c) => c.id);
 
 describe("reply assets", () => {
   it("a memo has no blocks until a reply commits with assets; they group per block and come back ordered", () => {
@@ -1433,7 +1377,6 @@ describe("reply assets", () => {
         replyText: "r",
         assets: files(0, "a"),
         artifacts: [],
-        failed: false,
         onSettled: (outcome) => void settled.push(outcome),
       }),
     ).toBe(true);
@@ -1456,7 +1399,6 @@ describe("reply assets", () => {
         replyText: "r",
         assets: [],
         artifacts: [],
-        failed: false,
         onSettled() {},
       }),
     ).toBe(false);
@@ -1514,7 +1456,6 @@ describe("reply assets", () => {
       // An asset the table refuses makes the commit's transaction throw.
       assets: [{ ...(files(0, "a")[0] as ReplyAsset), format: "gif" as never }],
       artifacts: [],
-      failed: false,
       onSettled: (outcome) => void settled.push(outcome),
     });
 
@@ -1552,7 +1493,6 @@ describe("reply assets", () => {
         replyText,
         assets: files(0, replyText),
         artifacts: [],
-        failed: false,
         onSettled: (outcome) => void settled.push(`${replyText}:${outcome}`),
       });
     }
@@ -1592,7 +1532,6 @@ describe("reply assets", () => {
       replyText: "y",
       assets: files(0, "b"),
       artifacts: [],
-      failed: false,
       onSettled: (outcome) => void settled.push(`y:${outcome}`),
     });
 
@@ -1621,22 +1560,6 @@ describe("reply assets", () => {
     expect(settled).toEqual(["x:committed", "y:discarded"]);
   });
 
-  it("purge settles a staging as discarded", () => {
-    const { store, clock } = testStore();
-    const { id } = seedMemo(store, "transcribed");
-    const settled: string[] = [];
-    store.stageReplyAssets(id, {
-      replyText: "y",
-      assets: files(0, "c"),
-      artifacts: [],
-      failed: false,
-      onSettled: (outcome) => void settled.push(outcome),
-    });
-    store.markDeleted({ id, at: clock.now().toISOString() });
-    store.purge(id);
-    expect(settled).toEqual(["discarded"]);
-  });
-
   it("purge removes the rows with the memo and settles a staging as discarded", () => {
     const { store, clock } = testStore();
     const { id } = seedMemo(store, "transcribed");
@@ -1646,52 +1569,12 @@ describe("reply assets", () => {
       replyText: "y",
       assets: files(0, "c"),
       artifacts: [],
-      failed: false,
       onSettled: (outcome) => void settled.push(`y:${outcome}`),
     });
     store.markDeleted({ id, at: clock.now().toISOString() });
     expect(store.purge(id)).toBe(true);
     expect(store.getReplyAsset(id, "b-svg-light")).toBeNull();
     expect(settled).toEqual(["x:committed", "y:discarded"]);
-  });
-
-  describe("failed marker", () => {
-    const mermaid = "```mermaid\nA-->B\n```";
-
-    it("a commit staged as failed hides the memo from the backfill candidates; a changed reply clears it", () => {
-      const { store } = testStore();
-      const { id } = seedMemo(store, "transcribed");
-      commitReply({ store, id, replyText: mermaid, failed: true });
-      expect(candidates(store)).toEqual([]);
-
-      transition(store, { id, from: "acted", to: "transcribed" });
-      commitReply({ store, id, replyText: `${mermaid} changed` });
-      expect(candidates(store)).toEqual([id]);
-    });
-
-    it("a reply committed without a staging is a candidate; marking applies only to the reply it names", () => {
-      const { store } = testStore();
-      const { id } = seedMemo(store, "transcribed");
-      commitReply({ store, id, replyText: mermaid });
-      expect(candidates(store)).toEqual([id]);
-
-      expect(store.markReplyAssetsFailed({ id, replyText: "another reply" })).toBe(false);
-      expect(candidates(store)).toEqual([id]);
-      expect(store.markReplyAssetsFailed({ id, replyText: mermaid })).toBe(true);
-      expect(candidates(store)).toEqual([]);
-      expect(store.markReplyAssetsFailed({ id: "unknown", replyText: mermaid })).toBe(false);
-    });
-
-    it("resetForRetry from act clears it", () => {
-      const { store, db } = testStore();
-      const { id } = seedMemo(store, "transcribed");
-      commitReply({ store, id, replyText: mermaid, failed: true });
-      markFailed(store, { id, step: "act", error: "boom" });
-      store.resetForRetry({ id, from: "act" });
-      expect(
-        db.query("SELECT reply_assets_failed AS failed FROM memos WHERE id = ?").get(id),
-      ).toEqual({ failed: 0 });
-    });
   });
 });
 

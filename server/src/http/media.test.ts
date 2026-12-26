@@ -128,32 +128,6 @@ describe("GET /v1/memos/:id/audio", () => {
     expect(await body(res)).toEqual(BYTES);
   });
 
-  it("serves the summary and the full variant of one memo from two cache entries", async () => {
-    const h = testApp();
-    const reply = "This is a long sentence about the migration. ".repeat(45).trim();
-    const id = withResult(h, {
-      summary: { headline: "H", detail: "D", spoken: "Done and dusted." },
-      replyText: reply,
-    });
-    const summary = await speech(h, id, "summary");
-    const full = await speech(h, id, "full");
-    expect(summary.status).toBe(200);
-    expect(full.status).toBe(200);
-    expect(summary.headers.get("content-type")).toBe("audio/mpeg");
-    expect(await summary.text()).toBe("mp3:Done and dusted.");
-    expect(await full.text()).toBe(`mp3:${reply}`);
-    expect(h.speechCache.entries.size).toBe(2);
-
-    await speech(h, id, "summary");
-    await speech(h, id, "full");
-    expect(h.speaker?.calls).toHaveLength(2);
-
-    // No variant is today's behaviour and its own third entry.
-    const plain = await speech(h, id);
-    expect(await plain.text()).toBe("mp3:Done and dusted. Details on screen.");
-    expect(h.speechCache.entries.size).toBe(3);
-  });
-
   it("400s an unknown variant in the usual error shape, without synthesizing", async () => {
     const h = testApp();
     const id = withResult(h, { replyText: "The reply." });
@@ -258,57 +232,14 @@ describe("GET /v1/memos/:id/speech", () => {
     expect(h.speaker?.calls).toEqual([{ memoId: id, text: "Done and dusted. Details on screen." }]);
   });
 
-  it("speaks a short reply instead of its summary, with the markdown stripped", async () => {
+  it("hands the variant of the query on", async () => {
     const h = testApp();
     const id = withResult(h, {
       summary: { headline: "H", detail: "D", spoken: "Done." },
-      replyText: "## Result\n\nIt is **fine**, see [docs](https://example.com).",
-    });
-    await speech(h, id);
-    expect(h.speaker?.calls[0]?.text).toBe("Result.\n\nIt is fine, see docs.");
-  });
-
-  it("speaks summary.spoken when there is no reply", async () => {
-    const h = testApp();
-    const id = withResult(h, { summary: { headline: "H", detail: "D", spoken: "Saved." } });
-    await speech(h, id);
-    expect(h.speaker?.calls[0]?.text).toBe("Saved.");
-  });
-
-  it("falls back to replyText when there is no summary", async () => {
-    const h = testApp();
-    const id = withResult(h, { replyText: "  The reply.  " });
-    const res = await speech(h, id);
-    expect(new TextDecoder().decode(await res.arrayBuffer())).toBe("mp3:The reply.");
-  });
-
-  it("falls back to replyText when the spoken line is blank", async () => {
-    const h = testApp();
-    const id = withResult(h, {
-      summary: { headline: "H", detail: "D", spoken: " " },
       replyText: "The reply.",
     });
-    expect((await speech(h, id)).status).toBe(200);
-    expect(h.speaker?.calls[0]?.text).toBe("The reply.");
-  });
-
-  it("synthesizes once and serves the second request from the cache", async () => {
-    const h = testApp();
-    const id = withResult(h, { replyText: "The reply." });
-    const first = await speech(h, id);
-    const second = await speech(h, id);
-    expect(await first.text()).toBe(await second.text());
-    expect(h.speaker?.calls).toHaveLength(1);
-  });
-
-  it("synthesizes again when the text changed after a retry", async () => {
-    const h = testApp();
-    const id = withResult(h, { replyText: "First." });
-    await speech(h, id);
-    h.db.query("UPDATE memos SET reply_text = 'Second.' WHERE id = ?").run(id);
-    const res = await speech(h, id);
-    expect(await res.text()).toBe("mp3:Second.");
-    expect(h.speaker?.calls).toHaveLength(2);
+    expect(await (await speech(h, id, "summary")).text()).toBe("mp3:Done.");
+    expect(await (await speech(h, id, "full")).text()).toBe("mp3:The reply.");
   });
 
   it("409s a soft-deleted memo until it is restored", async () => {

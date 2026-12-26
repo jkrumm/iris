@@ -71,9 +71,8 @@ export function createSqlitePostStore({ db, clock }: { db: Database; clock: Cloc
       ).run(threadId, headline, at, at, id, caller, conversation);
     }
     db.query(
-      `INSERT INTO memos (id, mode, device, started_at, state, reply_text, summary_json, thread_id, reply_assets_failed,
-         created_at, updated_at)
-       VALUES (?, 'hermes', ?, ?, 'notified', ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO memos (id, mode, device, started_at, state, reply_text, summary_json, thread_id, created_at, updated_at)
+       VALUES (?, 'hermes', ?, ?, 'notified', ?, ?, ?, ?, ?)`,
     ).run(
       id,
       caller,
@@ -81,7 +80,6 @@ export function createSqlitePostStore({ db, clock }: { db: Database; clock: Cloc
       body,
       JSON.stringify({ headline, detail: sentence, spoken: "" }),
       threadId,
-      staged?.failed ? 1 : 0,
       at,
       at,
     );

@@ -60,6 +60,6 @@ tool-result display. The reply ends with exactly one ```` ```iris ```` block, on
 
 ## Method
 
-- Server: Iris `hermes.frames` debug line (`server/src/adapters/hermes.ts`): per turn, event names with counts and the union of top-level key names per event, never values; test `logs hermes.frames with event counts and key names, never values`.
+- Server: Iris `hermes.frames` debug line, removed in December 2026 (`server/src/adapters/hermes.ts`): per turn, event names with counts and the union of top-level key names per event, never values; test `logs hermes.frames with event counts and key names, never values`.
 - Real turn through production after the deploy: typed memo via `scripts/send-memo.ts --text` with the smoke device. Hermes `run_id` is a value and is not logged, so the run named above comes from a second, identical turn sent straight to the gateway, whose full SSE body was read (offsets, nested key names, delta joins). Both turns used the terminal tool and answered with a table; the key sets match.
 - Limits: two turns, one provider, one prompt. Cadence of deltas on a provider that streams natively, and the `tool.failed` / `assistant.commentary` / `tool.progress` shapes, are from the source and the production counts, not from a recorded frame.

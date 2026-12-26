@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFsAudioStore } from "./audio-fs.js";
@@ -42,6 +42,13 @@ describe("fs AudioStore", () => {
     expect(await audio.remove(id)).toBe(8);
     expect(await audio.remove(id)).toBe(0);
     expect(await audio.has(id)).toBe(false);
+  });
+
+  it("rejects when a folder cannot be read, instead of reporting no audio", async () => {
+    // A file where the folder belongs: readdir fails with ENOTDIR, for every user.
+    await writeFile(join(root, id), "");
+    await expect(createFsAudioStore(root).has(id)).rejects.toThrow("ENOTDIR");
+    await expect(createFsAudioStore(join(root, id)).ids()).rejects.toThrow("ENOTDIR");
   });
 
   it("removes one segment and leaves the others; an unknown one is a no-op", async () => {

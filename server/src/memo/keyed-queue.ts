@@ -10,17 +10,6 @@ export class KeyedQueueTimeout extends Error {
   }
 }
 
-/** A caller found `maxDepth` tasks already in line on its key; the task it offered never runs. */
-export class KeyedQueueFull extends Error {
-  constructor(
-    readonly key: string,
-    readonly depth: number,
-  ) {
-    super(`queue ${key} is full: ${depth} tasks already in line`);
-    this.name = "KeyedQueueFull";
-  }
-}
-
 /** Waits `ms`, or settles early once `signal` aborts: the queue aborts it when the turn ahead wins, so no timer is left behind. */
 export type CancellableSleep = (ms: number, signal: AbortSignal) => Promise<void>;
 
@@ -42,8 +31,6 @@ export interface KeyedQueueOptions {
   maxWaitMs?: number;
   /** Times that wait; tests inject an instant or manual one. */
   sleep?: CancellableSleep;
-  /** How many tasks (the running one included) may be in line on one key; past it a caller rejects with `KeyedQueueFull`. Unbounded when absent. */
-  maxDepth?: number;
 }
 
 export interface EnqueueOptions {
@@ -70,11 +57,9 @@ export type KeyedQueue = <T>(
  * With `maxWaitMs` a caller that is still queued after that long rejects with `KeyedQueueTimeout` naming the oldest
  * unfinished task ahead of it, and its own task never runs. Its place in line stays until the task ahead finishes, so
  * a later caller still waits for that task and the stuck one's eventual completion does not disturb anyone.
- *
- * With `maxDepth` a caller that finds that many tasks in line rejects at once with `KeyedQueueFull`.
  */
 export function createKeyedQueue(opts: KeyedQueueOptions = {}): KeyedQueue {
-  const { maxWaitMs, sleep = timerSleep, maxDepth } = opts;
+  const { maxWaitMs, sleep = timerSleep } = opts;
   // Per key: the tail of its line (never rejects), and the labels of the tasks that have not finished, oldest first.
   const lines = new Map<string, { tail: Promise<void>; pending: { label: string }[] }>();
 
@@ -84,9 +69,6 @@ export function createKeyedQueue(opts: KeyedQueueOptions = {}): KeyedQueue {
     { label = key, whileWaiting }: EnqueueOptions = {},
   ): Promise<T> {
     const line = lines.get(key);
-    if (maxDepth !== undefined && (line?.pending.length ?? 0) >= maxDepth) {
-      return Promise.reject(new KeyedQueueFull(key, maxDepth));
-    }
     const entry = { label };
     const prev = line?.tail;
     const pending = line?.pending ?? [];

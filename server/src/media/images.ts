@@ -128,10 +128,11 @@ export function createImages(deps: {
     inline: ({ text, format }) => inlineImages({ text, format, load: dataUrl }),
 
     async sweep() {
-      const images = await store.list();
-      if (images.length === 0) return { removed: 0, kept: 0 };
+      if ((await store.list()).length === 0) return { removed: 0, kept: 0 };
       const referenced = new Set<string>();
       for (const text of await referrers()) for (const id of imageIds(text)) referenced.add(id);
+      // Listed after the documents were read: a picture attached again meanwhile has a new grace period.
+      const images = await store.list();
       const cutoff = clock.now().getTime() - UNREFERENCED_GRACE_MS;
       let removed = 0;
       for (const image of images) {

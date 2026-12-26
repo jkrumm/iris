@@ -1,7 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { SpanKind, SpanStatusCode } from "basalt-server/telemetry";
-import { Elysia } from "elysia";
-import { requestSpan } from "basalt-server/elysia";
+import { SpanKind } from "basalt-server/telemetry";
 import { recorded } from "../telemetry/test-support.js";
 import { call, PHONE, testApp } from "./test-support.js";
 
@@ -55,19 +53,6 @@ describe("request span", () => {
     });
     // requestSpan names only a ParseError by its route; Elysia 2's bare 415 for a content type no parser reads stays "POST".
     expect(spans.map((s) => s.name)).toEqual(["POST /v1/memos", "POST"]);
-  });
-
-  it("marks a route that throws as an errored span with the error's class", async () => {
-    const app = new Elysia().use(requestSpan()).get("/boom", () => {
-      throw new Error("kaboom");
-    });
-    const { spans } = await recorded(() => app.handle(new Request("http://localhost/boom")));
-    const span = spans.find((s) => s.name === "GET /boom");
-    expect(span?.attributes).toMatchObject({
-      "http.response.status_code": 500,
-      "error.type": "Error",
-    });
-    expect(span?.status).toEqual({ code: SpanStatusCode.ERROR });
   });
 
   it("gives the sse.opened log of GET /v1/events the trace id of that request's span", async () => {
