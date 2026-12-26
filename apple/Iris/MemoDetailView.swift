@@ -16,6 +16,7 @@ struct MemoDetailView: View {
   @Environment(TakeModel.self) private var take: TakeModel?
   @Environment(FactorySends.self) private var factory: FactorySends?
   @State private var choosesChat = false
+  @State private var transcriptUnread = false
   private let refreshToken: () -> Int
 
   init(model: MemoDetailModel, refreshToken: @escaping () -> Int = { 0 }) {
@@ -82,8 +83,14 @@ struct MemoDetailView: View {
         memoRevision: { _ in refreshToken() })
     }
     .factoryChatPicker(isPresented: $choosesChat, sends: factory) { target in
+      // A continued transcript whose other parts did not load would go out as a part of itself.
+      guard model.memo.mode != .transcribe || model.memo.threadId == nil || model.thread != nil else {
+        transcriptUnread = true
+        return
+      }
       factory?.expect(memoID: model.memo.id, target: target, text: model.wholeTranscript)
     }
+    .factoryTranscriptUnread($transcriptUnread)
     .task(id: refreshToken()) { await model.load() }
     .task(id: model.audioRequest) { await playback.recording.load(model.audioRequest) }
     .onAppear { playback.attach() }

@@ -169,7 +169,7 @@ nonisolated final class DeviceLog: Sendable {
 #if canImport(UIKit)
   /// One `UIApplication` background task that is ended exactly once, whether the work finished or the system ran out of time.
   @MainActor
-  private final class BackgroundAssertion {
+  final class BackgroundAssertion {
     private var identifier = UIBackgroundTaskIdentifier.invalid
 
     func begin(name: String, onExpiry: @escaping @MainActor @Sendable () -> Void) {

@@ -95,6 +95,21 @@ public struct FactorySendRow: View {
 }
 
 extension View {
+  /// Says that nothing was sent because only a part of a continued transcript could be read.
+  public func factoryTranscriptUnread(_ isPresented: Binding<Bool>) -> some View {
+    alert(
+      String(
+        localized: "The whole transcript could not be read. Nothing was sent.", bundle: #bundle,
+        comment: "Alert when a continued transcript's other parts cannot be loaded"),
+      isPresented: isPresented
+    ) {
+      Button(role: .cancel) {
+      } label: {
+        Text("OK", bundle: #bundle, comment: "Closes an alert")
+      }
+    }
+  }
+
   /// The sheet with the open chats and the products a new one can be for.
   public func factoryChatPicker(
     isPresented: Binding<Bool>, sends: FactorySends?, pick: @escaping (FactoryTarget) -> Void

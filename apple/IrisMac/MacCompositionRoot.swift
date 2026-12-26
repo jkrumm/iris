@@ -119,6 +119,7 @@ final class MacCompositionRoot {
   let factory: FactorySends
   /// The memo whose "Send to a factory chat" asks for the chat: the window shows the picker.
   var factoryRequest: Memo?
+  var factoryUnread = false
   let recordingPanel: RecordingPanelController
   /// The global key that toggles a take.
   let hotkey: any TakeHotkey

@@ -89,6 +89,9 @@ public final class FactorySends {
   /// Holds the process awake while something is pending (iOS's background task); returns what ends it.
   @ObservationIgnored public var keepAwake: (@MainActor () -> @MainActor () -> Void)?
   @ObservationIgnored private var loop: Task<Void, Never>?
+  @ObservationIgnored private var release: (@MainActor () -> Void)?
+  /// A pass was asked for while one ran.
+  @ObservationIgnored private var again = false
   @ObservationIgnored private var delay = 1.0
   @ObservationIgnored private var flushing = false
 
@@ -141,32 +144,47 @@ public final class FactorySends {
   /// Sends what is pending now, and goes on trying while something is left.
   public func kick() {
     delay = 1
-    guard loop == nil, sends.values.contains(where: \.isPending) else {
-      if loop != nil { Task { await flush() } }
+    guard sends.values.contains(where: \.isPending) else { return }
+    holdAwake()
+    guard loop == nil else {
+      Task { await flush() }
       return
     }
     loop = Task { [weak self] in
-      let release = self?.keepAwake?()
-      defer { release?() }
       while let self, self.sends.values.contains(where: \.isPending), !Task.isCancelled {
         await self.flush()
         guard self.sends.values.contains(where: \.isPending) else { break }
         try? await Task.sleep(for: .seconds(self.delay))
         self.delay = min(self.delay * 1.5, Self.retryCeiling)
       }
+      self?.release?()
+      self?.release = nil
       self?.loop = nil
     }
   }
 
+  /// A fresh grant at each kick: an earlier one may have run out while another send stayed pending.
+  private func holdAwake() {
+    let earlier = release
+    release = keepAwake?()
+    earlier?()
+  }
+
   /// One pass over what is pending.
   public func flush() async {
-    guard !flushing else { return }
+    guard !flushing else {
+      again = true
+      return
+    }
     flushing = true
     defer { flushing = false }
     if base == nil, !sends.isEmpty { _ = await resolveBase() }
-    for pending in sends.values.filter(\.isPending).sorted(by: { $0.since < $1.since }) {
-      await deliver(pending)
-    }
+    repeat {
+      again = false
+      for pending in sends.values.filter(\.isPending).sorted(by: { $0.since < $1.since }) {
+        await deliver(pending)
+      }
+    } while again
   }
 
   private func deliver(_ pending: FactorySend) async {

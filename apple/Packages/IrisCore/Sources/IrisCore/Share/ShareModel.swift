@@ -20,6 +20,8 @@ public final class ShareModel {
   public enum Failure: Equatable, Sendable {
     /// No answer: no connection, a timeout, the server down.
     case offline
+    /// The factory did not answer a send to one of its chats.
+    case factoryAway
     /// The token is not accepted (revoked or mistyped).
     case unauthorized
     /// The server said no; `reason` is its message.
@@ -231,7 +233,7 @@ public final class ShareModel {
     pending = record
     store.save(record)
     guard let factory else {
-      phase = .failed(.offline)
+      phase = .failed(.factoryAway)
       return
     }
     do throws(FactoryError) {
@@ -241,7 +243,7 @@ public final class ShareModel {
       phase = .sent
     } catch {
       switch error {
-      case .away: phase = .failed(.offline)
+      case .away: phase = .failed(.factoryAway)
       case .refused(let reason): phase = .failed(.rejected(reason: reason))
       }
     }

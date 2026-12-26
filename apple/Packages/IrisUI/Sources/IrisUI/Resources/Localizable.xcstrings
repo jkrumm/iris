@@ -231,6 +231,16 @@
         }
       }
     },
+    "OK" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
     "Open chat" : {
       "localizations" : {
         "de" : {
@@ -1433,6 +1443,16 @@
         }
       }
     },
+    "The factory does not answer. Your text is still here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Factory antwortet nicht. Dein Text ist noch da."
+          }
+        }
+      }
+    },
     "The factory is away. Kept, and sent later." : {
       "localizations" : {
         "de" : {
@@ -1461,6 +1481,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Server hat es abgelehnt: %@. Der Text ist noch da."
+          }
+        }
+      }
+    },
+    "The whole transcript could not be read. Nothing was sent." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ganze Transkript konnte nicht gelesen werden. Nichts wurde gesendet."
           }
         }
       }

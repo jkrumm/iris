@@ -136,6 +136,22 @@ struct FactoryTests {
     #expect(world.factory.sent.count == 1)
   }
 
+  @Test("each kick while something is pending takes a new hold on the process and ends the one before")
+  @MainActor
+  func keepsAwake() {
+    let world = World()
+    let sends = world.sends()
+    var taken = 0
+    var ended = 0
+    sends.keepAwake = {
+      taken += 1
+      return { ended += 1 }
+    }
+    sends.expect(memoID: memoID, target: .chat(1))
+    sends.kick()
+    #expect(taken == 2 && ended == 1)
+  }
+
   @Test("a memo without the address has no send, and a discarded one loses it")
   @MainActor
   func untouched() async {
@@ -161,7 +177,7 @@ struct FactoryTests {
     model.text = "Schau dir das an"
     model.destination = .chat(1)
     await model.send()
-    #expect(model.phase == .failed(.offline))
+    #expect(model.phase == .failed(.factoryAway))
 
     factory.failure = nil
     await model.send()

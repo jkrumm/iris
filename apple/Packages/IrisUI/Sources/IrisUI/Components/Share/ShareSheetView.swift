@@ -321,6 +321,10 @@ public struct ShareSheetView: View {
       String(
         localized: "Could not reach Iris. Your text is still here.", bundle: #bundle,
         comment: "Share sheet error when the server cannot be reached")
+    case .factoryAway:
+      String(
+        localized: "The factory does not answer. Your text is still here.", bundle: #bundle,
+        comment: "Share sheet error when the factory cannot be reached")
     case .unauthorized:
       String(
         localized:

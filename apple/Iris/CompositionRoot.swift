@@ -335,12 +335,9 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     guard !isFake else { return factory }
     // Stop, then the pocket: the words still leave in the background time the system grants.
     factory.keepAwake = {
-      let application = UIApplication.shared
-      var task = UIBackgroundTaskIdentifier.invalid
-      task = application.beginBackgroundTask(withName: "factory.send") {
-        application.endBackgroundTask(task)
-      }
-      return { if task != .invalid { application.endBackgroundTask(task) } }
+      let assertion = BackgroundAssertion()
+      assertion.begin(name: "factory.send", onExpiry: {})
+      return { assertion.end() }
     }
     return factory
   }

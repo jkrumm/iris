@@ -56,8 +56,16 @@ struct MacMainWindow: View {
         sends: root.factory
       ) { target in
         guard let memo = root.factoryRequest else { return }
-        Task { root.factory.expect(memoID: memo.id, target: target, text: await root.wholeTranscript(of: memo)) }
+        Task {
+          // Without a text the sender would read this one memo, which of a continued transcript is a part.
+          guard let text = await root.wholeTranscript(of: memo) else {
+            root.factoryUnread = true
+            return
+          }
+          root.factory.expect(memoID: memo.id, target: target, text: text)
+        }
       }
+      .factoryTranscriptUnread(Binding(get: { root.factoryUnread }, set: { root.factoryUnread = $0 }))
       .macClearsTextSelection()
       .environment(\.replyImageStore, root.replyImages)
       .environment(\.artifactStore, root.artifacts)
