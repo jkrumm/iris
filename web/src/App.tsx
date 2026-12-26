@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from "react";
 import { DocArtifact } from "./DocArtifact";
 import { messages } from "./messages";
-import { parsePayload, type Payload } from "./payload";
+import type { Payload } from "./payload";
 import { FormatContext } from "./show/format";
 import { ShowArtifact } from "./show/ShowArtifact";
 import { parseSpec } from "./spec";
@@ -25,16 +25,15 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
 }
 
 function Content({ payload }: { payload: Payload }) {
-  const { artifact, theme } = payload;
+  const { artifact } = payload;
   if (artifact.kind === "doc") return <DocArtifact artifact={artifact} />;
   const spec = parseSpec(artifact.spec);
-  return spec ? <ShowArtifact spec={spec} scheme={theme.scheme} /> : <Notice />;
+  return spec ? <ShowArtifact spec={spec} /> : <Notice />;
 }
 
-/** `payload` is the raw value the host sent; anything that is not a valid payload is the notice. */
-export function App({ raw, generation }: { raw: unknown; generation: number }) {
-  const payload = parsePayload(raw);
-  // A new payload resets the boundary through the key.
+/** `payload` is `null` when the host sent no valid one: the notice. */
+export function App({ payload, generation }: { payload: Payload | null; generation: number }) {
+  // A new payload remounts the tree through the key: the boundary resets and the charts read the new theme.
   return (
     <Boundary key={generation}>
       {payload ? (

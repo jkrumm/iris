@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ALL_FIXTURES, openFixture, settled } from "./helpers";
+import { ALL_FIXTURES, openFixture, recordViolations, settled, violations } from "./helpers";
 
 const dist = join(import.meta.dirname, "../dist");
 const files = readdirSync(dist);
@@ -39,16 +39,9 @@ test("page load and every fixture touch only same-origin build files; the networ
   test.setTimeout(120_000);
   const origin = new URL(baseURL ?? "").origin;
   const requests: string[] = [];
-  const violations: string[] = [];
+  const seen: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
-  await page.addInitScript(() => {
-    (window as unknown as { __violations: string[] }).__violations = [];
-    document.addEventListener("securitypolicyviolation", (event) => {
-      (window as unknown as { __violations: string[] }).__violations.push(
-        `${event.violatedDirective} ${event.blockedURI}`,
-      );
-    });
-  });
+  await recordViolations(page);
 
   // The production page, rendered with every contracts fixture and the document fixtures.
   await page.goto("/index.html");
@@ -61,11 +54,6 @@ test("page load and every fixture touch only same-origin build files; the networ
       format: "markdown",
       content: readFileSync(join(import.meta.dirname, "../fixtures/doc-markdown.md"), "utf8"),
     },
-    {
-      kind: "doc",
-      format: "html",
-      content: readFileSync(join(import.meta.dirname, "../fixtures/doc-html.html"), "utf8"),
-    },
   ];
   for (const scheme of ["light", "dark"]) {
     for (const artifact of payloads) {
@@ -77,13 +65,11 @@ test("page load and every fixture touch only same-origin build files; the networ
       await settled(page);
     }
   }
-  const read = () =>
-    page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
-  violations.push(...(await read()));
+  seen.push(...(await violations(page)));
   // The harness build runs the same code on its fixtures (a page load each: the list resets, so read it per page).
   for (const name of ALL_FIXTURES) {
     await openFixture(page, name, "dark");
-    violations.push(...(await read()));
+    seen.push(...(await violations(page)));
   }
 
   // The probe on a fresh load, so its violation is the only entry the page can have.
@@ -113,7 +99,7 @@ test("page load and every fixture touch only same-origin build files; the networ
   }
   // KaTeX math: rehype-katex parses KaTeX's HTML into an inert template, whose `style` attributes the policy reports as
   // `style-src-attr`; the DOM React builds from it uses CSSOM and is clean (tests/csp.spec.ts pins that). Nothing else may be reported.
-  expect(violations.filter((v) => !v.startsWith("style-src-attr"))).toEqual([]);
+  expect(seen.filter((v) => !v.startsWith("style-src-attr"))).toEqual([]);
   // The probe is the only violation the page itself causes (reported once per policy: the header and the meta tag).
-  expect(new Set(await read())).toEqual(new Set(["connect-src https://example.com/"]));
+  expect(new Set(await violations(page))).toEqual(new Set(["connect-src https://example.com/"]));
 });

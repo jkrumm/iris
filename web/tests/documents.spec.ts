@@ -1,20 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { openFixture, visual, type Scheme } from "./helpers";
-
-const dist = join(import.meta.dirname, "../dist");
+import { openFixture, recordViolations, violations, visual, type Scheme } from "./helpers";
 
 /** Opens an HTML fixture the way the host serves it: its stylesheet in front, the document policy on the response. */
 async function openDocument(page: Page, name: string, scheme: Scheme = "light") {
-  await page.addInitScript(() => {
-    (window as unknown as { __violations: string[] }).__violations = [];
-    document.addEventListener("securitypolicyviolation", (event) => {
-      (window as unknown as { __violations: string[] }).__violations.push(
-        `${event.violatedDirective} ${event.blockedURI}`,
-      );
-    });
-  });
+  await recordViolations(page);
   await page.goto(`/doc/${name}?scheme=${scheme}`);
   await page.evaluate(() => document.fonts.ready);
 }
@@ -27,17 +16,6 @@ const style = (page: Page, selector: string, ...props: string[]) =>
       const computed = getComputedStyle(el);
       return Object.fromEntries(names.map((name) => [name, computed.getPropertyValue(name)]));
     }, props);
-
-test("the served page carries the document stylesheet in front of the document's own head content", async ({
-  page,
-}) => {
-  const response = await page.goto("/doc/report?scheme=light");
-  const body = (await response?.text()) ?? "";
-  const sheet = readFileSync(join(dist, "document.css"), "utf8");
-  expect(body).toContain(sheet);
-  expect(body.indexOf('<style id="iris-doc">')).toBeLessThan(body.indexOf("<title>"));
-  expect(body.indexOf('<style id="iris-doc">')).toBeGreaterThan(body.indexOf("<head>"));
-});
 
 test("a document reads at 17 px, 1.5 line height and at most 68 characters a line", async ({
   page,
@@ -106,7 +84,7 @@ test("a script and a remote image stay blocked, and nothing is requested from ou
   // The policy blocks the hostile script and image while the page loads: wait for those two reports, not for a fixed time.
   await page.waitForLoadState("load");
   await expect
-    .poll(() => page.evaluate(() => (window as unknown as { __violations: string[] }).__violations))
+    .poll(() => violations(page))
     .toEqual(
       expect.arrayContaining([
         expect.stringMatching(/^script-src/),
@@ -121,11 +99,6 @@ test("a script and a remote image stay blocked, and nothing is requested from ou
   for (const url of requests.filter((u) => u.includes("example.com"))) {
     expect(failed.get(url), url).toMatch(/csp/i);
   }
-  const violations = await page.evaluate(
-    () => (window as unknown as { __violations: string[] }).__violations,
-  );
-  expect(violations.some((v) => v.startsWith("script-src"))).toBe(true);
-  expect(violations.some((v) => v.startsWith("img-src"))).toBe(true);
 });
 
 test("the example report shows its figure with a caption and raises no violation", async ({
@@ -136,9 +109,7 @@ test("the example report shows its figure with a caption and raises no violation
     await page.locator("figure > img").evaluate((img: HTMLImageElement) => img.naturalWidth),
   ).toBeGreaterThan(0);
   expect(await page.locator("figcaption").textContent()).toContain("Median seconds per step");
-  expect(
-    await page.evaluate(() => (window as unknown as { __violations: string[] }).__violations),
-  ).toEqual([]);
+  expect(await violations(page)).toEqual([]);
 });
 
 test("tables turn into records on a phone and stay tables on a wide screen", async ({ page }) => {

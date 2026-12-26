@@ -29,16 +29,19 @@ const WEEKDAY_STEPS = steps("day", "weekday", [1, 2]);
 const DATE_STEPS = steps("day", "date", [1, 2, 3, 7, 14, 28, 56, 91, 182, 365]);
 
 /** The steps to try for a span, finest first: the first one whose labels keep apart wins. */
-function candidates(span: number): Step[] {
-  if (span < HOURS_SPAN) {
-    return [
-      ...(span < MINUTES_SPAN ? MINUTE_STEPS : []),
-      ...HOUR_STEPS,
-      ...WEEKDAY_STEPS,
-      ...DATE_STEPS,
-    ];
-  }
-  return span <= WEEKDAY_SPAN ? [...WEEKDAY_STEPS, ...DATE_STEPS] : DATE_STEPS;
+function candidates(span: number): [Step, ...Step[]] {
+  const list =
+    span < HOURS_SPAN
+      ? [
+          ...(span < MINUTES_SPAN ? MINUTE_STEPS : []),
+          ...HOUR_STEPS,
+          ...WEEKDAY_STEPS,
+          ...DATE_STEPS,
+        ]
+      : span <= WEEKDAY_SPAN
+        ? [...WEEKDAY_STEPS, ...DATE_STEPS]
+        : DATE_STEPS;
+  return list as [Step, ...Step[]];
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -91,18 +94,33 @@ function midnight(year: number, month: number, day: number, zone: Zone): number 
   return guess - offsetAt(first, zone);
 }
 
-const dayStart = (ms: number, zone: Zone) => {
-  const { year, month, day } = fields(ms, zone);
-  return midnight(year, month, day, zone);
-};
+/**
+ * The first instant between `from` and `to` at which the zone's clock reads `wall` (a clock reading as UTC ms): none for the
+ * hour skipped in spring, one for the hour repeated in autumn.
+ */
+function instantOf(wall: number, from: number, to: number, zone: Zone): number | undefined {
+  // The offsets on both sides of a change of clocks, the larger (earlier instant) first.
+  const offsets = [offsetAt(wall - DAY, zone), offsetAt(wall + DAY, zone)].toSorted(
+    (a, b) => b - a,
+  );
+  return offsets
+    .map((offset) => wall - offset)
+    .find((t) => t >= from && t <= to && t + offsetAt(t, zone) === wall);
+}
 
 /** The instants a step falls on between `from` and `to`, on the zone's own clock (midnights, full hours). */
 function ticksOf({ unit, step }: Step, from: number, to: number, zone: Zone): number[] {
   const out: number[] = [];
   if (unit !== "day") {
+    // Every step divides a day, so its multiples of the clock reading are the zone's round hours and minutes.
     const size = step * (unit === "hour" ? HOUR : MINUTE);
-    const start = dayStart(from, zone);
-    for (let t = start + Math.ceil((from - start) / size) * size; t <= to; t += size) out.push(t);
+    // An hour of slack: around a change of clocks the readings at the ends do not bound the ones between.
+    const first = Math.ceil((fields(from, zone).asUtc - HOUR) / size) * size;
+    const last = fields(to, zone).asUtc + HOUR;
+    for (let wall = first; wall <= last; wall += size) {
+      const t = instantOf(wall, from, to, zone);
+      if (t !== undefined) out.push(t);
+    }
     return out;
   }
   const first = fields(from, zone);
@@ -136,13 +154,14 @@ function labeller(step: Step, locale: string, zone: Zone): (ms: number) => strin
   if (step.format === "weekday") return day;
   if (step.format === "date") return (ms) => date.format(ms);
   // Midnight carries the day, so a span over two days reads without a date.
-  return (ms) => (ms === dayStart(ms, zone) ? day(ms) : clock.format(ms));
+  return (ms) => (fields(ms, zone).asUtc % DAY === 0 ? day(ms) : clock.format(ms));
 }
 
 /**
  * The labelled ticks of a time axis from `from` to `to` (epoch ms) on a chart `width` px wide: one tick per day (its weekday) for
  * spans of two to fourteen days, full hours below two days, dates (`10. Dec.`) above, in the reader's language and zone. The
- * finest step whose labels keep apart wins, so no two labels touch.
+ * finest step with two ticks or more whose labels keep apart wins, so no two labels touch; when no step does (a span of a few
+ * minutes), both ends are labelled.
  */
 export function timeAxis({
   from,
@@ -160,16 +179,15 @@ export function timeAxis({
   if (!(to > from)) return [];
   const zone = { timeZone };
   const plot = Math.max(1, width - Y_AXIS_PX);
-  let last: AxisTick[] = [];
-  for (const step of candidates(to - from)) {
+  const [finest, ...coarser] = candidates(to - from);
+  for (const step of [finest, ...coarser]) {
     const label = labeller(step, locale, zone);
-    last = ticksOf(step, from, to, zone).map((value) => ({ value, label: label(value) }));
-    const widest = Math.max(0, ...last.map((tick) => tick.label.length)) * CHAR_PX + GAP_PX;
-    const gap = Math.min(
-      Infinity,
-      ...last.slice(1).map((tick, i) => tick.value - (last[i]?.value ?? 0)),
-    );
-    if ((gap / (to - from)) * plot >= widest) return last;
+    const ticks = ticksOf(step, from, to, zone).map((value) => ({ value, label: label(value) }));
+    if (ticks.length < 2) continue;
+    const widest = Math.max(...ticks.map((tick) => tick.label.length)) * CHAR_PX + GAP_PX;
+    const gap = Math.min(...ticks.slice(1).map((tick, i) => tick.value - (ticks[i]?.value ?? 0)));
+    if ((gap / (to - from)) * plot >= widest) return ticks;
   }
-  return last;
+  const label = labeller(finest, locale, zone);
+  return [from, to].map((value) => ({ value, label: label(value) }));
 }

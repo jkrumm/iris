@@ -19,6 +19,6 @@ One static page (Vite, React 19, strict TypeScript, bun) that the iOS and Mac We
 - A bad payload or invalid spec renders one notice (`src/messages.ts`), never throws and never shows spec content.
 - Show specs validate against `contracts/schema/artifacts.show-spec.json` plus the zod refinements JSON Schema cannot express (`src/spec.ts`).
 - Markdown never passes raw HTML (no `rehype-raw`); only `data:image/` images render. Do not add `rehype-raw`, `streamdown` or shiki: the size budget and the no-raw-HTML rule rule them out.
-- HTML documents do not reach this page in the apps: the host serves them through its own `.html` entry. `src/doc/HtmlDoc.tsx` stays a sandboxed `srcdoc` iframe with no script.
+- HTML documents never reach this page: the host serves them through its own `.html` entry, and the page takes a `doc` payload only as Markdown.
 - `src/doc/document.css` is the one reading style of Markdown and HTML documents: every selector inside `:where()`, only the classes `docs/artifact-authoring.md` documents (`src/doc/document.test.ts` enforces both), `--iris-*` with fallbacks. The build emits it flat as `document.css` for the host and nested under `.markdown` for this page. The guide's two reports are `fixtures/report.*`; edit them together.
 - Charts register only the Chart.js controllers and elements they use; `lowlight` is aliased to `src/doc/lowlight-lite.ts` to keep 37 languages out of the bundle.

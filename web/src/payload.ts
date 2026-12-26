@@ -2,7 +2,7 @@ export type Scheme = "light" | "dark";
 
 export type Artifact =
   | { kind: "show"; spec: unknown }
-  | { kind: "doc"; format: "markdown" | "html"; title?: string; content: string };
+  | { kind: "doc"; format: "markdown"; title?: string; content: string };
 
 export type Theme = { scheme: Scheme; vars?: Record<string, string> };
 
@@ -21,7 +21,7 @@ function parseArtifact(value: unknown): Artifact | null {
   if (value.kind === "show") return "spec" in value ? { kind: "show", spec: value.spec } : null;
   if (value.kind !== "doc") return null;
   const { format, title, content } = value;
-  if (format !== "markdown" && format !== "html") return null;
+  if (format !== "markdown") return null;
   if (typeof content !== "string") return null;
   if (title !== undefined && typeof title !== "string") return null;
   return title === undefined

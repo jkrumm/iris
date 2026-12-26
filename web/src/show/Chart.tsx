@@ -16,7 +16,6 @@ import {
   type Plugin,
 } from "chart.js";
 import { useEffect, useRef } from "react";
-import type { Scheme } from "../payload";
 import type { ChartSpec } from "../spec";
 import { cssVar } from "../theme";
 import { seriesColors, toneColor, withAlpha } from "./colors";
@@ -260,17 +259,14 @@ function buildConfig(spec: ChartSpec, locale: string): ChartConfiguration {
   };
 }
 
-/** `scheme` is a dependency only: a change rebuilds the chart so it reads the new token colors. */
-export function ChartView({ spec, scheme }: { spec: ChartSpec; scheme: Scheme }) {
+export function ChartView({ spec }: { spec: ChartSpec }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { locale } = useFormat();
   useEffect(() => {
     if (!canvas.current) return undefined;
     const chart = new Chart(canvas.current, buildConfig(spec, locale));
     return () => chart.destroy();
-    // `scheme` is not read inside: a change rebuilds the chart so it re-reads the token colors.
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [spec, scheme, locale]);
+  }, [spec, locale]);
   return (
     <div className={spec.xKind === "time" ? "chart chart-time" : "chart"}>
       <canvas ref={canvas} role="img" aria-label={spec.title ?? spec.series[0]?.name} />

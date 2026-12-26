@@ -28,7 +28,6 @@ export const ALL_FIXTURES = [
   ...SHOW_FIXTURES,
   ...BLOCK_FIXTURES,
   "markdown",
-  "html",
   "invalid-spec",
   "invalid-payload",
 ] as const;
@@ -37,31 +36,36 @@ export type Scheme = "light" | "dark";
 export const visual = process.env.WEB_VISUAL !== "0";
 
 /** Opens the harness page bare (no controls) and renders one fixture through window.iris.render. */
-export async function openFixture(
-  page: Page,
-  name: string,
-  scheme: Scheme = "light",
-  width = "full",
-) {
-  await page.goto(`/harness/harness.html?fixture=${name}&scheme=${scheme}&width=${width}`);
+export async function openFixture(page: Page, name: string, scheme: Scheme = "light") {
+  await page.goto(`/harness/harness.html?fixture=${name}&scheme=${scheme}`);
   await settled(page);
 }
 
-/** The render is synchronous; this waits for fonts, the sandboxed frame and a chart's first paint. */
+/** The render is synchronous; this waits for fonts and a chart's first paint. */
 export async function settled(page: Page) {
   await page.waitForFunction(() => (document.getElementById("root")?.children.length ?? 0) > 0);
   await page.evaluate(() => document.fonts.ready);
-  // The root is committed: a sandboxed frame is in the DOM already, or the page has none. Count it; do not wait 500 ms per page for one.
-  const frames = page.locator("iframe");
-  if ((await frames.count()) > 0) {
-    const frame = await frames.first().elementHandle();
-    await (await frame?.contentFrame())?.waitForLoadState("load");
-  }
   await page.evaluate(
     () =>
       new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
   );
 }
+
+type ViolationWindow = { __violations: string[] };
+
+/** Collects every CSP violation of each page loaded from now on; read them with `violations`. */
+export async function recordViolations(page: Page) {
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as ViolationWindow).__violations = seen;
+    document.addEventListener("securitypolicyviolation", (event) => {
+      seen.push(`${event.violatedDirective} ${event.blockedURI}`);
+    });
+  });
+}
+
+export const violations = (page: Page) =>
+  page.evaluate(() => (window as unknown as ViolationWindow).__violations);
 
 /**
  * Stand-in for the host's injected script (see docs/research/2026-11-webview-island.md): a ResizeObserver on <html>

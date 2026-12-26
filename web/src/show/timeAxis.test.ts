@@ -91,6 +91,65 @@ describe("timeAxis labels", () => {
     ]);
   });
 
+  const berlin = (from: string, to: string) =>
+    timeAxis({
+      from: Date.parse(from),
+      to: Date.parse(to),
+      width: 402,
+      locale: "de",
+      timeZone: "Europe/Berlin",
+    }).map((t) => [new Date(t.value).toISOString().slice(11, 16), t.label]);
+
+  test("hour ticks stay on the clock's grid on the day the clocks go back", () => {
+    // Berlin goes from 03:00 back to 02:00 on 2026-10-25: 06:00 there is 05:00Z, not 04:00Z.
+    expect(berlin("2026-10-24T20:00:00Z", "2026-10-25T21:00:00Z")).toEqual([
+      ["22:00", "So"],
+      ["05:00", "06:00"],
+      ["11:00", "12:00"],
+      ["17:00", "18:00"],
+    ]);
+  });
+
+  test("the hour skipped in spring gets no tick, the one repeated in autumn one", () => {
+    const labelsOf = (from: string, to: string) => berlin(from, to).map(([, label]) => label);
+    expect(labelsOf("2026-03-28T23:00:00Z", "2026-03-29T04:00:00Z")).toEqual([
+      "So",
+      "01:00",
+      "03:00",
+      "04:00",
+      "05:00",
+      "06:00",
+    ]);
+    expect(labelsOf("2026-10-24T22:00:00Z", "2026-10-25T04:00:00Z")).toEqual([
+      "So",
+      "01:00",
+      "02:00",
+      "03:00",
+      "04:00",
+      "05:00",
+    ]);
+    // A span inside the second run of the repeated hour still has its marks.
+    expect(labelsOf("2026-10-25T01:00:00Z", "2026-10-25T01:45:00Z")).toEqual([
+      "02:00",
+      "02:10",
+      "02:20",
+      "02:30",
+      "02:40",
+    ]);
+  });
+
+  test("a span with fewer than two marks of any step gets both ends labelled", () => {
+    for (const [from, to] of [
+      ["18:01", "18:04"],
+      ["18:03", "18:06"],
+    ]) {
+      expect(berlin(`2026-12-16T${from}:00Z`, `2026-12-16T${to}:00Z`).map(([at]) => at)).toEqual([
+        from,
+        to,
+      ]);
+    }
+  });
+
   test("an empty or reversed span has no ticks", () => {
     expect(timeAxis({ from: END, to: END, width: 320, locale: "en" })).toEqual([]);
     expect(timeAxis({ from: END, to: END - DAY, width: 320, locale: "en" })).toEqual([]);

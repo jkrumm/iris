@@ -655,15 +655,6 @@ html[data-bare] .card:not(.show-callout) {
   overflow-wrap: anywhere;
 }
 
-.html-doc {
-  display: block;
-  width: 100%;
-  border: 0;
-  background: Canvas;
-  /* The frame is a separate light page: its canvas stays white, whatever the scheme. */
-  color-scheme: light;
-}
-
 .markdown {
   margin: 0;
   padding: 0;

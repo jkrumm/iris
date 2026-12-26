@@ -44,8 +44,6 @@ for (const [path, content] of Object.entries(files)) {
   const file = baseName(path);
   if (file === "doc-markdown.md")
     fixtures["markdown"] = { kind: "doc", format: "markdown", title: "Release notes", content };
-  if (file === "doc-html.html")
-    fixtures["html"] = { kind: "doc", format: "html", title: "Styled document", content };
   if (file === "report.md")
     fixtures["report-markdown"] = {
       kind: "doc",

@@ -22,7 +22,7 @@ export function install(container: HTMLElement): void {
         document.documentElement.lang = payload.locale;
       }
       generation += 1;
-      flushSync(() => root.render(<App raw={raw} generation={generation} />));
+      flushSync(() => root.render(<App payload={payload} generation={generation} />));
     },
   };
 }

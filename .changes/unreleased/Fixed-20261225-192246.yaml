@@ -1,3 +1,0 @@
-kind: Fixed
-body: A voice reply's timer starts when the microphone does, and a reply that recorded nothing now says so.
-time: 2026-12-25T19:22:46.380364+01:00

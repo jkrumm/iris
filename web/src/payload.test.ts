@@ -17,16 +17,11 @@ describe("parsePayload", () => {
     });
     expect(md?.artifact).toEqual({ kind: "doc", format: "markdown", content: "# Hi" });
     expect(md?.theme.vars).toEqual({ "--iris-bg": "red" });
-    const html = parsePayload({
-      artifact: { kind: "doc", format: "html", title: "T", content: "<p>x</p>" },
+    const titled = parsePayload({
+      artifact: { kind: "doc", format: "markdown", title: "T", content: "x" },
       theme,
     });
-    expect(html?.artifact).toEqual({
-      kind: "doc",
-      format: "html",
-      title: "T",
-      content: "<p>x</p>",
-    });
+    expect(titled?.artifact).toEqual({ kind: "doc", format: "markdown", title: "T", content: "x" });
   });
 
   test("takes the host's locale and clock, or falls back to English and its own clock", () => {
@@ -78,10 +73,14 @@ describe("parsePayload", () => {
     ["a show without spec", { artifact: { kind: "show" }, theme }],
     ["an unknown kind", { artifact: { kind: "video" }, theme }],
     ["a bad doc format", { artifact: { kind: "doc", format: "pdf", content: "x" }, theme }],
-    ["a doc without content", { artifact: { kind: "doc", format: "html" }, theme }],
+    ["a doc without content", { artifact: { kind: "doc", format: "markdown" }, theme }],
+    [
+      "an HTML doc (the host loads it itself)",
+      { artifact: { kind: "doc", format: "html", content: "x" }, theme },
+    ],
     [
       "a non-string title",
-      { artifact: { kind: "doc", format: "html", title: 3, content: "x" }, theme },
+      { artifact: { kind: "doc", format: "markdown", title: 3, content: "x" }, theme },
     ],
   ])("rejects %s", (_name, value) => {
     expect(parsePayload(value)).toBeNull();

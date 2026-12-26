@@ -1,0 +1,3 @@
+kind: Fixed
+body: Time charts keep their hour marks right on the day the clocks change and no longer show an empty time axis for a span of a few minutes.
+time: 2026-12-26T08:25:48.364593+01:00
