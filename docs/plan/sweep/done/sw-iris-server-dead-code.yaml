@@ -1,8 +1,10 @@
 title: "Delete server code that has found nothing since it shipped, and tests that repeat or pin removed features"
 kind: chore
 prio: 0
-after: [sw-iris-speech-text, sw-iris-app-errors, sw-iris-ask-server]
-seat: {tier: opus, effort: medium, why: "Seat: opus because it takes out a boot-time repair and changes about 30 files."}
+after: [ sw-iris-speech-text, sw-iris-app-errors, sw-iris-ask-server ]
+seat: { tier: opus, effort: medium, why: "Seat: opus because it takes out a boot-time repair and changes about 30 files." }
+issue: 11574
+outcome: done
 facts:
   why: |-
     The Mermaid backfill has 329 log lines since 2026-10-28, none with a repaired reply.
