@@ -9,6 +9,9 @@
 # bootstrapping" (the UI-test runner never started), a lockdown connect that "timed out after 120 seconds" (Issue 1650: run
 # 43842704767 and the runs of PR 144). None of them says anything about the code, and merge-guard refuses a head whose apple.yml is red.
 #
+# A cold package cache can lose a clone to a second fetch of the same package ("cannot change to …/org.swift.swiftpm/repositories/…"),
+# which the demo builds hit before any code is compiled.
+#
 # A test that "exceeded execution time allowance" (the Makefile's CI time limit per UI test) is the same kind of stall: the runner is a 3-core,
 # 7 GB VM at load 400+, an app launch or a unit-phase AudioToolbox call then waits minutes, and the same test passes on the next start.
 #
@@ -31,7 +34,7 @@ fi
 [[ $# -gt 0 ]] || { echo "usage: xcb-retry [--watch] <cmd…>" >&2; exit 2; }
 stalled=0
 
-infra='Unable to find a device matching the provided destination specifier|operation never finished bootstrapping|unable to connect to "com\.apple\.instruments\.deviceservice\.lockdown"|exceeded execution time allowance|no output for [0-9]+ seconds; stopping the run'
+infra='Unable to find a device matching the provided destination specifier|operation never finished bootstrapping|unable to connect to "com\.apple\.instruments\.deviceservice\.lockdown"|exceeded execution time allowance|no output for [0-9]+ seconds; stopping the run|cannot change to .[^ ]*/org\.swift\.swiftpm/repositories/'
 own='✘ Test .* recorded an issue|: error: -\[[A-Za-z0-9_.]+ [A-Za-z0-9_]+\]'
 
 log=$(mktemp "${TMPDIR:-/tmp}/xcb-retry.XXXXXX")

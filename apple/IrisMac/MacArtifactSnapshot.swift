@@ -77,7 +77,7 @@
         // The whole web view is the picture; the blank check judges the band of it that the window shows.
         let configuration = WKSnapshotConfiguration()
         configuration.rect = web.bounds
-        var snap = try? await web.takeSnapshot(configuration: configuration)
+        var snap = await Self.snapshot(web, configuration)
         // A page that finished loading can still be unpainted on a loaded host: ask again before calling it blank.
         for _ in 0..<3 {
           guard shown.height >= Self.judgedHeight, let current = snap else { break }
@@ -85,7 +85,7 @@
           // WebKit paints nothing into a window it thinks occluded: bring this one to the front before asking again.
           window.orderFrontRegardless()
           try? await Task.sleep(for: .seconds(3))
-          snap = try? await web.takeSnapshot(configuration: configuration)
+          snap = await Self.snapshot(web, configuration)
         }
         let place = "the web view shown at \(web.convert(shown, to: nil).debugDescription)"
         guard let picture = snap else {
@@ -107,6 +107,37 @@
       }
       try? await Task.sleep(for: .milliseconds(300))
       return result
+    }
+
+    /// A hosted runner's `takeSnapshot` leaves every canvas empty (a chart is one), so each canvas is shown as an image of itself
+    /// for the picture and put back after it.
+    private static func snapshot(_ web: WKWebView, _ configuration: WKSnapshotConfiguration) async -> NSImage? {
+      let show = """
+        await Promise.all([...document.querySelectorAll("canvas")].filter((canvas) => canvas.width && canvas.height).map((canvas) => {
+          const still = document.createElement("img");
+          still.dataset.irisStill = "";
+          still.src = canvas.toDataURL();
+          Object.assign(still.style, {
+            position: "absolute", left: canvas.offsetLeft + "px", top: canvas.offsetTop + "px",
+            width: canvas.offsetWidth + "px", height: canvas.offsetHeight + "px",
+          });
+          canvas.after(still);
+          canvas.style.visibility = "hidden";
+          return still.decode();
+        }));
+        """
+      let restore = """
+        for (const still of document.querySelectorAll("img[data-iris-still]")) still.remove();
+        for (const canvas of document.querySelectorAll("canvas")) canvas.style.visibility = "";
+        """
+      do {
+        _ = try await web.callAsyncJavaScript(show, contentWorld: .page)
+      } catch {
+        artifactLogger.error("canvases not shown for the snapshot: \(String(describing: error), privacy: .public)")
+      }
+      let picture = try? await web.takeSnapshot(configuration: configuration)
+      _ = try? await web.callAsyncJavaScript(restore, contentWorld: .page)
+      return picture
     }
 
     /// The part of a web view its window shows, in the web view's coordinates: the window and its scroll views clip it

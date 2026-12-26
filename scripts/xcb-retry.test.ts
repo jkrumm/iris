@@ -77,6 +77,12 @@ describe("xcb-retry", () => {
     expect(await run(boot, 65, "ok", 0)).toMatchObject({ code: 0, runs: 2 });
   });
 
+  it("runs once more when a cold package cache lost a clone", async () => {
+    const lost =
+      "Git command 'git -C /Users/runner/Library/Caches/org.swift.swiftpm/repositories/Sparkle-09d89c53 config --get remote.origin.url' failed: fatal: cannot change to '/Users/runner/Library/Caches/org.swift.swiftpm/repositories/Sparkle-09d89c53': No such file or directory";
+    expect(await run(lost, 74, "ok", 0)).toMatchObject({ code: 0, runs: 2 });
+  });
+
   it("runs once more when a UI test only exceeded its time allowance, never when a test also failed", async () => {
     // The line xcodebuild printed on a hosted runner (run 50214551197, DeepLinkUITests); the same log has no `error: -[` line for that test.
     const timedOut =
