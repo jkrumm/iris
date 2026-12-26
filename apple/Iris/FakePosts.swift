@@ -21,8 +21,10 @@ extension SampleData {
 
   /// The launch argument that seeds the posted conversation.
   static let postsArgument = "-IrisFakePosts"
-  /// `-IrisFakeReadElsewhereAfter <seconds>`: another device sets the conversation's read mark after that long.
-  static let readElsewhereArgument = "-IrisFakeReadElsewhereAfter"
+  /// `-IrisFakeReadElsewhereOnSignal`: another device sets the conversation's read mark when the UI test posts
+  /// ``readElsewhereSignal``, so the test sees the row unread first however slow the runner is.
+  static let readElsewhereArgument = "-IrisFakeReadElsewhereOnSignal"
+  static let readElsewhereSignal = "com.jkrumm.iris.fake.read-elsewhere"
 
   static func seedPosts(_ client: FakeAPIClient, now: Date) async {
     let first = post(id: postThreadID, body: postBody, headline: postTitle, at: now.addingTimeInterval(-10_800))

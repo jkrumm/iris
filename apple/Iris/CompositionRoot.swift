@@ -5,6 +5,7 @@ import IrisUI
 import IrisTelemetry
 import Observation
 import UIKit
+import notify
 
 #if canImport(AVFAudio)
   import AVFAudio
@@ -422,14 +423,11 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       }
       if ProcessInfo.processInfo.arguments.contains(SampleData.postsArgument) {
         await SampleData.seedPosts(fakeAPI, now: sampleNow)
-        let arguments = ProcessInfo.processInfo.arguments
-        if let at = arguments.firstIndex(of: SampleData.readElsewhereArgument), arguments.indices.contains(at + 1),
-          let seconds = Double(arguments[at + 1])
-        {
+        if ProcessInfo.processInfo.arguments.contains(SampleData.readElsewhereArgument) {
           // Another device reads the conversation: `thread.updated` reaches the list the way the server's would.
-          Task {
-            try? await Task.sleep(for: .seconds(seconds))
-            await fakeAPI.readElsewhere(thread: SampleData.postThreadID)
+          var token: Int32 = 0
+          notify_register_dispatch(SampleData.readElsewhereSignal, &token, .main) { _ in
+            Task { await fakeAPI.readElsewhere(thread: SampleData.postThreadID) }
           }
         }
       }

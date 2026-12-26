@@ -1,4 +1,5 @@
 import XCTest
+import notify
 
 /// A conversation an agent started (`-IrisFakePosts`: two posts, the first with a table, both unread): its unread row, the push's
 /// link, and the read mark that every device shares.
@@ -56,11 +57,13 @@ final class PostsUITests: IrisUITestCase {
 
   @MainActor
   func testAnotherDevicesReadMarkClearsTheUnreadRow() {
-    let app = launch(["-IrisFakeReadElsewhereAfter", "6"])
+    let app = launch(["-IrisFakeReadElsewhereOnSignal"])
     let row = historyRow(containing: title, in: app)
     XCTAssertTrue(waitForPresence(row, timeout: 10))
     XCTAssertTrue(isUnread(row))
 
+    // The other device reads now, not after a delay: a loaded runner can take longer than any delay to get here.
+    notify_post("com.jkrumm.iris.fake.read-elsewhere")
     XCTAssertTrue(
       waitFor(row, where: "NOT (value CONTAINS %@ OR label CONTAINS %@)", "Unread", "Unread", timeout: 30),
       "the second device's mark reaches it")
