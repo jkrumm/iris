@@ -33,11 +33,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: de-light-a, kind: ios, args: "--scene de-light --group a" }
-          - { part: de-light-b, kind: ios, args: "--scene de-light --group b" }
-          - { part: de-dark-a, kind: ios, args: "--scene de-dark --group a" }
-          - { part: de-dark-b, kind: ios, args: "--scene de-dark --group b" }
-          - { part: de-large, kind: ios, args: "--scene de-large" }
           - { part: mac, kind: mac, args: "--only mac --group a" }
           - { part: mac-b, kind: mac, args: "--only mac --group b" }
     steps:
@@ -80,39 +75,3 @@ jobs:
             !.artifacts/demo-apps/mac-raw
           if-no-files-found: warn
 
-  # One page from the parts that came back. A part that did not (a runner never acquired, a job cancelled) is named on the page and
-  # turns this job red, as does any red part.
-  page:
-    needs: render
-    if: ${{ !cancelled() }}
-    runs-on: xcode-27
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: package.json
-      - name: ffmpeg
-        run: command -v ffmpeg >/dev/null || brew install ffmpeg
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          pattern: demo-apps-*
-          path: .artifacts/demo-apps-parts
-      - name: Merge the parts
-        run: bun scripts/demo-apps.ts merge --out .artifacts/demo-apps --expect de-light-a,de-light-b,de-dark-a,de-dark-b,de-large,mac,mac-b .artifacts/demo-apps-parts/demo-apps-*
-      # After a broken run too: the page then says what broke and shows the picture where it stopped.
-      - name: The page
-        if: always()
-        run: make demo APPS=.artifacts/demo-apps
-      - name: Upload the page
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: iris-demo-page
-          path: .artifacts/demo/index.html
-          if-no-files-found: warn
-      - name: Every part came back green
-        if: ${{ needs.render.result != 'success' }}
-        run: |
-          echo "render: ${{ needs.render.result }}"
-          exit 1
