@@ -1,7 +1,9 @@
 title: "The time axis of an artifact is right at a clock change and never empty, and the unused document frame goes"
 kind: bug
 prio: 0
-after: [sw-iris-island-spike]
+after: [ sw-iris-island-spike ]
+issue: 11545
+outcome: done
 facts:
   why: |-
     - Hour ticks drift by an hour across a daylight saving change (web/src/show/timeAxis.ts:102-105) [s057#3]
