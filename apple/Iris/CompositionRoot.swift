@@ -175,7 +175,11 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         isConfigured: { true }, requestPermission: { true }, speech: speech, preview: .fake(tap: capture.recorder))
       history = HistoryModel(
         client: fake, evictMedia: { MediaDownloader.shared.evict(memoID: $0) }, pasteboard: SystemPasteboard(),
-        scopeStore: UserDefaultsHistoryScopeStore())
+        // Nothing saved by an earlier run of the same simulator: the scope is the launch argument's, else the first start's.
+        scopeStore: InMemoryHistoryScopeStore(
+          arguments.firstIndex(of: "-IrisHistoryScope")
+            .flatMap { arguments.indices.contains($0 + 1) ? HistoryScope(rawValue: arguments[$0 + 1]) : nil }
+            ?? .chats))
       stats = StatsModel(client: fake)
       seedsAgents = !arguments.contains("-IrisFakeNoAgents")
       agents = AgentsModel(client: fake, answers: askAnswers)

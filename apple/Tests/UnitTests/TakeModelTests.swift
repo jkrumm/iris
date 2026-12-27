@@ -195,6 +195,21 @@ extension CaptureHandlerSuites {
       #expect(!root.history.memos.contains { $0.id == id })
     }
 
+    @Test("the fake app ignores the History scope an earlier session saved on the simulator")
+    func savedScopeIsIgnored() {
+      let key = UserDefaultsHistoryScopeStore.key
+      let before = UserDefaults.standard.string(forKey: key)
+      defer { UserDefaults.standard.set(before, forKey: key) }
+      UserDefaultsHistoryScopeStore().save(.transcripts)
+
+      func scope(_ extra: [String]) -> HistoryScope {
+        let root = CompositionRoot(arguments: ["-IrisFakeCapture"] + extra, credentials: InMemoryCredentialStore())
+        return root.history.filters.scope
+      }
+      #expect(scope([]) == .chats)
+      #expect(scope(["-IrisHistoryScope", "all"]) == .all, "the launch argument still pins it")
+    }
+
     private func firstTakeID(_ take: TakeModel) async -> String? {
       take.state.memoID?.wireID
     }
