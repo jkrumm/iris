@@ -2,8 +2,10 @@ title: "Swift packages: delete dead members and the unused tracer, repair tests 
 kind: chore
 prio: 0
 lane: apple
-after: [sw-iris-app-errors, sw-iris-ci-apple-build, sw-iris-server-dead-code]
-seat: {tier: opus, effort: medium, why: "Seat: opus because it touches four packages at once, and some members are used only through tests."}
+after: [ sw-iris-app-errors, sw-iris-ci-apple-build, sw-iris-server-dead-code ]
+seat: { tier: opus, effort: medium, why: "Seat: opus because it touches four packages at once, and some members are used only through tests." }
+issue: 11862
+outcome: done
 facts:
   why: |-
     - Delete Tracer and the span id generators: no app code creates a span (IrisTelemetry/…/Tracer.swift) [s022#1]
