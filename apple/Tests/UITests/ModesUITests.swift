@@ -99,49 +99,8 @@ final class ModesUITests: IrisUITestCase {
     waitForLabel(app.buttons["detail.action.play"].firstMatch, "Play reply")
   }
 
-  @MainActor
-  func testHermesButtonStartsAHermesTake() {
-    let app = launch()
-    let record = element(app, "record.start")
-    XCTAssertTrue(waitForPresence(record, timeout: 10))
-    record.tap()
-
-    XCTAssertTrue(waitForPresence(element(app, "take.screen"), timeout: 10))
-    XCTAssertTrue(waitForPresence(app.staticTexts["Hermes"], timeout: 2), "the big button records for Hermes")
-    discardTake(in: app)
-  }
-
-  @MainActor
-  func testTranscribeButtonStartsATranscribeTake() {
-    let app = launch()
-    let record = element(app, "record.transcribe")
-    XCTAssertTrue(waitForPresence(record, timeout: 10))
-    record.tap()
-
-    XCTAssertTrue(waitForPresence(element(app, "take.screen"), timeout: 10))
-    XCTAssertTrue(waitForPresence(app.staticTexts["Transcribe"], timeout: 2), "the second button records a transcript")
-    discardTake(in: app)
-  }
-
-  @MainActor
-  func testTextButtonOpensTheComposerWithTwoSendTargets() {
-    let app = launch()
-    let text = element(app, "record.text")
-    XCTAssertTrue(waitForPresence(text, timeout: 10))
-    text.tap()
-
-    let hermes = app.buttons["composer.send"]
-    XCTAssertTrue(waitForPresence(hermes, timeout: 10))
-    XCTAssertEqual(hermes.label, "Send to Hermes")
-    XCTAssertTrue(waitForPresence(app.buttons["composer.send.transcribe"], timeout: 2))
-    XCTAssertFalse(hermes.isEnabled, "nothing typed yet")
-    // The retired modes are no target any more.
-    for gone in ["Auto", "Journal", "Tab"] {
-      XCTAssertTrue(waitForAbsence(app.buttons[gone], timeout: 1), "\(gone) is no mode any more")
-    }
-  }
-
   /// The capsules are drawn 36 pt high inside a 44 pt tap area: a tap at the top and at the bottom edge of that area counts.
+  /// Each button opens its own thing: a Hermes take, a Transcribe take, the composer with its two send targets.
   @MainActor
   func testTheRecordButtonsAnswerAtTheTopAndBottomEdgeOfTheirTapArea() {
     let app = launch()
@@ -156,8 +115,14 @@ final class ModesUITests: IrisUITestCase {
         button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: edge)).tap()
         XCTAssertTrue(waitForPresence(element(app, opened), timeout: 10), "\(identifier) at \(edge)")
         if opened == "take.screen" {
+          let mode = identifier == "record.start" ? "Hermes" : "Transcribe"
+          XCTAssertTrue(waitForPresence(app.staticTexts[mode], timeout: 2), "\(identifier) records a \(mode) take")
           discardTake(in: app)
         } else {
+          let send = app.buttons["composer.send"]
+          XCTAssertEqual(send.label, "Send to Hermes")
+          XCTAssertTrue(waitForPresence(app.buttons["composer.send.transcribe"], timeout: 2))
+          XCTAssertFalse(send.isEnabled, "nothing typed yet")
           app.buttons["composer.cancel"].tap()
           XCTAssertTrue(waitForAbsence(element(app, opened), timeout: 10))
         }

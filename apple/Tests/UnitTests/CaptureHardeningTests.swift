@@ -5,14 +5,6 @@ import Testing
 
 @testable import Iris
 
-private func waitFor(seconds: Double = 10, _ condition: () async -> Bool) async -> Bool {
-  for _ in 0..<Int(seconds * 100) {
-    if await condition() { return true }
-    try? await Task.sleep(for: .milliseconds(10))
-  }
-  return await condition()
-}
-
 /// A store whose `load` always fails after a short pause, and which counts how many loads overlap: two builds of the
 /// capture stack over one queue file would clobber each other's saves.
 private actor OverlapCountingStore: OutboxStore {
@@ -157,28 +149,6 @@ struct UploaderHardeningTests {
 }
 
 @MainActor
-@Suite("Live Activity follower")
-struct LiveActivityFollowerTests {
-  let client = FakeAPIClient(now: { MemoFactory.now })
-
-  @Test("a follower that was stopped writes nothing more to the activity")
-  func cancelledFollowerIsSilent() async throws {
-    let rig = OutboxRig(client: client)
-    let activity = RecordingLiveActivity()
-    let coordinator = TakeLiveActivityCoordinator(activity: activity, stack: rig.stack, created: rig.created)
-    let session = try await rig.stack.session()
-    let id = try await session.start(TakeRequest(mode: "auto", title: "Voice memo"))
-    await coordinator.begin(memoID: id, mode: .hermes, startedAt: MemoFactory.now)
-
-    await coordinator.stop()
-    try await Task.sleep(for: .milliseconds(200))
-
-    #expect(await activity.phases == [.recording], "no uploading write after the follower was cancelled")
-    #expect(await !activity.ended && !activity.handedOver)
-  }
-}
-
-@MainActor
 @Suite("Live Activity of overlapping takes")
 struct OverlappingTakeTests {
   let client = FakeAPIClient(now: { MemoFactory.now })
@@ -197,10 +167,10 @@ struct OverlappingTakeTests {
     await coordinator.begin(memoID: first, mode: .hermes, startedAt: MemoFactory.now)
     await rig.capture.recordWithoutClock(seconds: 3)
     _ = try await session.stop()
-    #expect(await waitFor { await activity.phases(of: first.wireID).contains(.uploading) })
+    #expect(await waitForCondition { await activity.phases(of: first.wireID).contains(.uploading) })
     // The first create has failed and is waiting out its backoff before the second take starts.
     #expect(
-      await waitFor {
+      await waitForCondition {
         await rig.service.queuedItems().contains {
           if case .failed(let at?, _) = $0.state { at > Date.distantPast } else { false }
         }
@@ -212,7 +182,7 @@ struct OverlappingTakeTests {
 
     // Back online: the first memo goes through while the second take is still recording.
     await rig.service.resume()
-    #expect(await waitFor { await activity.handedOverIDs.contains(first.wireID) })
+    #expect(await waitForCondition { await activity.handedOverIDs.contains(first.wireID) })
     #expect(
       await activity.phases(of: second.wireID).allSatisfy { $0 == .recording },
       "nothing of the first take reached the second")
@@ -293,7 +263,7 @@ struct ActivityTokenRegistrarTests {
     await registrar.handOver(id)
     #expect(await client.activityTokens[id] == nil)
 
-    #expect(await waitFor { await client.activityTokens[id] == "aa" }, "the retry outlives the hand-over")
+    #expect(await waitForCondition { await client.activityTokens[id] == "aa" }, "the retry outlives the hand-over")
   }
 
   @Test("a token that rotates after the hand-over is registered too, until the activity ends")

@@ -28,8 +28,6 @@ struct MemoPlaybackTests {
     playback.toggleRecording()
     #expect(playback.recording.isPlaying && !playback.isReplyPlaying)
 
-    playback.pauseAll()
-    #expect(!playback.recording.isPlaying && !playback.isReplyPlaying)
     playback.teardown()
     #expect(!playback.recording.isObserving && !playback.speech.player.isObserving)
   }

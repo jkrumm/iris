@@ -45,7 +45,7 @@ struct MacOnboardingView: View {
         MacTestResultLine(outcome: tester.outcome)
           .macFont(.body)
         if let failure = model.failure {
-          Text(verbatim: MacConnectionForm.message(for: failure)).foregroundStyle(Theme.Status.bad)
+          Text(verbatim: failure.message).foregroundStyle(Theme.Status.bad)
             .macFont(.body)
         }
         Spacer(minLength: 0)

@@ -113,7 +113,8 @@ struct StaleActivitySweeperTests {
       activity("old", age: StaleActivityRule.maxAge + 60),
     ])
 
-    let toFollow = await sweeper(catalog).sweep()
+    var toFollow: [String] = []
+    await sweeper(catalog).sweep { toFollow.append($0) }
 
     #expect(toFollow == ["busy"], "kept without a push token: nothing else will end it, so it is followed")
     #expect(Set(catalog.ended.map(\.id)) == ["done", "gone", "old"])
@@ -178,7 +179,8 @@ struct StaleActivitySweeperTests {
     let sweeper = StaleActivitySweeper(
       catalog: catalog, client: client, serverKey: { "new" }, now: { now }, sleep: { _ in })
 
-    let toFollow = await sweeper.sweep()
+    var toFollow: [String] = []
+    await sweeper.sweep { toFollow.append($0) }
 
     // `mine` and `legacy` (no key) are unknown to the fake server and end; `theirs` is not this server's to judge.
     #expect(Set(catalog.ended.map(\.id)) == ["mine", "legacy"])
@@ -194,7 +196,11 @@ struct StaleActivitySweeperTests {
     catalog.onList = { withUnsafeCurrentTask { $0?.cancel() } }
     let sweeper = sweeper(catalog)
 
-    let followed = await Task { await sweeper.sweep() }.value
+    let followed = await Task {
+      var kept: [String] = []
+      await sweeper.sweep { kept.append($0) }
+      return kept
+    }.value
 
     #expect(followed.isEmpty)
     #expect(catalog.ended.isEmpty)
@@ -244,7 +250,8 @@ struct StaleActivitySweeperTests {
       }
     }
 
-    let toFollow = await sweeper.sweep()
+    var toFollow: [String] = []
+    await sweeper.sweep { toFollow.append($0) }
     #expect(toFollow == ["m1"] && catalog.ended.isEmpty)
     for memoID in toFollow { await sweeper.follow(memoID: memoID) }
 
@@ -289,7 +296,7 @@ struct StaleActivitySweeperTests {
   }
 }
 
-private actor PollCounter {
+actor PollCounter {
   private(set) var count = 0
   func next() -> Int {
     count += 1

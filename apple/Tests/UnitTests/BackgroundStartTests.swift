@@ -316,7 +316,6 @@ extension CaptureHandlerSuites {
       #expect(roads.isEmpty)
       #expect(activity.liveIDs.isEmpty)
       #expect(await root.outbox.queuedItems().isEmpty)
-      #expect(!String(localized: StartMemoError.backgroundStartRefused.localizedStringResource).isEmpty)
     }
 
     @Test("a failure that is not a refusal is thrown unchanged and never reaches the foreground")

@@ -7,7 +7,6 @@ import os
 final class StatsModel {
   private(set) var stats: Stats?
   private(set) var loadFailed = false
-  private(set) var isLoading = false
   var granularity: StatsReport.Granularity = .days
 
   private let client: any APIClient
@@ -28,8 +27,6 @@ final class StatsModel {
   func load() async {
     generation += 1
     let current = generation
-    isLoading = true
-    defer { if current == generation { isLoading = false } }
     do {
       let loaded = try await client.stats(StatsQuery(days: StatsReport.windowDays))
       guard current == generation else { return }

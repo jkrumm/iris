@@ -1474,17 +1474,6 @@
         }
       }
     },
-    "Discarded memo" : {
-      "comment" : "Outbox item kind: its removal from the server is queued",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verworfenes Memo"
-          }
-        }
-      }
-    },
     "Document" : {
       "localizations" : {
         "de" : {
@@ -2570,17 +2559,6 @@
         }
       }
     },
-    "Typed memo" : {
-      "comment" : "Outbox item kind",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Getipptes Memo"
-          }
-        }
-      }
-    },
     "Unarchive" : {
       "localizations" : {
         "de" : {
@@ -2647,17 +2625,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sprachmemo"
-          }
-        }
-      }
-    },
-    "Voice reply" : {
-      "comment" : "Outbox item kind",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sprachantwort"
           }
         }
       }

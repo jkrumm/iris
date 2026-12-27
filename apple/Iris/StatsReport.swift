@@ -198,7 +198,6 @@ nonisolated struct StatsReport: Equatable {
   /// Lookups over the server's day rows, and the day arithmetic.
   private struct Grid {
     let countsByDay: [String: [VolumeSeries: Int]]
-    let weekStarts: [String]
     let locale: Locale
 
     private static let utc = TimeZone(identifier: "UTC") ?? .gmt
@@ -215,7 +214,6 @@ nonisolated struct StatsReport: Equatable {
         counts[row.date, default: [:]][ranking.series(of: row.kind), default: 0] += row.count
       }
       countsByDay = counts
-      weekStarts = stats.perWeek.map(\.weekStart)
       self.locale = locale
     }
 

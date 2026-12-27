@@ -45,7 +45,7 @@ struct AskNotificationAnswererTests {
   }
 
   @Test("a failed post keeps the answer and a notice says it was not sent yet")
-  func failedPost() async {
+  func failedPost() async throws {
     let (answerer, fake, store, notices) = await make()
     await fake.enqueueFailure(.transport(.notConnectedToInternet), for: .answerAsk)
     let result = await answerer.answer(askID: "ask-two", choice: AskChoice(option: "deploy"), destructive: false)
@@ -56,6 +56,7 @@ struct AskNotificationAnswererTests {
     // The kept answer goes out with the next flush (the stream is back, the Agents tab loads).
     let outcomes = await AskAnswerDelivery.flush(api: fake, store: store)
     #expect(outcomes["ask-two"] != .kept)
+    #expect(try await fake.ask(id: "ask-two").answer?.option == "deploy")
     #expect(await store.all().isEmpty)
   }
 

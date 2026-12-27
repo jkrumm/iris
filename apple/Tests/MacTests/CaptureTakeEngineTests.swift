@@ -119,7 +119,7 @@ struct CaptureTakeEngineTests {
     #expect(await rig.api.segments.isEmpty)
   }
 
-  @Test("a microphone that appears is announced")
+  @Test("a microphone that appears is announced", .timeLimit(.minutes(1)))
   func microphoneChanges() async {
     let rig = rig()
     defer { try? FileManager.default.removeItem(at: rig.directory) }
@@ -141,6 +141,18 @@ struct CaptureTakeEngineTests {
     let id = try #require(await rig.api.segments.keys.first)
     await rig.engine.cancel()
     #expect(forgotten.all == [id])
+  }
+
+  @Test("a recorder that fails during the take is announced to the panel", .timeLimit(.minutes(1)))
+  func recorderFailureIsAnnounced() async throws {
+    let rig = rig()
+    defer { try? FileManager.default.removeItem(at: rig.directory) }
+    _ = try await rig.engine.start(mode: .hermes)
+    var failures = rig.engine.failures().makeAsyncIterator()
+    await rig.recorder.feed(frames: seconds(3))
+    await rig.recorder.fail(reason: "the disk is full")
+    #expect(await failures.next() != nil)
+    _ = try await rig.engine.stop()
   }
 
   @Test("a stop that kept only part of the take is reported as partial")
@@ -172,7 +184,9 @@ struct CaptureTakeEngineTests {
     }
   }
 
-  @Test("a device change reaches the panel and the capture session in every take, whichever consumer has gone")
+  @Test(
+    "a device change reaches the panel and the capture session in every take, whichever consumer has gone",
+    .timeLimit(.minutes(1)))
   func deviceChangesReachBothConsumers() async throws {
     let rig = rig()
     defer { try? FileManager.default.removeItem(at: rig.directory) }

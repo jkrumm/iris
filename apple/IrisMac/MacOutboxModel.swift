@@ -142,10 +142,6 @@ nonisolated final class ScriptedQueue: QueuedItemSource {
     }
   }
 
-  func discard(id: String) async {
-    _ = await discardQueued(id: id)
-  }
-
   func discardQueued(id: String) async -> Bool {
     var reached = false
     change { state in

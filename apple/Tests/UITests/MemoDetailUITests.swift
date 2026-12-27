@@ -36,6 +36,8 @@ final class MemoDetailUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(toggle, timeout: 10))
     XCTAssertTrue(toggle.label.contains("Details"), "the line is the Details line: \(toggle.label)")
     XCTAssertTrue(waitForPresence(app.staticTexts["Act · Hermes"], timeout: 5), "open by default")
+    XCTAssertTrue(waitForPresence(app.staticTexts["Transcribe"], timeout: 2))
+    XCTAssertTrue(waitForPresence(app.staticTexts["Notify"], timeout: 2))
     XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["detail.ids"], timeout: 5))
 
     toggle.tap()
@@ -100,52 +102,14 @@ final class MemoDetailUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(confirmed, timeout: 5), "the button says Copied: \(copy.label)")
   }
 
-  /// A transcript memo's screen leads with Copy transcript under the title: one tap puts the transcript on the pasteboard and the
-  /// button confirms. The pasteboard is read through the app (paste into the composer): the test process itself gets `nil` from
-  /// `UIPasteboard.general`, since a read across processes is blocked.
   @MainActor
-  func testCopyTranscriptButtonPutsTheTranscriptOnThePasteboard() throws {
-    let transcript = "Nur ein Gedanke für später: die Aufnahme beim Anruf nicht abbrechen, sondern pausieren."
-    let app = launch(holdCopied: true)
-    revealRow(containing: "Nur ein Gedanke", in: app).tap()
-    XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["memo.detail"], timeout: 10))
-
-    let copy = app.buttons["detail.copy"]
-    XCTAssertTrue(waitForPresence(copy, timeout: 10))
-    XCTAssertEqual(copy.label, "Copy transcript")
-    copy.tap()
-    let confirmed = app.buttons.matching(identifier: "detail.copy").matching(
-      NSPredicate(format: "label == %@", "Copied")
-    ).firstMatch
-    XCTAssertTrue(waitForPresence(confirmed, timeout: 5), "the button says Copied: \(copy.label)")
-
-    // Back to History, open the composer from the record row and paste: the field holds what the button copied.
-    app.navigationBars.buttons.element(boundBy: 0).tap()
-    let text = app.descendants(matching: .any)["record.text"]
-    XCTAssertTrue(waitForPresence(text, timeout: 10))
-    text.tap()
-    let field = app.textViews["composer.field"]
-    XCTAssertTrue(waitForPresence(field, timeout: 10))
-    field.tap()
-    let paste = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Paste'")).firstMatch
-    XCTAssertTrue(waitForPresence(paste, timeout: 10), "the pasteboard holds text, so the field offers Paste")
-    paste.tap()
-    let pasted = app.textViews["composer.field"].value as? String
-    XCTAssertEqual(pasted, transcript)
-  }
-
-  @MainActor
-  func testTheDetailsSheetShowsTheStepWaterfallAndThePlayer() {
+  func testTheDetailsSheetShowsThePlayer() {
     let app = launch()
     openRow(containing: "Wochenplan abgestimmt", in: app)
 
-    XCTAssertTrue(waitForPresence(app.staticTexts["Act · Hermes"], timeout: 10))
-    XCTAssertTrue(waitForPresence(app.staticTexts["Transcribe"], timeout: 2))
-    XCTAssertTrue(waitForPresence(app.staticTexts["Notify"], timeout: 2))
-
     // The recording is a collapsed line in the user's bubble: no timeline until the chevron opens it.
     let toggle = app.buttons["detail.player.toggle"]
-    XCTAssertTrue(waitForPresence(toggle, timeout: 5))
+    XCTAssertTrue(waitForPresence(toggle, timeout: 10))
     XCTAssertTrue(waitForAbsence(app.buttons["detail.player.back"], timeout: 2), "collapsed by default")
     app.buttons["detail.player.expand"].tap()
     XCTAssertTrue(waitForPresence(app.buttons["detail.player.back"], timeout: 5))
@@ -194,7 +158,8 @@ final class MemoDetailUITests: IrisUITestCase {
 
   /// A transcript is continued with another recording: Continue recording starts a Transcribe take bound to it, the new text lands
   /// below the earlier part once the fake pipeline has transcribed it, History still lists the transcript once, and Copy transcript
-  /// puts both parts on the pasteboard (read through the composer, like the single-part copy test).
+  /// puts both parts on the pasteboard. The pasteboard is read through the app (paste into the composer): the test process itself
+  /// gets `nil` from `UIPasteboard.general`, since a read across processes is blocked.
   @MainActor
   func testContinueRecordingAddsAPartAndCopyTakesBoth() throws {
     let first = "Nur ein Gedanke für später: die Aufnahme beim Anruf nicht abbrechen, sondern pausieren."
@@ -214,6 +179,8 @@ final class MemoDetailUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(app.staticTexts[second], timeout: 30), "the new part shows below the earlier one")
 
     let copy = app.buttons["detail.copy"]
+    XCTAssertTrue(waitForPresence(copy, timeout: 10))
+    XCTAssertEqual(copy.label, "Copy transcript")
     copy.tap()
     let confirmed = app.buttons.matching(identifier: "detail.copy").matching(
       NSPredicate(format: "label == %@", "Copied")

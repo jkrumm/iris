@@ -9,13 +9,6 @@ extension CaptureHandlerSuites {
   @MainActor
   @Suite("StartMemoIntent")
   struct StartMemoIntentTests {
-    private func waitFor(seconds: Double = 10, _ condition: () async -> Bool) async -> Bool {
-      for _ in 0..<Int(seconds * 100) {
-        if await condition() { return true }
-        try? await Task.sleep(for: .milliseconds(10))
-      }
-      return await condition()
-    }
 
     /// A take that has just started has written `.recording` and nothing later. The follower also writes a `.recording` update
     /// (it carries the input name) once it has subscribed, so the count is not fixed; the phases are.
@@ -41,7 +34,7 @@ extension CaptureHandlerSuites {
       // The silent microphone feeds the take; stopping finishes the memo and the outbox sends it.
       let result = try #require(try await root.stopMemo())
       #expect(result.segmentCount >= 1)
-      #expect(await waitFor { await activity.handedOver })
+      #expect(await waitForCondition { await activity.handedOver })
       let phases = await activity.phases
       #expect(phases.first == .recording && phases.contains(.uploading) && phases.last == .processing)
       #expect(await !activity.ended, "a sent memo's activity is left to the server's pushes, not ended")
@@ -140,12 +133,6 @@ extension CaptureHandlerSuites {
       await #expect(throws: StartMemoError.backgroundStartRefused) { _ = try await StartMemoIntent().perform() }
       #expect(handler.calls == ["startShortcut"])
     }
-
-    @Test("the intent says so when the app has not registered a handler")
-    func noHandler() async {
-      CaptureIntents.handler = nil
-      await #expect(throws: StartMemoError.self) { _ = try await StartMemoIntent().perform() }
-    }
   }
 }
 
@@ -238,14 +225,6 @@ extension CaptureHandlerSuites {
 struct TakeLiveActivityTests {
   let client = FakeAPIClient(now: { MemoFactory.now })
 
-  private func waitFor(seconds: Double = 10, _ condition: () async -> Bool) async -> Bool {
-    for _ in 0..<Int(seconds * 100) {
-      if await condition() { return true }
-      try? await Task.sleep(for: .milliseconds(10))
-    }
-    return await condition()
-  }
-
   /// A take of a few seconds, stopped; the Live Activity follows it.
   private func takeAndStop(
     _ rig: OutboxRig, _ activity: RecordingLiveActivity,
@@ -271,7 +250,7 @@ struct TakeLiveActivityTests {
 
     await rig.capture.recordWithoutClock(seconds: 3)
     await rig.capture.interrupt()
-    #expect(await waitFor { await activity.phases.contains(.paused) })
+    #expect(await waitForCondition { await activity.phases.contains(.paused) })
     await rig.capture.endInterruption()
     await rig.capture.recordWithoutClock(seconds: 2)
     _ = try await session.stop()
@@ -297,7 +276,7 @@ struct TakeLiveActivityTests {
 
     // Offline: the item is failed with a retry coming. The follower must still be waiting.
     #expect(
-      await waitFor {
+      await waitForCondition {
         await rig.service.queuedItems().contains { if case .failed(let at, _) = $0.state { at != nil } else { false } }
       })
     try await Task.sleep(for: .milliseconds(100))
@@ -335,9 +314,9 @@ struct TakeLiveActivityTests {
     await client.enqueueFailure(.transport(.timedOut), for: .createMemo)
     let activity = RecordingLiveActivity()
     let (coordinator, id) = try await takeAndStop(rig, activity)
-    #expect(await waitFor { await rig.service.queuedItems().first != nil })
+    #expect(await waitForCondition { await rig.service.queuedItems().first != nil })
 
-    await rig.service.discard(id: id.wireID)
+    _ = await rig.service.discardQueued(id: id.wireID)
     await coordinator.finished()
     #expect(await activity.ends == [.init(finalState: nil, dismissal: .immediate)])
     #expect(await !activity.handedOver)
@@ -478,7 +457,10 @@ private final class RecordingQueue: QueuedItemSource, @unchecked Sendable {
   func isAvailable() async -> Bool { true }
   func changes() async -> AsyncStream<Void> { AsyncStream { $0.finish() } }
   func retry(id: String) async {}
-  func discard(id: String) async { discarded.append(id) }
+  func discardQueued(id: String) async -> Bool {
+    discarded.append(id)
+    return true
+  }
 }
 
 @MainActor

@@ -1,5 +1,6 @@
 import Foundation
 import IrisCapture
+import IrisUI
 
 /// One whole memo that is waiting to be sent (round 2: the outbox is a queue of items, not of
 /// segments). `OutboxService` fills it in from the capture outbox; ``QueuedItemSource`` is the seam.
@@ -41,9 +42,53 @@ nonisolated struct QueuedItem: Identifiable, Equatable, Sendable {
   }
 }
 
+extension QueuedItem {
+  /// A queued server delete is not discarded, the app stops trying to send it.
+  var discardTitle: String {
+    kind.discardStopsTrying
+      ? String(localized: "Stop trying", comment: "Outbox action on a discarded memo's queued removal")
+      : String(localized: "Discard", comment: "Outbox action")
+  }
+}
+
 extension QueuedItem.Kind {
   /// Its Discard drops the row, not a memo: the app stops trying to remove the memo from the server.
   var discardStopsTrying: Bool { self == .removal }
+
+  var systemImage: String {
+    switch self {
+    case .voiceMemo, .voiceReply: "waveform"
+    case .typedMemo: "square.and.pencil"
+    case .textReply: "text.bubble"
+    case .removal: "trash"
+    }
+  }
+}
+
+extension QueuedItem.State {
+  var rowStatus: OutboxItemRow.Status {
+    switch self {
+    case .recording, .waiting: .waiting
+    case .sending: .sending
+    case .failed: .failed
+    }
+  }
+
+  var canRetry: Bool {
+    if case .failed = self { true } else { false }
+  }
+
+  var text: String {
+    switch self {
+    case .recording: String(localized: "Recording", comment: "Outbox item state")
+    case .waiting: String(localized: "Waiting", comment: "Outbox item state")
+    case .sending: String(localized: "Sending", comment: "Outbox item state")
+    case .failed(let retryAt?, _):
+      String(localized: "Retry \(retryAt.formatted(.relative(presentation: .numeric)))", comment: "Outbox item state")
+    case .failed(nil, let reason):
+      reason ?? String(localized: "Failed", comment: "Outbox item state")
+    }
+  }
 }
 
 /// Where Settings reads the queue from, and what it can do to an item.
@@ -56,9 +101,7 @@ nonisolated protocol QueuedItemSource: Sendable {
   func changes() async -> AsyncStream<Void>
   /// Sends a failed or stalled item again now.
   func retry(id: String) async
-  /// Drops the item and what was recorded for it.
-  func discard(id: String) async
-  /// `discard(id:)` that says whether it reached the queue: `false` when the queue could not be opened, so nothing was dropped.
+  /// Drops the item and what was recorded for it. `false` when the queue could not be opened, so nothing was dropped.
   func discardQueued(id: String) async -> Bool
   /// Why the queue could not be saved to disk, `nil` while it can: new segments of a take wait for a save before they go up,
   /// and a crash now could lose what is not saved.
@@ -77,10 +120,6 @@ extension QueuedItemSource {
   func saveFailure() async -> String? { nil }
   func isUnreadable() async -> Bool { false }
   func resetOutbox() async -> OutboxResetOutcome { .notReset }
-  func discardQueued(id: String) async -> Bool {
-    await discard(id: id)
-    return true
-  }
   func quarantinedFiles() async -> [URL] { [] }
   func setAside() async -> SetAsideSummary { SetAsideSummary() }
 }
@@ -125,5 +164,5 @@ nonisolated struct EmptyQueue: QueuedItemSource {
   func isAvailable() async -> Bool { true }
   func changes() async -> AsyncStream<Void> { AsyncStream { $0.finish() } }
   func retry(id: String) async {}
-  func discard(id: String) async {}
+  func discardQueued(id: String) async -> Bool { true }
 }

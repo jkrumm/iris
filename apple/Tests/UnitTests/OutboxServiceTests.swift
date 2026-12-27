@@ -67,7 +67,7 @@ struct OutboxServiceTests {
     #expect(await rig.service.submitText(submission(1)) == .queued)
     let id = try #require(await rig.service.queuedItems().first?.id)
 
-    await rig.service.discard(id: id)
+    _ = await rig.service.discardQueued(id: id)
     #expect(await rig.service.queuedItems().isEmpty)
     await rig.clock.advance(by: 600)
     #expect(await client.memos.isEmpty)

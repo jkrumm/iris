@@ -11,15 +11,6 @@ enum MacClip: Equatable {
   case reply(SpeechVariant)
 }
 
-extension ReplyPlayChoice {
-  init(_ variant: SpeechVariant) {
-    switch variant {
-    case .summary: self = .summary
-    case .full: self = .full
-    }
-  }
-}
-
 /// The one player of the main window: the memo's recording or its spoken reply. The iPhone's `MemoPlayer` configures an
 /// `AVAudioSession`, which macOS does not have, so the Mac plays through a bare `AVPlayer`: the authenticated download is the
 /// shared ``MediaDownloader`` (the player only ever sees the file), and one clip plays at a time; starting another stops the first.

@@ -20,7 +20,8 @@ final class StatsSettingsUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["stats.chart"], timeout: 10))
 
     app.segmentedControls["stats.picker"].buttons["Weeks"].tap()
-    XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["stats.chart"], timeout: 5))
+    let weekly = app.staticTexts["Stacked by kind, per week. The current week is partial."]
+    XCTAssertTrue(waitForPresence(weekly, timeout: 5), "the card reads by week")
   }
 
   /// The fake server answers, so the row reads Connected (the unreachable and rejected rows are unit-tested on the model).

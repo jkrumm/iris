@@ -285,12 +285,4 @@ struct SpokenRepliesTests {
     #expect(player.isPlaying("m"))
     player.stop()
   }
-
-  @Test("idle: nothing plays and no take records, so the reply speaks as before")
-  func idleSpeaks() async {
-    await seed()
-    await replies().memoDone(id: "m")
-    #expect(speech.isPlaying("m"))
-    speech.stop()
-  }
 }

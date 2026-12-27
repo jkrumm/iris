@@ -10,7 +10,7 @@ private struct StaticQueue: QueuedItemSource {
   func isAvailable() async -> Bool { true }
   func changes() async -> AsyncStream<Void> { AsyncStream { $0.finish() } }
   func retry(id: String) async {}
-  func discard(id: String) async {}
+  func discardQueued(id: String) async -> Bool { true }
 }
 
 private actor ChangingQueue: QueuedItemSource {
@@ -20,7 +20,7 @@ private actor ChangingQueue: QueuedItemSource {
   func isAvailable() async -> Bool { true }
   func changes() async -> AsyncStream<Void> { AsyncStream { $0.finish() } }
   func retry(id: String) async {}
-  func discard(id: String) async {}
+  func discardQueued(id: String) async -> Bool { true }
 }
 
 @MainActor
@@ -117,7 +117,7 @@ private struct UnsavableQueue: QueuedItemSource {
   func isAvailable() async -> Bool { true }
   func changes() async -> AsyncStream<Void> { AsyncStream { $0.finish() } }
   func retry(id: String) async {}
-  func discard(id: String) async {}
+  func discardQueued(id: String) async -> Bool { true }
   func saveFailure() async -> String? { "disk full" }
 }
 

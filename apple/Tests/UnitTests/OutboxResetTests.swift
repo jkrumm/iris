@@ -6,14 +6,6 @@ import Testing
 
 @testable import Iris
 
-private func waitFor(seconds: Double = 10, _ condition: () async -> Bool) async -> Bool {
-  for _ in 0..<Int(seconds * 100) {
-    if await condition() { return true }
-    try? await Task.sleep(for: .milliseconds(10))
-  }
-  return await condition()
-}
-
 private func makeStack(store: any OutboxStore, captureDirectory: URL? = nil) -> (CaptureStack, OutboxService) {
   let capture = FakeCapture(
     directory: FileManager.default.temporaryDirectory.appending(path: "iris-reset-\(UUID().uuidString)"))
@@ -255,22 +247,24 @@ struct OutboxResetTests {
     let session = try await rig.stack.session()
     let id = try await session.start(TakeRequest(mode: "auto", title: "Voice memo"))
     await rig.capture.recordWithoutClock(seconds: 12)
-    #expect(await waitFor { await rig.created.memo(id: id.wireID) != nil }, "the server has the memo")
+    #expect(await waitForCondition { await rig.created.memo(id: id.wireID) != nil }, "the server has the memo")
     await client.enqueueFailure(.unauthorized, for: .deleteMemo)
 
     await session.cancel()
     #expect(
-      await waitFor { await rig.service.queuedItems().contains { $0.kind == .removal && $0.title == "Voice memo" } },
+      await waitForCondition {
+        await rig.service.queuedItems().contains { $0.kind == .removal && $0.title == "Voice memo" }
+      },
       "the pending delete is a row of the queue")
     // "Stop trying" is for a delete whose attempt failed; one still running or waiting already counts as discarded.
     #expect(
-      await waitFor {
+      await waitForCondition {
         await rig.service.queuedItems().contains { item in
           if case .failed = item.state { item.kind == .removal } else { false }
         }
       }, "the refused delete has failed")
 
-    await rig.service.discard(id: id.wireID)  // "Stop trying"
+    _ = await rig.service.discardQueued(id: id.wireID)  // "Stop trying"
     #expect(await rig.service.queuedItems().isEmpty)
     await rig.clock.advance(by: 600)
     try await Task.sleep(for: .milliseconds(100))

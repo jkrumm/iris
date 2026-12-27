@@ -10,19 +10,9 @@ nonisolated protocol SpokenRepliesStore: Sendable {
 
 nonisolated struct UserDefaultsSpokenRepliesStore: SpokenRepliesStore {
   static let key = "iris.settings.spokenReplies"
-  /// `nil` is the standard domain. A name rather than the `UserDefaults` object, which is not `Sendable`.
-  private let suiteName: String?
 
-  init(suiteName: String? = nil) {
-    self.suiteName = suiteName
-  }
-
-  private var defaults: UserDefaults {
-    suiteName.flatMap(UserDefaults.init(suiteName:)) ?? .standard
-  }
-
-  func load() -> Bool { defaults.bool(forKey: Self.key) }
-  func save(_ isOn: Bool) { defaults.set(isOn, forKey: Self.key) }
+  func load() -> Bool { UserDefaults.standard.bool(forKey: Self.key) }
+  func save(_ isOn: Bool) { UserDefaults.standard.set(isOn, forKey: Self.key) }
 }
 
 /// Nothing outlives the process: fakes and tests.

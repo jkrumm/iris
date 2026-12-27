@@ -68,23 +68,6 @@ final class TakeUITests: IrisUITestCase {
     gesture { confirm.tap() }
     XCTAssertTrue(waitForAbsence(element(app, "take.screen"), timeout: 15))
     XCTAssertTrue(waitForAbsence(preview, timeout: 2), "the transcript goes with the take")
-  }
-
-  @MainActor
-  func testDiscardingTheTakeLeavesNothingBehind() {
-    let app = XCUIApplication()
-    app.launchArguments = SampleClock.arguments
-    start(app)
-    XCTAssertTrue(waitForPresence(element(app, "history.list"), timeout: 10))
-
-    element(app, "record.start").tap()
-    XCTAssertTrue(waitForPresence(element(app, "take.screen"), timeout: 10))
-    element(app, "take.discard").tap()
-    let confirm = app.buttons["take.discard.confirm"].firstMatch
-    XCTAssertTrue(waitForPresence(confirm, timeout: 10))
-    confirm.tap()
-
-    XCTAssertTrue(waitForAbsence(element(app, "take.screen"), timeout: 15))
-    XCTAssertTrue(waitForAbsence(element(app, "take.banner"), timeout: 1))
+    XCTAssertTrue(waitForAbsence(element(app, "take.banner"), timeout: 1), "and no banner stays behind")
   }
 }

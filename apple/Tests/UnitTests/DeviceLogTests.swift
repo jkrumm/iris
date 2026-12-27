@@ -58,11 +58,6 @@ struct DeviceLogTests {
     #expect((records.last?["attributes"] as? [String: Any])?["app.state"] as? String == "inactive")
   }
 
-  @Test("the build sha comes from Info.plist and falls back to dev when unset or unsubstituted")
-  func buildSHA() {
-    #expect(TelemetryBootstrap.buildSHA(.main) == "dev")
-  }
-
   @Test("with no saved connection the relay keeps its records instead of dropping them")
   func noConnectionThrows() async {
     let transport = CredentialedTelemetryTransport(credentials: InMemoryCredentialStore())

@@ -42,11 +42,6 @@ final class MemoPlayback {
     await speech.toggle(memo, source: source, variant: variant)
   }
 
-  func pauseAll() {
-    recording.pause()
-    speech.pause()
-  }
-
   /// Stops the recording and this memo's reply and releases their players; the screen calls it when it goes away. A reply
   /// of another memo (a spoken reply that started meanwhile) keeps speaking.
   func teardown() {

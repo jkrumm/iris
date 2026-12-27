@@ -24,6 +24,24 @@ private actor RouteGate {
   }
 }
 
+/// Holds the next `currentRoute()` after it has read the route, so a released caller still answers with what it saw.
+private struct LateRoutes: RouteManager {
+  let inner: FakeRouteManager
+  let gate: RouteGate
+
+  var routeChanges: AsyncStream<RouteChange> { inner.routeChanges }
+  func currentRoute() async -> RouteSnapshot {
+    let route = await inner.currentRoute()
+    await gate.pass()
+    return route
+  }
+  func setPreferredInput(uid: String?) async throws { try await inner.setPreferredInput(uid: uid) }
+  func rules() async -> [String: String] { await inner.rules() }
+  func setRule(fingerprint: String, preferredPortUID: String?) async {
+    await inner.setRule(fingerprint: fingerprint, preferredPortUID: preferredPortUID)
+  }
+}
+
 private struct GatedRoutes: RouteManager {
   let inner: FakeRouteManager
   let gate: RouteGate
@@ -116,12 +134,20 @@ struct MicRulesModelTests {
 
   @Test("a load that finishes after a newer read does not overwrite it")
   func lateLoadIsDropped() async {
-    let (model, routes) = await makeModel(outputs: ["car"], names: ["Car"])
-    async let late: Void = model.load()
-    await model.pick(FakeRouteManager.builtInMic.uid)
-    await late
-    #expect(model.selection == FakeRouteManager.builtInMic.uid)
-    #expect(await routes.rules() == ["car": FakeRouteManager.builtInMic.uid])
+    let inner = FakeRouteManager(outputUIDs: ["car"], outputNames: ["Car"])
+    let gate = RouteGate()
+    let model = MicRulesModel(routes: LateRoutes(inner: inner, gate: gate))
+
+    await gate.arm()
+    let late = Task { await model.load() }  // reads the car, then stands still
+    await waitForCondition { await gate.isHeld }
+    await inner.setAvailable(
+      inputs: [FakeRouteManager.builtInMic], outputUIDs: ["speaker"], outputNames: ["Speaker"], reason: .deviceAppeared)
+    await model.load()
+    await gate.release()
+    await late.value
+
+    #expect(model.routeTitle == "Speaker")
   }
 
   @Test("a load that starts while a pick is saving shows the saved choice")

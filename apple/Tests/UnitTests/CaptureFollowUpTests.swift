@@ -5,14 +5,6 @@ import Testing
 
 @testable import Iris
 
-private func waitFor(seconds: Double = 10, _ condition: () async -> Bool) async -> Bool {
-  for _ in 0..<Int(seconds * 100) {
-    if await condition() { return true }
-    try? await Task.sleep(for: .milliseconds(10))
-  }
-  return await condition()
-}
-
 /// Wave 16 I1: a connection change does not end a live take's activity, two starts are one take, a cancel that cannot reach
 /// the session says so, and push tokens are registered in the order they arrive.
 @MainActor
@@ -88,11 +80,14 @@ struct CaptureFollowUpTests {
     let rig = OutboxRig(client: client)
     let activity = RecordingLiveActivity()
     let coordinator = TakeLiveActivityCoordinator(activity: activity, stack: rig.stack, created: rig.created)
-    let denied = TakeController(
+    let asked = PollCounter()
+    let controller = TakeController(
       stack: rig.stack, liveActivity: coordinator, outbox: rig.service, microphone: nil, canRecord: true,
-      isConfigured: { true }, requestPermission: { false }, preview: nil)
-    await #expect(throws: StartMemoError.microphoneDenied) { try await denied.start(mode: .hermes) }
-    await #expect(throws: StartMemoError.microphoneDenied) { try await denied.start(mode: .hermes) }
+      isConfigured: { true },
+      requestPermission: { await asked.next() > 1 }, preview: nil)
+    await #expect(throws: StartMemoError.microphoneDenied) { try await controller.start(mode: .hermes) }
+    try await controller.start(mode: .hermes)
+    try await controller.stop()
   }
 
   @Test("cancel reports it when the capture session cannot be opened, and Discard says so")

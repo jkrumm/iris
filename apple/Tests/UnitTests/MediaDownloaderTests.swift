@@ -125,7 +125,7 @@ struct MediaDownloaderTests {
     let now = Date()
     try FileManager.default.setAttributes(
       [.modificationDate: now.addingTimeInterval(-15 * 24 * 3600)], ofItemAtPath: old.path)
-    await downloader().sweepStaleAndWait(olderThan: 14 * 24 * 3600, now: now)
+    await downloader().sweepStale(olderThan: 14 * 24 * 3600, now: now).value
     #expect(!FileManager.default.fileExists(atPath: old.path))
     #expect(FileManager.default.fileExists(atPath: fresh.path))
   }
@@ -141,7 +141,7 @@ struct MediaDownloaderTests {
     try FileManager.default.setAttributes(
       [.modificationDate: now.addingTimeInterval(-30 * 24 * 3600)], ofItemAtPath: file.path)
     _ = try await downloader.localURL(for: kept)
-    await downloader.sweepStaleAndWait(olderThan: 14 * 24 * 3600, now: now)
+    await downloader.sweepStale(olderThan: 14 * 24 * 3600, now: now).value
     #expect(FileManager.default.fileExists(atPath: file.path))
   }
 
@@ -204,11 +204,11 @@ struct MediaDownloaderTests {
     let names = ["m1.audio.m4a", "m1.speech.mp3", "m1.light.png", "m10.audio.m4a", "m2.audio.m4a"]
     for name in names { _ = try await downloader.localURL(for: request(reusable: true, name: name)) }
 
-    await downloader.evictAndWait(memoID: "m1")
+    await downloader.evict(memoID: "m1").value
     let left = try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
     #expect(left == ["m10.audio.m4a", "m2.audio.m4a"])
 
-    await downloader.evictAndWait(memoID: "never-cached")
+    await downloader.evict(memoID: "never-cached").value
     #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 2)
   }
 
@@ -236,7 +236,7 @@ struct MediaDownloaderTests {
     await waitForCondition { !MediaStub.requests(host: host).isEmpty }
     downloader.evict(memoID: "m1")
     _ = try? await file
-    await downloader.evictAndWait(memoID: "never")
+    await downloader.evict(memoID: "never").value
     #expect(!FileManager.default.fileExists(atPath: directory.appending(path: "m1.audio.m4a").path))
   }
 
@@ -254,7 +254,7 @@ struct MediaDownloaderTests {
     // The first ask stands still after its snapshot; the eviction runs and finishes; then its flight starts.
     async let first = try? downloader.localURL(for: wanted)
     await waitForCondition { await gate.hasReached }
-    await downloader.evictAndWait(memoID: "m1")
+    await downloader.evict(memoID: "m1").value
     await gate.open()
     await waitForCondition { !MediaStub.requests(host: host).isEmpty }
 
@@ -274,7 +274,7 @@ struct MediaDownloaderTests {
     let download = Task { try await downloader.localURL(for: wanted) }
     await waitForCondition { !MediaStub.requests(host: host).isEmpty }
 
-    await downloader.evictAndWait(memoID: "m1")
+    await downloader.evict(memoID: "m1").value
     await #expect(throws: (any Error).self) { try await download.value }
     try await Task.sleep(for: .milliseconds(800))
     let left = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
@@ -284,31 +284,5 @@ struct MediaDownloaderTests {
     MediaStub.serve(host: host, .init(status: 200, body: Data("again".utf8)))
     let file = try await downloader.localURL(for: wanted)
     #expect(try Data(contentsOf: file) == Data("again".utf8))
-  }
-
-  @Test("the record of evicted prefixes is bounded and keeps the newest")
-  func evictionRecordIsBounded() async {
-    let evictions = MediaDownloader.Evictions()
-    for index in 0..<(MediaDownloader.Evictions.evictedLimit + 100) {
-      await evictions.schedule("memo-\(index).") {}.value
-    }
-    let mark = evictions.snapshot(for: "memo-0.m4a").mark
-    #expect(
-      !evictions.evicted("memo-0.m4a", since: mark),
-      "a download that began after the pruning is not doomed by a forgotten one")
-    await evictions.schedule("memo-new.") {}.value
-    #expect(evictions.evicted("memo-new.m4a", since: mark))
-  }
-
-  @Test("a download that began before a forgotten eviction counts as evicted: a deleted memo's file never comes back")
-  func requestOlderThanTheOldestMarkerIsDoomed() async {
-    let evictions = MediaDownloader.Evictions()
-    await evictions.schedule("memo-0.") {}.value
-    let early = evictions.snapshot(for: "memo-0.m4a").mark  // a paused request starts here
-    for index in 1...(MediaDownloader.Evictions.evictedLimit + 5) {
-      await evictions.schedule("memo-\(index).") {}.value  // memo-0's own marker is pruned meanwhile
-    }
-    #expect(evictions.evicted("memo-0.m4a", since: early))
-    #expect(evictions.evicted("memo-unrelated.m4a", since: early), "conservative: it cannot know, so it discards")
   }
 }

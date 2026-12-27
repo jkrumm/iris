@@ -75,12 +75,13 @@ nonisolated struct MediaDownloader: Sendable {
   /// Removes the cached files of a memo that was deleted or purged: its recording, its spoken reply and the images of
   /// its reply (all named `<memo id>.…`), and cancels the downloads of those files still on the wire, so none lands
   /// afterwards. The scan runs on the flights' actor, never on the caller's (History's, the main actor's); the call
-  /// returns at once. A memo with nothing cached is a no-op.
-  func evict(memoID: String) {
+  /// returns at once (the task it returns ends when the files are gone). A memo with nothing cached is a no-op.
+  @discardableResult
+  func evict(memoID: String) -> Task<Void, Never> {
     let flights = flights
     let directory = directory
     let prefix = Self.safeName(memoID) + "."
-    evictions.schedule(prefix) { [flights, directory] in
+    return evictions.schedule(prefix) { [flights, directory] in
       await flights.evict(prefix: prefix, in: directory)
     }
   }
@@ -88,23 +89,11 @@ nonisolated struct MediaDownloader: Sendable {
   /// Removes cached files nobody has touched for `age` seconds: spoken replies that were played (not reusable, so kept only
   /// by accident), recordings and images of memos deleted on another device or while the app was killed. Runs once at
   /// launch; the scan is off the caller's actor and the call returns at once. A removed file is simply downloaded again.
-  func sweepStale(olderThan age: TimeInterval = 14 * 24 * 3600, now: Date = Date()) {
+  @discardableResult
+  func sweepStale(olderThan age: TimeInterval = 14 * 24 * 3600, now: Date = Date()) -> Task<Void, Never> {
     let flights = flights
     let directory = directory
-    Task { await flights.sweep(in: directory, notModifiedSince: now.addingTimeInterval(-age)) }
-  }
-
-  /// ``sweepStale(olderThan:now:)``, returning once the files are gone.
-  func sweepStaleAndWait(olderThan age: TimeInterval, now: Date = Date()) async {
-    await flights.sweep(in: directory, notModifiedSince: now.addingTimeInterval(-age))
-  }
-
-  /// ``evict(memoID:)``, returning once the files are gone.
-  func evictAndWait(memoID: String) async {
-    let prefix = Self.safeName(memoID) + "."
-    await evictions.schedule(prefix) { [flights, directory] in
-      await flights.evict(prefix: prefix, in: directory)
-    }.value
+    return Task { await flights.sweep(in: directory, notModifiedSince: now.addingTimeInterval(-age)) }
   }
 
   private static func download(
@@ -134,17 +123,10 @@ nonisolated struct MediaDownloader: Sendable {
     private struct State {
       var next = 0
       var running: [Int: (prefix: String, task: Task<Void, Never>)] = [:]
-      /// The `next` value at the time each prefix was last evicted. Bounded by ``Evictions/evictedLimit``: every purged memo adds
-      /// a prefix, and ``Evictions/evicted(_:since:)`` reads all of them on every download.
+      /// The `next` value at the time each prefix was last evicted.
       var evictedAt: [String: Int] = [:]
-      /// The newest marker that was forgotten. A download that began before it cannot tell whether its own memo was evicted in
-      /// between, so it counts as evicted (it discards its file; a re-download costs less than a deleted memo's file coming back).
-      var forgottenThrough = 0
     }
 
-    /// Prefixes remembered. A download only asks about evictions newer than its own start, so the oldest can go; one that
-    /// outlived 512 evictions of other memos while on the wire (a 300 s bound) is treated as evicted (``forgottenThrough``).
-    static let evictedLimit = 512
     private let state = Mutex(State())
 
     @discardableResult
@@ -153,13 +135,6 @@ nonisolated struct MediaDownloader: Sendable {
         let id = state.next
         state.next += 1
         state.evictedAt[prefix] = state.next
-        if state.evictedAt.count > Self.evictedLimit {
-          let oldest = state.evictedAt.sorted { $0.value < $1.value }.prefix(state.evictedAt.count - Self.evictedLimit)
-          for (key, value) in oldest {
-            state.evictedAt[key] = nil
-            state.forgottenThrough = Swift.max(state.forgottenThrough, value)
-          }
-        }
         // Owned by `state` until it finishes; `finish` waits for this lock, so it always runs after the entry exists.
         let task = Task {
           await work()
@@ -173,7 +148,7 @@ nonisolated struct MediaDownloader: Sendable {
     /// Whether an eviction covering `name` was asked for after `mark` (from ``snapshot(for:)``).
     func evicted(_ name: String, since mark: Int) -> Bool {
       state.withLock { state in
-        mark < state.forgottenThrough || state.evictedAt.contains { name.hasPrefix($0.key) && $0.value > mark }
+        state.evictedAt.contains { name.hasPrefix($0.key) && $0.value > mark }
       }
     }
 

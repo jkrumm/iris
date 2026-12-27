@@ -340,12 +340,11 @@ struct SettingsView: View {
   }
 
   private func row(for item: QueuedItem) -> some View {
-    let canRetry: Bool
-    if case .failed = item.state { canRetry = true } else { canRetry = false }
+    let canRetry = item.state.canRetry
     return VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
       OutboxItemRow(
-        systemImage: item.kind.systemImage, title: item.title, detail: detail(of: item), status: item.state.status,
-        statusText: statusText(of: item.state)
+        systemImage: item.kind.systemImage, title: item.title, detail: detail(of: item), status: item.state.rowStatus,
+        statusText: item.state.text
       )
       .accessibilityIdentifier("settings.outbox.row")
       if canRetry || item.offersDiscard {
@@ -361,7 +360,7 @@ struct SettingsView: View {
             Button {
               Task { await model.discard(item) }
             } label: {
-              Text(discardTitle(of: item)).foregroundStyle(Theme.Status.bad)
+              Text(item.discardTitle).foregroundStyle(Theme.Status.bad)
             }
             .frame(minHeight: Theme.Spacing.tapTarget)
             .contentShape(.rect)
@@ -380,18 +379,11 @@ struct SettingsView: View {
         }
       }
       if item.offersDiscard {
-        Button(discardTitle(of: item), systemImage: "trash", role: .destructive) {
+        Button(item.discardTitle, systemImage: "trash", role: .destructive) {
           Task { await model.discard(item) }
         }
       }
     }
-  }
-
-  /// A queued server delete is not discarded, the app stops trying to send it.
-  private func discardTitle(of item: QueuedItem) -> String {
-    item.kind.discardStopsTrying
-      ? String(localized: "Stop trying", comment: "Outbox action on a discarded memo's queued removal")
-      : String(localized: "Discard", comment: "Outbox action")
   }
 
   /// What it is and how long it has waited: "Voice reply · 4 min ago".
@@ -399,30 +391,9 @@ struct SettingsView: View {
     let age = item.queuedAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
     return "\(item.kind.title) · \(age)"
   }
-
-  private func statusText(of state: QueuedItem.State) -> String {
-    switch state {
-    case .recording: String(localized: "Recording", comment: "Outbox item state")
-    case .waiting: String(localized: "Waiting", comment: "Outbox item state")
-    case .sending: String(localized: "Sending", comment: "Outbox item state")
-    case .failed(let retryAt?, _):
-      String(localized: "Retry \(retryAt.formatted(.relative(presentation: .numeric)))", comment: "Outbox item state")
-    case .failed(nil, let reason):
-      reason ?? String(localized: "Failed", comment: "Outbox item state")
-    }
-  }
 }
 
 extension QueuedItem.Kind {
-  fileprivate var systemImage: String {
-    switch self {
-    case .voiceMemo, .voiceReply: "waveform"
-    case .typedMemo: "square.and.pencil"
-    case .textReply: "text.bubble"
-    case .removal: "trash"
-    }
-  }
-
   fileprivate var title: String {
     switch self {
     case .voiceMemo: String(localized: "Voice memo", comment: "Outbox item kind")
@@ -431,16 +402,6 @@ extension QueuedItem.Kind {
     case .textReply: String(localized: "Reply", comment: "Outbox item kind")
     case .removal:
       String(localized: "Discarded memo", comment: "Outbox item kind: its removal from the server is queued")
-    }
-  }
-}
-
-extension QueuedItem.State {
-  fileprivate var status: OutboxItemRow.Status {
-    switch self {
-    case .recording, .waiting: .waiting
-    case .sending: .sending
-    case .failed: .failed
     }
   }
 }

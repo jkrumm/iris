@@ -71,7 +71,10 @@ struct CallModelTests {
     await rig.model.start(conversationID: "thread-1")
 
     let calls = await rig.api.calls
-    guard case .startCall(let request) = try #require(calls.first) else { return }
+    guard case .startCall(let request) = try #require(calls.first) else {
+      Issue.record("the first call was not a start")
+      return
+    }
     #expect(request.conversationId == "thread-1")
     await rig.model.end()
     await waitForCondition { rig.model.phase == .idle }

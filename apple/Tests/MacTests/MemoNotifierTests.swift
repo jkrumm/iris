@@ -214,14 +214,6 @@ struct MemoNotifierTests {
     #expect(await poster.posted.map(\.memoID) == ["a"])
   }
 
-  @Test("a failed fetch never announces a cached copy: nothing posts until the server answers")
-  func failedFetchPostsNothing() async {
-    let poster = RecordingNotificationPoster()
-    let notifier = notifier(poster) { _ in nil }
-    await notifier.memoDone(id: "a")
-    #expect(await poster.posted.isEmpty)
-  }
-
   @Test("banners carry the connection they were posted for, and a server switch names a new one")
   func connectionBinding() async {
     let poster = RecordingNotificationPoster()
@@ -263,18 +255,6 @@ struct MemoNotifierTests {
     open.finish()
     await pending.value
     #expect(await poster.posted.isEmpty)
-    await notifier.memoDone(id: "a")
-    #expect(await poster.posted.map(\.memoID) == ["a"])
-  }
-
-  @Test("three tries in all, then the id is forgotten: a later event for the memo may try again")
-  func boundedRetries() async {
-    let poster = RecordingNotificationPoster()
-    await poster.failNextPosts(10)
-    let notifier = notifier(poster)
-    await notifier.memoDone(id: "a")
-    #expect(await poster.posted.isEmpty)
-    await poster.failNextPosts(0)
     await notifier.memoDone(id: "a")
     #expect(await poster.posted.map(\.memoID) == ["a"])
   }

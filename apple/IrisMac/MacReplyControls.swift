@@ -32,13 +32,3 @@ enum MacReplyControls {
       })
   }
 }
-
-extension SpeechVariant {
-  /// The form a player's menu entry asks for.
-  init(_ choice: ReplyPlayChoice) {
-    switch choice {
-    case .summary: self = .summary
-    case .full: self = .full
-    }
-  }
-}

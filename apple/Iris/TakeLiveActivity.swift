@@ -172,24 +172,19 @@ struct StaleActivitySweeper {
     }
   }
 
-  /// Launch: asks the server about every handed-over activity and ends the ones the rule names. Returns the memos of the
-  /// activities it kept that have no push token: nothing will ever move those on, so the caller follows them (``follow(memoID:)``).
-  func sweep(onKept follow: (String) -> Void = { _ in }) async -> [String] {
+  /// Launch: asks the server about every handed-over activity and ends the ones the rule names. `follow` gets the memo of
+  /// each activity it kept that has no push token: nothing will ever move those on, so the caller follows them (``follow(memoID:)``).
+  func sweep(onKept follow: (String) -> Void) async {
     // Each activity is looked up and settled on its own, so a slow lookup holds up that activity only: `follow` is told of
     // each kept memo as soon as its own answer is in.
-    let followed = await withTaskGroup(of: (Int, String?).self) { group in
-      for (index, activity) in catalog.handedOverActivities().enumerated() {
-        group.addTask { (index, await settle(activity)) }
+    await withTaskGroup(of: String?.self) { group in
+      for activity in catalog.handedOverActivities() {
+        group.addTask { await settle(activity) }
       }
-      var found: [(Int, String)] = []
-      for await (index, memoID) in group {
-        guard let memoID else { continue }
-        found.append((index, memoID))
-        follow(memoID)
+      for await memoID in group {
+        if let memoID { follow(memoID) }
       }
-      return found.sorted { $0.0 < $1.0 }.map(\.1)
     }
-    return followed
   }
 
   /// Asks about one activity and ends it if the rule says so; the memo to follow when it stays and nothing else will end it.
@@ -246,13 +241,10 @@ struct StaleActivitySweeper {
   private func ask(_ memoID: String) async -> (memo: Memo?, gone: Bool) {
     do {
       return (try await client.memo(id: memoID).memo, false)
-    } catch let error as APIError {
-      if case .server(404, _) = error { return (nil, true) }
-      logger.error("activity memo lookup failed: \(String(describing: error), privacy: .public)")
-      return (nil, false)
     } catch is CancellationError {
       return (nil, false)
     } catch {
+      if case APIError.server(404, _) = error { return (nil, true) }
       logger.error("activity memo lookup failed: \(String(describing: error), privacy: .public)")
       return (nil, false)
     }
@@ -285,7 +277,7 @@ nonisolated struct TakeTimer: Equatable, Sendable {
 /// discard end it.
 ///
 /// One follower per memo: a take that starts while the last one is still uploading does not cancel it, so the last one's
-/// activity is still handed to the server. A follower that is cancelled (`stop()`) writes nothing more.
+/// activity is still handed to the server.
 final class TakeLiveActivityCoordinator {
   private let activity: any TakeLiveActivity
   private let stack: CaptureStack
@@ -331,7 +323,7 @@ final class TakeLiveActivityCoordinator {
     let updates = await session.updates()
     let changes = await outbox.changes()
     followers[memoID]?.cancel()
-    // Owned by `followers`; removes itself when the memo is settled, and `stop()` cancels the rest.
+    // Owned by `followers`; removes itself when the memo is settled.
     followers[memoID] = Task {
       await follow(memoID, updates: updates, changes: changes, outbox: outbox)
       followers[memoID] = nil
@@ -435,15 +427,6 @@ final class TakeLiveActivityCoordinator {
   /// Waits for every follower to finish (tests).
   func finished() async {
     for follower in Array(followers.values) { await follower.value }
-  }
-
-  /// Cancels every follower and waits until none can write to an activity any more.
-  func stop() async {
-    let running = Array(followers.values)
-    followers = [:]
-    live = []
-    for follower in running { follower.cancel() }
-    for follower in running { await follower.value }
   }
 
   /// A take's activity does not outlive the process that ran it (its memo goes on in the outbox), so the activities left in a
@@ -634,7 +617,7 @@ final class TakeLiveActivityCoordinator {
 
     func endStaleActivities() async {
       await sweeps.run(key: serverKey()) { [sweeper] in
-        _ = await sweeper.sweep(onKept: { [self] in follow($0) })
+        await sweeper.sweep(onKept: { [self] in follow($0) })
       }
     }
 
@@ -726,15 +709,11 @@ final class RecordingLiveActivity: TakeLiveActivity {
   private(set) var ends: [End] = []
   private(set) var endedIDs: [String] = []
   private(set) var orphanSweeps = 0
-  private(set) var staleSweeps = 0
-  private(set) var unreachableSweeps = 0
   /// The memos each orphan sweep spared.
   private(set) var sparedBySweeps: [Set<String>] = []
 
-  /// The next requests are refused with `reason` (the system said no) until ``acceptStarts()``.
+  /// The next requests are refused with `reason` (the system said no).
   func refuseStarts(reason: String) { refusal = reason }
-
-  func acceptStarts() { refusal = nil }
 
   func start(
     memoID: String, mode: MemoMode, startedAt: Date, state: LiveActivityContentState
@@ -764,9 +743,9 @@ final class RecordingLiveActivity: TakeLiveActivity {
     sparedBySweeps.append(memoIDs)
   }
 
-  func endStaleActivities() { staleSweeps += 1 }
+  func endStaleActivities() {}
 
-  func endUnreachableActivities() { unreachableSweeps += 1 }
+  func endUnreachableActivities() {}
 
   private func record(_ memoID: String, _ state: LiveActivityContentState) {
     states.append(state)

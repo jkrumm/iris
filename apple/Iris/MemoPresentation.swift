@@ -96,10 +96,6 @@ extension Memo {
     return KindPalette.color(forKind: hasKind ? kind : route)
   }
 
-  var relativeTime: String {
-    createdAt.formatted(.relative(presentation: .named))
-  }
-
   /// The clock time on a History row; the day sits in the section header.
   var timeText: String {
     createdAt.formatted(date: .omitted, time: .shortened)

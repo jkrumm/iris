@@ -45,7 +45,7 @@ struct MacConnectionLine: View {
   private func line(_ status: MacConnectionStatus) -> some View {
     HStack(spacing: Theme.Spacing.snug) {
       Circle()
-        .fill(color(status.tone))
+        .fill(status.tone.color)
         .frame(width: 8, height: 8)
         .accessibilityHidden(true)
       Text(verbatim: status.title)
@@ -57,14 +57,5 @@ struct MacConnectionLine: View {
     .padding(.horizontal, Theme.Spacing.menuRowHorizontal)
     .padding(.top, Theme.Spacing.menuFooterTop)
     .padding(.bottom, Theme.Spacing.menuFooterBottom)
-  }
-
-  private func color(_ tone: MacConnectionStatus.Tone) -> Color {
-    switch tone {
-    case .good: Theme.Status.good
-    case .warn: Theme.Status.warn
-    case .bad: Theme.Status.bad
-    case .muted: Theme.Ink.faint
-    }
   }
 }

@@ -1,9 +1,28 @@
+import IrisCore
 import SwiftUI
 
 /// Which spoken form of the reply to play: the short summary or the whole reply.
 public enum ReplyPlayChoice: Hashable, Sendable {
   case summary
   case full
+
+  /// The form a held reply plays in.
+  public init(_ variant: SpeechVariant) {
+    switch variant {
+    case .summary: self = .summary
+    case .full: self = .full
+    }
+  }
+}
+
+extension SpeechVariant {
+  /// The form a play control's menu entry asks for.
+  public init(_ choice: ReplyPlayChoice) {
+    switch choice {
+    case .summary: self = .summary
+    case .full: self = .full
+    }
+  }
 }
 
 /// The "Play reply" control in the footer of Iris's bubble: a speaker with its label that opens a menu of the two spoken forms

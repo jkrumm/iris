@@ -189,7 +189,6 @@ private final class GatedDiscardQueue: QueuedItemSource {
   func isAvailable() async -> Bool { await inner.isAvailable() }
   func changes() async -> AsyncStream<Void> { await inner.changes() }
   func retry(id: String) async { await inner.retry(id: id) }
-  func discard(id: String) async { _ = await discardQueued(id: id) }
   func discardQueued(id: String) async -> Bool {
     count.withLock { $0 += 1 }
     for await _ in door.stream { break }

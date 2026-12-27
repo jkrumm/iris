@@ -57,6 +57,5 @@ struct StatsModelTests {
     gate.release()
     await stale.value
     #expect(model.stats?.perDay.isEmpty == true)
-    #expect(!model.isLoading)
   }
 }
