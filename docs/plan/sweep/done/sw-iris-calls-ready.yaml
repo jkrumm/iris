@@ -1,7 +1,9 @@
 title: "A call task holds the end of what was said, before calls are switched on"
 kind: bug
 prio: 0
-after: [sw-iris-server-dead-code]
+after: [ sw-iris-server-dead-code ]
+issue: 11861
+outcome: done
 facts:
   why: |-
     - A call task keeps the first 2000 characters of everything said, so the actual request can be cut off (server/src/call/service.ts:241) [s045#0]
