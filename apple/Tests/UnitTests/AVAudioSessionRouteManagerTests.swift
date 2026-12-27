@@ -6,9 +6,11 @@ import Testing
 struct AVAudioSessionRouteManagerTests {
   @Test func theProductionManagerYieldsRouteChangesRightAfterConstruction() async {
     let center = NotificationCenter()
-    let routes = AVAudioSessionRouteManager(
-      defaults: UserDefaults(suiteName: "iris.tests.\(UUID().uuidString)") ?? .standard, notificationCenter: center)
-    let first = Task { await routes.routeChanges.first { _ in true } }
+    let routes = AVAudioSessionRouteManager(notificationCenter: center)
+    let first = Task { () -> RouteChange? in
+      for await change in routes.routeChanges { return change }
+      return nil
+    }
     // The observer starts asynchronously: post until the stream has it.
     let poster = Task {
       while !Task.isCancelled {
