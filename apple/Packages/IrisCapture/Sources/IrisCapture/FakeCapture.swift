@@ -34,7 +34,9 @@ public actor FakeAudioSessionController: AudioSessionController {
   public func activate() throws {
     if failingActivations > 0 {
       failingActivations -= 1
-      if refusesActivations { throw CaptureError.sessionRefused("session activation refused (!int)") }
+      if refusesActivations {
+        throw CaptureError.sessionRefused("session activation refused (!int)", code: SessionRefusal.codes[0])
+      }
       throw CaptureError.sessionFailure("session could not be activated")
     }
     isActive = true

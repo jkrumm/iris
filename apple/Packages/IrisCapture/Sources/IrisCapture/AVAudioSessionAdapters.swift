@@ -41,7 +41,7 @@
       } catch {
         events.sessionError(call: "setActive", error: error)
         if SessionRefusal.codes.contains((error as NSError).code) {
-          throw CaptureError.sessionRefused(String(describing: error))
+          throw CaptureError.sessionRefused(String(describing: error), code: (error as NSError).code)
         }
         throw CaptureError.sessionFailure(String(describing: error))
       }

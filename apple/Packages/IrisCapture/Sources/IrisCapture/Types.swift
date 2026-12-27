@@ -120,7 +120,8 @@ public enum CaptureError: Error, Sendable, Equatable {
   case sessionFailure(String)
   /// The system refuses the activation right now (`!int`, `!rec`): a non-mixable session cannot be activated from the
   /// background. The foreground can fix it, so a take waits for it instead of failing.
-  case sessionRefused(String)
+  /// `code` is the system's, which the error records need.
+  case sessionRefused(String, code: Int)
   /// The recorder failed mid-take (a write error, the engine would not restart) and no segment was kept.
   case recordingFailed(String)
 }

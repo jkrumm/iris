@@ -96,7 +96,11 @@ struct LevelReporter {
 public enum CaptureErrorDetail {
   /// Its domain and code, the code as four characters when it is one, its type.
   public static func attributes(of error: any Error) -> [String: CaptureEventValue] {
-    let bridged = error as NSError
+    var bridged = error as NSError
+    // A refusal carries the system's code; the wrapper's own domain and case number say nothing.
+    if case CaptureError.sessionRefused(_, let code) = error {
+      bridged = NSError(domain: NSOSStatusErrorDomain, code: code)
+    }
     var attributes: [String: CaptureEventValue] = [
       "error.domain": .string(bridged.domain), "error.code": .int(bridged.code),
       "error.type": .string(String(describing: type(of: error))),

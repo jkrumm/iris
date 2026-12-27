@@ -129,6 +129,8 @@ struct CaptureEventsTests {
     #expect(record.error)
     #expect(record.memoID != nil)
     #expect(record.attributes["call"] == "take.start")
+    #expect(record.attributes["error.code"] == 560_557_684)
+    #expect(record.attributes["error.fourcc"] == "!int")
     await finish(rig)
   }
 
