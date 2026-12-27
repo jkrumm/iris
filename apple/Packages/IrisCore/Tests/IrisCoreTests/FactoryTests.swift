@@ -34,7 +34,8 @@ private final class World {
   func sends() -> FactorySends {
     FactorySends(
       store: store, address: { base },
-      memo: { [unowned self] _ in
+      // Strong: a kick leaves a task that asks for the memo after the test has returned.
+      memo: { _ in
         guard let memo = self.memo else { throw APIError.unexpectedStatus(404) }
         return memo
       },
