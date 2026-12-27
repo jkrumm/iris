@@ -2,25 +2,21 @@ import Foundation
 
 /// The blocks of a reply that grows token by token. The blocks before the last one are kept with the text they came from, so
 /// an update splits only what follows them and the views of the kept blocks see the same strings (Textual re-parses a whole
-/// string when it changes). While streaming the last text block goes through ``StreamingTail/stabilize(_:)``; a final update
-/// (`isStreaming == false`) is exactly `MessageBlock.split(markdown).identified`: one block per text run, so the text ids change
-/// at that moment and the views remount.
+/// string when it changes). The last text block goes through ``StreamingTail/stabilize(_:)``. The finished reply is not its
+/// business: that is `MessageBlock.split(markdown).identified`, one block per text run, so the text ids change at that moment and
+/// the views remount.
 struct StreamingReplyModel {
   private var committed: [MessageBlock] = []
   private var committedPrefix = ""
   private var committedFences = MessageBlock.FenceCounts()
   private var hasReference = false
-  private var lastInput: (markdown: String, isStreaming: Bool)?
+  private var lastInput: String?
   private(set) var blocks: [IdentifiedBlock] = []
 
   @discardableResult
-  mutating func update(markdown: String, isStreaming: Bool) -> [IdentifiedBlock] {
-    if let lastInput, lastInput.markdown == markdown, lastInput.isStreaming == isStreaming { return blocks }
-    lastInput = (markdown, isStreaming)
-    guard isStreaming else {
-      blocks = MessageBlock.split(markdown).identified
-      return blocks
-    }
+  mutating func update(markdown: String) -> [IdentifiedBlock] {
+    if lastInput == markdown { return blocks }
+    lastInput = markdown
     var tail = rebuild(markdown)
     if case .markdown(let text)? = tail.last {
       let stable = StreamingTail.stabilize(text)

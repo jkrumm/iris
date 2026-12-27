@@ -59,11 +59,6 @@ private actor LockedStore: TelemetryStore {
     guard !locked else { throw TestError.down }
     await inner.removeThrough(sequence: sequence)
   }
-
-  func clear() async throws {
-    guard !locked else { throw TestError.down }
-    await inner.clear()
-  }
 }
 
 struct FlushConcurrencyTests {

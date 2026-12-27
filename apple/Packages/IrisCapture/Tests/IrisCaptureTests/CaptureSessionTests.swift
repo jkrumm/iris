@@ -430,7 +430,7 @@ struct CaptureSessionTests {
     await finish(rig)
   }
 
-  @Test func updatesStartWithTheCurrentStateAndFollowThePhases() async throws {
+  @Test(.timeLimit(.minutes(1))) func updatesStartWithTheCurrentStateAndFollowThePhases() async throws {
     let rig = try await makeRig()
     var iterator = await rig.session.updates().makeAsyncIterator()
     #expect(await iterator.next() == .idle)

@@ -66,10 +66,6 @@ public actor FileTelemetryStore: TelemetryStore {
     try Self.encodeLines(remaining).write(to: fileURL, options: Self.writeOptions)
   }
 
-  public func clear() async throws {
-    try removeFile()
-  }
-
   private func loadEntries() throws -> [StoredEntry] {
     guard FileManager.default.fileExists(atPath: fileURL.path) else { return [] }
     let data = try Data(contentsOf: fileURL)

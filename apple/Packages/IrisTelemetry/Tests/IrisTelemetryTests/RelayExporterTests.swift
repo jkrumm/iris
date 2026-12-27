@@ -83,14 +83,6 @@ struct RelayExporterTests {
     #expect(await transport.batches.map(\.dropped) == [1])
   }
 
-  @Test func flushOnBackgroundSendsImmediately() async {
-    let transport = RecordingTransport()
-    let (exporter, buffer) = makeExporter(transport: transport)
-    await buffer.record(span: Fixtures.span(1))
-    await exporter.flushOnBackground()
-    #expect(await transport.batches.count == 1)
-  }
-
   @Test func flushOnLaunchSendsWhatACrashLeftBehind() async throws {
     let fileURL = Fixtures.temporaryFileURL()
     defer { Fixtures.remove(fileURL) }

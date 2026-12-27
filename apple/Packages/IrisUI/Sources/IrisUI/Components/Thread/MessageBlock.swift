@@ -62,14 +62,9 @@ extension MessageBlock {
   /// same character, at least as long, nothing after it; an unclosed fence runs to the end), so a Mermaid fence gets the
   /// same index as the server's `ReplyBlock.index` and text inside another fence stays that fence's text.
   /// A text run is one `.markdown` block (a finished reply keeps text selection across paragraphs); only a streaming reply is
-  /// cut into chunks, see ``tracked(_:startingMermaidIndex:chunked:partialTail:)``.
+  /// cut into chunks, see ``tracked(_:starting:chunked:partialTail:)``.
   public static func split(_ markdown: String) -> [MessageBlock] {
     tracked(markdown).blocks
-  }
-
-  /// `split` for the rest of a reply whose first `startingMermaidIndex` diagrams are already behind it.
-  static func split(_ markdown: String, startingMermaidIndex: Int) -> [MessageBlock] {
-    tracked(markdown, starting: FenceCounts(mermaid: startingMermaidIndex)).blocks
   }
 
   /// How many numbered fences of each kind lie before a point of a reply: where the numbering of the rest starts.

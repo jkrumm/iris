@@ -154,10 +154,37 @@ struct LiveFeedTests {
     }
     #expect(await eventually { received == [.ready] })
     clock.advance(by: .seconds(24))
+    #expect(await eventually { clock.waits == [.seconds(1)] }, "one second is left of the 25")
     #expect(failure == nil)
     clock.advance(by: .seconds(2))
     await reading.value
     #expect(failure as? APIError == .transport(.timedOut))
+  }
+
+  @Test("a byte on the event stream starts the 25 s again", .timeLimit(.minutes(1)))
+  func aByteRestartsTheWatchdog() async {
+    let clock = ManualClock()
+    let event = Data("event: ready\ndata: {}\n\n".utf8)
+    let (later, sender) = AsyncStream<Data>.makeStream()
+    let server = StubServer { _ in
+      StubResponse(
+        status: 200, headers: ["Content-Type": "text/event-stream"], chunks: [event], staysOpen: true, later: later)
+    }
+    let client = URLSessionAPIClient(
+      baseURL: server.baseURL(), bearerToken: "test-token", session: server.makeSession(), clock: clock)
+    var received: [ServerEvent] = []
+    let reading = Task {
+      for try await event in client.events() { received.append(event) }
+    }
+    #expect(await eventually { received.count == 1 && clock.waits == [.seconds(25)] })
+    clock.advance(by: .seconds(24))
+    sender.yield(event)
+    #expect(await eventually { received.count == 2 })
+    clock.advance(by: .seconds(2))
+    #expect(await eventually { clock.waits == [.seconds(23)] }, "25 s from the second event, two of them gone")
+    sender.finish()
+    reading.cancel()
+    _ = await reading.result
   }
 
   @Test("wake, app active and a change of the network path each trigger a reconnect")

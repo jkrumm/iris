@@ -266,8 +266,8 @@ private nonisolated struct GatedUploader: SegmentUploader {
     try await base.upload(segment)
   }
 
-  func complete(memoID: MemoID, segmentCount: Int) async throws {
-    try await base.complete(memoID: memoID, segmentCount: segmentCount)
+  func complete(memoID: MemoID, segmentCount: Int, preset: String?, images: [String]) async throws {
+    try await base.complete(memoID: memoID, segmentCount: segmentCount, preset: preset, images: images)
   }
 
   func delete(memoID: MemoID) async throws { try await base.delete(memoID: memoID) }

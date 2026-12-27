@@ -28,7 +28,9 @@
       ]
       SnapshotSupport.assertLightAndDark(
         frame(
-          StepWaterfall(rows: rows, totalTitle: "Total", totalValue: "27.5 s · $0.05", isExpanded: .constant(true))),
+          StepWaterfall(rows: rows, totalTitle: "Total", totalValue: "27.5 s · $0.05", isExpanded: .constant(true)) {
+            EmptyView()
+          }),
         width: 390, height: 420)
     }
 
@@ -47,7 +49,8 @@
       SnapshotSupport.assertLightAndDark(
         frame(
           StepWaterfall(
-            rows: threeSteps, totalTitle: "Total", totalValue: "27.5 s · $0.04", isExpanded: .constant(false))),
+            rows: threeSteps, totalTitle: "Total", totalValue: "27.5 s · $0.04", isExpanded: .constant(false)
+          ) { EmptyView() }),
         width: 390, height: 110)
     }
 
@@ -56,7 +59,8 @@
       SnapshotSupport.assertLightAndDark(
         frame(
           StepWaterfall(
-            rows: threeSteps, totalTitle: "Total", totalValue: "27.5 s · $0.04", isExpanded: .constant(true))),
+            rows: threeSteps, totalTitle: "Total", totalValue: "27.5 s · $0.04", isExpanded: .constant(true)
+          ) { EmptyView() }),
         width: 390, height: 330)
     }
 
@@ -75,7 +79,9 @@
       ]
       SnapshotSupport.assertLightAndDark(
         frame(
-          StepWaterfall(rows: rows, totalTitle: "Total", totalValue: "12.3 s · $0.0012", isExpanded: .constant(true))),
+          StepWaterfall(rows: rows, totalTitle: "Total", totalValue: "12.3 s · $0.0012", isExpanded: .constant(true)) {
+            EmptyView()
+          }),
         width: 390, height: 520)
     }
 
@@ -96,7 +102,9 @@
       ]
       SnapshotSupport.assertLightAndDark(
         frame(
-          StepWaterfall(rows: rows, totalTitle: "Total", totalValue: "27.5 s · $0.04", isExpanded: .constant(true))),
+          StepWaterfall(rows: rows, totalTitle: "Total", totalValue: "27.5 s · $0.04", isExpanded: .constant(true)) {
+            EmptyView()
+          }),
         width: 390, height: 560)
     }
 
@@ -113,7 +121,8 @@
       SnapshotSupport.assertLightAndDark(
         frame(
           StepWaterfall(
-            rows: rows, totalTitle: "Total so far", totalValue: "52.0 s · $0.03", isExpanded: .constant(true))),
+            rows: rows, totalTitle: "Total so far", totalValue: "52.0 s · $0.03", isExpanded: .constant(true)
+          ) { EmptyView() }),
         width: 390, height: 380)
     }
   }

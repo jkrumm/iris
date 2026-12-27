@@ -1382,10 +1382,8 @@ the `IrisCore` dependency when R1 wires them together.
 ## 8. Telemetry
 
 - **One trace per memo,** with trace id = the memo UUID without dashes:
-  - **iOS:** `capture` root (control press → engine running), then `segment.upload`
-    × n, `mic.switch`, `interruption`, `outbox.retry`;
   - **server:** `memo` with a child per step and per downstream call;
-  - **iOS again:** `notify.received`, `play`.
+  - **clients:** no spans; their device events are log records that carry the memo's trace id.
 - **Server:** `withRootSpan`/`withSpan` (`telemetry/trace.ts`) and `log` over
   `basalt-server/telemetry` (OpenTelemetry SDK, OTLP over HTTP protobuf).
   - Resource attributes: `service.namespace=iris`, `service.name=iris-server`,
@@ -1393,13 +1391,13 @@ the `IrisCore` dependency when R1 wires them together.
     `deployment.environment.name=prod|dev`.
   - Metrics as named log events: `memo.completed{kind, audio_s, total_ms,
     cost_usd}`, `stt.latency`; the Hermes adapter logs `hermes.meta_invalid{memo_id, reason}` when a reply has no valid `iris` block.
-- **Clients:** `IrisTelemetry` buffers spans and logs (in memory plus a file
+- **Clients:** `IrisTelemetry` buffers logs (in memory plus a file
   for crash survival) and flushes batches to `POST /v1/telemetry` every 10 s,
   on background, and on launch.
   - The server re-emits them as OTLP with `service.name=iris-ios|iris-macos`,
     `device.name` and `service.version` (the app version) as resource attributes.
-    The memo trace id is kept as sent, so a phone span and the server's `memo`
-    span share a trace.
+    The memo trace id is kept as sent, so a phone's log records join the
+    server's `memo` trace. The batch also takes `spans`; the apps send none.
   - **Wire shape (final):** the TypeBox `TelemetryBatch` in `http/schemas.ts` is
     the contract, the Swift `TelemetryBatch` encodes it. Dates are ISO 8601 UTC
     (milliseconds from the clients), ids lowercase hex (32 trace, 16 span),

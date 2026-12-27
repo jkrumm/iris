@@ -5,7 +5,6 @@ import Synchronization
 
 enum TestError: Error {
   case down
-  case boom
 }
 
 enum Fixtures {
@@ -42,16 +41,6 @@ enum Fixtures {
 
   static func remove(_ fileURL: URL) {
     try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent())
-  }
-}
-
-/// Counter-based ids: 1, 2, 3 ...
-struct SequentialIDs: SpanIDGenerator {
-  private var next: UInt64 = 1
-
-  mutating func nextSpanID() -> SpanID {
-    defer { next += 1 }
-    return SpanID(next)
   }
 }
 
@@ -178,5 +167,4 @@ struct FailingStore: TelemetryStore {
   func append(_ entries: [StoredEntry]) async throws { throw TestError.down }
   func load() async throws -> [StoredEntry] { throw TestError.down }
   func removeThrough(sequence: UInt64) async throws { throw TestError.down }
-  func clear() async throws { throw TestError.down }
 }

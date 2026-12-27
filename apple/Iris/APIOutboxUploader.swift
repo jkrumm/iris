@@ -109,14 +109,6 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
     }
   }
 
-  func complete(memoID: MemoID, segmentCount: Int) async throws {
-    try await complete(memoID: memoID, segmentCount: segmentCount, preset: nil, images: [])
-  }
-
-  func complete(memoID: MemoID, segmentCount: Int, preset: String?) async throws {
-    try await complete(memoID: memoID, segmentCount: segmentCount, preset: preset, images: [])
-  }
-
   func complete(memoID: MemoID, segmentCount: Int, preset: String?, images: [String]) async throws {
     do {
       _ = try await client.completeMemo(

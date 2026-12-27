@@ -191,27 +191,6 @@
       Self.assert(view, width: 390, height: 260)
     }
 
-    @Test("a single memo as a two-bubble chat: the recording and Play reply sit inside the bubbles", .tags(.snapshot))
-    func memoBubbles() {
-      let view = VStack(alignment: .leading, spacing: Theme.Spacing.inset) {
-        UserTurnView(
-          text: "Explain how the step runner retries a failed step.", time: "9:41 AM", identifier: "detail.transcript"
-        ) {
-          MemoPlayerBar(
-            position: 0, duration: 38, isPlaying: false, isExpanded: .constant(false), onToggle: {}, onSeek: { _ in },
-            onSkipBack: {})
-        }
-        AssistantTurnView(
-          markdown: Self.reply, time: "9:42 AM", mermaid: [0: Self.asset], identifier: "detail.reply"
-        ) {
-          ReplyPlayer(playback: .idle, onToggle: {}, onPlay: { _ in }, onSeek: { _ in })
-        }
-      }
-      .padding(Theme.Spacing.lg)
-      .environment(\.replyImageStore, Self.store())
-      Self.assert(ScrollView { view }, width: 390, height: 1100)
-    }
-
     /// A thread of two exchanges as the iPhone lays it out: the tight turn gap, the compact bubbles, the inline reply player idle
     /// under the first answer and playing under the second.
     @Test("a multi-turn thread: tight spacing, an idle and a playing inline reply player", .tags(.snapshot))

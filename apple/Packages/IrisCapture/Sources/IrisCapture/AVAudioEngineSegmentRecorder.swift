@@ -138,7 +138,7 @@
       guard take.isRecording, !run.isPaused else { return }
       gate.pause()
       apply(rotator.rotate(for: .interruption), samples: [])
-      _ = run.pause()
+      run.pause()
     }
 
     public func resume() async {
@@ -148,17 +148,11 @@
         gate.resume()  // the engine of the restart comes up running; what it captures from now on belongs to the take
         return
       }
-      let target = targetFormat
-      let events = deviceEvents
-      let gate = gate
-      let current = generation
+      let current = tapEngine(feeding: sink)
       do {
         let resumed = try await EngineStartup.resume(
-          InputTapEngine(engine: engine, target: target, sink: sink, gate: gate, events: events, generation: current),
-          replacement: {
-            InputTapEngine(
-              engine: AVAudioEngine(), target: target, sink: sink, gate: gate, events: events, generation: current + 1)
-          },
+          current,
+          replacement: { current.replacement() },
           attempts: Self.restartAttempts,
           pause: { [weak self] in
             try? await Task.sleep(for: .milliseconds(Self.restartDelayMilliseconds))
@@ -186,22 +180,22 @@
 
     // MARK: Engine
 
+    /// The recorder's engine, its tap feeding `sink`. `InputTapEngine.replacement()` makes the next one.
+    private func tapEngine(feeding sink: AsyncStream<TapChunk>.Continuation) -> InputTapEngine {
+      InputTapEngine(
+        engine: engine, target: targetFormat, sink: sink, gate: gate, events: deviceEvents, generation: generation)
+    }
+
     /// The first engine of a take. With AirPods already connected the input can report no format for a moment after the session
     /// activates (an `installTap` then aborts the process), so it is retried like a restart before the start fails.
     private func bringUpFirstEngine(sink: AsyncStream<TapChunk>.Continuation) async throws {
-      let target = targetFormat
-      let events = deviceEvents
-      let gate = gate
-      let current = generation
+      let current = tapEngine(feeding: sink)
       let token = run.beginRestart()
       let fresh: InputTapEngine?
       do {
         fresh = try await EngineStartup.recover(
-          InputTapEngine(engine: engine, target: target, sink: sink, gate: gate, events: events, generation: current),
-          replacement: {
-            InputTapEngine(
-              engine: AVAudioEngine(), target: target, sink: sink, gate: gate, events: events, generation: current + 1)
-          },
+          current,
+          replacement: { current.replacement() },
           attempts: Self.startAttempts,
           pause: {
             try? await Task.sleep(for: .milliseconds(Self.restartDelayMilliseconds))
@@ -232,6 +226,12 @@
       let generation: Int
 
       var isRunning: Bool { engine.isRunning }
+
+      /// A fresh engine on the same sink and gate, one generation on.
+      func replacement() -> Self {
+        Self(
+          engine: AVAudioEngine(), target: target, sink: sink, gate: gate, events: events, generation: generation + 1)
+      }
 
       /// Teardown of a take's engine, with the same exception net as every other engine call.
       static func tearDown(_ engine: AVAudioEngine) {
@@ -369,19 +369,13 @@
       reportConfigurationChange()
       apply(rotator.rotate(for: .configurationChange), samples: [])
       configurationGapStart = .now
-      let target = targetFormat
-      let events = deviceEvents
-      let gate = gate
-      let current = generation
+      let current = tapEngine(feeding: sink)
       let token = run.beginRestart()
       let fresh: InputTapEngine?
       do {
         fresh = try await EngineStartup.recover(
-          InputTapEngine(engine: engine, target: target, sink: sink, gate: gate, events: events, generation: current),
-          replacement: {
-            InputTapEngine(
-              engine: AVAudioEngine(), target: target, sink: sink, gate: gate, events: events, generation: current + 1)
-          },
+          current,
+          replacement: { current.replacement() },
           attempts: Self.restartAttempts,
           pause: { [weak self] in
             try? await Task.sleep(for: .milliseconds(Self.restartDelayMilliseconds))
@@ -403,7 +397,6 @@
         fresh.stop()
         return
       }
-      engine.stop()
       engine = fresh.engine
       generation = fresh.generation
     }

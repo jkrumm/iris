@@ -141,14 +141,14 @@ struct DeviceEventLogTests {
     #expect(await buffer.unreportedDropCount == 100)
   }
 
-  @Test func flushOnBackgroundSendsWhatSettleCollected() async {
+  @Test func flushSendsWhatSettleCollected() async {
     let (log, buffer, _) = makeLog()
     let transport = RecordingTransport()
     let exporter = RelayExporter(
       buffer: buffer, transport: transport, resource: Fixtures.resource, clock: ManualClock())
     log.event("app.lifecycle", ["scene.phase": "background"])
     await log.settle()
-    await exporter.flushOnBackground()
+    await exporter.flush()
 
     let batches = await transport.batches
     #expect(batches.count == 1)

@@ -127,12 +127,10 @@ extension EngineStartup {
 /// starting it would leave a running engine without a tap that nothing owns. The restart applies the recorded state when it
 /// finishes. A take that ends (or a new one that starts) meanwhile makes the restart's result stale.
 struct EngineRun: Sendable, Equatable {
-  /// What the caller does to the engine right now.
+  /// What a resume does to the engine right now.
   enum Action: Sendable, Equatable {
     /// Nothing: a restart in flight will bring the engine up in the recorded state.
     case none
-    /// Unused by the recorder: a pause keeps the engine running (it drops the samples), see ``EngineStartup/resume(_:replacement:attempts:pause:)``.
-    case pauseEngine
     case startEngine
   }
 
@@ -161,10 +159,9 @@ struct EngineRun: Sendable, Equatable {
     isRestarting = false
   }
 
-  mutating func pause() -> Action {
-    isPaused = true
-    return isRestarting ? .none : .pauseEngine
-  }
+  /// Only records the pause: the engine keeps running and the recorder drops the samples, see
+  /// ``EngineStartup/resume(_:replacement:attempts:pause:)``.
+  mutating func pause() { isPaused = true }
 
   /// `.startEngine` leaves `isPaused` for `resumed()` (a start that fails keeps the take paused).
   mutating func resume() -> Action {

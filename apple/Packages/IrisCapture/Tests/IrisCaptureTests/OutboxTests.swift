@@ -145,13 +145,9 @@ struct OutboxTests {
     let uploading = await states(harness.outbox).filter { $0 == .uploading }.count
     #expect(uploading == cap)
 
+    // The uploads that follow the released ones never run more than `cap` at once either.
     await harness.uploader.releaseAll()
-    await harness.outbox.settled()
-    // Held uploads released later never ran more than `cap` at once either.
-    while await harness.uploader.uploaded.count < 5 {
-      await harness.uploader.releaseAll()
-      await harness.outbox.settled()
-    }
+    _ = await waitUntil { await harness.uploader.uploaded.count == 5 }
     #expect(await harness.uploader.maxInFlight <= cap)
     #expect(await harness.uploader.uploaded.count == 5)
     await harness.outbox.shutdown()
@@ -426,7 +422,7 @@ struct OutboxItemTests {
     await harness.outbox.shutdown()
   }
 
-  @Test func changesYieldWhenTheQueueMoves() async throws {
+  @Test(.timeLimit(.minutes(1))) func changesYieldWhenTheQueueMoves() async throws {
     let harness = try await OutboxHarness()
     let changes = await harness.outbox.changes()
     await harness.uploader.failNextCreates(1)
@@ -439,25 +435,6 @@ struct OutboxItemTests {
 }
 
 struct JSONFileOutboxStoreTests {
-  @Test func aSavedQueueLoadsBackAfterARelaunch() async throws {
-    let directory = try temporaryDirectory()
-    defer { try? FileManager.default.removeItem(at: directory) }
-    let store = JSONFileOutboxStore(fileURL: directory.appending(path: "nested/outbox.json"))
-    var machine = OutboxStateMachine()
-    machine.enqueueItem(textItem(memo(1), text: "persisted"))
-    try await store.save(machine.record)
-
-    let loaded = try await JSONFileOutboxStore(fileURL: directory.appending(path: "nested/outbox.json")).load()
-    #expect(loaded.items.map(\.title) == ["persisted"])
-  }
-
-  @Test func aMissingFileIsAnEmptyQueue() async throws {
-    let directory = try temporaryDirectory()
-    defer { try? FileManager.default.removeItem(at: directory) }
-    let loaded = try await JSONFileOutboxStore(fileURL: directory.appending(path: "none.json")).load()
-    #expect(loaded == OutboxRecord())
-  }
-
   @Test func anUndecodableFileIsRefusedAndLeftExactlyAsItWas() async throws {
     let directory = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -680,12 +657,12 @@ struct OutboxConcurrentSaveTests {
 
     let item = voiceItem(memo(1))
     let queuing = Task { try await outbox.enqueueItem(item) }
-    while await outbox.items().isEmpty { try await Task.sleep(for: .milliseconds(1)) }
+    try #require(await waitUntil { await !outbox.items().isEmpty })
     await store.release()  // save 1 lands; save 2 starts with the item in it
     await store.waitUntilHeld(2)
 
     let late = Task { await outbox.enqueue(segment(other, 1)) }  // a change after save 2's snapshot
-    while await outbox.entries().count < 2 { try await Task.sleep(for: .milliseconds(1)) }
+    try #require(await waitUntil { await outbox.entries().count == 2 })
     await store.release()  // save 2 lands, save 3 fails
 
     let accepted = try await queuing.value

@@ -27,11 +27,4 @@ struct IdentifierTests {
     #expect(SpanID(hex: "00000000000000ab") == SpanID(0xab))
     #expect(SpanID(hex: "abc") == nil)
   }
-
-  @Test func randomGeneratorProducesDistinctNonZeroIDs() {
-    var generator = RandomSpanIDGenerator()
-    let ids = (0..<50).map { _ in generator.nextSpanID() }
-    #expect(Set(ids).count == 50)
-    #expect(!ids.contains(SpanID(0)))
-  }
 }

@@ -180,25 +180,6 @@ struct OutboxDeletionTests {
     await relaunched.outbox.shutdown()
   }
 
-  @Test func aCreateCutOffByShutdownMayHaveLandedAndIsDeletedOnDiscard() async throws {
-    let first = try await OutboxHarness()
-    let id = memo(1)
-    try await first.outbox.enqueueItem(voiceItem(id))
-    await first.outbox.enqueue(segment(id, 0))
-    await first.outbox.settled()
-    // A second life of the same record: the item is `uploaded` there, so rebuild the cut-off state by hand.
-    var saved = await first.store.load()
-    saved.items[0].create = .pending
-    #expect(saved.items[0].createMayHaveLanded, "handing the create out marks it")
-    await first.outbox.shutdown()
-
-    let second = try await OutboxHarness(record: saved)
-    await second.outbox.discard(id)
-    await second.outbox.settled()
-    #expect(await second.uploader.deleted == [id])
-    await second.outbox.shutdown()
-  }
-
   @Test func aCreateThatWasNeverHandedOutIsNotDeleted() async throws {
     let id = memo(1)
     let record = OutboxRecord(

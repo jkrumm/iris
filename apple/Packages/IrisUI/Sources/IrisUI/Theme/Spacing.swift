@@ -53,8 +53,6 @@ extension Theme.Spacing {
 extension Theme.Spacing {
   /// `.menu` width (340) plus room for the German strings; every page of the popover is this wide.
   public static let menuWidth: CGFloat = 360
-  /// Height of the History and Settings pages (the home page fits its content).
-  public static let menuPageHeight: CGFloat = 520
   /// `.menu` padding and the gap between its children.
   public static let menuInset = md
   public static let menuGap = hair
@@ -78,8 +76,6 @@ extension Theme.Spacing {
   /// The tallest the quick answer grows in the popover before it scrolls (the `menu` variant has no mockup of it yet; about a
   /// third of the popover page).
   public static let menuAnswerMaxHeight: CGFloat = 280
-  /// A Mac chip's height (the quick-filter row in the popover's history page).
-  public static let menuChipHeight: CGFloat = 26
   /// The Record button's padding (`.btn.sm`).
   public static let menuButtonVertical = snug
   public static let menuButtonHorizontal = cozy
@@ -136,12 +132,6 @@ extension Theme.Spacing {
   public static let macHeaderGap = snug
   /// A transcript's or reply's line spacing (13 pt text, about 1.4 line height).
   public static let macLineSpacing: CGFloat = 3
-  /// A bar under the detail's header (the route answer): inset inside it and its corner radius.
-  public static let macBarInset = cozy
-  public static let macBarRadius: CGFloat = 8
-  /// The inline metadata chip: padding and height.
-  public static let macChipHorizontal = snug
-  public static let macChipVertical = hair
   /// A Settings tab's form width, and the onboarding window (`≈ 480 x 420`).
   public static let macSettingsWidth: CGFloat = 460
   public static let macSettingsHeight: CGFloat = 330

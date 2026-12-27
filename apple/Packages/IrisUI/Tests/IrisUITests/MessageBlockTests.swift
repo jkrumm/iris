@@ -263,9 +263,9 @@ struct MessageBlockTests {
       MessageBlock.tracked(reply, chunked: true, partialTail: true).blocks == [
         .markdown("One."), .markdown("Two.\n\nThr"),
       ])
-    #expect(MessageBlock.split(reply, startingMermaidIndex: 3) == MessageBlock.split(reply))
     let diagram = "```mermaid\nA-->B\n```"
-    #expect(MessageBlock.split(diagram, startingMermaidIndex: 3) == [.mermaid(index: 3, source: diagram)])
+    #expect(
+      MessageBlock.tracked(diagram, starting: .init(mermaid: 3)).blocks == [.mermaid(index: 3, source: diagram)])
   }
 
   @Test("artifact fences become blocks numbered per kind like the server's index, between Mermaid and code fences")
@@ -300,12 +300,11 @@ struct MessageBlockTests {
     var model = StreamingReplyModel()
     var streamed: [IdentifiedBlock] = []
     for end in reply.indices.dropFirst() {
-      streamed = model.update(markdown: String(reply[..<end]), isStreaming: true)
+      streamed = model.update(markdown: String(reply[..<end]))
     }
-    streamed = model.update(markdown: reply, isStreaming: true)
+    streamed = model.update(markdown: reply)
     let ids = streamed.map(\.id).filter { $0.hasPrefix("artifact") }
     #expect(ids == ["artifact-show-0", "artifact-show-1"])
-    #expect(model.update(markdown: reply, isStreaming: false) == MessageBlock.split(reply).identified)
   }
 
   @Test("an unclosed artifact fence runs to the end, like the server's reading")
@@ -326,7 +325,7 @@ struct MessageBlockTests {
   @Test("an unfinished iris-ask fence shows nothing while the reply streams")
   func streamingAsk() {
     var model = StreamingReplyModel()
-    let blocks = model.update(markdown: "Before.\n\n```iris-ask\n{\"quest", isStreaming: true)
+    let blocks = model.update(markdown: "Before.\n\n```iris-ask\n{\"quest")
     #expect(blocks.count == 1)
     #expect(blocks.allSatisfy { if case .markdown(let text) = $0.block { !text.contains("quest") } else { false } })
   }

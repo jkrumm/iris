@@ -91,22 +91,6 @@ struct StopTimeoutTests {
     await harness.outbox.shutdown()
   }
 
-  @Test func theGateIsFreeAfterTheTimeout() async throws {
-    let directory = try temporaryDirectory()
-    defer { try? FileManager.default.removeItem(at: directory) }
-    let (session, _, fake, harness) = try await rig(directory)
-    try await session.start(request)
-    await fake.recorder.feed(frames: 12 * SegmentRotationPolicy().sampleRate)
-    let stopping = Task { try await session.stop() }
-    try await letTheTimeoutPass(harness, on: session)
-    _ = try await stopping.value
-
-    // Another call goes straight through the gate instead of waiting behind the stop.
-    #expect(await session.cancel() == nil)
-    await session.shutdown()
-    await harness.outbox.shutdown()
-  }
-
   @Test func theTailSegmentAndTheStoppedEventThatComeAfterTheTimeoutAreUploaded() async throws {
     let directory = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }

@@ -171,15 +171,5 @@
       #expect(abs(b.finalHeight - a.finalHeight) <= 1)
       #expect(c.streamEnd != nil)
     }
-
-    @Test("the last update of the streamed variant is the one with isStreaming false")
-    func lastUpdateIsFinal() {
-      let full = ProseFixture.reply
-      var model = StreamingReplyModel()
-      for snapshot in ProseFixture.snapshots(step: 400).dropLast() {
-        model.update(markdown: snapshot, isStreaming: true)
-      }
-      #expect(model.update(markdown: full, isStreaming: false) == MessageBlock.split(full).identified)
-    }
   }
 #endif

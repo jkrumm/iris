@@ -185,10 +185,6 @@ nonisolated struct FakePipelineUploader: SegmentUploader {
   func uploadImage(_ image: OutboxImage) async throws -> String { try await base.uploadImage(image) }
   func delete(memoID: MemoID) async throws { try await base.delete(memoID: memoID) }
 
-  func complete(memoID: MemoID, segmentCount: Int) async throws {
-    try await complete(memoID: memoID, segmentCount: segmentCount, preset: nil, images: [])
-  }
-
   func complete(memoID: MemoID, segmentCount: Int, preset: String?, images: [String]) async throws {
     try await base.complete(memoID: memoID, segmentCount: segmentCount, preset: preset, images: images)
     await pipeline.run(memoID.wireID)

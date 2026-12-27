@@ -28,7 +28,7 @@ struct OutboxContainerMoveTests {
     }
 
     /// Like the server: a segment it never received is named in a 422 `missing_segments`.
-    func complete(memoID: MemoID, segmentCount: Int) async throws {
+    func complete(memoID: MemoID, segmentCount: Int, preset: String?, images: [String]) async throws {
       if refusesComplete { throw PermanentTransferError("refused") }
       guard uploaded.count >= segmentCount else {
         throw MissingSegmentsError(indices: Array(uploaded.count..<segmentCount), message: "segments missing")

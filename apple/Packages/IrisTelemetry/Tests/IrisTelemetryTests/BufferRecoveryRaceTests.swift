@@ -33,8 +33,6 @@ private actor FlakyStore: TelemetryStore {
     removeCalls += 1
     await inner.removeThrough(sequence: sequence)
   }
-
-  func clear() async throws { await inner.clear() }
 }
 
 /// The recovery design: numbering waits for the first load; an unread store is never written; the load renumbers this run's

@@ -42,9 +42,9 @@ private actor SwitchingUploader: SegmentUploader {
   }
 
   func upload(_ segment: ClosedSegment) async throws { try await base.upload(segment) }
-  func complete(memoID: MemoID, segmentCount: Int) async throws {
+  func complete(memoID: MemoID, segmentCount: Int, preset: String?, images: [String]) async throws {
     if bouncesComplete { try bounceOnce() }
-    try await base.complete(memoID: memoID, segmentCount: segmentCount)
+    try await base.complete(memoID: memoID, segmentCount: segmentCount, preset: preset, images: images)
   }
   func delete(memoID: MemoID) async throws { try await base.delete(memoID: memoID) }
 }

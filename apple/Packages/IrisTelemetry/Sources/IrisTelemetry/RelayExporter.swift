@@ -4,7 +4,7 @@ import os
 
 /// Flushes the buffer to the server through a `TelemetryTransport`.
 ///
-/// Triggers are explicit (`flush`, `flushOnBackground`, `flushOnLaunch`) plus `run()`, a loop that flushes every
+/// Triggers are explicit (`flush`, `flushOnLaunch`) plus `run()`, a loop that flushes every
 /// `interval` on the injected clock. A failed send puts the data back, counts a failure and doubles the loop's wait
 /// (capped at `maxBackoff`) until a send succeeds. Nothing here throws to callers, and recording never waits on a
 /// flush: the buffer is a separate actor.
@@ -124,11 +124,6 @@ public actor RelayExporter {
       defer { group.cancelAll() }
       try await group.next()
     }
-  }
-
-  /// Call when the app moves to the background; the caller holds the background-task assertion around it.
-  public func flushOnBackground() async {
-    await flush()
   }
 
   /// Call at launch: recovers what the crash file holds, then flushes it.

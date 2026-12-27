@@ -6,7 +6,7 @@ extension Logger {
   static let telemetry = Logger(subsystem: "com.jkrumm.iris", category: "telemetry")
 }
 
-/// Wall clock and sleeper. Injected so flush cadence and span timing are deterministic in tests.
+/// Wall clock and sleeper. Injected so flush cadence is deterministic in tests.
 public protocol TelemetryClock: Sendable {
   func now() -> Date
   func sleep(for duration: Duration) async throws
@@ -82,7 +82,6 @@ public protocol TelemetryStore: Sendable {
   func load() async throws -> [StoredEntry]
   /// Removes every entry whose sequence is `<= sequence`.
   func removeThrough(sequence: UInt64) async throws
-  func clear() async throws
 }
 
 /// Test and fallback adapter; not crash-safe.
@@ -104,9 +103,5 @@ public actor InMemoryTelemetryStore: TelemetryStore {
 
   public func removeThrough(sequence: UInt64) {
     entries.removeAll { $0.sequence <= sequence }
-  }
-
-  public func clear() {
-    entries.removeAll()
   }
 }

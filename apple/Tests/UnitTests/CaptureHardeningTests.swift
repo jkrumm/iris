@@ -92,7 +92,7 @@ struct UploaderHardeningTests {
     let uploader = APIOutboxUploader(client: client, created: CreatedMemoLog())
 
     let thrown = await #expect(throws: MissingSegmentsError.self) {
-      try await uploader.complete(memoID: id, segmentCount: 3)
+      try await uploader.complete(memoID: id, segmentCount: 3, preset: nil, images: [])
     }
     #expect(thrown?.indices == [1, 2])
   }

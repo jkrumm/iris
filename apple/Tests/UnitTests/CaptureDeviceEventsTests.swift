@@ -32,7 +32,9 @@ private struct ScriptedUploader: SegmentUploader {
   var failure: (any Error)?
   func create(_ item: OutboxItem) async throws { if let failure { throw failure } }
   func upload(_ segment: ClosedSegment) async throws { if let failure { throw failure } }
-  func complete(memoID: MemoID, segmentCount: Int) async throws { if let failure { throw failure } }
+  func complete(memoID: MemoID, segmentCount: Int, preset: String?, images: [String]) async throws {
+    if let failure { throw failure }
+  }
   func delete(memoID: MemoID) async throws { if let failure { throw failure } }
 }
 
@@ -95,7 +97,7 @@ struct CaptureDeviceEventsTests {
     let dump = Dump()
     let uploader = ObservedSegmentUploader(ScriptedUploader(), log: dump.log)
     try await uploader.upload(segment)
-    try await uploader.complete(memoID: segment.memoID, segmentCount: 3)
+    try await uploader.complete(memoID: segment.memoID, segmentCount: 3, preset: nil, images: [])
 
     let records = try await dump.records()
     let upload = attributes(records[0])

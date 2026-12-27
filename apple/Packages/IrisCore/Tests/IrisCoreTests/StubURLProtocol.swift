@@ -27,6 +27,8 @@ struct StubResponse: Sendable {
   var chunks: [Data] = []
   /// The body never ends, like a stream that went half open.
   var staysOpen = false
+  /// Pieces the test sends after `chunks` while the body stays open.
+  var later: AsyncStream<Data>?
 
   static func json(_ status: Int = 200, fixture name: String) throws -> StubResponse {
     StubResponse(
@@ -113,6 +115,11 @@ final class StubURLProtocol: URLProtocol {
       else { throw URLError(.badServerResponse) }
       client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
       for chunk in stub.chunks { client?.urlProtocol(self, didLoad: chunk) }
+      if let later = stub.later {
+        // The client takes calls from any thread, and nothing else touches this loader once `startLoading` returned.
+        nonisolated(unsafe) let loader = self
+        Task { for await chunk in later { loader.client?.urlProtocol(loader, didLoad: chunk) } }
+      }
       if !stub.staysOpen { client?.urlProtocolDidFinishLoading(self) }
     } catch {
       client?.urlProtocol(self, didFailWithError: error)

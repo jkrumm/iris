@@ -241,7 +241,7 @@ private final class StreamSession {
   /// `live` is the markdown to show right away (an unbuffered view); nil shows what was published, `fallback` before the
   /// first publish.
   func blocks(for live: String?, fallback: String) -> [IdentifiedBlock] {
-    model.update(markdown: live ?? shown ?? fallback, isStreaming: true)
+    model.update(markdown: live ?? shown ?? fallback)
   }
 
   func offer(_ markdown: String) {

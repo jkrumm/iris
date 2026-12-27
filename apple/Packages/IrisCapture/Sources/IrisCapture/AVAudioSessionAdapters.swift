@@ -192,31 +192,7 @@
       let (stream, continuation) = AsyncStream.makeStream(of: RouteChange.self)
       routeChanges = stream
       self.continuation = continuation
-      observerTask = Self.observeRouteChanges(on: notificationCenter, into: continuation)
-      Self.logRouteChanges(to: events)
-    }
-
-    /// Every route change is an `audio.route_change` event, whether or not anything consumes `routeChanges`.
-    private static func logRouteChanges(to events: any CaptureEvents) {
-      // Owned by the process: the route manager lives for the app's lifetime.
-      Task {
-        for await notification in NotificationCenter.default.notifications(
-          named: AVAudioSession.routeChangeNotification)
-        {
-          let session = AVAudioSession.sharedInstance()
-          let rawReason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
-          let reason = rawReason.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
-          let previous =
-            notification.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
-          var attributes = SessionSnapshot.attributes()
-          attributes["reason"] = .string(reason.map(name(of:)) ?? "unknown")
-          attributes["route.current"] = .string(
-            SessionSnapshot.describe(session.currentRoute.inputs + session.currentRoute.outputs))
-          attributes["route.prev"] = .string(
-            previous.map { SessionSnapshot.describe($0.inputs + $0.outputs) } ?? "none")
-          events.event("audio.route_change", attributes)
-        }
-      }
+      observerTask = Self.observeRouteChanges(on: notificationCenter, into: continuation, events: events)
     }
 
     private static func name(of reason: AVAudioSession.RouteChangeReason) -> String {
@@ -265,18 +241,26 @@
       defaults.set(current, forKey: Self.rulesKey)
     }
 
-    // Owned by this manager; ends with the process (the manager lives for the app's lifetime).
+    /// Every route change is an `audio.route_change` event and a `RouteChange`, whether or not anything consumes `routeChanges`.
+    /// Owned by this manager; ends with the process (the manager lives for the app's lifetime).
     private static func observeRouteChanges(
-      on center: NotificationCenter, into sink: AsyncStream<RouteChange>.Continuation
+      on center: NotificationCenter, into sink: AsyncStream<RouteChange>.Continuation, events: any CaptureEvents
     ) -> Task<Void, Never> {
       Task {
         for await notification in center.notifications(named: AVAudioSession.routeChangeNotification) {
+          let session = AVAudioSession.sharedInstance()
           let rawReason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
           let reason = rawReason.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
-          sink.yield(
-            RouteChange(
-              snapshot: Self.snapshot(of: AVAudioSession.sharedInstance()),
-              reason: Self.map(reason)))
+          let previous =
+            notification.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
+          var attributes = SessionSnapshot.attributes()
+          attributes["reason"] = .string(reason.map(name(of:)) ?? "unknown")
+          attributes["route.current"] = .string(
+            SessionSnapshot.describe(session.currentRoute.inputs + session.currentRoute.outputs))
+          attributes["route.prev"] = .string(
+            previous.map { SessionSnapshot.describe($0.inputs + $0.outputs) } ?? "none")
+          events.event("audio.route_change", attributes)
+          sink.yield(RouteChange(snapshot: snapshot(of: session), reason: map(reason)))
         }
         sink.finish()
       }

@@ -71,17 +71,3 @@ public struct SpanID: Hashable, Sendable, Codable, CustomStringConvertible {
 
   public var description: String { hex }
 }
-
-/// Source of span ids. Mutating so deterministic fakes need no shared state; `Tracer` owns the only instance.
-public protocol SpanIDGenerator: Sendable {
-  mutating func nextSpanID() -> SpanID
-}
-
-/// Production generator: random non-zero ids from the system generator.
-public struct RandomSpanIDGenerator: SpanIDGenerator {
-  public init() {}
-
-  public mutating func nextSpanID() -> SpanID {
-    SpanID(UInt64.random(in: 1...UInt64.max))
-  }
-}

@@ -285,12 +285,12 @@ struct EngineRunTests {
     return run
   }
 
-  @Test func pauseAndResumeInsideARestartNeverTouchTheTornDownEngine() {
+  @Test func aPauseAndResumeInsideARestartLeaveTheEngineToTheRestart() {
     var run = recording()
     let token = run.beginRestart()
-    #expect(run.pause() == .none, "the old engine is gone; there is nothing to pause")
+    run.pause()
     #expect(run.isPaused)
-    #expect(run.resume() == .none, "and nothing to start: the restart brings the engine up")
+    #expect(run.resume() == .none, "nothing to start: the restart brings the engine up")
     #expect(run.isPaused == false)
     #expect(run.endRestart(token) == .keepRunning)
   }
@@ -298,14 +298,14 @@ struct EngineRunTests {
   @Test func aPauseThatLandsInsideARestartIsAppliedToTheNewEngine() {
     var run = recording()
     let token = run.beginRestart()
-    #expect(run.pause() == .none)
+    run.pause()
     #expect(run.endRestart(token) == .keepPaused)
     #expect(run.isRestarting == false)
   }
 
-  @Test func outsideARestartPauseAndResumeActOnTheEngine() {
+  @Test func outsideARestartAResumeStartsTheEngineAndStaysPausedUntilConfirmed() {
     var run = recording()
-    #expect(run.pause() == .pauseEngine)
+    run.pause()
     #expect(run.resume() == .startEngine)
     #expect(run.isPaused, "a start that fails keeps the take paused until it is confirmed")
     run.resumed()

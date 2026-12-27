@@ -124,16 +124,6 @@ struct PersistenceTests {
     #expect(try await store.load().map(\.entry) == [.span(Fixtures.span(1))])
   }
 
-  @Test func fileStoreClearRemovesTheFile() async throws {
-    let fileURL = Fixtures.temporaryFileURL()
-    defer { Fixtures.remove(fileURL) }
-    let store = FileTelemetryStore(fileURL: fileURL)
-    try await store.append([StoredEntry(sequence: 1, entry: .log(Fixtures.log(1)))])
-    try await store.clear()
-    #expect(try await store.load().isEmpty)
-    try await store.clear()
-  }
-
   /// Regression: `removeThrough` reads the file, filters and rewrites it. When the store was a struct, nothing
   /// serialized that read-modify-write against `append`, so an entry appended between the read and the atomic write
   /// was overwritten and lost from disk. As an actor the whole operation is one unit. Appended sequences sit above

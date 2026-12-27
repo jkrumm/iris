@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 
 @testable import IrisCapture
 
@@ -19,6 +20,21 @@ func temporaryDirectory() throws -> URL {
 }
 
 struct UploadFailure: Error {}
+
+/// Waits for what another task does, but never forever: records an issue after `seconds`. The answer says whether it held; a test
+/// that would go on to wait for more `#require`s it.
+func waitUntil(
+  seconds: Double = 30, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () async -> Bool
+) async -> Bool {
+  let deadline = ContinuousClock.now + .seconds(seconds)
+  while !Task.isCancelled, ContinuousClock.now < deadline {
+    if await condition() { return true }
+    try? await Task.sleep(for: .milliseconds(1))
+  }
+  let held = await condition()
+  if !held { Issue.record("the condition did not hold within \(seconds) s", sourceLocation: sourceLocation) }
+  return held
+}
 
 /// A scriptable `SegmentUploader` fake: scripted failures, optional holding of uploads, ordered log.
 actor TestUploader: SegmentUploader {
@@ -164,8 +180,11 @@ actor TestUploader: SegmentUploader {
     log.append("upload")
   }
 
-  func complete(memoID: MemoID, segmentCount: Int) async throws {
+  func complete(memoID: MemoID, segmentCount: Int, preset: String?, images: [String]) async throws {
     completeAttempts += 1
+    if !unknownImageCompletes.isEmpty {
+      throw UnknownImagesError(refs: unknownImageCompletes.removeFirst(), message: "no upload")
+    }
     if checksCompletes {
       let held = Set(uploaded.filter { $0.memoID == memoID }.map(\.index))
       let lacking = (0..<segmentCount).filter { !held.contains($0) }
@@ -179,21 +198,9 @@ actor TestUploader: SegmentUploader {
       throw UploadFailure()
     }
     completed.append(CompleteCall(memoID: memoID, segmentCount: segmentCount))
-    log.append("complete")
-  }
-
-  func complete(memoID: MemoID, segmentCount: Int, preset: String?) async throws {
-    try await complete(memoID: memoID, segmentCount: segmentCount)
     completedPresets.append(preset)
-  }
-
-  func complete(memoID: MemoID, segmentCount: Int, preset: String?, images: [String]) async throws {
-    if !unknownImageCompletes.isEmpty {
-      completeAttempts += 1
-      throw UnknownImagesError(refs: unknownImageCompletes.removeFirst(), message: "no upload")
-    }
-    try await complete(memoID: memoID, segmentCount: segmentCount, preset: preset)
     completedImages.append(images)
+    log.append("complete")
   }
 
   func uploadImage(_ image: OutboxImage) async throws -> String {

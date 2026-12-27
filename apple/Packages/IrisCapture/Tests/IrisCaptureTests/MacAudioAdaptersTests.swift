@@ -124,13 +124,6 @@
       #expect(PortKind(transportType: kAudioDeviceTransportTypeVirtual) == .other)
     }
 
-    @Test func theSessionControllerAcceptsEveryCall() async throws {
-      let session = MacAudioSessionController()
-      try await session.configure()
-      try await session.activate()
-      try await session.deactivate()
-    }
-
     /// The mini may have no microphone at all: the real directory must answer, with whatever it has.
     @Test func theCoreAudioDirectoryAnswersOnThisMachine() {
       let directory = CoreAudioDeviceDirectory()
