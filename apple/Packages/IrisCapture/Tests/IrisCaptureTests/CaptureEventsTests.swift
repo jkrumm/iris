@@ -120,6 +120,30 @@ struct CaptureEventsTests {
     await finish(rig)
   }
 
+  @Test func aRefusedStartStillLeavesAnErrorRecord() async throws {
+    let rig = try await makeRig()
+    await rig.fake.session.failActivations(1, refused: true)
+    await #expect(throws: CaptureError.self) { try await rig.session.start(request) }
+
+    let record = try #require(rig.events.entries(named: "capture.session.error").first)
+    #expect(record.error)
+    #expect(record.memoID != nil)
+    #expect(record.attributes["call"] == "take.start")
+    await finish(rig)
+  }
+
+  @Test(arguments: [
+    ("setActive", 560_557_684, false), ("setActive", 561_145_187, false), ("setActive", -50, true),
+    ("engine.start", 561_145_187, true),
+  ])
+  func onlyARefusedActivationIsNotAnError(call: String, code: Int, isError: Bool) throws {
+    let events = RecordingCaptureEvents()
+    events.sessionError(call: call, error: NSError(domain: NSOSStatusErrorDomain, code: code))
+
+    let record = try #require(events.entries(named: "capture.session.error").first)
+    #expect(record.error == isError)
+  }
+
   @Test func aRecorderFailureIsAnErrorLevelPhase() async throws {
     let rig = try await makeRig()
     try await rig.session.start(request)

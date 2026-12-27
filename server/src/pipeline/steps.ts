@@ -168,7 +168,10 @@ export function createStepHandlers(deps: {
         if (!image) throw new Error(`act: an image of memo ${memo.id} is gone`);
         pictures.push(image);
       }
+      // Time behind the thread's turn ahead, told apart from the turn itself on the `memo.act` span.
+      const queuedAt = performance.now();
       const deliver = async () => {
+        getActiveSpan().setAttributes({ queued_ms: Math.round(performance.now() - queuedAt) });
         const current = progress?.begin(memo.id);
         turn = current;
         // A memo that opens its session gets its thread as the turn starts (a destination names that session after the memo),

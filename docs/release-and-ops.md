@@ -7,7 +7,7 @@ Deploy poller, release hooks, versions, Mac releases, TestFlight crash intake, s
 
 Push to master deploys. LaunchAgent `com.jkrumm.iris` (KeepAlive, `ExitTimeOut` 60 s) runs
 `scripts/launch.sh` from the deploy clone `~/.iris/app`, never this checkout; data lives in
-`~/.iris/data`; it listens on `127.0.0.1:7730`. Doors: `iris.test` (local) and
+`~/.iris/data`; `launch.sh` writes `launch.script_start` and `launch.exec_server` to `iris.log`, so a restart splits into launchd, the secrets read and the server's start; it listens on `127.0.0.1:7730`. Doors: `iris.test` (local) and
 `iris.mini.<domain>` (tailnet), both Caddy in `dotfiles/config/Caddyfile`.
 
 - `com.jkrumm.iris-deploy` polls `scripts/mini-deploy.sh` every 120 s through `jobrun`. It deploys

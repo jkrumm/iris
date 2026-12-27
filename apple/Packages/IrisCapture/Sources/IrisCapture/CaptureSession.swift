@@ -209,6 +209,12 @@ public actor CaptureSession {
       try await outbox.enqueueItem(item)
       try await recorder.start(memoID: memoID)
     } catch {
+      // A refused activation is no error where a take can wait for the app; here it loses the take.
+      if case CaptureError.sessionRefused = error {
+        var attributes = CaptureErrorDetail.attributes(of: error)
+        attributes["call"] = "take.start"
+        deviceEvents.event("capture.session.error", memoID: memoID, error: true, attributes)
+      }
       await outbox.discard(memoID)
       forget(memoID)
       await deactivateSession()

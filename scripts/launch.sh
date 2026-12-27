@@ -6,6 +6,10 @@
 # Runs from the DEDICATED deploy clone (~/.iris/app), never the dev checkout: agents edit that
 # constantly and a dirty tree must never go live. See Makefile mini-setup and scripts/mini-deploy.sh.
 
+# First on purpose: a restart's time is split by this line, the one before `exec bun` and the server's own records. UTC
+# in the server's line shape; the subshell keeps TZ out of the server's environment.
+(export TZ=UTC0; print -rP '{"ts":"%D{%Y-%m-%dT%H:%M:%S.%3.}Z","event":"launch.script_start"}')
+
 set -u
 
 # IRIS_FAKES swaps every downstream for in-memory fakes (make e2e only): production must never boot it.
@@ -85,4 +89,6 @@ fi
 
 # HERMES_URL is composed here: the host is a secret, the port is not.
 exec "$SECRETS_RUN" run --env-file="$TPL_BASE" --env-file="$TPL_MINI" "${OTEL_ARGS[@]}" -- \
-  /bin/zsh -c 'export HERMES_URL="http://${HERMES_HOST}:${HERMES_PORT}"; exec bun run src/index.ts'
+  /bin/zsh -c 'export HERMES_URL="http://${HERMES_HOST}:${HERMES_PORT}"
+    (export TZ=UTC0; print -rP "{\"ts\":\"%D{%Y-%m-%dT%H:%M:%S.%3.}Z\",\"event\":\"launch.exec_server\"}")
+    exec bun run src/index.ts'

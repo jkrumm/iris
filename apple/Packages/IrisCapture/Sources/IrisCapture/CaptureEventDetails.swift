@@ -108,14 +108,22 @@ public enum CaptureErrorDetail {
 
 extension CaptureEvents {
   /// `capture.session.error`: the call that failed (`setCategory`, `setActive`, `installTap`, `engine.start`), the error, and
-  /// the state of the session and engine when it did, which is what tells a `!rec` from an `!int`.
+  /// the state of the session and engine when it did, which is what tells a `!rec` from an `!int`. A refused `setActive` is
+  /// not an error: the take waits for the app (a refused start writes its own error record, `CaptureSession.start`).
   public func sessionError(call: String, error: any Error, engineRunning: Bool? = nil, memoID: MemoID? = nil) {
     var attributes = CaptureErrorDetail.attributes(of: error)
     attributes["call"] = .string(call)
     if let engineRunning { attributes["engine.running"] = .bool(engineRunning) }
     attributes.merge(SessionSnapshot.attributes()) { current, _ in current }
-    event("capture.session.error", memoID: memoID, error: true, attributes)
+    let expected = call == "setActive" && SessionRefusal.codes.contains((error as NSError).code)
+    event("capture.session.error", memoID: memoID, error: !expected, attributes)
   }
+}
+
+/// The codes with which the system refuses an activation right now (a non-mixable activation from the background).
+enum SessionRefusal {
+  /// `!int` and `!rec`.
+  static let codes = [560_557_684, 561_145_187]
 }
 
 /// What the shared audio session looks like right now. Empty off iOS.

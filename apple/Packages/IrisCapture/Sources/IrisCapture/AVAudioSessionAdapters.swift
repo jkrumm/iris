@@ -40,17 +40,12 @@
         try AVAudioSession.sharedInstance().setActive(true)
       } catch {
         events.sessionError(call: "setActive", error: error)
-        // `!int` and `!rec`: the system refuses right now (a non-mixable activation from the background).
-        if [Self.refusedInterruption, Self.refusedRecording].contains((error as NSError).code) {
+        if SessionRefusal.codes.contains((error as NSError).code) {
           throw CaptureError.sessionRefused(String(describing: error))
         }
         throw CaptureError.sessionFailure(String(describing: error))
       }
     }
-
-    /// `!int` (560557684) and `!rec` (561145187).
-    private static let refusedInterruption = 560_557_684
-    private static let refusedRecording = 561_145_187
 
     public func deactivate() throws {
       do {

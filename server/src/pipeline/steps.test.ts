@@ -1076,6 +1076,28 @@ describe("a memo that continues a thread", () => {
       expect(hermes.state.peak).toBe(1);
     });
 
+    it("says on the act span how long a turn waited for the one ahead", async () => {
+      const { handlers, memos, gates } = twoTurns([THREAD, THREAD]);
+      const { spans } = await recorded(async () => {
+        const running = memos.map((memo) =>
+          withSpan("act", { memo_id: memo.id }, async () => handlers.act?.({ memo })),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        gates[0]?.();
+        await tick();
+        gates[1]?.();
+        await Promise.all(running);
+      });
+      const queued = memos.map(
+        (memo) =>
+          spans.find((s) => s.name === "act" && s.attributes["memo_id"] === memo.id)?.attributes[
+            "queued_ms"
+          ] as number,
+      );
+      expect(queued[0]).toBeLessThan(30);
+      expect(queued[1]).toBeGreaterThanOrEqual(30);
+    });
+
     it("does not make different threads wait for each other", async () => {
       const { handlers, memos, state, gates } = twoTurns([THREAD, "other-thread"]);
       const running = memos.map((memo) => handlers.act?.({ memo }));
