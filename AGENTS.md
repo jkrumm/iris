@@ -5,7 +5,7 @@ A nested `AGENTS.md` loads when you work in its directory. Read the pointer line
 
 ## Requirements
 
-- Public repo: no real hostnames, IPs, tailnet names, tokens or personal emails in any tracked file. `make guard` and the pre-commit hook enforce it; the real-domain literals live in the untracked `~/.config/iris/guard-extra.txt`. Write `<domain>`, `iris.mini.<domain>`, `example.com`; `op://` refs in `.env*.tpl` are fine. CI runs on hosted runners.
+- Public repo: no real hostnames, IPs, tailnet names, tokens or personal emails in any tracked file. `make guard` and the pre-commit hook catch IPs, tailnet and `mini.`/`homelab.`/`vps.` hosts, token shapes and the listed literals; other hostnames and emails are yours to check; the real-domain literals live in the untracked `~/.config/iris/guard-extra.txt`. Write `<domain>`, `iris.mini.<domain>`, `example.com`; `op://` refs in `.env*.tpl` are fine. CI runs on hosted runners.
 - Trust model: every device token is trusted equally, and memos, history and SSE are shared across devices on purpose (the Mac shows the phone's memos). Ownership is checked only on create.
 - Contracts are regenerated, not hand-edited: a route or schema change is `make contracts`, updated `contracts/fixtures`, then `make check-contracts`. The server changes first and Swift decodes the fixtures after.
 - Generated files, never edited by hand: `apple/Iris.xcodeproj` (edit `apple/project.yml`, run `make generate`), `contracts/schema/`, the `IrisUI` Theme tokens (`make theme`), and the web bundle in `apple/Packages/IrisUI/.../Resources/Artifact/` (`make web-build`, committed with its source).
@@ -35,9 +35,9 @@ A nested `AGENTS.md` loads when you work in its directory. Read the pointer line
 
 ## Verify & Monitor
 
-- `make verify` exits 0 iff `GET /health` answers `status: ok` (`{status, version, reasons[], degraded[], inflight}`) and the audio door (`http://127.0.0.1:7792/health`) and the agent-workflows host (`http://127.0.0.1:7791/health`) do too. `degraded` names `otel`, `device-tokens` and the steps without a downstream.
+- `make verify` exits 0 iff no launchd template change is pending (else run `make launchd-install` on the mini), `GET /health` answers `status: ok` (`{status, version, reasons[], degraded[], inflight}`) and the audio door (`http://127.0.0.1:7792/health`) and the agent-workflows host (`http://127.0.0.1:7791/health`) do too. `degraded` names `otel`, `device-tokens` and the steps without a downstream.
 - `make smoke` sends a real 96 s German recording through the pipeline to `notified`. It prints the memo's `kind` and `actions`: no `kind` means the reply had no valid ```iris block (`hermes.meta_invalid` in `make logs`).
-- `make logs` tails production logs, `make launchd-status` shows the agents, `make launchd-restart` refuses while `inflight > 0` (a step running or a take in progress) (`FORCE=1` overrides).
+- `make logs` tails production logs, `make launchd-status` shows the agents, `make launchd-restart` refuses while `inflight > 0` (a step running, a take in progress or a live call; `FORCE=1` overrides and cuts it).
 - Traces and logs are in HyperDX (query via `/otel`, prod): `service.name=iris-server` (`iris-ios` and `iris-macos` for the apps), trace id = the memo UUID without dashes, root span `memo`, a child per step. Skill `memo-debug` follows one memo end to end.
 
 ## Gotchas

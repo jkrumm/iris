@@ -31,13 +31,6 @@ iPhone surfaces render at 402 x 874 pt (iPhone 17), the Mac at 1440 x 900, all a
 viewport). The PNGs are gitignored. Share one with `imgcli private <png> --expires 7d` (presigned, 7 days maximum); the repo is public, so
 links are never tracked.
 
-## Open design questions for the review
-
-- **Needs-route in History:** a tinted row at the top (shown) versus a badge on the tab bar only.
-- **Live Activity buttons:** Play / Reply / Open on done is three; a 4 KB payload is no issue, the width is.
-- **Record screen mode row:** four chips fit at 402 pt; more running tabs go behind the tab chip's sheet.
-- **Cost on the Lock Screen:** shown in the done state's subline (`$0.047`). Drop it if it reads as noise.
-
 ## Round 2
 
 Applies the owner's round-1 feedback of 2026-10-27. Same approach as round 1: static HTML on the generated basalt tokens, glass only on
@@ -75,11 +68,11 @@ and the markdown block `.mdx`; `mock.js` gained the icons and the shared four-ta
 | Detail: trace id not visible | Removed from the memo, including the footer line. Lives in Diagnostics |
 | Detail: cost | Collapsed row with the total; `v=cost` is the open state. The total step time now matches the sum of the steps (27.5 s; round 1 showed 29.4 s) |
 | Diagnostics: trace id with copy | Memo picker, the 32-hex trace id (memo id without dashes), `Copy trace id`, a `Copied` state, and a memo-id copy |
-| Settings: hide cost on Lock Screen | Toggle with a Lock Screen preview of the result, on the Diagnostics screen as briefed (see open questions) |
+| Settings: hide cost on Lock Screen | Toggle with a Lock Screen preview of the result, on the Diagnostics screen as briefed |
 | Island: icon button for mic switch, keep pause | `micswap` icon button next to a pause icon button; Stop keeps the width |
 | Island: two memos in a row | Compact split (pill plus a small circle), expanded recording with the previous memo as a status row, expanded done with the next memo's timer as a row |
 | Notification: smaller, side by side | One row of three 38 pt capsules: Play / Reply / Open (Journal / Hermes / dotfiles on needs-route) |
-| Mac: hotkey differs from dictation | Shown as `⌃⌥ I` in the panel and the menu (placeholder, see open questions) |
+| Mac: hotkey differs from dictation | Shown as `⌃⌥ I` in the panel and the menu (placeholder; built as Control-Option-M) |
 | Mac: Reply on the notification | Banner actions Play / Reply / Open; Reply expands into an inline text field with a mic button for a voice reply and send |
 | Record: tab chip de-emphasized | The tab chip is an icon-only hairline chip with no glass; the mode sheet moves tabs under "A running tab · rarely needed" with the hint to say the project while talking |
 | New: Chat mode | Mode row and sheet option; the Record screen in Chat explains "nothing is filed or run"; the answered thread is the question as the headline, the rendered answer, a Play button for the spoken version, follow-up by voice or text |
@@ -93,15 +86,6 @@ Stats colours: Hermes blue, Journal green, Chat violet, Tabs orange, checked wit
 
 ### Open questions for the owner
 
-- **Mac hotkey:** I don't know your dictation key. `⌃⌥ I` is a placeholder that avoids the common `⌥ Space` and `Fn`. Name the key to avoid, or pick one; the Mac settings should make it recordable.
-- **Where the cost toggle lives:** the brief puts it on Diagnostics, the feedback says "a Settings toggle". It is a display preference rather than a diagnostic. I'd move it to a Settings root group next to the mic rules.
-- **Side-by-side notification actions:** system notification actions always render as a vertical list. Side by side means buttons inside the content-extension card; this needs a device check (do they keep working with the card collapsed?). Fallback: the system list, as in round 1.
-- **Two memos:** one Live Activity per memo (system-split island, shown here) versus a single queue activity. Showing the previous memo inside an expanded activity needs the activity to carry the other memo's state. Tendency: one per memo, drop the status row if it costs state.
-- **Waterfall rules:** median over the last 30 memos per step and route, 15 % threshold, hidden until a step has at least five samples. The failed memo auto-expands. Say if you want the threshold or the window different.
-- **Route colour for tab memos:** History dots show herdr as grey, Stats needs a distinct hue (grey fails the colour-blind check) and uses orange. Pick orange everywhere, or grey in lists and orange only in charts.
-- **Typed-memo entry point:** the keyboard button beside the mic picker on Record. Alternatives: a long-press on the record button in History, or a button in the History search bar.
-- **Stats as a dock tab:** four tabs plus Record fit at 402 pt. Alternative: a button in the History header and keep three tabs. Stats also shows cost; the Lock Screen toggle does not touch it.
-- **Chat in the Threads list:** assumed Chat memos create threads like Hermes ones (violet route chip), and a Chat reply by hold-to-talk stays in that thread. Confirm.
 - **Reply flow as built (Wave 15 I5): answered** (2026-10-29: good trajectory, Liquid Glass stays; reply bar as one row of icons, a more structured
   thread, JetBrains-style code colors, the composer holding with the keyboard up). The ten Wave 15 renders are superseded by the follow-up below.
 - **Reply flow, follow-up look (Wave 16 I4), for the owner's async review:** does the built verdict read right? Simulator renders on the fake stack (iPhone 17, iOS 27.0), light then
@@ -116,20 +100,6 @@ Stats colours: Hermes blue, Journal green, Chat violet, Tabs orange, checked wit
   Not shown: the hold state (a finger cannot be held through a screenshot; the bar shows the timer and the release hint), and the composer with the software keyboard up (the headless
   simulator reports a hardware keyboard, so no keyboard is drawn; the field and Send stay reachable and the flow is asserted by the UI test). The code colors and their token table are in
   TDD §4 "Reply layout and code themes". Uploaded 2026-10-30 with a 7-day presign, so ask for fresh links after 2026-11-06.
-- **Route configuration (Wave 17 I6), for the owner's async review:** answers "where is routing configured?". Render only, nothing is built. Simulator renders on the
-  fake stack (iPhone 17, iOS 27.0), light then dark, made by a driver script and the `RouteConfigReviewUITests` UI test, both removed in `002b679` (the screens are no longer in the app). Private objects in the image store, not committed; links on request (`imgcli private-url <key> --expires 7d`). Keys are `private/<key>`, under `2026/10/`, light then dark:
-  1. Settings → Routes, the overview: the server's three destinations with their status (Journal shown as not set up), and the audio route with its microphone rule. `z9i0l5eaxwh7r5id.png` / `2agzy42djip1qeo3.png`
-  2. Herdr destination: what it does, how to send a memo there (spoken "tab <name>", the Tab record mode), the live tabs and their agent state. `5ypunicd0fhwqc5s.png` / `0mm0tk2bd4bvza1k.png`
-  3. A destination the server has not set up (Journal): it says what the server lacks instead of offering a switch. `dcw2wn4sf4cywh8m.png` / `sc8ktc8byidevjfu.png`
-  4. Audio routes: the connected route's microphone choice (the rule that exists today) and the routes seen before. `8wg5i1cpk9puytoq.png` / `marxo4c35hwog23c.png`
-
-  Two things were both called "routes", so the screen keeps them apart: *destinations* (where a memo goes, decided by the server) and *audio routes* (which microphone, kept on the phone per route). Placement: a "Routes"
-  row in Settings above Microphone. Rejected: a fifth dock tab (four plus Record already fill 402 pt, and Settings is where the feedback looked first) and a sheet from the route chip (the chip only appears on a memo, so it
-  cannot be found in advance). Not shown: a destination that does not exist yet; the list is the server's fixed three (`hermes`, `journal`, `herdr`). The "Fake Headset" and "iPhone Speaker" names in the connected-now card
-  come from the fake audio stack, and the "seen before" rows are sample data: the rule store keeps only a route's fingerprint, so listing earlier routes needs it to remember each route's name when its rule is set.
-  Uploaded 2026-10-30 with a 7-day presign, so ask for fresh links after 2026-11-06.
-  *Open question:* the destinations are server configuration (registered from `BRAIN_DIR`, `HC_BIN` + `HC_SOCKET` and `HERDR_SOCKET` at boot), so today the phone can only read them; that needs a new `GET /v1/destinations`. Is a read-only view enough, or should
-  something here be editable, for example a fallback destination for a memo Iris is under 80 % sure about, instead of parking it at needs-route?
 - **Live transcript on the take screen (Wave 19 R1), for the owner's async review:** the words as they are spoken, from the on-device recognizer; the server transcript stays the truth. A new surface, so a render, not a blocking round.
   Simulator snapshots of the real view on the fake stack (iPhone 17, iOS 27.0; `TakeSnapshotTests.screenWithPreview`, `screenWithLongPreview`, light and dark), committed as references under
   `apple/Packages/IrisUI/Tests/IrisUITests/__Snapshots__/TakeSnapshotTests/`: `screenWithPreview.{light,dark}.png` (settled text in primary ink, the words still changing in secondary ink) and

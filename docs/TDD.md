@@ -45,10 +45,10 @@ Iris has three deliverables in one monorepo:
 | D9 | JSON fixtures plus JSON Schema in `contracts/` as the API contract, validated by server tests and decoded by IrisKit tests | Catches client/server drift with no code generator in the build | swift-openapi-generator (heavy build plugin for 2 clients) |
 | D10 | XcodeGen (`apple/project.yml`), no `.pbxproj` in git | Agents edit YAML, not pbxproj. Alive (2.46.0, 2026-07) | Tuist (monorepo churn, heavier), a committed pbxproj |
 | D11 | Local SPM packages under `apple/Packages/` (Core, Capture, UI, Telemetry) | Testable with `swift test` and per-package Swift Testing; IceCubesApp's proven shape | One app target with folders |
-| D12 | Native SwiftUI + Liquid Glass with basalt-ui tokens; Textual for markdown; DSWaveformImage for levels | Apple's glass APIs are the premium path, and third-party glass kits aren't ready. `AttributedString(markdown:)` is inline-only | A component kit; swift-markdown-ui (maintenance mode) |
+| D12 | Native SwiftUI + Liquid Glass with basalt-ui tokens; Textual for markdown; our own `LevelWaveform` for levels | Apple's glass APIs are the premium path, and third-party glass kits aren't ready. `AttributedString(markdown:)` is inline-only | A component kit; swift-markdown-ui (maintenance mode) |
 | D13 | iOS/macOS 26.0 minimum; built with Xcode 27.1 (Swift 6.4), Swift 6 language mode, MainActor default isolation for app targets (SE-0466) | iOS 26 has every capture API we need. Xcode 27 matches the CI `xcode-27` image | iOS 27 minimum (excludes nothing useful) |
 | D14 | CI: the server on `ubuntu-latest`, Apple on the `xcode-27` hosted label (free on a public repo) | `macos-26` tops out at Xcode 26.6 and one Xcode major per macOS version; parity with the mini's 27.1 | `macos-26` + Xcode 26.6 (toolchain skew) |
-| D15 | Distribution through TestFlight internal testing (paid program, enrolling); a free team plus `devicectl` until then | Agents upload from the mini, devices auto-update | Weekly free-team re-sign |
+| D15 | Distribution through TestFlight internal testing (paid team); `make device` for debugging, with `DEVICE_SIGNING=personal` as the free-team fallback | Agents upload from the mini, devices auto-update | Weekly free-team re-sign |
 | D17 | CLI-only agent tooling: Apple's CLIs plus the `mobilebuildmcp` CLI (pinned, via `npx`), wrapped in repo skills and Make targets. No MCP server, global or project | The owner doesn't want MCP wired. The CLI exposes the same tools (`ui-automation snapshot-ui/tap/type-text/screenshot`, `simulator`, `device`). `mcpbridge` also needs the Xcode GUI open with the project | `.mcp.json` with MobileBuildMCP; Xcode `mcpbridge` |
 | D16 | A public GitHub repo | No secrets in the tree by construction; free macOS CI | Private + self-hosted (no macOS runner there) |
 
@@ -61,6 +61,8 @@ Iris has three deliverables in one monorepo:
           ▲                                                                                         ├─> audio door 127.0.0.1:7792  STT · TTS
           └──────────── APNs (alert · liveactivity) <───────────────────────────────────────────────┤
                                                                                                     ├─> Hermes :8642 (mini tailnet IP)  sessions
+                                                                                                    ├─> agent-workflows host 127.0.0.1:7791  triage · llm/summarize
+                                                                                                    ├─> software factory 127.0.0.1:7793  artifact read
                                                                                                     ├─> ~/.iris/data  (SQLite · audio)
                                                                                                     └─> otel.<domain>  OTLP traces + logs
 ```
@@ -75,16 +77,18 @@ Iris has three deliverables in one monorepo:
 ```
 iris/
   AGENTS.md                 the agent instruction file: root plus nested per directory (dotfiles/docs/agents-md.md)
-  Makefile                  check = check-server + check-contracts + check-apple
+  Makefile                  targets: `make help`, docs/validate.md (a lead runs check-fast)
   contracts/                schema/*.json (JSON Schema) + fixtures/*.json, one pair per endpoint/event
   server/                   Bun + Elysia + bun:sqlite (§3)
+  web/                      the artifact page the apps show in a web view (web/AGENTS.md)
+  fixtures/audio/           the German smoke recording
   apple/
-    project.yml             XcodeGen: Iris (iOS app), IrisWidgets, IrisNotifications, IrisMac
+    project.yml             XcodeGen: Iris (iOS app), IrisWidgets, IrisNotifications, IrisShare, IrisMac, and the tests in Tests/ (UnitTests, MacTests, UITests)
     Packages/
       IrisCore/             models, API client, SSE, contracts decoding, device auth
       IrisCapture/          audio session, route manager, engine tap, segment writer, outbox
       IrisUI/               Theme (basalt tokens), components, Live Activity views, markdown
-      IrisTelemetry/        span/log buffer, relay exporter, MetricKit bridge
+      IrisTelemetry/        span/log buffer, relay exporter (the MetricKit bridge is apple/Iris/MetricKitRelay.swift)
     Iris/ IrisWidgets/ IrisNotifications/ IrisMac/   thin targets: composition + target-only code
     Tests/UITests/          XCUITest smoke flows
   scripts/                  launch.sh, mini-deploy.sh, send-memo.ts, device helpers
@@ -97,31 +101,14 @@ iris/
 
 ### Modules
 
-The server is a few deep modules behind ports, in email-gateway's style.
-`app.ts` is the only place adapters meet ports.
-
-| Module | Owns | Public interface |
-|-|-|-|
-| `memo/` | The state machine, `MemoStore` (SQLite), the step runner | `createMemo`, `putSegment`, `complete`, `get`, `list`, `retry`, `events` (an async iterator) |
-| `pipeline/` | One file per step; each step is a pure function of (memo, ports) | `createStepHandlers({store, audio, transcriber?, destination?, replyAssets?, notifier})`: `transcribe`, `act`, `notify` |
-| `devices/` | Device tokens, APNs and push-to-start tokens, Live Activity tokens | `authenticate`, `register`, `tokensFor` |
-| `notify/` | Payload building (alert, Live Activity), APNs transport | `Notifier` port |
-| `telemetry/` | `trace.ts`, `log.ts`, `log-format.ts`, `export-config.ts`, `relay.ts` (the client relay) | `withRootSpan`, `withSpan`, `log`, `relay`, `OtlpExporter` |
-
-**Shipped:** `memo/`, `pipeline/` (`steps.ts`), `notify/`, `telemetry/`, `http/`, `adapters/`, `ports/`. Routing is not a module any more: Hermes decides (§Pipeline steps, Retired 2026-11-04). `devices/` is the `DeviceStore` port plus `adapters/sqlite-devices.ts`; `GET /v1/stats` is the read-only `StatsStore` port plus `adapters/sqlite-stats.ts`. The module and
-file map of the code is in `docs/server-design.md` (Module map).
-
-Ports, each with a production adapter and an in-memory fake (shipped: `Transcriber`, `Speaker`, `Destination` (Hermes, the only one; `fakeDestination` answers `done`, kind `note`, two actions),
-`Notifier`, `DeviceStore`, `StatsStore` (SQLite only, no fake), `AudioStore`, `AudioCombiner`, `Clock`, `DiagramRenderer` (Pele + resvg-js), `AssetStore` (reply asset files); `Ids` is unused).
-`Destination.deliver({memoId, transcript, mode, threadId?}) → Delivery {ref, replyText, usage?, costUsd?, thread?, meta?}` with `meta = {kind, headline, actions}`. There is no registry: `compose()` chooses the one destination
-from `HERMES_URL` + `HERMES_TOKEN` and records `act` in `degraded` when it is missing; under `IRIS_FAKES` it is `fakeDestination({sessionPerMemo: true})`.
+The server is a few deep modules behind ports. `compose.ts` is the only place a downstream port is chosen; there is one destination, Hermes. Module and file map: `docs/server-design.md` (Module map).
 
 ### Memo state machine
 
 ```
-receiving ──complete──> received ──> transcribed ──act──> acted ──notify──> notified (terminal)
+receiving ──complete──> received ──> transcribed ──act──> acted ──summarize──> summarized ──notify──> notified (terminal)
 any step ──error──> failed(step)   ──retry(from)──> <step>
-typed memo:       created transcribed ──act──> acted ──> notified
+typed memo:       created transcribed ──act──> acted ──summarize──> summarized ──notify──> notified
 mode transcribe:  received ──> transcribed ──summarize──> summarized ──notify──> notified   (no act)
 ```
 
@@ -136,16 +123,10 @@ mode transcribe:  received ──> transcribed ──summarize──> summarized
   (the id of its first memo; 404 unknown, 409 `conflict` for a Hermes thread, 409 `bad_state` while the first memo has no transcript; `docs/server-design.md` "Transcript threads").
 - **Old rows:** `routed`, `needs_route` and the step `route` are no longer produced (`summarize` and `summarized` are live); `STEPS` and `MEMO_STATES` keep them so old rows read. Migration 14 settled the open ones (§Data model). `isResultReady` is
   terminal or an old `needs_route`; `isDeletable` still includes `needs_route`.
-- **Idempotent steps:** each step is keyed by `(memo_id, step, attempt)`. On
-  boot and on every `complete`, the runner drives each non-terminal memo from
-  its last finished step.
-- **Timeouts:**
-
-  | Step | Timeout |
-  |-|-|
-  | STT | 300 s |
-  | Hermes | 180 s |
-  | APNs | 10 s |
+- **Idempotent steps:** each step is one row keyed by `(memo_id, step)`; `attempts` counts its tries. On
+  boot the runner drives every non-terminal memo from its last finished step;
+  `complete`, a typed create and a retry drive only their own memo.
+- **Timeouts:** STT 30 min, agw 30 min, speech 2 min and a Hermes turn 5 min without a byte (no wall-clock cap) are hang guards; the Hermes session create has 30 s and counts as transient.
 
 - **Retries (built):** a transient failure is retried in-process twice, after 2 s and then 8 s (three tries in all; the delays go
   through an injected `Sleep`, so tests never wait), before the step goes `failed`. Adapters mark a transient failure with a
@@ -189,7 +170,7 @@ Shipped (Waves 5, 10 and 12). Step results are columns on `memos`, not a separat
 | `memo_steps` | `memo_id`, `step`, `status`, `started_at`, `finished_at`, `error`, `usage_json`, `cost_usd`, `attempts` (INTEGER NOT NULL DEFAULT 1: tries used, see Retries; on the wire as `attempts` ≥ 1): PK (`memo_id`, `step`); `POST /retry` deletes the rows from the step on, so the re-run counts from 1 |
 | `devices` | `device` (PK, the token-map name), `name` (display label), `platform` (ios/macos), `apns_token`, `apns_env` (sandbox/production), `push_to_start_token`, `last_seen_at`, `updated_at` |
 | `activity_tokens` | `memo_id` (PK, cascades), `token`, `updated_at` |
-| `threads` | `id` (PK, the Hermes session id), `kind` (hermes; chat on old rows; `transcript` for a transcript continued with more recordings, whose id is its first memo's id and whose title is that memo's headline), `title` (the first ~60 characters of the first transcript, whitespace collapsed), `created_at`, `updated_at`, `last_memo_id`. The destination names the thread in its `Delivery` (`thread: {id, kind, title}`; Hermes: the session id, `hermes`, the first ~60 characters of the transcript); A memo that opens its own session gets the row and its `thread_id` (its own id) as its turn starts (`MemoStore.openThread`), so a thread id does not mean a committed reply; `act` then persists what it gets, upserting the row and setting `memos.thread_id` in the transaction of `completeStep` (`patch.thread`; `thread_id` is an `act`-owned column). An existing thread keeps its kind and title and moves `updated_at` / `last_memo_id`. A retry from `act` clears `thread_id` when it is the memo's own session (equal to the memo id) until the re-run sets it again, and keeps it for a memo created to continue a thread (its `thread_id` is never its own id: `continuedThread` in `memo.ts`); the thread row stays. The migration backfilled one `hermes` thread per distinct `destination_ref` of an existing hermes memo. `GET /v1/threads` and `/v1/threads/:id` read it (§HTTP API); the queries sit behind the `ThreadStore` port (`adapters/sqlite-threads.ts`, composed into the memo store) |
+| `threads` | `id` (PK, the Hermes session id), `kind` (hermes; chat on old rows; `transcript` for a transcript continued with more recordings, whose id is its first memo's id and whose title is that memo's headline), `title` (the first ~60 characters of the first transcript, whitespace collapsed), `created_at`, `updated_at`, `last_memo_id`. The destination names the thread in its `Delivery` (`thread: {id, kind, title}`; Hermes: the session id, `hermes`, the first ~60 characters of the transcript); A memo that opens its own session gets the row and its `thread_id` (its own id) as its turn starts (`MemoStore.openThread`), so a thread id does not mean a committed reply; `act` then persists what it gets, upserting the row and setting `memos.thread_id` in the transaction of `completeStep` (`patch.thread`; `thread_id` is an `act`-owned column). An existing thread keeps its kind and title and moves `updated_at` / `last_memo_id`. A retry from `act` clears `thread_id` when it is the memo's own session (equal to the memo id) until the re-run sets it again, and keeps it for a memo created to continue a thread (its `thread_id` is never its own id: `continuedThread` in `memo.ts`); the row of the memo's own session is deleted when no other memo is in it. The migration backfilled one `hermes` thread per distinct `destination_ref` of an existing hermes memo. `GET /v1/threads` and `/v1/threads/:id` read it (§HTTP API); the queries sit behind the `ThreadStore` port (`adapters/sqlite-threads.ts`, composed into the memo store) |
 | `memo_fts` | FTS5 virtual table, external content over the view `memo_search` (`seq`, `transcript`, `headline` = `summary_json.$.headline` (a malformed `summary_json` indexes as no headline), `reply` = `reply_text`, `hermes_headline`, `thread_title` joined from `threads`), `content_rowid = seq`, tokenizer `unicode61 remove_diacritics 2`. Triggers on `memos` (insert, delete, update of those columns and `thread_id`) and on `threads` (insert, title update) keep it in step; migrations 7 and 19 backfill with `rebuild`. `memo_fts_vocab` (fts5vocab, row) lists its terms: when the exact prefix query finds nothing, `GET /v1/memos?q` corrects each unknown word of four or more letters by edit distance against it and ORs the nearest terms. Read by `GET /v1/memos?q` only |
 | `reply_artifacts` | One row per typed artifact of a reply (migration 17): `memo_id` (cascades), `id` (uuid, the asset id, never reused), `kind` (show/doc), `artifact_index` (position among the reply's fences of that kind), `title` (nullable), `format` (markdown/html, docs only), `bytes`: PK (`memo_id`, `id`). The bytes are files next to the Mermaid ones. Written and replaced exactly like `reply_assets` (§Reply artifacts) |
 | `reply_assets` | One row per rendered file of a reply's Mermaid blocks (migration 11): `memo_id` (cascades), `id` (uuid, never reused), `block_index`, `format` (svg/png), `scheme` (light/dark), `width`, `height` (points): PK (`memo_id`, `id`). The bytes are files under `<IRIS_DATA>/assets/<memo_id>/<id>`. Rows are written only by the commit of the reply they were rendered for. |
@@ -197,9 +178,9 @@ Shipped (Waves 5, 10 and 12). Step results are columns on `memos`, not a separat
 
 **Indexes.** Besides the keys, `memos(state)`, `memos(kind)`, `memos(thread_id)`, a partial `memos(deleted_at)`, `route_decisions(memo_id, id)`, and (one migration, for the stats reads' `>=` filters) `memos(created_at)` and `memo_steps(started_at)`.
 
-**Hermes decides (migration 14, Wave 21 S1).** The 14th entry (`PRAGMA user_version` 14) adds `memos.kind` (TEXT, the normalised kind Hermes reported), `memos.hermes_headline` (TEXT, the headline of its block), `memos.actions_json` (a JSON array of tool names, NULL before `act`) and the index `memos_kind`. It also settles the memos the routing left behind: every open `needs_route` memo (`done = 0`, not soft-deleted) becomes `failed` with `failed_step = 'act'` and the error `parked before routing moved to Hermes`, plus a `memo_steps` row `act`/`failed` with that error (`started_at` = `finished_at` = `updated_at`), so the owner retries it from `act`; `routed` becomes `transcribed` (`summarized` is a live state again and is left alone). `route_decisions` stays as history and is never written; `memos.route` stays, null on new memos. `completeStep` writes `patch.kind`, `patch.hermesHeadline` and `patch.actions` (as JSON), and `summarize` writes the summary; `resetForRetry({id, from})` (failed memos only) clears the data columns of `from` and every later step of the full timeline: `transcribe` clears `audio_seconds` and `transcript`, `act` clears `destination_ref`, `reply_text`, `kind`, `hermes_headline`, `actions_json`, plus `thread_id` and the reply assets, and (it being a later step) `summarize` clears `summary_json`. Steps and states from before the change (`route`, `routed`, `needs_route`) stay in `STEPS` and `MEMO_STATES` so old rows still read.
+**Hermes decides (migration 14, Wave 21 S1).** The 14th entry (`PRAGMA user_version` 14) adds `memos.kind` (TEXT, the normalised kind Hermes reported), `memos.hermes_headline` (TEXT, the headline of its block), `memos.actions_json` (a JSON array of tool names, NULL before `act`) and the index `memos_kind`. It also settles the memos the routing left behind: every open `needs_route` memo (`done = 0`, not soft-deleted) becomes `failed` with `failed_step = 'act'` and the error `parked before routing moved to Hermes`, plus a `memo_steps` row `act`/`failed` with that error (`started_at` = `finished_at` = `updated_at`), so the owner retries it from `act`; `routed` becomes `transcribed` (`summarized` is a live state again and is left alone). `route_decisions` stays as history and is never written; `memos.route` stays, null on new memos. `completeStep` writes `patch.kind`, `patch.hermesHeadline` and `patch.actions` (as JSON), and `summarize` writes the summary; `resetForRetry({id, from})` (failed memos only) clears the data columns of `from` and every later step of the full timeline: `transcribe` clears `audio_seconds` and `transcript`, `act` clears `destination_ref`, `reply_text`, `kind`, `hermes_headline`, `actions_json`, plus `thread_id` and the reply assets, and (it being a later step) `summarize` clears `summary_json` and `transcript_gist`; `act` also clears `activity_json`. Steps and states from before the change (`route`, `routed`, `needs_route`) stay in `STEPS` and `MEMO_STATES` so old rows still read.
 
-**Memo flags and soft delete (Wave 13).** One append-only migration (the last entry) adds `done`, `favorite` (`INTEGER NOT NULL DEFAULT 0`), `archived_at`
+**Memo flags and soft delete (Wave 13).** Migration 8 adds `done`, `favorite` (`INTEGER NOT NULL DEFAULT 0`), `archived_at`
 and `deleted_at` (nullable ISO text, like the other time columns) and a partial index on `deleted_at`. None of them touches the state machine or the runner:
 a flag is a user annotation, `updated_at` moves with it. `archived_at` is stamped once (archiving an archived memo keeps the first time). A delete is a
 **soft delete**: `DELETE` stamps `deleted_at` (allowed in a settled state or `receiving`, never mid-pipeline), the memo stays readable through `GET /memos/:id` (`/audio` and `/speech` are 409 `bad_state` like the other live-only routes) and `POST /restore` clears it, until
@@ -229,32 +210,7 @@ Planned for R3, not built: `memos.target_tab` / `language`. Device tokens are no
 
 ### HTTP API (`/v1`, bearer = device token; `/health` is public)
 
-Shipped; the authoritative list is `contracts/manifest.json` and the table in `docs/http-api.md`.
-
-| Method + path | Purpose |
-|-|-|
-| `POST /v1/devices/register` | `{name, platform, apnsToken?, apnsEnv?, pushToStartToken?}`; upsert by the authenticated device |
-| `POST /v1/telemetry` | The client span/log relay (§8): `{resource: {serviceName: iris-ios\|iris-macos, deviceName, appVersion}, spans, logs, dropped}`. 202 `{accepted: {spans, logs}}`; 413 over 256 KiB; 400 for a schema violation, a timestamp that is not a date, or more than 500 spans and logs together; 503 when the relay is not wired. The records are exported in the background, so an unreachable collector never changes the answer |
-| `POST /v1/memos` | `{id, mode, startedAt, threadId?}`, idempotent. `threadId` continues that thread (404 when unknown; see Threads below); a replay naming another thread is 409 |
-| `POST /v1/memos/text` | `{id, mode, startedAt, text, threadId?}`: a typed memo. `text` is trimmed, 1 to 20 000 characters, counted as Unicode code points (else 400). A missing or unknown `mode` is 400. Created directly in `transcribed` with `transcript = text` and driven from `act`: 202 + memo, on a replay too. Idempotent by id: the same body returns the memo, another body (a different `threadId` included), another device or a recorded memo with that id is 409 `conflict`; an unknown `threadId` is 404 |
-| `PUT /v1/memos/:id/segments/:n` | Raw m4a bytes, idempotent by `n` (same sha → 200, different → 409) |
-| `POST /v1/memos/:id/complete` | `{segmentCount, preset?, images?}`. A 422 lists the missing indices, or the unknown image references (`docs/http-api.md` **Pictures of a memo**) |
-| `PUT /v1/devices/presence` | `{activeUntil}`: the Mac is in use until then (at most 5 min), `null` clears; 204. Replies and notices keep off the phone meanwhile |
-| `PUT /v1/memos/:id/activity-token` | The Live Activity push token for this memo (204) |
-| `POST /v1/memos/:id/retry` | `{from: Step}`, only for a `failed` memo (else 409; the one exception is above), and only a step of the memo's pipeline (`stepsOf(mode)`; 400 `bad_request` otherwise, including `from: "transcribe"` on a typed memo, `act` on a mode `transcribe` memo, and the retired `route`). An old `failed(route)` memo counts as failed at `act`, so it retries from `act`. Also 202 for a `notified` memo with `from: "summarize"` when its `summarize` step failed, or is `done` with no summary (late work a restart cut); the re-run re-sends the push |
-| `GET /v1/memos?limit&cursor&q&state&favorite&archived&kind&thread` | History, paged, newest first: `{items, nextCursor}`. `q` (≤ 200 characters) searches transcript and summary headline (see Data model); `state` (any memo state) filters exactly; `kind` (a free string) keeps the memos of that kind, exact after the same normalisation as the stored kind (trim, lower-case, cut to 24 code points; text with nothing left matches nothing); `thread=true` keeps the memos of a conversation: those whose thread (Hermes session) has at least two live memos, i.e. a continued one (every acted memo has a session of its own, so "has a `thread_id`" would match nearly all); `favorite=true` keeps the favorites, `archived=true` lists **only** archived memos (without it archived memos are hidden); `favorite`, `archived` and `thread` accept only `true` (omit them to switch off); all combine, an unknown `state` is 400. Soft-deleted memos are never listed. There is no `route` filter, no `pinned` and no `pinnedTruncated`; an old `needs_route` memo is an ordinary item at its seq position |
-| `GET /v1/memos/:id` | Memo + step timeline; `partialReply {attempt, seq, text}` while `act` has streamed visible text (omitted otherwise). Also a soft-deleted memo (with `deletedAt` / `purgeAt`, so undo works); 404 after the purge |
-| `PATCH /v1/memos/:id` | `{done?, favorite?, archived?}`: booleans, at least one; an empty body, an unknown key or a non-boolean is 400 (the route rejects unknown keys itself, Elysia strips them before validation). 200 memo; 404 unknown; 409 `bad_state` on a soft-deleted memo. Allowed in every pipeline state. Publishes `memo.updated` |
-| `DELETE /v1/memos/:id` | Soft delete: 200 memo with `deletedAt` and `purgeAt`. Only settled memos (`notified`, `failed`, and an old `needs_route`) and a memo still `receiving` (a cancelled take: the client creates the memo at its first closed segment), else 409 `bad_state`. A deleted `receiving` memo takes no more segments and no `complete` (both 409 `bad_state`, like every write to a deleted memo), so the pipeline never starts; a segment write still in flight when the delete lands is refused and its file removed right after the write (no row names it; the segments already recorded stay for a restore within the undo window), the purger removes the rest. A repeat is idempotent (200, the first `deletedAt`, no event); 404 unknown. `retry` on a deleted memo is 409 `bad_state`. Publishes `memo.updated` |
-| `POST /v1/memos/:id/restore` | Undo: 200 memo (`deletedAt` cleared, flags kept); 409 `bad_state` when the memo is not deleted; 404 once it is purged or past `purgeAt`. Publishes `memo.updated` |
-| `GET /v1/memos/:id/result?wait=<s>` | Long-poll until result-ready (≤ 600 s) |
-| `GET /v1/threads?limit&cursor` | `{items: Thread[], nextCursor}`, newest `updatedAt` first; `Thread = {id, kind, title, createdAt, updatedAt, lastMemoId}`. The cursor is the last row's `(updated_at, id)`, so it stays valid as threads are added or updated. A malformed cursor is 400. `Thread.kind` stays on the shape (`hermes`; `chat` on old rows) but is no longer a filter |
-| `GET /v1/threads/:id` | `{thread, memos, messages}`: the memos that ran in the thread (oldest first) and the conversation built from them, `messages: [{memoId, role: user\|assistant, content (markdown), createdAt}]`: per memo its `transcript` (`user`, dated by the memo's `createdAt`) and its `reply_text` (`assistant`, dated by the end of its `act` step; omitted while empty). Iris's own record: Hermes is not consulted, so the response never depends on it. Read in a fixed number of queries (the thread, its memos, the `act` finish times), however long the thread is. Unknown thread 404 |
-| `GET /v1/memos/:id/audio` | The concatenated audio for the scrubber (`Range`); 409 `bad_state` for a soft-deleted memo; 404 `not_found` once its audio is gone: a `notified` memo, or one that failed 7 days ago (§Retention) |
-| `GET /v1/memos/:id/speech` | TTS of the speech-ready variant of the answer (below), cached as an mp3; 409 `bad_state` for a soft-deleted memo |
-| `GET /v1/memos/:id/assets/:assetId` | One rendered file of a reply's Mermaid block (ids from the memo's `replyBlocks`): `image/svg+xml` (with `content-security-policy: default-src 'none'; style-src 'unsafe-inline'`) or `image/png`; or a reply artifact (ids from `replyArtifacts`): `application/json`, `text/markdown; charset=utf-8` or `text/html; charset=utf-8` (html with `content-security-policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:`; §Reply artifacts), `cache-control: private, max-age=31536000, immutable` (an id is never reused), `x-content-type-options: nosniff`; 404 for an unknown memo or asset, 409 `bad_state` for a soft-deleted memo, 503 without media |
-| `GET /v1/events` | SSE: `ready`, `memo.updated`, `memo.done`, and while `act` runs `memo.delta` `{id, attempt, seq, text}` and `memo.activity` `{id, attempt, step, tool, state, title, detail?, ms?}` (for the Mac and the foreground iOS app) |
-| `GET /v1/stats?days=<n>` | `days` 1..365, default 30, else 400 `bad_request`. `{days, from, to, perDay: [{date, kind, count}], perWeek: [{weekStart, count}], stepMedians: [{step, kind, medianMs, samples}], costPerKind: [{kind, costUsd, memos}]}`. Read-only aggregates over `memos` (by `created_at`) and `memo_steps` (both filter columns are indexed); no table of its own, no spend; 503 when the app is composed without a `StatsStore`. The window is the last `days` **local days of the server** (today included, `from`/`to` are `YYYY-MM-DD`); `date` and Monday-start `weekStart` use the same zone, and the first week only counts the days inside the window. `kind` is the memo's kind (§Pipeline steps, act) and `null` for a memo with none (mode `transcribe`, a failed memo, an old one); `perDay` and `costPerKind` are ordered by kind, null first. `stepMedians` is the baseline of the memo detail waterfall's faster/slower hint, **per step and kind**: `done` step records whose `started_at` is in the window, grouped by step and the memo's kind, in pipeline order (`STEPS`, old steps included) then kind, null first (integer ms; even counts average the two middle values and round, no other interpolation; a pair without samples is absent). `samples` is the n behind each median. **The client owns the minimum-n threshold**, the server does not send a `minSamples`: the threshold is a presentation choice (a hint wants more evidence than a plain number, and it may differ per surface), changing it must not need a server deploy or a contract change, and the server stays a plain aggregate that reports n honestly. `costPerKind` sums `memo_steps.cost_usd` per kind (the `act` row carries the Hermes turn's cost), `memos` counts the memos once. The memo detail waterfall compares its step durations to `stepMedians`. Day bucketing and medians run in the adapter, not with SQLite's `localtime`, so the window and the days share the process time zone |
+The routes, their bodies and status codes are in `docs/http-api.md`; the machine-readable list is `contracts/manifest.json`. `GET /stats` sends the n behind each median (`samples`) and no minimum: the client owns that threshold, so a change needs no deploy and no contract change.
 
 A separate route rather than a `text` field on `POST /v1/memos`: that route answers 201/200 for a memo that is still `receiving` and waits for segments, a typed memo is complete on arrival and its replay must compare a body, so sharing the handler would branch every line of it. A typed memo has no ingest or transcribe row in its timeline. The memo shape carries `typed: true` for a typed memo and omits it for a recording (one predicate, `isTyped` in `memo.ts`: past `receiving` with no segment count; `GET /memos/:id` reports `segmentCount` 0 there, so clients read `typed`). `POST /retry` from `transcribe` on a typed memo is 400: the text is its only transcript. `GET /audio` on a typed memo is 409 `bad_state` (no recording); `/speech` works as for any memo.
 
@@ -277,21 +233,21 @@ the exported JSON Schema matches `contracts/schema`.
 
 ### Pipeline steps
 
-Three runner steps: `transcribe` (includes the concat below), `act` and `notify`. `act` runs for every mode but `transcribe` (`runsAct(mode)`, `memo/memo.ts`). The timeouts
+Four runner steps: `transcribe` (includes the concat below), `act`, `summarize` (optional) and `notify`. `act` runs for every mode but `transcribe` (`runsAct(mode)`, `memo/memo.ts`). The timeouts
 follow `agent-limits.md` (idle watchdogs and 30-minute hang guards, not the budgets sketched earlier). Transient failures are retried automatically (§Memo state
 machine, Retries); audio retention is in §Retention. Recover a `failed` memo with `POST /retry`.
 
 1. **concat:** `ffmpeg -f concat` over the segments → decode → mono 16 kHz
    AAC. Records `audio_seconds`.
 2. **transcribe:** `POST <audio door>/audio/transcriptions` (`AUDIO_DOOR_URL` carries the `/v1`).
-   - Fields: `model=voxtral-mini-transcribe-3-0`, `language` (the device hint or
-     auto), and `context_bias` (repo names, recent thread titles).
+   - Fields: `file`, `model=voxtral-mini-transcribe-3-0`, `response_format=json`; the port also takes a
+     `language`, which the pipeline does not set.
    - Header: `Authorization: Bearer <AUDIO_DOOR_TOKEN>`; the answer carries `agw-run-id`, logged and set on the span as `agw.run_id`. A 401 is final.
    - The door handles chunking up to about 2 h. A 413 is terminal.
 3. **act:** registered only when a `Destination` is composed (`HERMES_URL` + `HERMES_TOKEN`, or the fake); without one the memo waits at `transcribed` and `/health` lists `act` in `degraded`.
    The handler calls `destination.deliver({memoId, transcript, mode, threadId?})` with the raw transcript (no prefix is cut any more; `threadId` only for a memo that continues a thread,
    `continuedThread(memo)`), through the keyed queue per thread (§HTTP API, Threads), syncs the reply assets (§Reply assets) and returns the patch
-   `{destinationRef, replyText, thread, kind, hermesHeadline, actions}`; the last three come from `Delivery.meta` (`{kind: string|null, headline: string|null, actions: string[]}`; no meta →
+   `{destinationRef, replyText, thread, kind, hermesHeadline, actions, activity}`; `activity` is `Delivery.meta.steps` (no meta → `[]`), the three before it also come from `Delivery.meta` (`{kind: string|null, headline: string|null, actions: string[]}`; no meta →
    `null`, `null`, `[]`). `memo.route` is never written by a step (null on new memos). Hermes's block never writes `summary`: that is the next step's.
 
    **The Hermes turn** (`adapters/hermes.ts`). A new session is `POST /api/sessions {id: memoId, source: "iris"}` (201/409 = OK); a continuation skips it. Every turn, new or continued, is then
@@ -312,16 +268,16 @@ machine, Retries); audio retention is in §Retention. Recover a `failed` memo wi
 
    **`actions`.** The SSE `tool.started` frames of the turn carry `tool_name`; the adapter collects names only (`actionOf`): the tool's `tool_name`, except `skill_view`, where it is the loaded skill (`args.name`, a string only, `<plugin>:` prefix and path cut to the last segment; the `iris` skill that opens every turn and a call without a usable name add nothing; hermes-agent `tools/skills_tool.py` `skill_view(name, file_path, …)`). No other argument is read. `normalizeActions` trims, drops blanks, deduplicates (first seen) and keeps at most 12 (`ACTIONS_MAX`).
    They are stored in `memos.actions_json` and shown as what Hermes did.
-4. **summarize:** agw host `POST /triage {destination, transcript, reply, topics?}` with `destination` always `hermes`; `topics` (the topic names) only on a conversation's first turn with a reply (§Topics in `docs/http-api.md`), the raw transcript and `memo.replyText` (the reply after the iris block is cut, never tool traffic or `actions`); the host cuts each at 4000 characters and owns the prompt. It answers the flat
+4. **summarize:** agw host `POST /triage {destination, transcript, reply, topics?}` with `destination` `hermes`, or `TRANSCRIBE_ROUTE` and no reply for a `transcribe` memo (the gist call `/llm/summarize` and the late work are in `docs/server-design.md` **Summarize is optional**); `topics` (the topic names) only on a conversation's first turn with a reply (§Topics in `docs/http-api.md`), the raw transcript and `memo.replyText` (the reply after the iris block is cut, never tool traffic or `actions`); the host cuts each at 4000 characters and owns the prompt. It answers the flat
    `{headline (≤60), detail (≤240), spoken (≤300 characters, the cap standing for two sentences), model, attempts, latencyMs, usage, topic?}`, stored as `summary`; a `topic` that is one of `topics` becomes `suggestedTopic`, never a filing (`costUsd` null is stored as null). The step is optional (§Memo state machine, Optional steps): without a summarizer (`AGW_URL` + `AGW_API_SECRET` unset, `/health` lists `summarize` in `degraded`) or when triage fails for good, it fails, is skipped and the memo goes on to `notify` with `summary` null.
-5. **notify:** announces `memo.summary.headline`; without a summary the headline is `memo.hermes_headline`, and without that the transcript, whitespace collapsed, clipped to 60 code points (`transcriptSummary`: detail 240, `spoken` empty). A memo that never reached either (mode `transcribe`, a failed `summarize` and a Hermes reply with no valid block) is announced the same way.
-   - a Live Activity `update` (priority 5) for each phase change (`processing`, `failed`; an old `needs_route` state maps to `processing`), then for a done take the announcing `update` (priority 10, below) plus a final
+5. **notify:** announces `memo.summary.headline`; without a summary the headline is `memo.hermes_headline`, and without that the transcript, whitespace collapsed, clipped to 60 code points (`transcriptSummary`: detail 240, `spoken` empty). Mode `transcribe` runs `summarize` too, so only a failed `summarize` with no Hermes headline is announced with the clipped transcript.
+   - a Live Activity `update` (priority 5) for each phase change (`processing`, `failed`; an old `needs_route` state maps to `processing`) and, while `act` runs, for a started tool step (its title as the headline, at most one per 4 s), then for a done take the announcing `update` (priority 10, below) plus a final
      `end` (priority 10) with the result content state and `dismissal-date` = now + 15 min, no alert, stamped one second after the done update; the content state carries `routeChip` = the memo's `kind` capitalised (≤ 30 code points; no chip when the kind is null).
      **A final `update` (phase done, priority 10) sent just before the `end` carries the announcement (owner 2026-11-05, after the first real Live Activity proof showed the end plus a banner, "doppelt gemoppelt"; moved from the `end` to the `update` in Issue 223 because Apple documents the alert sound for `update` only and the device played none for an `end` alert, docs/research/2026-11-07-live-activity-end-sound.md):** `aps.alert` = `{title: kind chip or "Iris", body: headline (≤ 200), sound: "default"}`, which lights the device and plays the sound
      (Apple, [Starting and updating Live Activities with ActivityKit push notifications](https://developer.apple.com/documentation/activitykit/starting-and-updating-live-activities-with-activitykit-push-notifications): an optional `alert` with `title`, `body` and `sound` "to light up their device and display the expanded presentation on devices that support the Dynamic Island or a banner on devices that don't"; the
      docs' examples put `sound` inside `alert`; [Generating a remote notification](https://developer.apple.com/documentation/usernotifications/generating-a-remote-notification) lists the alert keys and `default` as the system sound; the [HIG](https://developer.apple.com/design/human-interface-guidelines/live-activities) says alerts play the notification sound by default and not to pair a push notification with a Live Activity for the same update).
      Device-verified only: the sound of an `alert` on that `update` and the Notification Center entry (a developer report says none appears on iPhone; the accepted tradeoff is that such a memo has none, History keeps it);
-   - one alert push (priority 10, `mutable-content: 1`, `category: MEMO_DONE`, the only category, `thread-id: memo`, `apns-collapse-id` = memo id, a `memo` id in the custom payload, titled with the same kind chip or "Iris" when there is none) **only for a memo without a Live Activity token** (every typed memo, a take whose activity never started) or when the done update is refused for good (the activity is gone: 410, BadDeviceToken); a transient failure of either push throws and the retry sends both again;
+   - one alert push (priority 10, `mutable-content: 1`, `category: MEMO_DONE` (asks use `ASK`), `thread-id: memo`, `apns-collapse-id` = memo id, a `memo` id in the custom payload, titled with the same kind chip or "Iris" when there is none) **only for a memo without a Live Activity token** (every typed memo, a take whose activity never started) or when the done update is refused for good (the activity is gone: 410, BadDeviceToken); a transient failure of either push throws and the retry sends both again;
    - SSE `memo.done`;
    - a `log` stand-in when APNs is not configured.
 
@@ -392,7 +348,7 @@ read model assembles the blocks in `MEMO_SELECT` (one `json_group_array` subsele
 Two more top-level fence kinds ride the lifecycle of the Mermaid assets (`ReplyAssets.sync` stages them with the same `stageReplyAssets`, `completeStep` replaces the rows with the reply, `resetForRetry` from `act` drops them, the purge cascades the rows and `removeAll` the files, `pruneToRows` and the orphan sweep keep the files of `replyArtifacts`). The fence **stays in `reply_text`** as the anchor, like Mermaid. `extractFences` (`memo/fences.ts`, re-exported by `reply-assets.ts`; the same CommonMark rules as Mermaid, `lang` = first word of the info string lower-cased, `info` = the rest) feeds both extractors. `memo/reply-artifacts.ts` (`extractReplyArtifacts`) validates:
 
 - ```` ```iris-show ````: the body is one JSON spec, a zod 4 discriminated union on `type`, every object strict (unknown keys reject). `table` `{title?, columns (1..12 × 1..80 chars), rows (0..200, each as long as columns; string/number/boolean/null cells)}`; `chart` `{title?, kind: bar|line|area|pie, x (1..100 strings or numbers), xKind? "time", series (1..8 of {name 1..80, values: number|null, as many as x, tone?}), unit? ≤ 16, legend? boolean (`false` hides the legend; absent keeps the default, a legend for a pie or several series)}`, a pie has exactly one series, and `xKind: "time"` means every x is an instant with a zone in ascending order (line and area only); `stat` `{title?, items (1..8 of {label 1..80, value string|number, unit? ≤ 16, delta? number, hint? ≤ 200, tone?, meter? 0..1, time?, timeLabel? 1..40})}`; `list` `{title?, ordered?, items (1..50 of {text 1..500, detail? ≤ 1000, tone?, value? 1..40 (right-aligned), time?, url? (`http` or `https` only, ≤ 2000)})}`; `callout` `{tone: info|success|warning|danger, title?, body 1..2000}`; `meters` `{title?, columns? (1..4 × 1..40 chars), rows (1..30 of {label 1..80, tone?, cells (1..3 of {value 0..1, text 1..40} or {text}), note? 1..120, time?})}`, every row has as many cells as the first and `columns`, when given, has one name per cell plus one for the time column when any row has a `time`; `board` `{title?, blocks (1..6 of the other six types)}`, a board never holds a board; `title` is 1..200 chars everywhere, numbers are finite. `tone` is `neutral|info|success|warning|danger` (the callout keeps its four). `time` is an ISO 8601 instant with a zone and seconds (`2026-12-16T18:00:00Z`, `…+01:00`), sent as an instant and worded by the app ("in 2 h"), because a pin is read long after it was posted; `timeLabel` is the word before it ("resets"). A table may carry `columnKinds` (one `text|number|status|time` per column): a `status` cell is the string `"<tone>:<label>"` with a tone of the five and a label of at least one character, a `time` cell an instant or `null`; any other cell in such a column makes the spec invalid. Every new key is optional, so a spec from before them stays valid and is stored byte for byte as before. One language serves replies and pins. Raw body at most 64 KiB (UTF-8 bytes, checked before `JSON.parse`). Stored as `JSON.stringify(parsed spec)`. The schema is exported as the contract `artifacts.show-spec` (`z.toJSONSchema`, `contracts/schema/`, manifest section `artifacts`); the zod schema and the exported one are tied by a test over the fixtures.
-- ```` ```iris-doc title="…" format=markdown|html ````: a standalone document stored as is. The info string is `key=value` pairs (a value optionally in double quotes, no escapes); keys `title` (1..200 chars) and `format` (default `markdown`); an unknown key or format, a repeated key or a malformed pair is invalid. Body at most 200 KiB (UTF-8 bytes); an empty or whitespace-only body is invalid.
+- ```` ```iris-doc title="…" format=markdown|html ````: a standalone document stored as is. The info string is `key=value` pairs (a value optionally in double quotes, no escapes); keys `title` (1..200 chars) and `format` (default `markdown`), or `artifact=artifact_<uuid>` alone (a factory artifact, at most 1 MiB, fetched by the server; the body is ignored); an unknown key or format, a repeated key or a malformed pair is invalid. Body at most 200 KiB (UTF-8 bytes); an empty or whitespace-only body is invalid.
 
 **An invalid artifact stays a code block** and logs `reply.artifact_invalid` `{memo_id, kind, index, reason}` with `reason` one of `too_large | bad_json | bad_spec | bad_info | empty`; `bad_spec` adds `issues` `[{path, code}]` built from zod's `path.join(".")` and `code` only (never content, never zod messages). At most 12 artifacts per kind per reply (`MAX_ARTIFACTS`); more log `reply.artifacts_capped` `{memo_id, kind, total, cap}` and are ignored. `index` is the zero-based position among the reply's fences **of that kind**, invalid ones counted, so the n-th `iris-show` fence is index n whether or not earlier ones were valid. An artifact whose file cannot be stored logs `reply.store_failed` `{memo_id, kind, index}` and is dropped alone. A reply from before artifacts keeps its fences as code blocks.
 
@@ -400,8 +356,7 @@ Wire: `Memo.replyArtifacts` (**omitted** when empty) is `[{index, kind: show|doc
 
 **Pele and the rasterizer (decision, 2026-10-28).** Pele (`obsidianmd/pele`, npm `pele`, MIT, TypeScript, synchronous `render(text) → {svg, width, height}`, no runtime
 dependencies, no DOM needed, Mermaid 12.1 syntax, colours and fonts through `--pele-*` CSS variables; errors are `PeleError` with `code` `syntax | unsupported-diagram | semantic | limit`)
-runs unchanged under Bun. It is young (first release 2026-10-06, a release every few days): **pinned to 1.10.0**, the newest version past the repo's 3-day
-release cooldown on the day of the decision (1.11 and 1.12 were younger), and bumped on purpose. The rasterizer is **`@resvg/resvg-js` 2.6.2** (MPL-2.0 used as a dependency, N-API prebuilt binaries for macOS arm64/x64 and Linux, loads and
+runs unchanged under Bun. It is young (first release 2026-10-06, a release every few days): **pinned exactly** (`server/package.json`) and bumped on purpose. The rasterizer is **`@resvg/resvg-js` 2.6.2** (MPL-2.0 used as a dependency, N-API prebuilt binaries for macOS arm64/x64 and Linux, loads and
 runs under Bun, synchronous render, no headless browser; the Rust `resvg` core is active, the npm wrapper's last stable is 2.6.2 and a 2.7 alpha is out). The alternatives (`@resvg/resvg-wasm`: same engine and version; `sharp`: librsvg inside a general image library; `@napi-rs/canvas`: a canvas, not an SVG renderer) were compared on registry metadata only, not benchmarked:
 resvg-js is the one purpose-built SVG rasterizer with prebuilt binaries and it worked first try. The
 decisive probe: resvg ignores CSS `var()`, so a Pele SVG rasterized as is came out black. The adapter (`adapters/diagram-pele.ts`) therefore sets the scheme's
@@ -409,7 +364,6 @@ decisive probe: resvg ignores CSS `var()`, so a Pele SVG rasterized as is came o
 portable as well (any viewer, no CSS engine needed). Colours are the basalt tokens (`docs/design/mockups/tokens.css`: panel as background, ink as foreground,
 accent and the status colours as the chart series); the text is set in `-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif`, and resvg draws it with the macOS Helvetica files, named explicitly: with `loadSystemFonts` resvg scans every system font on each render, which cost
 250-460 ms per PNG on the mini against about 4 ms with `fontFiles` (a whole block renders in ~30 ms). A host without those files falls back to the scan. The PNG gets an opaque background (the scheme's panel colour).
-The research gateway was down for this item (503), so the facts above come from the npm registry, the GitHub repository, Pele's published type declarations and probes run under Bun.
 
 ### Reply asks: `iris-ask`
 
@@ -428,7 +382,7 @@ A question Hermes puts in a reply as one top-level ```` ```iris-ask ```` fence b
 
 | Downstream | Contract | Where it is documented |
 |-|-|-|
-| Pele | npm `pele` 1.10.0 (MIT), `render(text, {fontFamily}) → {svg, width, height}` sync, throws `PeleError`; theme = `--pele-bg/fg/muted/line/surface/surface-alt/border/accent/critical/error/font` and `--pele-series-1..8` on the root `<svg>` | https://pele.run, `node_modules/pele/dist/*.d.ts` |
+| Pele | npm `pele` (MIT, version in `server/package.json`), `render(text, {fontFamily}) → {svg, width, height}` sync, throws `PeleError`; theme = `--pele-bg/fg/muted/line/surface/surface-alt/border/accent/critical/error/font` and `--pele-series-1..8` on the root `<svg>` | https://pele.run, `node_modules/pele/dist/*.d.ts` |
 | resvg-js | `@resvg/resvg-js` 2.6.2: `new Resvg(svg, {background, fitTo: {mode: "zoom", value}, font: {loadSystemFonts, defaultFontFamily}}).render().asPng()`; no CSS `var()` support, so the SVG is resolved first | https://github.com/thx/resvg-js |
 | audio door | agent-workflows `audio` process, `http://127.0.0.1:7792/v1`, `Authorization: Bearer` from the `iris=` line of `~/.agent-workflows/data/door-tokens`. Synchronous multipart; `{text}` (`verbose_json` = one segment, so no timestamps); TTS at `POST /audio/speech`, `response_format` mp3. 401 `{error:{message:'unauthorized'}}`. Every response, errors included, has `agw-run-id` (the run that records the call and its cost). `GET :7792/health` is `make verify`'s downstream check | `agent-workflows/packages/audio/README.md` ("The door on the process", "Caller auth") |
 | agent-workflows host | `http://127.0.0.1:7791`, `Authorization: Bearer <AGW_API_SECRET>` (`op://mini/agent-workflows/API_SECRET`), `x-agw-purpose: iris`, `x-agw-caller: iris`, `x-agw-project: iris`, no redirects. Synchronous `POST /triage` (the `summarize` step; `decide` is no longer called); the flat answer carries `model`, `latencyMs`, `usage` (`costUsd` null when any attempt is unpriced). Every response, errors included, has `agw-run-id`. 400, 401 and 502 `INVALID_OUTPUT` are final, 500 and 503 transient. `GET :7791/health` is `make verify`'s downstream check | `agent-workflows/packages/capabilities/README.md` (triage), `packages/host/README.md` (auth, cancel, idempotency) |
@@ -453,8 +407,8 @@ A question Hermes puts in a reply as one top-level ```` ```iris-ask ```` fence b
 | `IRIS_FAKES` | Boots every downstream port from in-memory fakes (`make e2e`); `degraded` then lists `fakes`. Never set in production (`launch.sh` refuses) |
 | `OTEL_*` | Telemetry export |
 
-`env.ts` parses only these. `HERDR_SOCKET`, `HC_BIN`, `HC_SOCKET` and `BRAIN_DIR` were removed with the routing (Wave 21 S1). `/health` `degraded` lists
-only `otel` (no OTLP endpoint), `fakes`, `device-tokens` (empty map), `transcribe`, `act`, `summarize`, `speech` and `factory` (a missing port); APNs falls back to the log notifier without being listed.
+The full list with its rules is `server/src/env.ts`. `HERDR_SOCKET`, `HC_BIN`, `HC_SOCKET` and `BRAIN_DIR` were removed with the routing (Wave 21 S1). `/health` `degraded` lists
+only `otel` (no OTLP endpoint), `fakes`, `device-tokens` (empty map), `transcribe`, `act`, `calls`, `summarize`, `speech` and `factory` (a missing port); APNs falls back to the log notifier without being listed.
 
 **Iris is a Hermes client, with one factory read (Issue 403, amended).** Its only call to the software factory is the read of an artifact's content, and of a view's figures (`GET /v1/artifacts/<id>/view`), for an `iris-doc artifact=<id>` fence, with the factory's read token; it sends no factory push and writes nothing. A voice request reaches the factory through Hermes, and the factory's own surfaces (asks, answers, health) live in the Console. The earlier `/v1/factory` routes, the decision-ask watcher, the Decisions tab and `FACTORY_URL` / `FACTORY_TOKEN` (the old write token) are removed; migration 16 drops `factory_ask_pushes`.
 
@@ -468,7 +422,8 @@ New refs go into `dotfiles-private/headless.refs`.
 |-|-|
 | `Iris` | The app: composition root, scenes, App Intents, `AppShortcutsProvider`, notification delegate |
 | `IrisWidgets` | `ControlWidget` (record), the Live Activity (`ActivityConfiguration` with Lock Screen + Dynamic Island) |
-| `IrisNotifications` | `UNNotificationContentExtension` hosting SwiftUI (result card, [Play]) |
+| `IrisNotifications` | `UNNotificationContentExtension` hosting SwiftUI (memo card: headline and kind chip; question card with its options) |
+| `IrisShare` | The share sheet: up to six pictures and one web link, sent with the saved connection |
 
 An App Group, `group.com.jkrumm.iris`, shares the device token (Keychain
 access group), recent results and settings.
@@ -659,7 +614,7 @@ The optional `summarize` step stays (Wave 21 S1b, owner 2026-11-04): the paragra
 Iris no longer routes (§3 "Hermes decides"); the app has two modes and shows what Hermes decided.
 
 - **Two modes, a call, four buttons.** `MemoMode` is `hermes` (the default) and `transcribe`; any other wire value (old memos: `auto`, `chat`, `journal`, `tab`) reads as `hermes`. The record control is the
-  bottom bar of History and Agents (never Settings), above the tab bar, and shows `RecordRow`: three separate buttons and the round call button, 10 pt apart, drawn 36 pt high inside a 44 pt tap area, each as wide as its label plus the padding and the row centred, with nothing drawn around them as a group (`tabViewBottomAccessory` draws a capsule around everything, so it is not used, and the buttons never share a `GlassEffectContainer`): a filled `Accent.fill` Hermes capsule with a microphone (starts a Hermes take); Transcribe (a take that only becomes a transcript; German title "Transkript", the accessibility label is the full verb) and Text (a pencil; opens the composer, the one entry to it) are each their own glass capsule with a border, glyph and title in the normal ink, and every button has a pressed state. When the titles do not fit (narrow phone, large Dynamic Type) `ViewThatFits` drops both glass titles together and they become circles, Hermes keeps its title, and the row stops growing with the text at the first accessibility size; hit targets stay at least 44 pt.
+  bottom bar of History and Agents (never Settings), above the tab bar, and shows `RecordRow`: three separate buttons and, when the server offers calls (`GET /capabilities`, `IRIS_CALLS`), the round call button, 10 pt apart, drawn 36 pt high inside a 44 pt tap area, each as wide as its label plus the padding and the row centred, with nothing drawn around them as a group (`tabViewBottomAccessory` draws a capsule around everything, so it is not used, and the buttons never share a `GlassEffectContainer`): a filled `Accent.fill` Hermes capsule with a microphone (starts a Hermes take); Transcribe (a take that only becomes a transcript; German title "Transkript", the accessibility label is the full verb) and Text (a pencil; opens the composer, the one entry to it) are each their own glass capsule with a border, glyph and title in the normal ink, and every button has a pressed state. When the titles do not fit (narrow phone, large Dynamic Type) `ViewThatFits` drops both glass titles together and they become circles, Hermes keeps its title, and the row stops growing with the text at the first accessibility size; hit targets stay at least 44 pt.
   A fourth, round glass button at the right end (`phone.fill`, glyph only, `RecordButtons` `round:`) starts a voice call with Hermes in a new conversation (`docs/apple-app.md` §Calls); it keeps no title at any width. No long press, no menu, no mode sheet: the owner asked for no hidden gestures. The Hermes glyph is `mic.fill`.
   The composer has two send targets instead of mode chips: "Send to Hermes" (the round send button) and "Save text only" (Transcribe); a reply bound to a Hermes thread offers Hermes only (the server answers 409 `conflict` for `threadId` of a Hermes thread with Transcribe).
   The Lock Screen Record control and `StartMemoIntent` start a Hermes take; a second control, "Transcribe" (`OpenTranscribeRecorderIntent`, the same unlock-then-open flow), starts a Transcribe take.
@@ -667,7 +622,7 @@ Iris no longer routes (§3 "Hermes decides"); the app has two modes and shows wh
   else an old memo's route name (Journal, Hermes, Chat, Tab), "Transcript" for mode `transcribe`, "Hermes" while a Hermes memo has neither yet. An unknown kind is free-form data: `Text(verbatim:)`; the known kinds and the fixed labels have a `de` entry.
   An old memo that was parked at `needs_route` and dismissed reads "Not delivered" and offers no routing; a parked memo that was not dismissed is `failed(act)` on the server since migration 14 and retries from Act.
 - **Actions.** The detail shows `actions` (the tools Hermes ran) as one quiet line inside Details, "Hermes used: capture, terminal"; omitted when empty.
-- **Filters.** There is no chip row above the list. The filter sheet (the filter button in the bottom search row; its badge counts every active filter) has three groups: View (Favorites, Threads (`thread=true`, conversations of at least two memos), Archived; one at a time), Kind (every kind present in the loaded pages, `?kind=`, a selected kind stays) and State. Reset clears all three and keeps the search. There is no Needs-route filter, no pinned section and no Route swipe.
+- **Filters.** There is no chip row above the list. The filter sheet (the filter button in the top row, `HistoryTopBar`; its badge counts every active filter) has three groups: View (Favorites, Threads (`thread=true`, conversations of at least two memos), Archived; one at a time), Kind (every kind present in the loaded pages, `?kind=`, a selected kind stays) and State. Reset clears all three and keeps the search. There is no Needs-route filter, no pinned section and no Route swipe.
 - **Stats** series are per kind: the top four by count get a palette slot, the rest are "Other", a memo without a kind is "Transcript".
 - **Play.** `SpeechPlayer` is the app's one spoken-reply player (one `MemoPlayer`, remembering whose reply it holds): the detail's Play, `PlayReplyIntent` and spoken replies go through it,
   so replies never overlap; the recording of a detail and the speech pause each other (`MemoPlayback`; `SpeechPlayer.pauseRecording` covers a reply the user starts elsewhere, `PlayReplyIntent`, and a pause cancels a reply still downloading). It plays `GET /v1/memos/:id/speech` (the server's speech variant) downloaded with the
@@ -679,7 +634,7 @@ Iris no longer routes (§3 "Hermes decides"); the app has two modes and shows wh
   **A spoken reply defers (owner decision B, 2026-10-30).** It never interrupts and never pauses anything: while a reply plays or loads (the detail's Play, `PlayReplyIntent`, another spoken reply), the open detail's
   recording plays (`SpeechPlayer.isBusy`), or a take is open (`TakeModel.isCapturing`: starting, recording, paused or stopping, a thread's hold-to-talk included), the memo is not spoken. It is marked as spoken-or-skipped,
   so there is no queue and no auto-play later when the player goes quiet or the take ends; the reply stays available as the memo's notification and [Play]. Checked at `memo.done`, after the memo is fetched, and again
-  when the speech has downloaded: a take that opened meanwhile cancels the start even if it is over again by then (`TakeModel.takesStarted`, compared against its value when `memo.done` arrived), and the memo is skipped. One rule (`SpokenReplies.skipWhileBusy`) serves all three checks; a failed download is not a skip. When nothing plays or records nothing changes.
+  when the speech has downloaded: a take that opened meanwhile cancels the start even if it is over again by then (`TakeModel.takesStarted`, compared against its value when `memo.done` arrived), and the memo is skipped. One rule (`SpokenReplies.isBusy(takesStartedAfter:)`) serves all three checks; a failed download is not a skip. When nothing plays or records nothing changes.
   **A take start pauses playback (Wave 18 I1, mother default 2026-10-30, owner may overrule; his I3 answer was "rather B, pause playing").** Recording takes priority and the reply is never recorded into the take. One synchronous flag carries it:
   `TakeController.captureActive`. A start sets it before it awaits anything (`start`, and a thread's hold-to-talk through `OutboxVoiceReplyCapture.claim`, first line of `begin`; the same `claimCapture()` also calls `SpeechPlayer.pauseForTake()`), and it is
   cleared only once the session has ended: after `stop()` / `cancel()` return (a stop that hangs in the recorder keeps it set until it returns; the session's own 10 s bound still applies), or when a start fails and no take is running, or (Wave 19 I1) when a take **failed on its own** and its recorder has stopped: the session publishes `TakeState.recorderReleased` once the failed take's recorder stop has returned, and `TakeController.sessionUpdated` (fed by `TakeModel`'s follow of the session) releases the claim (the failed take's audio session is not deactivated by the failure, only by its Stop or Discard; the recorder is stopped, so the microphone is free, but the effect of the still-active session on playback is device-unverified), so spoken replies resume without a Stop or Discard the user may never press (the take stays `failed` and waits for him; a stop that never returns keeps the claim). No timeout,
@@ -768,15 +723,7 @@ names of the Record control, the Live Activity text and the Siri/Shortcuts phras
 
 ### UI tests on the hosted runner
 
-"Failed to terminate com.jkrumm.iris" on `StatsSettingsUITests` / `MemoDetailUITests` / `ReplyFlowReviewUITests`: the one log that was kept (run 40829501216) shows it inside
-`XCUIApplication.launch()`. That call first ends the instance the previous test left running (`Terminate com.jkrumm.iris:<pid>`), the loaded VM then answers nothing for ~55 s, and
-the failure is charged to the next test. The app is idle at that moment (no app-side hang found; the earlier flakes have the same shape but their logs were not kept, so that part is
-an inference). Instead of guessing at the app, every UI test class now derives from `IrisUITestCase`: the app is started through
-`start(_:)` and ended in `tearDown` (so the next launch has nothing to end), a terminate that stalls is retried, and its failure is recorded as an expected failure
-(`XCTExpectFailure`, non-strict, matched on the message); the third launch attempt is strict, so an app that really cannot start still fails the test. Sampling the app at teardown on
-the runner needs a workflow step and was left out of this change (owned files: `apple/**`).
-
-"Failed to get matching snapshots: Timed out while evaluating UI query" (`ReplyFlowReviewUITests`, then `CaptureUITests` at a bare `row.exists` in run 41017094962) has one cause: reading any attribute of an element (`exists`, `frame`, a `label CONTAINS` predicate over `.any`) snapshots the whole accessibility tree, and a loaded VM does not get an animating History list or a thread with a rendered answer through that in time. A bare query in a polling loop gets many chances to hit it. `IrisUITestCase` now owns the waits: `waitForPresence`, `waitForAbsence`, `staysAbsent` (an element that does not show up during a whole window, for "the deleted row did not come back"), `presence(of:within:)` (true, confirmed absent, or inconclusive: `revealRow` swipes only on a confirmed absence) and `revealRow(containing:in:)` ask again until their deadline when a query times out (`QueryRetry`: `XCTExpectFailure`, non-strict, matched on the message, like the terminate retry) and fail only for an element that is really not there; `scrollIntoClearBand` goes through the same retry, and the pending-turn and answer waits of the reply-flow tests wait on that explicit element state instead of polling two queries every 200 ms. A new test uses these, not a bare `exists` in a loop.
+"Failed to terminate com.jkrumm.iris" is a failure of the harness, not of the test it is charged to: `XCUIApplication.launch()` first ends the instance the previous test left running. So every UI test class derives from `IrisUITestCase`: `start(_:)` launches the app and `tearDown` ends it, a stalled terminate is an expected failure and is retried, and the third launch attempt is strict.
 
 ### Capture engine (`IrisCapture`)
 
@@ -946,21 +893,7 @@ the runner needs a workflow step and was left out of this change (owned files: `
 
 - **The intent:** `StartMemoIntent: AudioRecordingIntent, LiveActivityIntent` starts the engine and
   `Activity<MemoAttributes>.request(...)` in `perform()`. Apple requires the Live Activity, or the recording stops.
-  **`LiveActivityIntent` is what makes the Control work** (S1 FAIL on the device, Wave 17): a `ControlWidgetButton`'s intent is
-  performed in the widget extension by default; only `LiveActivityIntent` (also `AudioPlaybackIntent`, `openAppWhenRun`) moves it to the app's
-  process, which the system launches in the background, and a Live Activity may only be started from the background through a
-  `LiveActivityIntent`. `AudioRecordingIntent` alone does neither: `perform()` ran in `IrisWidgets`, found no handler (it is
-  registered by the app) and threw `appNotReady`, which a control swallows (no crash, no Iris process, only IrisWidgets).
-  `openAppWhenRun` is deprecated in iOS 26 and errors inside an extension; `supportedModes` is only a suggestion a control overrides.
-  Built (Wave 15 I3): the intent file lives in `Iris/Intents/` and is compiled into the app and the widget extension (the
-  `ControlWidget` names the type, the app performs it); `perform()` calls the `CaptureIntentHandler` the composition root
-  registered at launch (`startMemo()`: server saved, microphone permission, `CaptureSession.start` in `auto` mode, then the
-  Live Activity through `TakeLiveActivityCoordinator`). It compiles and runs in the unit tests on the simulator
-  (`StartMemoIntentTests`: the fake stack, a recording `TakeLiveActivity`); **pressing the Control and a real
-  `Activity.request` from the background are device-only.** Device result (Wave 17 D2, iPhone 15, iOS 26.6.1, `docs/spikes/S1-lock-screen-start.md`): the Record control, from the Lock
-  Screen and from Control Center, starts nothing (no take, the app is not launched, only the widget extension runs); Siri has no phrase (no `AppShortcutsProvider`); a take started in the app
-  requests its Live Activity and runs fine. The cause (Wave 17 I8) is the intent running in the extension process without the app's handler; it is now a `LiveActivityIntent` (above), and
-  the control passed on 2026-11-06 as the `OpenIntent` below (checklist D1-1, D1-2); the `openAppWhenRun` fallback below is not needed for it and is deprecated in iOS 26.
+  Only Siri and the Shortcuts app run it (the Control: next item). `LiveActivityIntent` makes the system perform it in the app's process, also in the background; `AudioRecordingIntent` alone does not (`docs/spikes/S1-lock-screen-start.md`). In the background the Live Activity is requested before the audio session, and a refusal continues in the foreground (`StartMemoFallback`). `perform()` calls the `CaptureIntentHandler` the composition root registers at launch.
 - **The Record control is an `OpenIntent` (Wave 18 I7).** Device re-test (build `459a517`, iPhone 15, iOS 26.6.1): Control Center started a take and opened the
   app (memo `a66fc402`), the Lock Screen press did nothing, also after unlocking. Apple (WidgetKit, "Creating controls to perform actions across the system"; App
   Intents, "Configuring the runtime behavior of your app intents"): the system runs a control's intent in the widget extension, in the background; opening the
@@ -974,9 +907,7 @@ the runner needs a workflow step and was left out of this change (owned files: `
   `AudioRecordingIntent` start may open the microphone from a locked device at all (a forum report shows `setActive` failing with `561015905` (`!pla`) there).
 - **Callers:** the `ControlWidget` button runs `OpenRecorderIntent`. Siri ("Record
   with Iris") and the Shortcuts app run `StartMemoIntent`.
-- **Fallback, accepted by the PRD:** if the system refuses to start a Live
-  Activity from the background ("Target is not foreground", reported once), the
-  control uses `openAppWhenRun` and the app auto-starts. Spike S1 decides.
+
 - **`StopMemoIntent`, `SwitchInputIntent`, `PauseMemoIntent` (`LiveActivityIntent`s), `PlayReplyIntent` (an `AudioPlaybackIntent`), all built:**
   used by the Live Activity buttons. The first three call the app's `TakeController` through `CaptureIntentHandler`; pressing them from the island is device-only. `PlayReplyIntent`
   activates the session and plays `/speech`. Verify that playback starts from
@@ -1015,7 +946,7 @@ the runner needs a workflow step and was left out of this change (owned files: `
     `CompositionRoot.backgrounded()` under a background-task assertion), end every handed-over activity without a push token at once with `ActivityDismissal.soon`
     (`StaleActivitySweeper.endUnreachable`): the activity keeps showing what it showed and the **system** removes it a minute later, with the app asleep. The follower still serves the app while it is on screen (the result card
     for 15 minutes); (5) the hard age limit is `StaleActivityRule.maxAge` = 30 minutes, checked at launch and at every foregrounding. An activity with a push token stays the server's until then.
-    The widget renders all seven (timer for recording and processing); on the device (Wave 17 D2) recording, paused and processing were seen, on the Lock Screen and in the island (compact and expanded), the other four not yet. **Without APNs (a Personal Team) nothing moves a processing activity on: every finished take left a "Processing" card counting up, and the system showed one of those in the island instead of the running take, so its Stop / Pause / mic swap were unreachable (Wave 17 I8).** A new take's `headline` carries one line about earlier memos still sending ("1 earlier memo is still sending", client phases only), which the card shows as a note;
+    The widget renders all six (timer for recording and processing); on the device (Wave 17 D2) recording, paused and processing were seen, on the Lock Screen and in the island (compact and expanded), the other three not yet. **Without APNs (a Personal Team) nothing moves a processing activity on: every finished take left a "Processing" card counting up, and the system showed one of those in the island instead of the running take, so its Stop / Pause / mic swap were unreachable (Wave 17 I8).** A new take's `headline` carries one line about earlier memos still sending ("1 earlier memo is still sending", client phases only), which the card shows as a note;
   - `inputName`;
   - `routeChip`;
   - `headline` (≤ 60 chars; the Lock Screen truncates around 160 pt);
@@ -1031,7 +962,7 @@ the runner needs a workflow step and was left out of this change (owned files: `
 The views live in `IrisUI` (`LiveActivityPanel`, `ActivityPhaseTitle`, `ActivityHeaderTrailing`, `IslandGlyph`, `IslandCompactTrailing`, `ActivityStageDashes`, `ActivityControlLabel`) and take a plain `ActivityPresentation`, so they are snapshot-tested on the
 pinned simulator in light and dark (`LiveActivitySnapshotTests`, the island through `IslandMock`: a black pill or card standing in for the system's island); the widget only maps `ContentState` onto them and wraps the controls in `Button(intent:)`.
 - **Recording / paused:** the running time (`Text(timerInterval:)`), the microphone, and icon controls: Stop, mic swap, pause or resume (`StopMemoIntent`, `SwitchInputIntent`, `PauseMemoIntent`, `LiveActivityIntent`s compiled into the app and the widget, performed in the app against the same `TakeController` the screens use).
-- **Uploading / processing:** a line and the four-stage dashes (record, upload, process, done; the phase decides the stage). There is no per-step progress, because `ContentState` carries no step (the server would have to push one); the dashes fill when the activity updates, which the system animates.
+- **Uploading / processing:** a line and the four-stage dashes (record, upload, process, done; the phase decides the stage). While `act` runs, the server's pushes carry the running tool step's title in `headline`, which the card shows as its line (`ContentState` has no step field); the dashes fill when the activity updates, which the system animates.
 - **Several memos:** each memo has its own activity, so the Lock Screen stacks them and the system picks the most recent for the island and shows the other as a small circle. A take that starts while another is sending also says so inside its own card.
 - **Done card (round 2):** the checkmark and the headline share a first-baseline row, so the mark stays on the first line however far the headline wraps; the phase title has no second check.
 - **Device exit checks** (Wave 17 D2, results in `docs/spikes/device-checklist.md`): the Lock Screen card and the compact and expanded island **pass**; the compact banner and the keyboard-up composer **pass**; island Stop, Pause, Resume and the AirPods switch **pass**; minimal island, two activities in the island and the car are **not run**.
@@ -1071,17 +1002,17 @@ run shows nothing and never blocks or fails a take.
   targets iOS 26 and feeds its own engine tap). WWDC25 277 preset names (`offlineTranscription`, `progressiveLiveTranscription`) were renamed before shipping; the code
   uses the initializer with explicit `reportingOptions: [.volatileResults]`. Unverified: model size per locale, cellular policy, CPU on iPhone, `de_AT` / `de_CH` membership.
 - **Stop button (Wave 18 I5 follow-up):** the take screen's Stop is an opaque `Theme.Status.bad` disc with `Theme.Surface.background` for the glyph (white on the dark
-  scheme's salmon red was 2.4:1, and the 0.82 opacity lowered it further). The banner's Stop still has the old fill (I3).
+  scheme's salmon red was 2.4:1, and the 0.82 opacity lowered it further). The banner's Stop is the same disc.
 
 ### Notifications
 
 - **Registration** (`PushRegistrar`, `PushAppDelegate`; built Wave 21 P1): once a connection is saved (never on a first launch before it) the app
-  registers the `MEMO_DONE` category (Reply, Reply by voice, Play; the content extension declares it), asks for alert, sound and badge once, and calls
+  registers the categories `MEMO_DONE` (Reply, Reply by voice, Play) and `ASK` (text answer, voice answer; the content extension adds the ask's options as buttons), asks for alert, sound and badge once, and calls
   `registerForRemoteNotifications()` on every launch. The hex token goes through `devices/register` with `apnsEnv`: `sandbox` on a Debug build
   (`#if DEBUG`; Xcode development builds talk to the sandbox host), `production` on Release (TestFlight, Wave 22). It is sent again only when
   the token, the environment, the server or its device token changes, and a failed send is retried on the next foreground. The simulator has no APNs: the failure is
   an info-level `push.register_failed` and nothing else. Events (`push.authorization|token|registered|register_failed`) never carry the token.
-  The push-to-start token comes from `Activity<MemoAttributes>.pushToStartTokenUpdates`.
+  The app sends no push-to-start token (`pushToStartToken` is only a wire field and a column; no push goes to it).
 - **Device signing:** `make device` signs with the paid team by default, headless (`-allowProvisioningUpdates` with the App Store Connect Team key
   from `op://mini/apple-developer`, written to a 0600 temp file for the build only), so `aps-environment` and the App Group are in the build.
   `DEVICE_SIGNING=personal` stays as the free-team fallback without both entitlements (docs/device.md).
@@ -1100,8 +1031,7 @@ run shows nothing and never blocks or fails a take.
   No answer (or a 401/403/5xx) keeps it, retried while the app runs (backoff to 30 s) and on the next launch, for up to 7 days; a 404/409/422 with the factory's words is shown and waits for another pick. Raw words, no model in between. The memo shows the state and opens the chat (`<factory>/chats/<n>`); "Send to a factory chat" is an action of a finished memo and, for words and links (a chat takes no pictures), of the share sheet. Destination and state are not synced between devices.
 - **A take bound to a thread** (Issue 712 part B): `TakeRequest.threadID` makes the memo continue that thread (the outbox item carries it into `CreateMemoRequest.threadId`, for any voice item); `TakeRequest.holdToTalk` alone marks a thread's hold-to-talk (set only by `OutboxVoiceReplyCapture`), which has no take screen, banner or preview. A bound take with `holdToTalk == false` is a full take (screen, banner, preview, Live Activity, Stop/Pause/Switch input).
   `TakeController.start(mode:threadID:source:activityFirst:)` takes the thread; a take already running still wins and is returned. The continue-the-conversation rule is `TakeThreadBinding.threadID(for:presence:)`, used by `CompositionRoot.startTake` (Record row aside, which has no thread: the Control, Siri, Shortcuts, Action button): a Hermes start while a conversation with a known thread id is on top continues it; History, Stats, Settings, a conversation without a thread id yet and Transcribe start a new memo. Device-unverified: checklist N-7, N-8.
-- **Content extension:** headline, kind chip, the condensed answer (Textual
-  markdown), and an inline [Play] using the shared player.
+- **Content extension:** headline and kind chip for a memo; for an ask the question card (`AskNotificationCard`), completed from the server, with the ask's options as buttons.
 
 ### Screens
 
@@ -1109,7 +1039,7 @@ run shows nothing and never blocks or fails a take.
 |-|-|
 | History | Tabs History · Agents · Settings (no Threads tab). Memo rows (kind chip · state · headline · relative time, step-progress dashes while in flight), day sections, search and filter (the top row, `HistoryTopBar`: the Chats, Transcripts, All switch with a magnifier and the round filter button with its count badge, 44 pt targets, to its right; the magnifier turns the whole row into the search field with Cancel, and the field stays while a search text is set), a bottom-sheet filter (View: Favorites, Threads, Archived; Kind; State) and no chip row; the navigation bar is hidden and there is no title block (Wave 22 U1: the tab bar says where you are; Stats, Settings and Diagnostics lose theirs too, content starts under the status-bar scrim), native swipe actions (done/favorite/Copy transcript, archive/delete with a 5 s undo; Copy is also in the row's context menu), pull to refresh, SSE live updates|
 | Memo detail | Since issue 680 only a transcribe-mode or deleted memo opens it (a Hermes memo opens the Thread; its Details are the per-turn `MemoDetailsSheet`); no reply bubble, no reply action. Order (Wave 22 U1): the title (left out when it only repeats the text), one quiet line (kind, day and time, length; the cost is in Details), the recording's compact player (collapsed to "Recording m:ss" with play, opens to the scrubber and 10 s back, no playback speed; with no transcript yet the player stands alone), then what was said as a document in full at reading size, a pending line with the step dashes while it transcribes; Copy transcript is the toolbar's top-right button (the "Copied" confirmation and a haptic) and Continue recording the one button at the bottom; then **Details**: a line, collapsed unless the memo failed, that opens to Copy transcript, the actions line, the step waterfall (one `duration · cost` chip per step, money in the user's locale: two decimals from a cent, four below; faster/slower vs the stats baseline only above a sample threshold; attempts; a failed optional summarize as a warning row; [Retry from step]) and the ids (memo, thread, device). long press on a part of the text copies it as plain text; the icon-only retry stays at the bottom, above Continue recording; SSE refresh |
-| Composer | Typed memo: mode picker (Auto, Journal, Hermes, Tab, Chat), text, send via `POST /v1/memos/text`; a new memo only (a reply is typed in the Thread's bar) |
+| Composer | Typed memo: text, pictures, the model chip and two send targets (Send to Hermes, Save text only), sent through the outbox; a new memo only (a reply is typed in the Thread's bar) |
 | Agents | Open asks (badge: their count), pinned cards, the last answered asks and **All artifacts** (searchable, `GET /v1/artifacts`); `docs/apple-app.md` "Agents tab" |
 | Stats | Pushed from Settings → Statistics: volume per kind per day / week (Swift Charts), tiles, per-kind trends, from `GET /v1/stats` |
 | Thread | One conversation as a rendered document (`GET /v1/threads/:id`), opened by the History row of any Hermes memo (Wave 15 I2, issue 680, "Thread view" above): question and answer turns, a pending answer with the step dashes, a Details button per memo (the Details sheet), and the reply bar (text field, hold-to-talk, locked recording) from the first turn |
@@ -1219,15 +1149,16 @@ run shows nothing and never blocks or fails a take.
   `MacCaptureStack.reconnect`) stays as a second guard: a create answered after the switch is refused as a transport error.
   No log line carries a device uid.
 - **Notifications:** live SSE `/v1/events` for status, local notifications
-  while it runs, and APNs registration for when it is asleep.
+  while it runs. No APNs: the Mac registers no push token.
 - **First slice (Wave 18 M1, no capture yet):**
   - *Composition:* `MacCompositionRoot` picks the adapters once. `-IrisFakeData` runs the fake API with the sample
     memos, an in-memory credential store (an unsigned build has no Keychain, `-34018`) and a notification poster that
     records; otherwise production, with the iPhone's `ReconfigurableAPIClient`, `ConnectionModel` and `KeychainCredentialStore`
     (same sources, compiled into both targets). With nothing saved the panel opens on its home page with a connect prompt and nothing loads.
   - *Panel:* a 360 pt wide `.window` popover (`docs/design/mockups/mac.html`, variant `menu`), the quick-access surface and one page
-    (`MacHomePage`): the title with a Record button (the same toggle as the hotkey, showing the recorded key), the newest five
-    memos as compact rows (`MacMemoRow`: headline on one line, time, status dot and route; a click opens the main window on that
+    (`MacHomePage`): the title with the Transcribe and Hermes buttons (Hermes is the hotkey's toggle; one Stop while a take runs), the open question,
+    the quick-ask line, the outbox strip, the newest five
+    memos as compact rows (`MacMemoRow`: headline on one line, time, status dot, kind or state; a click opens the main window on that
     memo, a context menu for done / favorite / archive / delete, the undo toast), the lines Open Iris, Settings… and Quit Iris, and the
     connection line (`MacConnectionStatus`, from `HistoryModel.link`); with nothing saved it shows a connect prompt that opens the
     onboarding window. Its list is always the unfiltered `root.history`.
@@ -1235,9 +1166,8 @@ run shows nothing and never blocks or fails a take.
     first version: an iOS view ported to the Mac reads oversized and boxed). The main window "Iris" is a `NavigationSplitView`: sidebar
     (library and conversation filters over `HistoryFilters`), a native `List` of compact rows on the window's own `HistoryModel`
     (day sections, search in the toolbar, Delete, Space plays), and a document-style detail (`MacMemoDetailPane`: headline, one
-    metadata line (time · length · cost), the route answer bar for a parked memo, reply, summary, transcript, then Details, a disclosure group
-    (collapsed unless the memo failed) with the steps table and the ids, a thread's conversation read
-    only; actions in the toolbar). Settings is the native tabbed `Settings` scene (Connection, Recording, General) and the onboarding
+    metadata line (time · length · cost); a Hermes memo is a conversation with the composer at the foot, a transcribe-mode memo
+    a document (reply, summary, transcript) without one; Details (steps, copy rows, ids) is a popover; actions in the toolbar). Settings is the native tabbed `Settings` scene (Connection, Recording, General) and the onboarding
     window takes a first connection (Test connection must pass). Type is the macOS scale (11 / 13 / 15 / 18 pt, `Theme.MacTextRole`);
     colours, route dots and wording stay Iris's. `MacActivationPolicy` shows the app in the Dock and ⌘Tab while such a window is open.
     Playback uses a bare `AVPlayer` (`MacAudioPlayer`; macOS has no `AVAudioSession`). Replies are typed or spoken inside a thread (the composer's
@@ -1274,10 +1204,7 @@ run shows nothing and never blocks or fails a take.
     (`MacCompositionRoot.perform`); the main window's list is replaced, its selection clears and following restarts.
   - *Open detail:* reloads on each `memo.updated` and on every stream `ready` (`StreamTappingClient`; a list request that
     succeeds during an outage does not count), and a response overtaken by a newer load is dropped.
-  - *Rows match iOS (Wave 19 M1; the popover's History page this describes is gone, the main window uses the macOS scale):* the list applies the iPhone list's spacing roles (`Theme.Spacing.rowVertical` and `screenMargin` as
-    row insets, `screenMargin` header insets, `sectionTop` / `sectionBottom` around the day label, header and row minimum heights 0, the search field on `screenMargin`), so a row and its inset separator sit on
-    the same 20 pt margin as `HistoryView`'s. By design not the same: no disclosure chevron (a click opens the detail window), the
-    search field is on top (the iPhone's is a bottom bar), and `listSectionSpacing` does not exist on macOS (a plain list has none).
+
   - *Proof:* a menu-bar popover cannot be opened without a click and the mini has no Screen Recording grant, so
     `-IrisMacPanelWindow` shows the same panel as a regular window and `-IrisMacSnapshot <dir>` has the app write PNGs of its own
     windows (the popover, the main window as a document, as conversations (running, answered, with a diagram), the New memo page with and without text and a memo just sent, the Settings tabs, onboarding, the recording panel and its refused message) and quit (any further launch flag, such as `-IrisMacStalled`,
@@ -1310,7 +1237,7 @@ run shows nothing and never blocks or fails a take.
   shipped ad-hoc signed, so a Developer ID release re-signs them inside out, then the app, before `notarytool`. Proven on the mini
   (2026-11-05): notarytool Accepted, `stapler validate`, `spctl -a -vv -t exec` = Notarized Developer ID. *Open (needs the MacBook):*
   first install without Open Anyway, an update with no admin prompt, and `xattr -l` on the updated bundle.
-- **Outbox panel (Wave 19 M1):** a strip under the panel header on every page, only while the queue holds something or cannot
+- **Outbox panel (Wave 19 M1):** a strip in the popover, below the quick-ask line, only while the queue holds something or cannot
   be opened or saved (`MacOutboxStrip` over `MacOutboxModel`). It reads the iPhone's `QueuedItemSource` (`OutboxService`, compiled
   in; no second model of the outbox): a count ("2 of 3 could not be sent"), the first stalled item's reason, and per item the
   iPhone Settings row (`OutboxItemRow`) with Retry now / Discard (a queued server delete says "Stop trying"). It opens by itself
@@ -1335,9 +1262,9 @@ run shows nothing and never blocks or fails a take.
 | Package | Depends on | Tested with |
 |-|-|-|
 | `IrisCore` | Foundation | Swift Testing: fixture decoding from `contracts/fixtures`, API client against a `URLProtocol` stub, SSE parser |
-| `IrisCapture` | IrisCore, AVFAudio | Swift Testing: segment rotation and outbox state machine against a fake engine/clock; real audio only in device spikes |
-| `IrisUI` | Textual (0.5.0) | swift-snapshot-testing (1.19.x, Swift Testing traits) for components and Live Activity views, pinned to one simulator runtime |
-| `IrisTelemetry` | IrisCore | Swift Testing: batching, relay payload shape, drop-on-overflow |
+| `IrisCapture` | AVFAudio, its own `IrisObjCGuard` | Swift Testing: segment rotation and outbox state machine against a fake engine/clock; real audio only in device spikes |
+| `IrisUI` | IrisCore, Textual (0.5.0) | swift-snapshot-testing (1.19.x, Swift Testing traits) for components and Live Activity views, pinned to one simulator runtime |
+| `IrisTelemetry` | Foundation | Swift Testing: batching, relay payload shape, drop-on-overflow |
 
 Swift settings: Swift 6 language mode and complete strict concurrency; app
 targets use MainActor default isolation (SE-0466). Verified against Xcode 27.1
@@ -1354,9 +1281,8 @@ The UI test bundle sets `SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated`. Local
 packages are `nonisolated` by default (`swiftLanguageModes: [.v6]`, tools 6.2).
 **IrisCore and the Hermes-decides wire.** `Memo` decodes `kind` (`String?`) and `actions` (`[String]`, empty when absent); `routeReason`, `routeSuggestion`, list `pinned`, `routeMemo`, `herd`, `ThreadKind` and `LiveActivityPhase.needsRoute` are gone. `MemoMode` is `hermes`/`transcribe` (any other wire value reads as `hermes`); `MemoState.needsRoute`, `MemoStep.route` and `Memo.route` stay so old rows decode. `ListMemosQuery` sends `kind` (the memo kind, exact) and `thread=true` (conversations). `Stats` is per memo kind (`perDay`, `stepMedians`, `costPerKind`; a null kind is a transcript or an unclassified memo). `MemoThread.kind` is a plain string the app ignores. Fixtures with a legacy mode carry `hermes`; a separate test decodes the legacy modes.
 
-Packages never depend on each other except through `IrisCore`; `IrisCapture`,
-`IrisUI` and `IrisTelemetry` currently define what they need locally and gain
-the `IrisCore` dependency when R1 wires them together.
+Packages never depend on each other except through `IrisCore`: `IrisUI` depends on it; `IrisCapture` and
+`IrisTelemetry` define what they need themselves, and the app targets map between them.
 
 ## 7. UI system
 
@@ -1364,17 +1290,15 @@ the `IrisCore` dependency when R1 wires them together.
   ported into `IrisUI/Theme`. One source file, with a script that regenerates
   it from basalt-ui's token export so the two can't drift.
 - **Liquid Glass:**
-  - `glassEffect(_:in:)` inside `GlassEffectContainer` for floating controls
-    (record button, mic picker, route chips);
+  - `glassEffect(_:in:)` for floating controls; a `GlassEffectContainer` only in
+    the detail and reply bars, never around the record buttons (it would melt them together);
   - `.buttonStyle(.glass)`;
-  - one transition style app-wide (`matchedGeometry`);
   - Apple warns against many concurrent glass effects, so glass is limited to
     controls and content stays flat.
 - **Motion carries state:** a recording pulse, step progress in the timeline,
   `numericText` timers. Nothing decorative, and a colour must earn its place too.
-- **Libraries:** Textual (MIT, the markdown successor to swift-markdown-ui),
-  DSWaveformImage (MIT, the live level waveform), SwiftUI-Introspect (MIT) only
-  where unavoidable. No glass kits.
+- **Libraries:** Textual (MIT, the markdown successor to swift-markdown-ui); the level
+  waveform is our own (`LevelWaveform`). No glass kits, no Introspect.
 - **Process:** an HTML mockup round (history, detail, Record, Live Activity,
   notification card) is reviewed before any screen is built in Swift.
   Snapshots then lock the result.
@@ -1389,8 +1313,8 @@ the `IrisCore` dependency when R1 wires them together.
   - Resource attributes: `service.namespace=iris`, `service.name=iris-server`,
     `service.version` (the build's seven-character sha), `host.name=mini` and
     `deployment.environment.name=prod|dev`.
-  - Metrics as named log events: `memo.completed{kind, audio_s, total_ms,
-    cost_usd}`, `stt.latency`; the Hermes adapter logs `hermes.meta_invalid{memo_id, reason}` when a reply has no valid `iris` block.
+  - No metrics per memo: durations and cost are on the `memo.<step>` spans (`cost_usd`, `audio_seconds`) and in `memo_steps`;
+    the Hermes adapter logs `hermes.meta_invalid{memo_id, reason}` when a reply has no valid `iris` block.
 - **Clients:** `IrisTelemetry` buffers logs (in memory plus a file
   for crash survival) and flushes batches to `POST /v1/telemetry` every 10 s,
   on background, and on launch.
@@ -1512,17 +1436,17 @@ the `IrisCore` dependency when R1 wires them together.
 | Server unit/integration | `bun test`, in-memory SQLite, fake ports, `app.handle(new Request())` | mini, CI | `make check-server` |
 | Contracts | Server: response ⊨ `contracts/schema`; Swift: decode every fixture | mini, CI | `make check-contracts`, `swift test` |
 | Pipeline end to end (fakes) | `scripts/send-memo.ts` against a server booted with fake downstreams | mini, CI | `make e2e` |
-| Pipeline smoke (real) | `send-memo.ts --real` against `iris.mini.<domain>` with `fixtures/audio/de-90s.m4a` | mini | `make smoke` (post-deploy) |
+| Pipeline smoke (real) | `scripts/smoke.sh` (send-memo with the `smoke` device token) against the loopback server, or `IRIS_URL=https://iris.mini.<domain>`, with `fixtures/audio/de-90s.m4a` | mini | `make smoke` (post-deploy) |
 | Swift packages | Swift Testing via `swift test` per package | mini, CI | `make check-apple` |
 | Views | swift-snapshot-testing on a pinned simulator (iPhone 17, iOS 27.0; `SIM_NAME`/`SIM_OS` in `apple/Makefile.mk`) | mini, CI (`xcode-27`) | `make snapshots` (record with `RECORD=1`) |
 | App flows | XCUITest smoke: launch → history → detail; Record screen with a fake recorder (`-IrisFakeCapture`); a launch without it lands on the connection form | mini, CI | `make uitest` |
 | Agent verification | `xcodebuild` build/test, `xcrun simctl` (boot + `bootstatus -b`, install, launch, `io screenshot`, `openurl`, `push` for simulated notifications), and the `mobilebuildmcp` CLI (`ui-automation snapshot-ui` / `tap` / `type-text` / `screenshot`) | mini | `@verifier` / the `ios-verify` skill |
-| Physical device | `devicectl device install app`; screenshots via `pymobiledevice3 developer core-device screen-capture screenshot` (devicectl has no screenshot verb) | mini → iPhone on LAN | `device` skill |
+| Physical device | `devicectl device install app`; screenshots via `make device-screenshot` (`xcrun devicectl device capture screenshot`; `pymobiledevice3` does not reach the phone, `docs/device.md`) | mini → iPhone on LAN | `device` skill |
 | Hardware-only (not built or verified by Wave 15 I3) | A checklist in `docs/spikes/device-checklist.md`; also the background `URLSession` for the post-stop upload, background audio keeping the app alive, Bluetooth/car routes, the real `AVAudioEngine` recorder, the Control press and a Live Activity started from the background: Lock Screen control, a 30-min background take, a mic switch iPhone↔AirPods↔car, a phone-call interruption, APNs Live Activity update | my hands | before each R-release |
 
 - **Fakes, not mocks:** every port has a fake used by both unit tests and the
   e2e boot mode (`IRIS_FAKES=1`).
-- **Fake capture:** a `FakeCapture` build flag swaps `SegmentRecorder` for a
+- **Fake capture:** the launch argument `-IrisFakeCapture` swaps the capture stack for a
   file-backed generator, so UI tests and screenshots run without a microphone.
 - **Snapshot hygiene:** a reference must come from the same simulator
   runtime. CI and the mini pin the same device and OS (Xcode 27.1 image).
@@ -1559,9 +1483,8 @@ the `IrisCore` dependency when R1 wires them together.
 ## 11. Build, CI, distribution
 
 - **Local (mini):** Xcode 27.1 (via `xcodes`, at `~/.local/bin`). `make
-  generate` runs `xcodegen` with `apple/project.yml`. `make check` covers
-  server + contracts + Apple: format/lint, `swift test`, an `xcodebuild build`
-  of all schemes for the simulator, and snapshots.
+  generate` runs `xcodegen` with `apple/project.yml`. What each gate
+  covers and where it runs: `docs/validate.md` (snapshots and UI tests are not in `make check`).
 - **Swift lint/format:** `swift format lint --strict` with a checked-in
   `.swift-format` (toolchain-bundled; verify in the setup wave), plus SwiftLint
   only if it is needed later.
@@ -1615,10 +1538,9 @@ the `IrisCore` dependency when R1 wires them together.
 - **Exposure:** the server binds loopback and Caddy is the only door, on the
   tailnet. There is no public exposure.
 - **Content:** transcripts and audio never leave the mini except to
-  the audio door (STT/TTS) and Hermes. APNs payloads carry headlines
-  only, never full transcripts; when Hermes sent no valid `iris` block, the headline is the
-  first 60 code points of the transcript (owner-confirmed, Wave 16); the same rule gives a `transcribe`-mode memo its headline, which is
-  always the transcript's start.
+  the audio door (STT/TTS), Hermes and the agent-workflows host (triage, gist). APNs payloads carry headlines,
+  tool-step titles, a question with its options, a post's title and first sentence and the text of a notice, never a full transcript or reply; the headline is triage's, else the `iris` block's, else the
+  first 60 code points of the transcript (owner-confirmed, Wave 16), in mode `transcribe` too.
 
 ## 13. Risks and unverified
 
@@ -1632,7 +1554,6 @@ the `IrisCore` dependency when R1 wires them together.
 | TTS playback from a Live Activity intent while the app is suspended | S3; fall back to opening the app |
 | Bun `node:http2` over-dispatch to APNs | Cap in-flight streams (D6); Bun 1.3.14's HTTP/2 `fetch` as a fallback |
 | `xcode-27` is a preview CI image | Fall back to `macos-26` (D14) |
-| Exact Swift build-setting spellings (default isolation) | Verified in the setup wave against Xcode 27.1 |
 | Personal Team cannot sign Push or App Groups; 7-day profiles, 10 App IDs per 7 days | Device builds sign with entitlements minus `aps-environment` and the App Group (`DEVICE_SIGNING=personal`); `DEVICE_SIGNING=paid` (default) signs the tracked files, App Group included (2026-11-05). Verified Wave 17 D1 on an iPhone 15, iOS 26.6.1: build, install and launch work, headless codesign needed no keychain prompt |
 | Hermes's `iris` block quality (kinds drift, headlines too long, block missing) | `hermes.meta_invalid` logs and the `kind` spread in Stats; the fix is the Hermes `iris` skill, not Iris |
 | Voxtral has no timestamps | Plain transcript in R1–R3; revisit if a synced transcript matters |
