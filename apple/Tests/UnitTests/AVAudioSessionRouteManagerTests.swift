@@ -3,8 +3,7 @@ import Foundation
 import IrisCapture
 import Testing
 
-// Nonisolated: the app's unit tests default to the main actor, and the manager's `init` and `first(where:)` run off it.
-nonisolated struct AVAudioSessionRouteManagerTests {
+struct AVAudioSessionRouteManagerTests {
   @Test func theProductionManagerYieldsRouteChangesRightAfterConstruction() async {
     let center = NotificationCenter()
     let routes = AVAudioSessionRouteManager(notificationCenter: center)
