@@ -2,7 +2,9 @@ title: "iPhone and Mac app: delete dead members and copied mappings, repair test
 kind: chore
 prio: 0
 lane: apple
-after: [sw-iris-packages-clean, sw-iris-island-spike, sw-iris-api-forwarder, sw-iris-uitest-launch]
+after: [ sw-iris-packages-clean, sw-iris-island-spike, sw-iris-api-forwarder, sw-iris-uitest-launch ]
+issue: 12224
+outcome: done
 facts:
   why: |-
     - Bounded eviction record in MediaDownloader guards a case that does not happen (apple/Iris/MediaDownloader.swift:137) [s005#3]
