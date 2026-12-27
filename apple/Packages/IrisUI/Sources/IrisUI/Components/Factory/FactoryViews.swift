@@ -132,6 +132,10 @@ private struct FactoryChatPicker: View {
     NavigationStack {
       content
         .navigationTitle(Text(verbatim: FactoryWords.send))
+        // A large title cuts the German words off.
+        #if os(iOS)
+          .navigationBarTitleDisplayMode(.inline)
+        #endif
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
             Button {
