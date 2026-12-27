@@ -125,7 +125,6 @@ interface Active {
   /** Resolves when the call starts ending: a task waiting for Hermes stops waiting. */
   over: Promise<"ended">;
   markOver: () => void;
-  work: Set<Promise<unknown>>;
 }
 
 const mapDoorError = (err: unknown): never => {
@@ -212,18 +211,23 @@ export function createCallService(deps: {
     const settled = work.catch((err: unknown) =>
       log("call.work_failed", { call_id: call.record.id, error: String(err) }),
     );
-    call.work.add(settled);
     lingering.add(settled);
-    void settled.finally(() => {
-      call.work.delete(settled);
-      lingering.delete(settled);
-    });
+    void settled.finally(() => lingering.delete(settled));
   };
 
   // ── What the call hears ────────────────────────────────────────────────────
 
+  /** Drops the pending pause timer: its run is stored now, or the next speech starts a new pause. */
+  const cancelFlush = (call: Active) => {
+    if (call.flushTimer === undefined) return;
+    clearTimeout(call.flushTimer);
+    call.timers.delete(call.flushTimer);
+    call.flushTimer = undefined;
+  };
+
   /** Stores the run being collected as one message of the call's own speech. */
   const flushRun = (call: Active) => {
+    cancelFlush(call);
     const content = call.run.replace(/\s+/g, " ").trim();
     call.run = "";
     if (content === "" || call.side === null) return;
@@ -239,9 +243,10 @@ export function createCallService(deps: {
     }
     call.run += delta;
     if (side === "owner") call.heard += delta;
-    clearTimeout(call.flushTimer);
-    call.flushTimer = setTimeout(() => flushRun(call), flushMs);
-    call.timers.add(call.flushTimer);
+    cancelFlush(call);
+    const timer = setTimeout(() => flushRun(call), flushMs);
+    call.flushTimer = timer;
+    call.timers.add(timer);
   };
 
   // ── A task: one Hermes turn in the call's conversation ─────────────────────
@@ -522,7 +527,6 @@ export function createCallService(deps: {
         ending: null,
         over,
         markOver,
-        work: new Set(),
       };
       const abandon = (err: unknown): never => {
         call.sideband?.close();

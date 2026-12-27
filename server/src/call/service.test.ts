@@ -49,7 +49,15 @@ function gatedHermes(steps: string[] = ["Looking at the calendar"]) {
   return { destination, gates, calls: () => gates.map((gate) => gate.params) };
 }
 
-function setup(options: { live?: FakeLiveDoor | false; steps?: string[]; flushMs?: number } = {}) {
+function setup(
+  options: {
+    live?: FakeLiveDoor | false;
+    steps?: string[];
+    flushMs?: number;
+    settleMs?: number;
+    progressGapMs?: number;
+  } = {},
+) {
   const hermes = gatedHermes(options.steps);
   const pushes = fakeNotifier();
   const assets = fakeAssetStore();
@@ -60,6 +68,8 @@ function setup(options: { live?: FakeLiveDoor | false; steps?: string[]; flushMs
     progress,
     live,
     ...(options.flushMs !== undefined && { callFlushMs: options.flushMs }),
+    ...(options.settleMs !== undefined && { callSettleMs: options.settleMs }),
+    ...(options.progressGapMs !== undefined && { callProgressGapMs: options.progressGapMs }),
     handlers: (store, { replyAsks, callTurns }) =>
       createStepHandlers({
         store,
@@ -407,6 +417,68 @@ describe("a delegation", () => {
     expect(
       contents(commentaries(ctx, "d2")).filter((c) => c.includes("Keine neuen Mails")),
     ).toHaveLength(1);
+  });
+
+  it("keeps the request at the end of a long speech, cut at a word and marked, within 2,000 characters", async () => {
+    const ctx = setup();
+    await started(ctx);
+    const filler = "Ich erzähle dir erst lange, was gestern war und warum. ";
+    for (let i = 0; i < 60; i++) hear(ctx, filler);
+    hear(ctx, "Schick Anna danach die Termine der Woche.");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the Hermes turn");
+
+    const transcript = ctx.hermes.calls()[0]?.transcript ?? "";
+    expect(transcript.length).toBeLessThanOrEqual(2000);
+    expect(transcript.startsWith("… ")).toBe(true);
+    expect(transcript.endsWith("Schick Anna danach die Termine der Woche.")).toBe(true);
+  });
+
+  it("says a progress line once when Hermes repeats it", async () => {
+    const ctx = setup({
+      steps: ["Looking at the calendar", "Looking at the calendar", "Reading mail"],
+    });
+    await started(ctx);
+    hear(ctx, "Was steht an?");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the Hermes turn");
+    await until(() => ctx.fake?.sent.length === 2, "two progress lines");
+
+    expect(ctx.fake?.sent.map((event) => event["content"])).toEqual([
+      "Looking at the calendar",
+      "Reading mail",
+    ]);
+  });
+
+  it("holds a progress line back for the gap after the one before it", async () => {
+    const ctx = setup({
+      steps: ["Looking at the calendar", "Reading mail"],
+      progressGapMs: 60_000,
+    });
+    await started(ctx);
+    hear(ctx, "Was steht an?");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the Hermes turn");
+    await until(() => ctx.fake?.sent.length === 1, "the first progress line");
+
+    expect(ctx.fake?.sent).toEqual([
+      {
+        type: "session.commentary.append",
+        delegation_id: "d1",
+        content: "Looking at the calendar",
+      },
+    ]);
+  });
+
+  it("takes the caller's words that arrive after the delegation, within the settle window", async () => {
+    const ctx = setup({ settleMs: 50 });
+    await started(ctx);
+    hear(ctx, "Wie wird das ");
+    delegate(ctx, "d1");
+    hear(ctx, "Wetter morgen?");
+    await until(() => ctx.hermes.gates.length === 1, "the Hermes turn");
+
+    expect(ctx.hermes.calls()[0]?.transcript).toBe("Wie wird das Wetter morgen?");
   });
 
   it("asks the caller to repeat a task that never reached the server", async () => {

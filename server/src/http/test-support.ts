@@ -94,6 +94,8 @@ export function testApp(
     factoryConsoleUrl?: string;
     /** How long a speaker of a call is quiet before the run is stored as a message; default the service's. */
     callFlushMs?: number;
+    callSettleMs?: number;
+    callProgressGapMs?: number;
   } = {},
 ) {
   const { store, clock, db } = testStore();
@@ -162,8 +164,8 @@ export function testApp(
     pins,
     progress,
     clock,
-    settleMs: 0,
-    progressGapMs: 0,
+    settleMs: options.callSettleMs ?? 0,
+    progressGapMs: options.callProgressGapMs ?? 0,
     ...(options.callFlushMs !== undefined && { flushMs: options.callFlushMs }),
   });
   const combiner = options.combiner ?? fakeCombiner();

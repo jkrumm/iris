@@ -314,5 +314,14 @@ export function callHeadline(language: CallLanguage, seconds: number | null): st
 /** The title of a conversation a call began: it names no length, which the entry's headline gets at the end. */
 export const callTitle = (language: CallLanguage): string => TEXT[language].title;
 
-/** A task's text from the transcript: whitespace collapsed, cut to `TASK_MAX`. */
-export const taskText = (heard: string): string => clip(heard, TASK_MAX);
+const TASK_CUT = "… ";
+
+/** A task's text from the transcript: whitespace collapsed; past `TASK_MAX` characters, its last characters from a word start, marked with a leading "…" (the request usually stands at the end). */
+export const taskText = (heard: string): string => {
+  const whole = heard.replace(/\s+/g, " ").trim();
+  const chars = Array.from(whole);
+  if (chars.length <= TASK_MAX) return whole;
+  const tail = chars.slice(-(TASK_MAX - TASK_CUT.length)).join("");
+  const wordStart = tail.indexOf(" ");
+  return TASK_CUT + (wordStart === -1 ? tail : tail.slice(wordStart + 1));
+};

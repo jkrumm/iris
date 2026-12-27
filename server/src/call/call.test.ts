@@ -185,6 +185,9 @@ describe("callHeadline, taskText and reasonOf", () => {
   it("cuts a task and maps the door's reasons", () => {
     expect(taskText("  a   b \n c ")).toBe("a b c");
     expect(taskText("x".repeat(3000)).length).toBeLessThanOrEqual(2000);
+    const long = `${"word ".repeat(500)}last words`;
+    expect(taskText(long)).toMatch(/^… word (word )*last words$/);
+    expect(taskText(long).length).toBeLessThanOrEqual(2000);
     expect(reasonOf("idle")).toBe("idle");
     expect(reasonOf("client-gone")).toBe("sideband_lost");
     expect(reasonOf("new-reason")).toBe("error");
