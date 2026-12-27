@@ -1,7 +1,7 @@
 title: "The docs agents act on match the code (pages other rows change first)"
 kind: docs
 prio: 0
-after: ["sw-iris-check-scope", "sw-iris-notary-id", "sw-iris-tooling-dead-weight", "sw-iris-island-spike", "sw-iris-server-dead-code", "sw-iris-packages-clean", "sw-iris-app-errors", "sw-iris-ci-token-bumps", "sw-iris-mac-idle-traffic", "sw-iris-deploy-restarts"]
+after: [ "sw-iris-check-scope", "sw-iris-notary-id", "sw-iris-tooling-dead-weight", "sw-iris-island-spike", "sw-iris-server-dead-code", "sw-iris-packages-clean", "sw-iris-app-errors", "sw-iris-ci-token-bumps", "sw-iris-mac-idle-traffic", "sw-iris-deploy-restarts" ]
 paths:
   - "AGENTS.md"
   - "apple/Packages/IrisUI/AGENTS.md"
@@ -12,6 +12,8 @@ paths:
   - "docs/release-and-ops.md"
   - "docs/design/README.md"
   - "docs/design/fidelity"
+issue: 12225
+outcome: done
 facts:
   why: |-
     Agents take these pages for the truth. 93 passages are wrong, repeated or needless; 5 of them make an agent act wrongly. docs/TDD.md "wins over any other doc on design" and has 53 false sentences, among them the file where adapters are chosen, a flag of send-memo.ts that does not exist and the tool for device screenshots.
