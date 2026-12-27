@@ -2,13 +2,15 @@ title: "A slow start and a long turn of Iris say where the time went"
 kind: chore
 prio: 10
 lane: apple
-after: [sw-iris-packages-clean, sw-iris-drain]
+after: [ sw-iris-packages-clean, sw-iris-drain ]
 paths:
   - "scripts/launch.sh"
   - "server/src/pipeline/steps.ts"
   - "apple/Packages/IrisCapture/Sources/IrisCapture/AVAudioSessionAdapters.swift"
   - "apple/Packages/IrisCapture/Sources/IrisCapture/CaptureEventDetails.swift"
   - "apple/Packages/IrisCapture/Sources/IrisCapture/CaptureSession.swift"
+issue: 12226
+outcome: done
 facts:
   why: |-
     After a clean stop of under a second Iris was away 56 s on 24 December, and 29 to 49 s three more times; nothing in the log tells launchd, the secrets read and the server's start apart. A memo turn shows 700 s of work of which 265 s were a wait behind the turn before it. A resume that iOS refuses in the background, which the app handles as planned, is logged as an error.
