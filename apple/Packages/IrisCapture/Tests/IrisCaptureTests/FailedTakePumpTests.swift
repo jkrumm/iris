@@ -10,7 +10,6 @@ private actor ClockGate {
   private var blocked: Set<Int> = []
   private var opened: Set<Int> = []
   private var parked: [Int: CheckedContinuation<Void, Never>] = [:]
-  private var arrivalWaiters: [Int: [CheckedContinuation<Void, Never>]] = [:]
 
   func block(calls numbers: Set<Int>) {
     calls = 0
@@ -22,14 +21,10 @@ private actor ClockGate {
     calls += 1
     let number = calls
     guard blocked.contains(number), !opened.contains(number) else { return }
-    for waiter in arrivalWaiters.removeValue(forKey: number) ?? [] { waiter.resume() }
     await withCheckedContinuation { parked[number] = $0 }
   }
 
-  func waitForArrival(of number: Int) async {
-    guard parked[number] == nil else { return }
-    await withCheckedContinuation { arrivalWaiters[number, default: []].append($0) }
-  }
+  func isParked(_ number: Int) -> Bool { parked[number] != nil }
 
   func open(_ number: Int) {
     opened.insert(number)
@@ -88,7 +83,7 @@ struct FailedTakePumpTests {
     await fake.record(seconds: 12)
     await gate.block(calls: [1])  // the failed take's stop reads its deadline from the clock first
     await fake.recorder.fail(reason: "engine restart failed")
-    await gate.waitForArrival(of: 1)
+    try #require(await waitUntil { await gate.isParked(1) })
 
     // The failed take is cancelled while its recorder stop is still before its first await.
     #expect(await session.cancel() != nil)
@@ -115,7 +110,8 @@ struct FailedTakePumpTests {
     await fake.record(seconds: 12)  // segment 0 closed, 2 s in the open one
     await gate.block(calls: [2])  // the failed take's grace deadline, read after its recorder stop gave up
     await recorder.fail(reason: "engine restart failed")
-    await gate.waitForArrival(of: 2)  // the pump is still inside the failure; the tail and `stopped` sit behind it
+    // the pump is still inside the failure; the tail and `stopped` sit behind it
+    try #require(await waitUntil { await gate.isParked(2) })
 
     let result = try #require(try await session.stop())
     #expect(result.memoID == id && result.failure == "engine restart failed")
@@ -123,7 +119,7 @@ struct FailedTakePumpTests {
 
     await gate.open(2)
     for _ in 0..<400 where await harness.uploader.completed.isEmpty {
-      await harness.outbox.settled()
+      guard await harness.outbox.settledInTime() else { break }
       try await Task.sleep(for: .milliseconds(5))
     }
     #expect(await harness.uploader.completed == [.init(memoID: id, segmentCount: 2)], "the tail is in the take")
@@ -146,14 +142,14 @@ struct FailedTakePumpTests {
     await fake.record(seconds: 4)  // nothing closed: the only audio is in the open segment, which the stop flushes
     await gate.block(calls: [2])
     await recorder.fail(reason: "engine restart failed")
-    await gate.waitForArrival(of: 2)
+    try #require(await waitUntil { await gate.isParked(2) })
 
     await #expect(throws: CaptureError.recordingFailed("engine restart failed")) { try await session.stop() }
     #expect(await harness.outbox.queue().count == 1, "the memo is not discarded under the tail")
 
     await gate.open(2)
     for _ in 0..<400 where await harness.uploader.completed.isEmpty {
-      await harness.outbox.settled()
+      guard await harness.outbox.settledInTime() else { break }
       try await Task.sleep(for: .milliseconds(5))
     }
     #expect(
@@ -176,19 +172,19 @@ struct FailedTakePumpTests {
     await fake.record(seconds: 12)
     await gate.block(calls: [2, 3])  // the pump's grace deadline, then the user's stop reading its own
     await recorder.fail(reason: "engine restart failed")
-    await gate.waitForArrival(of: 2)
+    try #require(await waitUntil { await gate.isParked(2) })
     let stopping = Task { try await session.stop() }
-    await gate.waitForArrival(of: 3)  // `stop()` is suspended, phase `.stopping`
+    try #require(await waitUntil { await gate.isParked(3) })  // `stop()` is suspended, phase `.stopping`
 
     await gate.open(2)  // the pump delivers the tail and `stopped`, and finishes the memo with both segments
     for _ in 0..<400 where await harness.uploader.completed.isEmpty {
-      await harness.outbox.settled()
+      guard await harness.outbox.settledInTime() else { break }
       try await Task.sleep(for: .milliseconds(5))
     }
     #expect(await harness.uploader.completed == [.init(memoID: id, segmentCount: 2)])
     await gate.open(3)
 
-    let result = try #require(try await stopping.value)
+    let result = try #require(try await inTime { try await stopping.value })
     #expect(result.segmentCount == 2, "the count the pump finished the memo with")
     #expect(result.failure == "engine restart failed", "the failure is not forgotten under the stop")
     await session.shutdown()

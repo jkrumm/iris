@@ -3,7 +3,8 @@ import Testing
 
 @testable import IrisCapture
 
-struct FakeCaptureTests {
+/// The stream reads end when the time limit cancels the test.
+@Suite(.timeLimit(.minutes(1))) struct FakeCaptureTests {
   /// Pipes recorder events into the outbox, like the app's capture coordinator does.
   private func pump(_ recorder: any SegmentRecorder, into outbox: any SegmentOutbox) -> Task<[ClosedSegment], Never> {
     let events = recorder.events
@@ -43,7 +44,7 @@ struct FakeCaptureTests {
     await fake.record(seconds: 1)
     try await fake.stopTake()  // seg 4: 1 s, stop flush
 
-    let closed = await collector.value
+    let closed = try await inTime { await collector.value }
     #expect(closed.map(\.index) == [0, 1, 2, 3, 4])
     #expect(closed.map(\.duration) == [4, 10, 2, 5, 1])
     #expect(closed.allSatisfy { $0.memoID == id })
@@ -56,7 +57,7 @@ struct FakeCaptureTests {
           * FakeSegmentRecorder.bytesPerSecond)
     }
 
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     let uploaded = await harness.uploader.uploaded
     #expect(uploaded == (0..<5).map { SegmentKey(memoID: id, index: $0) })
     #expect(await harness.uploader.completed == [.init(memoID: id, segmentCount: 5)])

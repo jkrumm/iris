@@ -59,7 +59,7 @@ struct ServerBindingTests {
   /// Moves the clock past every backoff and lets the outbox act on it.
   private func tick(_ harness: OutboxHarness) async {
     await harness.clock.advance(by: 600)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
   }
 
   @Test func anItemIsBoundToTheServerConfiguredWhenItIsQueued() async throws {
@@ -67,7 +67,7 @@ struct ServerBindingTests {
     let harness = try await harness(server)
     await harness.uploader.failNextCreates(1)
     try await harness.outbox.enqueueItem(textItem(memo(1)))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     server.switchTo("B")
     #expect(await harness.outbox.items().map(\.serverKey) == ["A"])
@@ -80,20 +80,20 @@ struct ServerBindingTests {
     let harness = try await harness(server)
     await harness.uploader.failNextCreates(1)
     try await harness.outbox.enqueueItem(textItem(memo(1)))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.createAttempts == 1)
 
     server.switchTo("B")
     await tick(harness)
     await harness.outbox.retryBackedOff()
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.createAttempts == 1, "nothing of A's goes to B")
     #expect(await harness.outbox.queue().map(\.id) == [memo(1)], "and it stays in the queue, visible")
 
     server.switchTo("A")
     await harness.outbox.retryBackedOff()
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.created.map(\.memoID) == [memo(1)])
     #expect(await harness.outbox.queue().isEmpty)
@@ -108,20 +108,20 @@ struct ServerBindingTests {
     try await harness.outbox.enqueueItem(voiceItem(id))
     await harness.outbox.enqueue(segment(id, 0))
     await harness.outbox.finishMemo(id, segmentCount: 1)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.created.map(\.memoID) == [id])
 
     server.switchTo("B")
     await tick(harness)
     await harness.outbox.retryBackedOff()
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.attempts[SegmentKey(memoID: id, index: 0)] == 1, "no segment goes to B")
     #expect(await harness.uploader.completed.isEmpty, "no complete goes to B")
 
     server.switchTo("A")
     await harness.outbox.retryBackedOff()
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.uploaded == [SegmentKey(memoID: id, index: 0)])
     #expect(await harness.uploader.completed == [.init(memoID: id, segmentCount: 1)])
@@ -134,24 +134,24 @@ struct ServerBindingTests {
     let id = memo(1)
     try await harness.outbox.enqueueItem(voiceItem(id))
     await harness.outbox.enqueue(segment(id, 0))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     await harness.uploader.failNextDeletes(1)
 
     await harness.outbox.discard(id)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.deleteAttempts == 1)
     #expect(await harness.store.load().deletions.map(\.serverKey) == ["A"])
 
     server.switchTo("B")
     await tick(harness)
     await harness.outbox.retryBackedOff()
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.deleteAttempts == 1, "B is never asked to delete A's memo")
     #expect(await harness.outbox.queue().map(\.isDeletion) == [true], "the pending delete stays visible")
 
     server.switchTo("A")
     await harness.outbox.retryBackedOff()
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.deleted == [id])
     #expect(await harness.outbox.queue().isEmpty)
     await harness.outbox.shutdown()
@@ -162,19 +162,19 @@ struct ServerBindingTests {
     let first = try await harness(server)
     await first.uploader.failNextCreates(1)
     try await first.outbox.enqueueItem(textItem(memo(1)))
-    await first.outbox.settled()
+    await first.outbox.settledInTime()
     let saved = await first.store.load()
     await first.outbox.shutdown()
 
     server.switchTo("B")
     let relaunched = try await OutboxHarness(record: saved, serverKey: { server.current })
     await relaunched.outbox.retryBackedOff()
-    await relaunched.outbox.settled()
+    await relaunched.outbox.settledInTime()
     #expect(await relaunched.uploader.createAttempts == 0, "after a relaunch on B, A's item still waits")
 
     server.switchTo("A")
     await relaunched.outbox.retryBackedOff()
-    await relaunched.outbox.settled()
+    await relaunched.outbox.settledInTime()
     #expect(await relaunched.uploader.created.map(\.memoID) == [memo(1)])
     await relaunched.outbox.shutdown()
   }
@@ -184,13 +184,13 @@ struct ServerBindingTests {
     let harness = try await harness(server)
     await harness.uploader.failNextCreates(1)
     try await harness.outbox.enqueueItem(textItem(memo(1)))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.outbox.items().map(\.serverKey) == [nil])
 
     server.switchTo("B")
     await tick(harness)
     await harness.outbox.retryBackedOff()
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.created.map(\.memoID) == [memo(1)])
     await harness.outbox.shutdown()
   }
@@ -218,7 +218,7 @@ struct ServerBindingTests {
       policy: OutboxPolicy(jitter: { 0 }), serverKey: { server.current })
 
     try await outbox.enqueueItem(textItem(memo(1)))
-    await outbox.settled()
+    await outbox.settledInTime()
 
     let item = try #require(await outbox.items().first)
     #expect(item.create == .pending && item.attempts == 0, "not a failure: no attempt, no backoff")
@@ -227,7 +227,7 @@ struct ServerBindingTests {
 
     server.switchTo("A")
     await outbox.retryBackedOff()
-    await outbox.settled()
+    await outbox.settledInTime()
     #expect(await base.created.map(\.memoID) == [memo(1)])
     await outbox.shutdown()
   }
@@ -242,14 +242,14 @@ struct ServerBindingTests {
     let id = memo(1)
     try await outbox.enqueueItem(voiceItem(id))
     await outbox.enqueue(segment(id, 0))
-    await outbox.settled()
+    await outbox.settledInTime()
 
     let item = try #require(await outbox.items().first)
     #expect(item.create == .pending && !item.createMayHaveLanded, "nothing was sent: the memo was never created")
     #expect(await store.load().items.first?.createMayHaveLanded == false, "and the saved queue says so too")
 
     await outbox.discard(id)
-    await outbox.settled()
+    await outbox.settledInTime()
     #expect(await base.deleteAttempts == 0, "no DELETE for a memo that was never created")
     #expect(await store.load().deletions.isEmpty)
     await outbox.shutdown()
@@ -262,12 +262,12 @@ struct ServerBindingTests {
     await harness.uploader.failNextCreates(1)  // sent, answer lost: it may have landed
     try await harness.outbox.enqueueItem(voiceItem(id))
     await harness.outbox.enqueue(segment(id, 0))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     let before = try #require(await harness.outbox.items().first)
     #expect(before.createMayHaveLanded)
 
     await harness.outbox.discard(id)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.deleted == [id])
     await harness.outbox.shutdown()
   }
@@ -282,7 +282,7 @@ struct ServerBindingTests {
     try await outbox.enqueueItem(voiceItem(id))
     await outbox.enqueue(segment(id, 0))
     await outbox.finishMemo(id, segmentCount: 1)
-    await outbox.settled()
+    await outbox.settledInTime()
 
     let held = try #require(await outbox.memos().first)
     #expect(held.completion == .pending && !held.completeMayHaveLanded, "the complete never went out")
@@ -290,7 +290,7 @@ struct ServerBindingTests {
 
     server.switchTo("A")
     await outbox.retryBackedOff()
-    await outbox.settled()
+    await outbox.settledInTime()
     #expect(await base.completed == [.init(memoID: id, segmentCount: 1)])
     await outbox.shutdown()
   }

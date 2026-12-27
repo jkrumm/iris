@@ -36,8 +36,7 @@ private struct ScriptedStopRecorder: SegmentRecorder {
 private actor Latch {
   private var isOpen = false
   private var waiters: [CheckedContinuation<Void, Never>] = []
-  private var arrivalWaiters: [CheckedContinuation<Void, Never>] = []
-  private var arrived = false
+  private(set) var arrived = false
 
   func open() {
     isOpen = true
@@ -47,15 +46,8 @@ private actor Latch {
 
   func wait() async {
     arrived = true
-    for waiter in arrivalWaiters { waiter.resume() }
-    arrivalWaiters = []
     guard !isOpen else { return }
     await withCheckedContinuation { waiters.append($0) }
-  }
-
-  func waitForArrival() async {
-    guard !arrived else { return }
-    await withCheckedContinuation { arrivalWaiters.append($0) }
   }
 }
 
@@ -109,7 +101,7 @@ struct StopTrackingTests {
   private func letTheTimeoutsPass(_ rig: Rig) async throws {
     for _ in 0..<400 where await rig.harness.uploader.completed.isEmpty {
       await rig.harness.clock.advance(by: 11)
-      await rig.harness.outbox.settled()
+      guard await rig.harness.outbox.settledInTime() else { break }
       try await Task.sleep(for: .milliseconds(5))
     }
   }
@@ -197,15 +189,15 @@ struct StopTrackingTests {
       await rig.harness.clock.advance(by: 11)  // the stop is given up on
       try await Task.sleep(for: .milliseconds(5))
     }
-    _ = try await stopping.value
+    _ = try await inTime { try await stopping.value }
     #expect(await rig.fake.session.isActive, "deactivation waits for the hung stop")
 
     rig.release.finish()  // the stop returns: the deferred deactivation starts and parks inside `deactivate()`
-    await latch.waitForArrival()
+    try #require(await waitUntil { await latch.arrived })
     let starting = Task { try await rig.session.start(request) }
     try await Task.sleep(for: .milliseconds(50))  // a start that is not behind the deactivation would activate by now
     await latch.open()
-    try await starting.value
+    try await inTime { try await starting.value }
 
     #expect(await rig.session.current.phase == .recording)
     try await Task.sleep(for: .milliseconds(50))

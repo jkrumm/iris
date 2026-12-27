@@ -17,7 +17,7 @@ struct OutboxTests {
     let id = memo(1)
     for index in 0..<3 { await harness.outbox.enqueue(segment(id, index)) }
     await harness.outbox.finishMemo(id, segmentCount: 3)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.uploaded.count == 3)
     #expect(await harness.uploader.completed == [.init(memoID: id, segmentCount: 3)])
@@ -31,7 +31,7 @@ struct OutboxTests {
   @Test func segmentsUploadDuringTheTakeBeforeTheMemoIsFinished() async throws {
     let harness = try await OutboxHarness()
     await harness.outbox.enqueue(segment(memo(1), 0))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.uploaded == [key(memo(1), 0)])
     #expect(await harness.uploader.completed.isEmpty)
@@ -44,9 +44,9 @@ struct OutboxTests {
     let first = segment(memo(1), 0)
     await harness.outbox.enqueue(first)
     await harness.outbox.enqueue(first)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     await harness.outbox.enqueue(first)  // after it was uploaded
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.attempts[key(memo(1), 0)] == 1)
     #expect(await harness.outbox.entries().count == 1)
@@ -59,23 +59,23 @@ struct OutboxTests {
     let start = await harness.clock.now()
     await harness.uploader.failNext(2, for: key(id, 0))
     await harness.outbox.enqueue(segment(id, 0))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     // First failure: retry after 2 s.
     #expect(await states(harness.outbox) == [.failed(retryAt: start.addingTimeInterval(2))])
     await harness.clock.advance(by: 1)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.attempts[key(id, 0)] == 1)
 
     // The retry timer fires by itself once the clock reaches the deadline.
     await harness.clock.advance(by: 1)
-    await harness.uploader.waitUntilAttempts(2, for: key(id, 0))
-    await harness.outbox.settled()
+    try #require(await waitUntil { await harness.uploader.attempts[key(id, 0), default: 0] >= 2 })
+    await harness.outbox.settledInTime()
     // Second failure: 4 s after the second attempt (t = start + 2).
     #expect(await states(harness.outbox) == [.failed(retryAt: start.addingTimeInterval(2 + 4))])
 
     await harness.clock.advance(by: 4)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.attempts[key(id, 0)] == 3)
     #expect(await states(harness.outbox) == [.uploaded])
     #expect(await harness.outbox.entries().first?.attempts == 2)
@@ -89,14 +89,14 @@ struct OutboxTests {
     await harness.outbox.enqueue(segment(id, 0))
     await harness.outbox.enqueue(segment(id, 1))
     await harness.outbox.finishMemo(id, segmentCount: 2)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.completed.isEmpty)
     #expect(
       await states(harness.outbox) == [.uploaded, .failed(retryAt: await harness.clock.now().addingTimeInterval(2))])
 
     await harness.clock.advance(by: 2)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.completed == [.init(memoID: id, segmentCount: 2)])
     #expect(await harness.uploader.log == ["upload", "upload", "complete"])
     await harness.outbox.shutdown()
@@ -107,11 +107,11 @@ struct OutboxTests {
     let id = memo(1)
     await harness.outbox.enqueue(segment(id, 0))
     await harness.outbox.finishMemo(id, segmentCount: 2)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.completed.isEmpty)
 
     await harness.outbox.enqueue(segment(id, 1))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.completed == [.init(memoID: id, segmentCount: 2)])
     await harness.outbox.shutdown()
   }
@@ -122,12 +122,12 @@ struct OutboxTests {
     await harness.uploader.failNextCompletes(1)
     await harness.outbox.enqueue(segment(id, 0))
     await harness.outbox.finishMemo(id, segmentCount: 1)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.completed.isEmpty)
     #expect(await harness.outbox.memos().count == 1)
 
     await harness.clock.advance(by: 2)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.completed == [.init(memoID: id, segmentCount: 1)])
     #expect(await harness.outbox.memos().isEmpty)
     await harness.outbox.shutdown()
@@ -139,7 +139,7 @@ struct OutboxTests {
     let id = memo(1)
     await harness.uploader.hold()
     for index in 0..<5 { await harness.outbox.enqueue(segment(id, index)) }
-    await harness.uploader.waitUntilStarted(cap)
+    try #require(await waitUntil { await harness.uploader.started >= cap })
 
     // The state machine marks work in flight synchronously, so this is exact.
     let uploading = await states(harness.outbox).filter { $0 == .uploading }.count
@@ -159,7 +159,7 @@ struct OutboxTests {
     await first.uploader.hold()
     for index in 0..<3 { await first.outbox.enqueue(segment(id, index)) }
     await first.outbox.finishMemo(id, segmentCount: 3)
-    await first.uploader.waitUntilStarted(2)
+    try #require(await waitUntil { await first.uploader.started >= 2 })
     await first.outbox.flush()
 
     // "Crash": take what is on disk while two uploads are in flight, then start over from it.
@@ -171,7 +171,7 @@ struct OutboxTests {
     let second = try await OutboxHarness(record: onDisk)
     #expect(await states(second.outbox) == [.pending, .pending, .pending])
     await second.outbox.resume()
-    await second.outbox.settled()
+    await second.outbox.settledInTime()
     #expect(await second.uploader.uploaded.count == 3)
     #expect(await second.uploader.completed == [.init(memoID: id, segmentCount: 3)])
     await second.outbox.shutdown()
@@ -183,17 +183,17 @@ struct OutboxTests {
     let start = await first.clock.now()
     await first.uploader.failNext(1, for: key(id, 0))
     await first.outbox.enqueue(segment(id, 0))
-    await first.outbox.settled()
+    await first.outbox.settledInTime()
     let onDisk = await first.store.load()
     await first.outbox.shutdown()
     #expect(onDisk.entries.first?.state == .failed(retryAt: start.addingTimeInterval(2)))
 
     let second = try await OutboxHarness(record: onDisk, clock: ManualClock(start: start.addingTimeInterval(1)))
-    await second.outbox.settled()
+    await second.outbox.settledInTime()
     #expect(await second.uploader.attempts.isEmpty)  // still backing off after the relaunch
 
     await second.clock.advance(by: 1)
-    await second.outbox.settled()
+    await second.outbox.settledInTime()
     #expect(await second.uploader.uploaded == [key(id, 0)])
     await second.outbox.shutdown()
   }
@@ -201,13 +201,13 @@ struct OutboxTests {
   @Test func relaunchedOutboxIgnoresReEnqueuedSegments() async throws {
     let first = try await OutboxHarness()
     await first.outbox.enqueue(segment(memo(1), 0))
-    await first.outbox.settled()
+    await first.outbox.settledInTime()
     let onDisk = await first.store.load()
     await first.outbox.shutdown()
 
     let second = try await OutboxHarness(record: onDisk)
     await second.outbox.enqueue(segment(memo(1), 0))
-    await second.outbox.settled()
+    await second.outbox.settledInTime()
     #expect(await second.uploader.attempts.isEmpty)
     await second.outbox.shutdown()
   }
@@ -230,12 +230,12 @@ struct OutboxTests {
     let id = memo(1)
     await harness.outbox.enqueue(segment(id, 0))
     await harness.outbox.finishMemo(id, segmentCount: 1)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.completed.count == 1)
 
     await harness.outbox.finishMemo(id, segmentCount: 1)
     await harness.outbox.enqueue(segment(id, 0))  // late duplicate from the recorder
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.outbox.memos().isEmpty)
     #expect(await harness.outbox.entries().isEmpty)
@@ -249,7 +249,7 @@ struct OutboxTests {
     let id = memo(1)
     await first.outbox.enqueue(segment(id, 0))
     await first.outbox.finishMemo(id, segmentCount: 1)
-    await first.outbox.settled()
+    await first.outbox.settledInTime()
     let onDisk = await first.store.load()
     await first.outbox.shutdown()
     #expect(onDisk.completedMemos == [id])
@@ -257,7 +257,7 @@ struct OutboxTests {
     let second = try await OutboxHarness(record: onDisk)
     await second.outbox.finishMemo(id, segmentCount: 1)
     await second.outbox.enqueue(segment(id, 0))
-    await second.outbox.settled()
+    await second.outbox.settledInTime()
     #expect(await second.outbox.memos().isEmpty)
     #expect(await second.outbox.entries().isEmpty)
     #expect(await second.uploader.attempts.isEmpty)
@@ -270,7 +270,7 @@ struct OutboxItemTests {
   @Test func aTextItemIsCreatedOnceAndLeavesTheQueue() async throws {
     let harness = try await OutboxHarness()
     #expect(try await harness.outbox.enqueueItem(textItem(memo(1), text: "order a router")))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.created.map(\.memoID) == [memo(1)])
     #expect(await harness.outbox.queue().isEmpty)
@@ -281,9 +281,9 @@ struct OutboxItemTests {
   @Test func theSameItemTwiceIsOneCreate() async throws {
     let harness = try await OutboxHarness()
     #expect(try await harness.outbox.enqueueItem(textItem(memo(1))))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(try await !harness.outbox.enqueueItem(textItem(memo(1))))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.createAttempts == 1)
     await harness.outbox.shutdown()
   }
@@ -292,7 +292,7 @@ struct OutboxItemTests {
     let harness = try await OutboxHarness()
     await harness.uploader.failNextCreates(1)
     try await harness.outbox.enqueueItem(textItem(memo(1)))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     let queued = await harness.outbox.queue()
     #expect(queued.count == 1)
@@ -303,7 +303,7 @@ struct OutboxItemTests {
     }
 
     await harness.clock.advance(by: 2)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.created.count == 1)
     #expect(await harness.outbox.queue().isEmpty)
     await harness.outbox.shutdown()
@@ -313,11 +313,11 @@ struct OutboxItemTests {
     let harness = try await OutboxHarness()
     await harness.uploader.failNextCreates(1)
     try await harness.outbox.enqueueItem(textItem(memo(1)))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.created.isEmpty)
 
     await harness.outbox.retryNow(memo(1))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.created.count == 1)
     #expect(await harness.outbox.queue().isEmpty)
     await harness.outbox.shutdown()
@@ -327,15 +327,15 @@ struct OutboxItemTests {
     let harness = try await OutboxHarness()
     await harness.uploader.failNextCreates(1, permanent: true)
     try await harness.outbox.enqueueItem(textItem(memo(1)))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.outbox.queue().first?.status == .failed(retryAt: nil, reason: "refused"))
 
     await harness.clock.advance(by: 10_000)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.createAttempts == 1, "a stalled item never retries by itself")
 
     await harness.outbox.retryNow(memo(1))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.created.count == 1)
     await harness.outbox.shutdown()
   }
@@ -346,7 +346,7 @@ struct OutboxItemTests {
     try await harness.outbox.enqueueItem(voiceItem(id))
     for index in 0..<2 { await harness.outbox.enqueue(segment(id, index)) }
     await harness.outbox.finishMemo(id, segmentCount: 2)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     let log = await harness.uploader.log
     #expect(log.first == "create")
@@ -362,11 +362,11 @@ struct OutboxItemTests {
     await harness.uploader.failNextCreates(1)
     try await harness.outbox.enqueueItem(voiceItem(id))
     await harness.outbox.enqueue(segment(id, 0))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.uploaded.isEmpty, "the memo does not exist on the server yet")
 
     await harness.clock.advance(by: 2)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.uploaded == [SegmentKey(memoID: id, index: 0)])
     await harness.outbox.shutdown()
   }
@@ -375,14 +375,14 @@ struct OutboxItemTests {
     let first = try await OutboxHarness()
     await first.uploader.failNextCreates(1)
     try await first.outbox.enqueueItem(textItem(memo(1), text: "survives"))
-    await first.outbox.settled()
+    await first.outbox.settledInTime()
     let record = await first.store.load()
     await first.outbox.shutdown()
 
     let second = try await OutboxHarness(record: record, clock: first.clock)
     #expect(await second.outbox.queue().map(\.item.title) == ["survives"])
     await second.clock.advance(by: 2)
-    await second.outbox.settled()
+    await second.outbox.settledInTime()
     #expect(await second.uploader.created.map(\.memoID) == [memo(1)])
     await second.outbox.shutdown()
   }
@@ -397,13 +397,13 @@ struct OutboxItemTests {
     try await harness.outbox.enqueueItem(voiceItem(memo(1)))
     await harness.outbox.enqueue(
       ClosedSegment(memoID: memo(1), index: 0, fileURL: file, byteCount: 1, duration: 1))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     await harness.outbox.discard(memo(1))
     #expect(await harness.outbox.entries().isEmpty)
     #expect(!FileManager.default.fileExists(atPath: file.path))
     // The failed create may have landed, so the server's copy is deleted; that `DELETE` is the only thing left in the queue.
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.deleted == [memo(1)])
     #expect(await harness.outbox.queue().isEmpty)
     await harness.outbox.shutdown()
@@ -417,7 +417,7 @@ struct OutboxItemTests {
     let harness = try await OutboxHarness()
     await harness.outbox.enqueue(ClosedSegment(memoID: memo(1), index: 0, fileURL: file, byteCount: 1, duration: 1))
     await harness.outbox.finishMemo(memo(1), segmentCount: 1)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(!FileManager.default.fileExists(atPath: file.path))
     await harness.outbox.shutdown()
   }
@@ -427,7 +427,7 @@ struct OutboxItemTests {
     let changes = await harness.outbox.changes()
     await harness.uploader.failNextCreates(1)
     try await harness.outbox.enqueueItem(textItem(memo(1)))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     var iterator = changes.makeAsyncIterator()
     #expect(await iterator.next() != nil)
     await harness.outbox.shutdown()
@@ -477,7 +477,7 @@ struct OutboxPersistenceTests {
 
     await store.heal()
     #expect(try await outbox.enqueueItem(textItem(memo(1))), "the same id can be handed over again once the disk works")
-    await outbox.settled()
+    await outbox.settledInTime()
     #expect(await uploader.created.map(\.memoID) == [memo(1)])
     await outbox.shutdown()
   }
@@ -490,16 +490,11 @@ actor ScriptedSaveStore: OutboxStore {
   private var record = OutboxRecord()
   private var failing = false
   private var holdNextSave = false
-  private var saveStarted: [CheckedContinuation<Void, Never>] = []
   private var heldSave: CheckedContinuation<Void, Never>?
+  var isSaveHeld: Bool { heldSave != nil }
 
   func fail(_ value: Bool) { failing = value }
   func holdNext() { holdNextSave = true }
-
-  func waitUntilSaveHeld() async {
-    if heldSave != nil { return }
-    await withCheckedContinuation { saveStarted.append($0) }
-  }
 
   func releaseHeldSave() {
     heldSave?.resume()
@@ -511,11 +506,7 @@ actor ScriptedSaveStore: OutboxStore {
   func save(_ record: OutboxRecord) async throws {
     if holdNextSave {
       holdNextSave = false
-      await withCheckedContinuation { continuation in
-        heldSave = continuation
-        for waiter in saveStarted { waiter.resume() }
-        saveStarted = []
-      }
+      await withCheckedContinuation { heldSave = $0 }
     }
     if failing { throw DiskFull() }
     self.record = record
@@ -532,7 +523,7 @@ struct OutboxDurabilityTests {
     await store.holdNext()
 
     let enqueuing = Task { try await outbox.enqueueItem(textItem(memo(1))) }
-    await store.waitUntilSaveHeld()
+    try #require(await waitUntil { await store.isSaveHeld })
     // Anything else touching the outbox while the save is out (it may itself wait for that save).
     let resuming = Task { await outbox.resume() }
     var created = 0
@@ -543,8 +534,8 @@ struct OutboxDurabilityTests {
     #expect(created == 0, "the server must not see an item the queue may still refuse")
 
     await store.releaseHeldSave()
-    await resuming.value
-    await #expect(throws: OutboxError.notSaved) { try await enqueuing.value }
+    try await inTime { await resuming.value }
+    await #expect(throws: OutboxError.notSaved) { try await inTime { try await enqueuing.value } }
     #expect(await uploader.createAttempts == 0)
     #expect(await outbox.items().isEmpty)
   }
@@ -564,16 +555,16 @@ struct OutboxDurabilityTests {
     await uploader.hold()
     await outbox.enqueue(ClosedSegment(memoID: id, index: 0, fileURL: file, byteCount: 5, duration: 1))
     await outbox.finishMemo(id, segmentCount: 1)
-    await uploader.waitUntilStarted(1)
+    try #require(await waitUntil { await uploader.started >= 1 })
     await store.fail(true)
     await uploader.releaseAll()
-    await outbox.settled()
+    await outbox.settledInTime()
     #expect(await uploader.completed.isEmpty, "a complete is not sent on a state the disk does not have")
     #expect(FileManager.default.fileExists(atPath: file.path), "the record on disk still lists this segment")
 
     await store.fail(false)
     await clock.advance(by: 3)  // the save's retry timer
-    await outbox.settled()
+    await outbox.settledInTime()
     await outbox.flush()
     #expect(await uploader.completed.count == 1, "sent once the dispatch could be saved")
     #expect(!FileManager.default.fileExists(atPath: file.path), "deleted once the completed state is on disk")
@@ -611,15 +602,9 @@ actor SequencedSaveStore: OutboxStore {
   private var record = OutboxRecord()
   private(set) var saves = 0
   private var held: CheckedContinuation<Void, Never>?
-  private var heldWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
-  private var heldCount = 0
+  private(set) var heldCount = 0
 
   init(_ plan: [Step]) { self.plan = plan }
-
-  func waitUntilHeld(_ count: Int) async {
-    if heldCount >= count { return }
-    await withCheckedContinuation { heldWaiters.append((count, $0)) }
-  }
 
   func release() {
     held?.resume()
@@ -635,8 +620,6 @@ actor SequencedSaveStore: OutboxStore {
       await withCheckedContinuation { continuation in
         held = continuation
         heldCount += 1
-        for waiter in heldWaiters where waiter.count <= heldCount { waiter.continuation.resume() }
-        heldWaiters.removeAll { $0.count <= heldCount }
       }
     }
     if step == .fail || step == .holdThenFail { throw DiskFull() }
@@ -653,21 +636,21 @@ struct OutboxConcurrentSaveTests {
       store: store, uploader: TestUploader(), clock: ManualClock(), policy: OutboxPolicy(jitter: { 0 }))
     let other = memo(2)
     let flushing = Task { await outbox.enqueue(segment(other, 0)) }
-    await store.waitUntilHeld(1)
+    try #require(await waitUntil { await store.heldCount >= 1 })
 
     let item = voiceItem(memo(1))
     let queuing = Task { try await outbox.enqueueItem(item) }
     try #require(await waitUntil { await !outbox.items().isEmpty })
     await store.release()  // save 1 lands; save 2 starts with the item in it
-    await store.waitUntilHeld(2)
+    try #require(await waitUntil { await store.heldCount >= 2 })
 
     let late = Task { await outbox.enqueue(segment(other, 1)) }  // a change after save 2's snapshot
     try #require(await waitUntil { await outbox.entries().count == 2 })
     await store.release()  // save 2 lands, save 3 fails
 
-    let accepted = try await queuing.value
-    await flushing.value
-    await late.value
+    let accepted = try await inTime { try await queuing.value }
+    try await inTime { await flushing.value }
+    try await inTime { await late.value }
     #expect(accepted, "the item is on disk: it is queued, not refused")
     #expect(await store.load().items.map(\.memoID) == [item.memoID])
     #expect(await outbox.items().map(\.memoID) == [item.memoID])

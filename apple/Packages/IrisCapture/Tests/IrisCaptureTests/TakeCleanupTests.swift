@@ -80,7 +80,7 @@ struct TakeCleanupTests {
       files: DirectorySegmentFiles(directory: directory))
     let id = try await session.start(request)
     await fake.recorder.feed(frames: 12 * SegmentRotationPolicy().sampleRate)
-    await outbox.settled()
+    await outbox.settledInTime()
     let stranded = touch("\(id.uuidString)-3.m4a", in: directory)
 
     await store.setFailing(true)  // the disk is full when the discard is saved

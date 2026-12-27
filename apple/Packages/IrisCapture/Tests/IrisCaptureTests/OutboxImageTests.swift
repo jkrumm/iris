@@ -19,7 +19,7 @@ struct OutboxImageTests {
     let images = try [0, 1].map { try picture(memo(1), $0, in: directory) }
 
     try await harness.outbox.enqueueItem(textItem(memo(1)), images: images)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.created.map(\.imageRefs) == [["iris-image:0-1", "iris-image:1-1"]])
     #expect(await harness.uploader.log == ["image", "image", "create"], "both pictures before the memo")
@@ -35,7 +35,7 @@ struct OutboxImageTests {
     let image = try picture(memo(1), 0, in: directory)
 
     try await harness.outbox.enqueueItem(textItem(memo(1), text: ""), images: [image])
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     let created = try #require(await harness.uploader.created.first)
     #expect(created.kind == .text(""))
@@ -50,7 +50,7 @@ struct OutboxImageTests {
     await harness.uploader.failNextImage(1, for: images[1].key)
 
     try await harness.outbox.enqueueItem(textItem(memo(1)), images: images)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.created.isEmpty, "a memo is sent only with all its pictures")
     #expect(await harness.uploader.uploadedImages == [images[0].key])
@@ -61,7 +61,7 @@ struct OutboxImageTests {
     #expect(retryAt == Date(timeIntervalSince1970: 1_000_002))
 
     await harness.clock.advance(by: 5)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.created.map(\.imageRefs) == [["iris-image:0-1", "iris-image:1-2"]])
     await harness.outbox.shutdown()
   }
@@ -73,9 +73,9 @@ struct OutboxImageTests {
     await harness.uploader.refuseNextImage(1, for: images[0].key)
 
     try await harness.outbox.enqueueItem(textItem(memo(1)), images: images)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     await harness.clock.advance(by: 10_000)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.created.isEmpty)
     guard case .failed(let stalledAt, _)? = await harness.outbox.queue().first?.status else {
       Issue.record("expected a failed row")
@@ -84,7 +84,7 @@ struct OutboxImageTests {
     #expect(stalledAt == nil, "stalled, not backing off")
 
     await harness.outbox.retryNow(memo(1))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.created.count == 1, "the retry sends the one that stalled and then the memo")
     await harness.outbox.shutdown()
   }
@@ -95,7 +95,7 @@ struct OutboxImageTests {
     let images = try [0, 1].map { try picture(memo(1), $0, in: directory) }
     await first.uploader.failNextImage(1_000, for: images[1].key)
     try await first.outbox.enqueueItem(textItem(memo(1)), images: images)
-    await first.outbox.settled()
+    await first.outbox.settledInTime()
     let onDisk = await first.store.load()
     #expect(onDisk.images.count == 2, "the pictures are in the saved queue")
     await first.outbox.shutdown()  // the process dies
@@ -103,7 +103,7 @@ struct OutboxImageTests {
     let second = try await OutboxHarness(record: onDisk)
     await second.clock.advance(by: 5)
     await second.outbox.resume()
-    await second.outbox.settled()
+    await second.outbox.settledInTime()
 
     #expect(await second.uploader.uploadedImages == [images[1].key], "the one that is up stays up")
     let created = try #require(await second.uploader.created.first)
@@ -118,12 +118,12 @@ struct OutboxImageTests {
     await harness.uploader.failNextCreate(unknownImages: ["iris-image:0-1"])
 
     try await harness.outbox.enqueueItem(textItem(memo(1)), images: [image])
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.imageAttempts[image.key] == 2, "uploaded again")
     #expect(await harness.uploader.created.isEmpty, "the create waits out its backoff")
 
     await harness.clock.advance(by: 5)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.created.map(\.imageRefs) == [["iris-image:0-2"]])
     await harness.outbox.shutdown()
   }
@@ -140,7 +140,7 @@ struct OutboxImageTests {
     let added = await harness.outbox.addImage(memoID: memo(1), fileURL: file, byteCount: 4)
     #expect(added?.index == 0)
     await harness.outbox.finishMemo(memo(1), segmentCount: 1)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.completedImages == [["iris-image:0-1"]])
     let log = await harness.uploader.log
@@ -181,7 +181,7 @@ struct OutboxImageTests {
     let image = try picture(memo(1), 0, in: directory)
     await harness.uploader.failNextImage(1_000, for: image.key)
     try await harness.outbox.enqueueItem(textItem(memo(1)), images: [image])
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.outbox.discard(memo(1)))
     #expect(!FileManager.default.fileExists(atPath: image.fileURL.path))

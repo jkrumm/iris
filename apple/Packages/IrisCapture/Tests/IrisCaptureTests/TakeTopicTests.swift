@@ -15,7 +15,7 @@ struct TakeTopicTests {
     _ = try await session.start(TakeRequest(mode: "hermes", title: "Voice memo", topicID: "topic-1"))
     await fake.record(seconds: 12)
     for _ in 0..<200 {
-      await harness.outbox.settled()
+      guard await harness.outbox.settledInTime() else { break }
       if await harness.uploader.created.count == 1 { break }
       try await Task.sleep(for: .milliseconds(10))
     }

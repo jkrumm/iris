@@ -35,7 +35,7 @@ struct CaptureSessionTests {
     #expect(await rig.session.current.phase == .recording)
     await rig.fake.record(seconds: 12)
     let result = try #require(try await rig.session.stop())
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
 
     #expect(result.memoID == id)
     #expect(result.segmentCount == 2)
@@ -62,7 +62,7 @@ struct CaptureSessionTests {
     // The segment travels recorder -> event pump -> outbox: poll (bounded) until the create has failed.
     var create: OutboxState?
     for _ in 0..<200 {
-      await rig.harness.outbox.settled()
+      guard await rig.harness.outbox.settledInTime() else { break }
       create = await rig.harness.outbox.items().first?.create
       if case .failed? = create { break }
       try await Task.sleep(for: .milliseconds(10))
@@ -86,7 +86,7 @@ struct CaptureSessionTests {
     await rig.harness.clock.advance(by: 30)
     // The retry timer is a task: poll (bounded) until the memo has gone through.
     for _ in 0..<200 {
-      await rig.harness.outbox.settled()
+      guard await rig.harness.outbox.settledInTime() else { break }
       if await rig.harness.uploader.completed.count == 1 { break }
       try await Task.sleep(for: .milliseconds(10))
     }
@@ -100,7 +100,7 @@ struct CaptureSessionTests {
     try await rig.session.start(request)
     await rig.fake.record(seconds: 4)
     await rig.session.cancel()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
 
     #expect(await rig.harness.uploader.createAttempts == 0)
     #expect(await rig.harness.outbox.queue().isEmpty)
@@ -113,7 +113,7 @@ struct CaptureSessionTests {
     await rig.fake.recorder.fail(reason: "segment write failed")
 
     await #expect(throws: CaptureError.recordingFailed("segment write failed")) { try await rig.session.stop() }
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
     #expect(await rig.harness.outbox.queue().isEmpty)
     #expect(await rig.session.current == .idle)
     await finish(rig)
@@ -134,7 +134,7 @@ struct CaptureSessionTests {
     #expect(state.failure == "segment write failed")
 
     let result = try #require(try await rig.session.stop())
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
     #expect(result.memoID == id)
     #expect(result.segmentCount >= 1)
     #expect(result.failure == "segment write failed")
@@ -156,7 +156,7 @@ struct CaptureSessionTests {
     #expect(phase == .failed)
 
     await rig.session.cancel()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
     #expect(await rig.session.current == .idle)
     #expect(await rig.harness.outbox.queue().isEmpty)
     // The failed take was already finished on its own (nothing is lost to a stop that never comes); the outbox only drops what it
@@ -175,7 +175,7 @@ struct CaptureSessionTests {
     try await session.start(request)
 
     let pausing = Task { await session.pause() }
-    await recorder.waitUntilPausing()
+    try #require(await waitUntil { await recorder.isPausing })
     await recorder.fail("segment write failed")  // the recorder fails while the pause is still in flight
     var phase = await session.current.phase
     for _ in 0..<200 where phase != .failed {
@@ -185,7 +185,7 @@ struct CaptureSessionTests {
     #expect(phase == .failed)
 
     await recorder.releasePause()
-    await pausing.value
+    try await inTime { await pausing.value }
     #expect(await session.current.phase == .failed, "the pause finds the take failed and leaves it so")
     await #expect(throws: CaptureError.recordingFailed("segment write failed")) { try await session.stop() }
     await session.shutdown()
@@ -231,7 +231,7 @@ struct CaptureSessionTests {
     let rig = try await makeRig()
     try await rig.session.start(request)
     let result = try await rig.session.stop()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
 
     #expect(result == nil)
     #expect(await rig.harness.outbox.queue().isEmpty)
@@ -254,7 +254,7 @@ struct CaptureSessionTests {
     await rig.fake.record(seconds: 11)  // one closed segment
     await rig.session.cancel()
     await rig.harness.uploader.releaseAll()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
 
     #expect(await rig.harness.outbox.queue().isEmpty)
     #expect(await rig.harness.uploader.completed.isEmpty)
@@ -275,7 +275,7 @@ struct CaptureSessionTests {
     try await waitForPhase(.recording, in: rig.session)
     await rig.fake.record(seconds: 4)
     let result = try await rig.session.stop()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
 
     #expect(result?.segmentCount == 2, "the interruption closed segment 0 (2 s); the rest is segment 1 (4 s)")
     #expect(await rig.harness.uploader.uploaded.count == 2)
@@ -294,7 +294,7 @@ struct CaptureSessionTests {
     #expect(await rig.session.current.phase == .recording)
     await rig.fake.record(seconds: 2)
     let result = try await rig.session.stop()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
 
     #expect(result?.segmentCount == 1, "one segment: nothing rotated or paused")
     #expect(await rig.harness.uploader.completedImages == [["iris-image:0-1"]])
@@ -318,7 +318,7 @@ struct CaptureSessionTests {
     try await waitForPhase(.recording, in: rig.session)
     await rig.fake.record(seconds: 4)
     let result = try await rig.session.stop()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
 
     #expect(result?.segmentCount == 2, "the interruption closed segment 0; the rest is segment 1")
     #expect(await rig.harness.uploader.completedImages == [["iris-image:0-1"]], "the take completes with the picture")
@@ -349,7 +349,7 @@ struct CaptureSessionTests {
     try await waitForPhase(.failed, in: rig.session)
     #expect(await rig.session.current.failure == "engine resume failed")
     let result = try #require(try await rig.session.stop())
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
     #expect(result.segmentCount == 1, "the segment closed by the pause is kept")
     #expect(result.failure == "engine resume failed")
     await finish(rig)
@@ -465,8 +465,7 @@ actor PauseGatedRecorder: SegmentRecorder {
   private let failsOnStart: String?
   private var memoID: MemoID?
   private var pauseGate: CheckedContinuation<Void, Never>?
-  private var pauseWaiters: [CheckedContinuation<Void, Never>] = []
-  private var isPausing = false
+  private(set) var isPausing = false
 
   init(failsOnStart: String? = nil) {
     self.failsOnStart = failsOnStart
@@ -495,14 +494,7 @@ actor PauseGatedRecorder: SegmentRecorder {
 
   func pause() async {
     isPausing = true
-    for waiter in pauseWaiters { waiter.resume() }
-    pauseWaiters = []
     await withCheckedContinuation { pauseGate = $0 }
-  }
-
-  func waitUntilPausing() async {
-    if isPausing { return }
-    await withCheckedContinuation { pauseWaiters.append($0) }
   }
 
   func releasePause() {

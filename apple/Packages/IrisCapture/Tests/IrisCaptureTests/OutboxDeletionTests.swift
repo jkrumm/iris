@@ -10,11 +10,11 @@ struct OutboxDeletionTests {
     let id = memo(1)
     try await harness.outbox.enqueueItem(voiceItem(id))
     await harness.outbox.enqueue(segment(id, 0))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.created.map(\.memoID) == [id])
 
     await harness.outbox.discard(id)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.deleted == [id])
     #expect(await harness.outbox.queue().isEmpty)
@@ -27,11 +27,11 @@ struct OutboxDeletionTests {
     let harness = try await OutboxHarness()
     let id = memo(1)
     try await harness.outbox.enqueueItem(voiceItem(id))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.created.isEmpty, "a take is created with its first segment")
 
     await harness.outbox.discard(id)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.deleteAttempts == 0)
     #expect(await harness.store.load().deletions.isEmpty)
@@ -43,13 +43,13 @@ struct OutboxDeletionTests {
     await harness.uploader.failNextCreates(1, permanent: true)
     try await harness.outbox.enqueueItem(voiceItem(memo(1)))
     await harness.outbox.enqueue(segment(memo(1), 0))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     try await harness.outbox.enqueueItem(textItem(memo(2)))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     await harness.outbox.discard(memo(1))
     await harness.outbox.discard(memo(2))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     // A 409 on create can mean another device's memo owns the id: it is not ours to delete.
     #expect(await harness.uploader.deleteAttempts == 0)
@@ -61,18 +61,18 @@ struct OutboxDeletionTests {
     let id = memo(1)
     try await harness.outbox.enqueueItem(voiceItem(id))
     await harness.outbox.enqueue(segment(id, 0))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     await harness.uploader.failNextDeletes(2)
 
     await harness.outbox.discard(id)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.deleteAttempts == 1)
     #expect(await harness.store.load().deletions.count == 1, "kept until acknowledged")
 
     await harness.clock.advance(by: 2)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     await harness.clock.advance(by: 4)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.deleted == [id])
     #expect(await harness.store.load().deletions.isEmpty)
@@ -84,16 +84,16 @@ struct OutboxDeletionTests {
     let id = memo(1)
     try await first.outbox.enqueueItem(voiceItem(id))
     await first.outbox.enqueue(segment(id, 0))
-    await first.outbox.settled()
+    await first.outbox.settledInTime()
     await first.uploader.failNextDeletes(1)
     await first.outbox.discard(id)
-    await first.outbox.settled()
+    await first.outbox.settledInTime()
     await first.outbox.shutdown()
 
     let second = try await OutboxHarness(record: await first.store.load())
     await second.outbox.resume()
     await second.clock.advance(by: 2)
-    await second.outbox.settled()
+    await second.outbox.settledInTime()
 
     #expect(await second.uploader.deleted == [id])
     await second.outbox.shutdown()
@@ -104,11 +104,11 @@ struct OutboxDeletionTests {
     let id = memo(1)
     try await harness.outbox.enqueueItem(voiceItem(id))
     await harness.outbox.enqueue(segment(id, 0))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     await harness.uploader.failNextDeletes(1, permanent: true)
 
     await harness.outbox.discard(id)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.deleteAttempts == 1)
     #expect(await harness.store.load().deletions.map(\.memoID) == [id], "kept, not dropped")
@@ -119,7 +119,7 @@ struct OutboxDeletionTests {
 
     // "Retry now" sends it again and the acknowledged delete leaves the queue.
     await harness.outbox.retryNow(id)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.deleted == [id])
     #expect(await harness.outbox.queue().isEmpty)
     #expect(await harness.store.load().deletions.isEmpty)
@@ -131,10 +131,10 @@ struct OutboxDeletionTests {
     let id = memo(1)
     try await harness.outbox.enqueueItem(voiceItem(id))
     await harness.outbox.enqueue(segment(id, 0))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     await harness.uploader.failNextDeletes(1, permanent: true)
     await harness.outbox.discard(id)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.outbox.queue().count == 1)
 
     await harness.outbox.abandonDeletion(id)
@@ -149,14 +149,14 @@ struct OutboxDeletionTests {
     let id = memo(1)
     try await harness.outbox.enqueueItem(voiceItem(id))
     await harness.outbox.enqueue(segment(id, 0))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     await harness.uploader.failNextDeletes(5, permanent: true)
 
     await harness.outbox.discard(id)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.outbox.queue().first?.status == .failed(retryAt: nil, reason: "not deletable"))
     await harness.clock.advance(by: 600)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.deleteAttempts == 1, "a stalled delete waits for the user, no timer sends it")
     await harness.outbox.shutdown()
   }
@@ -173,7 +173,7 @@ struct OutboxDeletionTests {
     let relaunched = try await OutboxHarness(record: record)
 
     await relaunched.outbox.discard(id)
-    await relaunched.outbox.settled()
+    await relaunched.outbox.settledInTime()
 
     #expect(await relaunched.uploader.deleted == [id], "it must not stay `receiving` on the server")
     #expect(await relaunched.uploader.created.isEmpty, "the discarded take is not created again")
@@ -188,7 +188,7 @@ struct OutboxDeletionTests {
     let relaunched = try await OutboxHarness(record: record)
 
     await relaunched.outbox.discard(id)
-    await relaunched.outbox.settled()
+    await relaunched.outbox.settledInTime()
 
     #expect(await relaunched.uploader.deleteAttempts == 0)
     await relaunched.outbox.shutdown()
@@ -220,10 +220,10 @@ struct OutboxDeletionTests {
     let id = memo(1)
     try await harness.outbox.enqueueItem(voiceItem(id))
     await harness.outbox.enqueue(segment(id, 0))
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     await harness.outbox.discard(id)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     let log = await harness.uploader.log
     #expect(log.first == "create")
@@ -240,7 +240,7 @@ struct OutboxDeletionTests {
     try await first.outbox.enqueueItem(voiceItem(id))
     await first.outbox.enqueue(segment(id, 0))
     await first.outbox.enqueue(segment(id, 1))
-    await first.outbox.settled()
+    await first.outbox.settledInTime()
     await first.outbox.discard(id)
 
     let saved = await first.store.load()
@@ -248,7 +248,7 @@ struct OutboxDeletionTests {
     #expect(saved.deletions.map(\.memoID) == [id])
 
     let second = try await OutboxHarness(record: saved)
-    await second.outbox.settled()
+    await second.outbox.settledInTime()
     #expect(await second.outbox.queue().isEmpty)
     #expect(await second.uploader.completed.isEmpty, "the discarded take is not finished and sent")
     #expect(await second.uploader.uploaded.isEmpty)
@@ -263,11 +263,11 @@ struct OutboxDeletionTests {
     await first.uploader.failNextCreates(1, permanent: true)
     try await first.outbox.enqueueItem(voiceItem(id))
     await first.outbox.enqueue(segment(id, 0))
-    await first.outbox.settled()
+    await first.outbox.settledInTime()
     await first.outbox.discard(id)
 
     let second = try await OutboxHarness(record: await first.store.load())
-    await second.outbox.settled()
+    await second.outbox.settledInTime()
     #expect(await second.outbox.queue().isEmpty)
     #expect(await second.uploader.created.isEmpty)
     #expect(await second.uploader.completed.isEmpty)

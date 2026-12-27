@@ -28,13 +28,13 @@ struct MissingSegmentsTests {
 
   @Test func theSegmentsTheServerLacksAreSentAgainAndCompleteFollows() async throws {
     let harness = try await finishedTake(segments: 3, missing: [[1]])
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     // The refused segment goes up again at once; `complete` waits out its backoff.
     #expect(await harness.uploader.uploaded.filter { $0.index == 1 }.count == 2, "index 1 went up again")
     #expect(await harness.uploader.completed.isEmpty, "the first complete was refused")
 
     await harness.clock.advance(by: 10)  // past the backoff
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     let uploaded = await harness.uploader.uploaded
     #expect(uploaded.filter { $0.index == 1 }.count == 2, "and only once more")
@@ -47,10 +47,10 @@ struct MissingSegmentsTests {
   @Test func aServerThatKeepsLosingThemStallsInsteadOfLooping() async throws {
     let harness = try await finishedTake(segments: 1, missing: Array(repeating: [0], count: 50))
     for _ in 0..<40 {
-      await harness.outbox.settled()
+      guard await harness.outbox.settledInTime() else { break }
       await harness.clock.advance(by: 400)
     }
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.completed.isEmpty)
     #expect(try await isStalled(harness), "stalled: it waits for retry now or discard")
@@ -59,7 +59,7 @@ struct MissingSegmentsTests {
 
   @Test func anIndexThatIsNotOursIsTheRefusalItWas() async throws {
     let harness = try await finishedTake(segments: 2, missing: [[7]])
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(try await isStalled(harness), "nothing to send again: stalled at once")
     await harness.outbox.shutdown()

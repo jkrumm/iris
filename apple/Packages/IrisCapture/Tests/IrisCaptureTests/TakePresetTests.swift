@@ -39,7 +39,7 @@ struct TakePresetTests {
     await rig.fake.record(seconds: 12)
     // The segment travels recorder -> event pump -> outbox: poll (bounded) until the create has gone out.
     for _ in 0..<200 {
-      await rig.harness.outbox.settled()
+      guard await rig.harness.outbox.settledInTime() else { break }
       if await rig.harness.uploader.created.count == 1 { break }
       try await Task.sleep(for: .milliseconds(10))
     }
@@ -50,7 +50,7 @@ struct TakePresetTests {
     #expect(await rig.harness.outbox.items().first?.preset == "thorough")
 
     try await rig.session.stop()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
     // `complete` carries the last pick, which replaces the one `create` sent.
     #expect(await rig.harness.uploader.completed.map(\.memoID) == [id])
     #expect(await rig.harness.uploader.completedPresets == ["thorough"])
@@ -63,7 +63,7 @@ struct TakePresetTests {
     await rig.session.setPreset("smart")
     await rig.fake.record(seconds: 12)
     try await rig.session.stop()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
 
     #expect(await rig.harness.uploader.created.first?.preset == "smart")
     #expect(await rig.harness.uploader.completedPresets == ["smart"])
@@ -76,13 +76,13 @@ struct TakePresetTests {
     await rig.session.setPreset("smart")
     await rig.fake.record(seconds: 12)
     try await rig.session.stop()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
 
     try await rig.session.start(request())
     #expect(await rig.session.current.request?.preset == nil)
     await rig.fake.record(seconds: 12)
     try await rig.session.stop()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
     #expect(await rig.harness.uploader.completedPresets == ["smart", nil])
     await finish(rig)
   }
@@ -92,7 +92,7 @@ struct TakePresetTests {
     try await rig.session.start(request(preset: "standard"))
     await rig.fake.record(seconds: 12)
     try await rig.session.stop()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
 
     await rig.session.setPreset("thorough")
     #expect(await rig.session.current.request == nil)
@@ -108,7 +108,7 @@ struct TakePresetTests {
     await rig.session.setPreset("smart")
     await rig.fake.record(seconds: 12)
     try await rig.session.stop()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
     #expect(await rig.harness.uploader.completedPresets.isEmpty)
 
     // The app is killed: what is on disk is all that is left.
@@ -119,7 +119,7 @@ struct TakePresetTests {
     let relaunched = try await OutboxHarness(record: onDisk)
     await relaunched.outbox.resume()
     await relaunched.outbox.retryBackedOff()
-    await relaunched.outbox.settled()
+    await relaunched.outbox.settledInTime()
     #expect(await relaunched.uploader.created.first?.preset == "smart")
     #expect(await relaunched.uploader.completedPresets == ["smart"])
     await relaunched.outbox.shutdown()

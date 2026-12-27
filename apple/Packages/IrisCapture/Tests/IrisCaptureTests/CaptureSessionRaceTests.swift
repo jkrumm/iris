@@ -7,8 +7,7 @@ import Testing
 private actor Latch {
   private var isOpen = false
   private var waiters: [CheckedContinuation<Void, Never>] = []
-  private var arrivals = 0
-  private var arrivalWaiters: [CheckedContinuation<Void, Never>] = []
+  private(set) var arrivals = 0
 
   func open() {
     isOpen = true
@@ -19,15 +18,8 @@ private actor Latch {
   /// Parks the caller until `open()`; records that it arrived.
   func wait() async {
     arrivals += 1
-    for waiter in arrivalWaiters { waiter.resume() }
-    arrivalWaiters = []
     guard !isOpen else { return }
     await withCheckedContinuation { waiters.append($0) }
-  }
-
-  func waitForArrival() async {
-    guard arrivals == 0 else { return }
-    await withCheckedContinuation { arrivalWaiters.append($0) }
   }
 }
 
@@ -99,24 +91,6 @@ private struct DeferredStopRecorder: SegmentRecorder {
 struct CaptureSessionRaceTests {
   private let request = TakeRequest(mode: "auto", title: "Voice memo")
 
-  /// Races `work` against a deadline so a lost wake-up fails the test instead of hanging it. Unlike a task group it does
-  /// not wait for `work` once the deadline passed: a hung worker is abandoned.
-  private func within<T: Sendable>(
-    _ seconds: Double, _ work: @escaping @Sendable () async -> T
-  ) async -> T? {
-    let (stream, continuation) = AsyncStream.makeStream(of: T?.self)
-    let worker = Task { continuation.yield(await work()) }
-    let timer = Task {
-      try? await Task.sleep(for: .seconds(seconds))
-      continuation.yield(nil)
-    }
-    var iterator = stream.makeAsyncIterator()
-    let result = await iterator.next() ?? nil
-    timer.cancel()
-    if result == nil { worker.cancel() }
-    return result
-  }
-
   @Test func twoStartsRacingYieldOneTakeAndTheOtherIsRejected() async throws {
     let directory = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -128,11 +102,11 @@ struct CaptureSessionRaceTests {
       clock: BlockingClock(base: harness.clock, latch: latch))
 
     let first = Task { try? await session.start(request) }
-    await latch.waitForArrival()  // the first start is suspended on the clock
+    try #require(await waitUntil { await latch.arrivals > 0 })  // the first start is suspended on the clock
     let second = Task { try? await session.start(request) }
     try await Task.sleep(for: .milliseconds(50))  // the second start has reached the session
     await latch.open()
-    let winners = [await first.value, await second.value].compactMap { $0 }
+    let winners = [try await inTime { await first.value }, try await inTime { await second.value }].compactMap { $0 }
 
     #expect(winners.count == 1, "exactly one start wins")
     #expect(await session.current.phase == .recording, "the winner's take is the state, not the loser's cleanup")
@@ -156,12 +130,12 @@ struct CaptureSessionRaceTests {
       outbox: harness.outbox, clock: harness.clock)
 
     let starting = Task { try await session.start(request) }
-    await latch.waitForArrival()  // start is suspended inside configure()
+    try #require(await waitUntil { await latch.arrivals > 0 })  // start is suspended inside configure()
     let cancelling = Task { await session.cancel() }
     try await Task.sleep(for: .milliseconds(50))  // the cancel has reached the session
     await latch.open()
-    _ = try? await starting.value
-    await cancelling.value
+    _ = try? await inTime { try await starting.value }
+    try await inTime { await cancelling.value }
 
     #expect(await session.current == .idle)
     #expect(await harness.outbox.items().isEmpty)
@@ -190,10 +164,10 @@ struct CaptureSessionRaceTests {
     try await Task.sleep(for: .milliseconds(50))  // the cancel has reached the session
     try await recorder.finishStop()  // the recorder's drain ends: `.stopped` is published
 
-    let stopped = await within(5) { try? await stopping.value }
+    let stopped = try await inTime { try? await stopping.value }
     #expect(stopped != nil, "the stop returns instead of hanging on a lost continuation")
-    #expect((stopped ?? nil)?.segmentCount == 1)
-    _ = await within(5) { await cancelling.value }
+    #expect(stopped?.segmentCount == 1)
+    try await inTime { await cancelling.value }
     #expect(await session.current == .idle)
     await session.shutdown()
     await harness.outbox.shutdown()
@@ -214,12 +188,12 @@ struct CaptureSessionRaceTests {
     await fake.session.deliver(.began)
     for _ in 0..<200 where await session.current.phase != .paused { try await Task.sleep(for: .milliseconds(5)) }
     await fake.session.deliver(.ended(shouldResume: true))
-    await latch.waitForArrival()  // the resume is suspended inside the recorder
+    try #require(await waitUntil { await latch.arrivals > 0 })  // the resume is suspended inside the recorder
     let stopping = Task { try await session.stop() }
     try await Task.sleep(for: .milliseconds(50))  // the stop has reached the session
     await latch.open()
 
-    _ = await within(5) { try? await stopping.value }
+    _ = try await inTime { try? await stopping.value }
     try await Task.sleep(for: .milliseconds(100))
     #expect(await session.current == .idle, "a late resume must not write `recording` over a finished take")
     let again = try await session.start(request)

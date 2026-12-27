@@ -58,7 +58,7 @@ struct OutboxSweepTests {
     let saved = await harness.store.load()
     #expect(saved.entries.count == 4 && saved.memos.first?.segmentCount == 4, "saved before anything goes up")
 
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.uploaded.map(\.index).sorted() == [2, 3], "only the adopted ones need sending")
     #expect(await harness.uploader.completed == [.init(memoID: id, segmentCount: 4)])
     await harness.outbox.shutdown()
@@ -140,7 +140,7 @@ struct OutboxSweepTests {
 
     #expect(report.adopted == [tail] && report.quarantined.isEmpty)
     #expect(await harness.outbox.memos().first?.segmentCount == 3)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.uploaded.map(\.index) == [2])
     #expect(await harness.uploader.completed == [.init(memoID: id, segmentCount: 3)], "the tail is part of the memo")
     await harness.outbox.shutdown()

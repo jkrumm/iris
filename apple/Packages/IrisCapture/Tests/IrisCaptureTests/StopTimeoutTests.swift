@@ -49,7 +49,7 @@ struct StopTimeoutTests {
   private func letTheGracePass(_ harness: OutboxHarness) async throws {
     for _ in 0..<400 where await harness.uploader.completed.isEmpty {
       await harness.clock.advance(by: 11)
-      await harness.outbox.settled()
+      guard await harness.outbox.settledInTime() else { break }
       try await Task.sleep(for: .milliseconds(5))
     }
   }
@@ -63,7 +63,7 @@ struct StopTimeoutTests {
 
     let stopping = Task { try await session.stop() }
     try await letTheTimeoutPass(harness, on: session)
-    let result = try await stopping.value
+    let result = try await inTime { try await stopping.value }
 
     #expect(result?.memoID == id)
     #expect(result?.segmentCount == 1, "the segment that closed is the take")
@@ -84,7 +84,9 @@ struct StopTimeoutTests {
     let stopping = Task { try await session.stop() }
     try await letTheTimeoutPass(harness, on: session)
 
-    await #expect(throws: CaptureError.recordingFailed("the recorder did not stop")) { try await stopping.value }
+    await #expect(throws: CaptureError.recordingFailed("the recorder did not stop")) {
+      try await inTime { try await stopping.value }
+    }
     #expect(await session.current == .idle)
     #expect(await harness.outbox.items().isEmpty, "nothing of the take stays queued")
     await session.shutdown()
@@ -100,7 +102,7 @@ struct StopTimeoutTests {
     await fake.recorder.feed(frames: 12 * SegmentRotationPolicy().sampleRate)  // segment 0 closed, 2 s still open
     let stopping = Task { try await session.stop() }
     try await letTheTimeoutPass(harness, on: session)
-    let result = try await stopping.value
+    let result = try await inTime { try await stopping.value }
     #expect(result?.segmentCount == 1)
     #expect(await harness.uploader.completed.isEmpty, "the memo is not finished yet: its tail may still come")
 
@@ -111,7 +113,7 @@ struct StopTimeoutTests {
     #expect(await harness.outbox.entries().map(\.segment.index).sorted() == [0, 1], "the tail is queued with its take")
     await harness.uploader.releaseAll()
     try await letTheGracePass(harness)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.completed.map(\.segmentCount) == [2], "finished once, with the tail")
     #expect(
       await harness.uploader.uploaded.map(\.index).sorted() == [0, 1], "and the tail went up, not into quarantine")
@@ -127,7 +129,7 @@ struct StopTimeoutTests {
     await fake.recorder.feed(frames: 12 * SegmentRotationPolicy().sampleRate)
     let stopping = Task { try await session.stop() }
     try await letTheTimeoutPass(harness, on: session)
-    _ = try await stopping.value
+    _ = try await inTime { try await stopping.value }
     try await letTheGracePass(harness)  // the memo is finished with the one segment that closed
 
     try await recorder.finishLate()  // far too late
@@ -137,7 +139,7 @@ struct StopTimeoutTests {
     }
     try await Task.sleep(for: .milliseconds(50))  // the pump has handled both events
 
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(await harness.uploader.uploaded.map(\.index) == [0], "the late segment is not queued for a finished memo")
     #expect(FileManager.default.fileExists(atPath: lateFile.path), "and its audio is kept for the next launch's sweep")
     #expect(await harness.uploader.completed.map(\.segmentCount) == [1])
@@ -154,7 +156,7 @@ struct StopTimeoutTests {
     let cancelling = Task { await session.cancel() }
     try await letTheTimeoutPass(harness, on: session)
 
-    #expect(await cancelling.value == id)
+    #expect(try await inTime { await cancelling.value } == id)
     #expect(await session.current == .idle)
     await session.shutdown()
     await harness.outbox.shutdown()
@@ -217,7 +219,7 @@ struct HungStopTests {
 
     let stopping = Task { try await session.stop() }
     try await letTheTimeoutPass(harness, on: session)
-    let result = try await stopping.value
+    let result = try await inTime { try await stopping.value }
     #expect(result?.failure == "the recorder did not stop", "the stop is reported, not swallowed")
     #expect(await session.current == .idle, "the gate is free")
 
@@ -247,7 +249,7 @@ struct HungStopTests {
 
     let stopping = Task { try await session.stop() }
     try await letTheTimeoutPass(harness, on: session)
-    _ = try await stopping.value
+    _ = try await inTime { try await stopping.value }
     #expect(await session.current == .idle)
     #expect(
       await fake.session.isActive, "the recorder may still hold the microphone: the session is not pulled from under it"
@@ -268,7 +270,7 @@ struct HungStopTests {
     await fake.recorder.feed(frames: 12 * SegmentRotationPolicy().sampleRate)
     let stopping = Task { try await session.stop() }
     try await letTheTimeoutPass(harness, on: session)
-    _ = try await stopping.value
+    _ = try await inTime { try await stopping.value }
 
     releaseSignal.finish()
     var started = false
@@ -292,16 +294,16 @@ struct HungStopTests {
 
     let stopping = Task { try await session.stop() }
     for _ in 0..<400 where await harness.uploader.completed.isEmpty {
-      await harness.outbox.settled()
+      guard await harness.outbox.settledInTime() else { break }
       try await Task.sleep(for: .milliseconds(5))
     }
     #expect(await harness.uploader.completed.count == 1, "the pump finished the memo from the recorder's `stopped`")
     try await letTheTimeoutPass(harness, on: session)
-    let result = try await stopping.value
+    let result = try await inTime { try await stopping.value }
 
     #expect(result?.segmentCount == 2 && result?.failure == nil, "the recorder did say it stopped")
     for _ in 0..<5 { await harness.clock.advance(by: 11) }  // a grace timer, if one were wrongly armed, fires here
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     #expect(
       await harness.uploader.completed == [.init(memoID: id, segmentCount: 2)], "finished once, with the whole take")
     releaseSignal.finish()

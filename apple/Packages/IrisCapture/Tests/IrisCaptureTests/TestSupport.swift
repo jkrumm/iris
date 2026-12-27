@@ -36,6 +36,44 @@ func waitUntil(
   return held
 }
 
+/// The deadline of `inTime` passed.
+struct TimedOut: Error {}
+
+/// Runs `work` against a deadline, for a wait that ignores cancellation (a task's `value`, a continuation in production code),
+/// which `.timeLimit` cannot end. A wait that is late is abandoned and the test goes red by name.
+@discardableResult
+func inTime<T: Sendable>(
+  seconds: Double = 30, sourceLocation: SourceLocation = #_sourceLocation,
+  _ work: @escaping @Sendable () async throws -> T
+) async throws -> T {
+  let (stream, continuation) = AsyncStream.makeStream(of: Result<T, any Error>?.self)
+  let worker = Task {
+    do { continuation.yield(.success(try await work())) } catch { continuation.yield(.failure(error)) }
+  }
+  let timer = Task {
+    try? await Task.sleep(for: .seconds(seconds))
+    continuation.yield(nil)
+  }
+  defer { timer.cancel() }
+  var iterator = stream.makeAsyncIterator()
+  guard case .some(.some(let result)) = await iterator.next() else {
+    worker.cancel()
+    Issue.record("the wait did not end within \(seconds) s", sourceLocation: sourceLocation)
+    throw TimedOut()
+  }
+  return try result.get()
+}
+
+extension Outbox {
+  /// `settled()` with a deadline. A late one records an issue and returns false, so the test goes on to its end. A polling loop
+  /// stops on false, or it waits the deadline once per pass.
+  @discardableResult
+  func settledInTime(sourceLocation: SourceLocation = #_sourceLocation) async -> Bool {
+    let settled: Void? = try? await inTime(sourceLocation: sourceLocation) { await self.settled() }
+    return settled != nil
+  }
+}
+
 /// A scriptable `SegmentUploader` fake: scripted failures, optional holding of uploads, ordered log.
 actor TestUploader: SegmentUploader {
   struct CompleteCall: Equatable {
@@ -78,10 +116,7 @@ actor TestUploader: SegmentUploader {
   private var inFlight = 0
   private var isHolding = false
   private var holdsCreates = false
-  private var createWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
   private var held: [CheckedContinuation<Void, Never>] = []
-  private var startWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
-  private var attemptWaiters: [(key: SegmentKey, count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
   func failNext(_ times: Int, for key: SegmentKey) { failuresLeft[key] = times }
 
@@ -118,11 +153,6 @@ actor TestUploader: SegmentUploader {
   /// Creates wait (after counting as attempted) until `releaseAll()`: a request on the wire whose answer has not come.
   func holdCreates() { holdsCreates = true }
 
-  func waitUntilCreateAttempts(_ count: Int) async {
-    guard createAttempts < count else { return }
-    await withCheckedContinuation { createWaiters.append((count, $0)) }
-  }
-
   func releaseAll() {
     isHolding = false
     holdsCreates = false
@@ -131,21 +161,8 @@ actor TestUploader: SegmentUploader {
     for continuation in continuations { continuation.resume() }
   }
 
-  func waitUntilStarted(_ count: Int) async {
-    guard started < count else { return }
-    await withCheckedContinuation { startWaiters.append((count, $0)) }
-  }
-
-  func waitUntilAttempts(_ count: Int, for key: SegmentKey) async {
-    guard attempts[key, default: 0] < count else { return }
-    await withCheckedContinuation { attemptWaiters.append((key, count, $0)) }
-  }
-
   func create(_ item: OutboxItem) async throws {
     createAttempts += 1
-    let ready = createWaiters.filter { $0.count <= createAttempts }
-    createWaiters.removeAll { $0.count <= createAttempts }
-    for waiter in ready { waiter.continuation.resume() }
     if holdsCreates { await withCheckedContinuation { held.append($0) } }
     if !unknownImageCreates.isEmpty {
       throw UnknownImagesError(refs: unknownImageCreates.removeFirst(), message: "no upload")
@@ -165,7 +182,6 @@ actor TestUploader: SegmentUploader {
     started += 1
     inFlight += 1
     maxInFlight = max(maxInFlight, inFlight)
-    resolveWaiters()
     if isHolding { await withCheckedContinuation { held.append($0) } }
     inFlight -= 1
     if permanentFailuresLeft[key, default: 0] > 0 {
@@ -227,15 +243,6 @@ actor TestUploader: SegmentUploader {
     }
     deleted.append(memoID)
     log.append("delete")
-  }
-
-  private func resolveWaiters() {
-    let ready = startWaiters.filter { started >= $0.count }
-    startWaiters.removeAll { started >= $0.count }
-    for waiter in ready { waiter.continuation.resume() }
-    let attemptsReady = attemptWaiters.filter { attempts[$0.key, default: 0] >= $0.count }
-    attemptWaiters.removeAll { attempts[$0.key, default: 0] >= $0.count }
-    for waiter in attemptsReady { waiter.continuation.resume() }
   }
 }
 

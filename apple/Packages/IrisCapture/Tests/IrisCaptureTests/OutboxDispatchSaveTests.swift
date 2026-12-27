@@ -9,7 +9,6 @@ private actor DispatchGatedStore: OutboxStore {
   private var record = OutboxRecord()
   private(set) var heldRecord: OutboxRecord?
   private var held: CheckedContinuation<Void, Never>?
-  private var arrival: CheckedContinuation<Void, Never>?
   private var isOpen = false
 
   func load() -> OutboxRecord { record }
@@ -18,14 +17,7 @@ private actor DispatchGatedStore: OutboxStore {
     self.record = record
     guard !isOpen, record.items.contains(where: { $0.create == .uploading }) else { return }
     heldRecord = record
-    arrival?.resume()
-    arrival = nil
     await withCheckedContinuation { held = $0 }
-  }
-
-  func waitUntilHeld() async {
-    guard heldRecord == nil else { return }
-    await withCheckedContinuation { arrival = $0 }
   }
 
   func open() {
@@ -44,7 +36,7 @@ struct OutboxDispatchSaveTests {
     let id = memo(1)
     try await outbox.enqueueItem(voiceItem(id))
     let enqueueing = Task { await outbox.enqueue(segment(id, 0)) }
-    await store.waitUntilHeld()
+    try #require(await waitUntil { await store.heldRecord != nil })
     try await Task.sleep(for: .milliseconds(100))  // long enough for a request that was wrongly started to show
 
     #expect(await uploader.createAttempts == 0, "nothing is on the wire while the dispatch is unsaved")
@@ -52,8 +44,8 @@ struct OutboxDispatchSaveTests {
     #expect(onDisk.items.first?.createMayHaveLanded == true)
 
     await store.open()
-    await enqueueing.value
-    await outbox.settled()
+    try await inTime { await enqueueing.value }
+    await outbox.settledInTime()
     #expect(await uploader.created.map(\.memoID) == [id], "released, it goes out")
     await outbox.shutdown()
   }
@@ -65,16 +57,16 @@ struct OutboxDispatchSaveTests {
     let id = memo(1)
     try await outbox.enqueueItem(voiceItem(id))
     let enqueueing = Task { await outbox.enqueue(segment(id, 0)) }
-    await store.waitUntilHeld()
+    try #require(await waitUntil { await store.heldRecord != nil })
     let onDisk = try #require(await store.heldRecord)  // the app is killed with the save in flight
 
     let relaunched = try await OutboxHarness(record: onDisk)
     await relaunched.outbox.discard(id)
-    await relaunched.outbox.settled()
+    await relaunched.outbox.settledInTime()
     #expect(await relaunched.uploader.deleted == [id], "the memo the server may have is deleted")
 
     await store.open()
-    await enqueueing.value
+    try await inTime { await enqueueing.value }
     await outbox.shutdown()
     await relaunched.outbox.shutdown()
   }
@@ -87,14 +79,14 @@ struct OutboxDispatchSaveTests {
     let id = memo(1)
     try await outbox.enqueueItem(voiceItem(id))
     let enqueueing = Task { await outbox.enqueue(segment(id, 0)) }
-    await store.waitUntilHeld()
+    try #require(await waitUntil { await store.heldRecord != nil })
     let discarding = Task { await outbox.discard(id) }
     try await Task.sleep(for: .milliseconds(50))  // the discard has reached the outbox
 
     await store.open()
-    await enqueueing.value
-    await discarding.value
-    await outbox.settled()
+    try await inTime { await enqueueing.value }
+    try await inTime { await discarding.value }
+    await outbox.settledInTime()
 
     #expect(await uploader.created.isEmpty, "a create for a discarded take must not follow its DELETE")
     #expect(await uploader.createAttempts == 0)
@@ -107,11 +99,11 @@ struct OutboxDispatchSaveTests {
     let id = memo(1)
     try await harness.outbox.enqueueItem(voiceItem(id))
     for index in 0..<6 { await harness.outbox.enqueue(segment(id, index)) }
-    await harness.uploader.waitUntilStarted(2)
+    try #require(await waitUntil { await harness.uploader.started >= 2 })
     try await Task.sleep(for: .milliseconds(50))
     #expect(await harness.uploader.maxInFlight <= 2)
     await harness.uploader.releaseAll()
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
     await harness.outbox.shutdown()
   }
 }
@@ -161,7 +153,7 @@ struct OutboxFailedDispatchSaveTests {
 
     await store.recover()
     await clock.advance(by: 3)  // the save's retry timer
-    await outbox.settled()
+    await outbox.settledInTime()
     #expect(await uploader.created.map(\.memoID) == [id], "the next dispatch sent it")
     #expect(await outbox.saveFailure() == nil)
     await outbox.shutdown()

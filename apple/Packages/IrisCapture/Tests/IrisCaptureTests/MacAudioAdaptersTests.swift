@@ -5,7 +5,8 @@
 
   @testable import IrisCapture
 
-  struct MacAudioAdaptersTests {
+  /// The stream reads end when the time limit cancels the test.
+  @Suite(.timeLimit(.minutes(1))) struct MacAudioAdaptersTests {
     private func manager(
       inputs: [InputPort] = [FakeAudioDeviceDirectory.builtIn, FakeAudioDeviceDirectory.usb]
     ) -> (DirectoryRouteManager, FakeAudioDeviceDirectory) {
@@ -99,7 +100,7 @@
       // One consumer going away (a take ended, its task was cancelled) does not end the other, nor the next one.
       let ended = Task { for await _ in routes.routeChanges {} }
       ended.cancel()
-      await ended.value
+      try await inTime { await ended.value }
       directory.setDevices([FakeAudioDeviceDirectory.builtIn, FakeAudioDeviceDirectory.usb])
       #expect(await first.next()?.snapshot.availableInputs.count == 2)
       #expect(await second.next()?.snapshot.availableInputs.count == 2)

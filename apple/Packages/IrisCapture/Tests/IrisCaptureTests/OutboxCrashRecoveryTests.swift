@@ -14,7 +14,7 @@ struct OutboxCrashRecoveryTests {
     await first.uploader.holdCreates()
     try await first.outbox.enqueueItem(voiceItem(id))
     await first.outbox.enqueue(segment(id, 0))
-    await first.uploader.waitUntilCreateAttempts(1)
+    try #require(await waitUntil { await first.uploader.createAttempts >= 1 })
     let onDisk = await first.store.load()
     await first.outbox.shutdown()  // the process dies; the held request is never answered
     await first.uploader.releaseAll()
@@ -29,7 +29,7 @@ struct OutboxCrashRecoveryTests {
 
     let second = try await OutboxHarness(record: onDisk)
     await second.outbox.resume()
-    await second.outbox.settled()
+    await second.outbox.settledInTime()
 
     #expect(
       await second.uploader.created.map(\.memoID) == [id], "sent again: the server answers a repeat of the same memo id"
@@ -44,7 +44,7 @@ struct OutboxCrashRecoveryTests {
 
     let second = try await OutboxHarness(record: onDisk)
     await second.outbox.discard(id)
-    await second.outbox.settled()
+    await second.outbox.settledInTime()
 
     #expect(await second.uploader.deleted == [id], "the DELETE is queued from the flag that was saved before the send")
     #expect(await second.uploader.created.isEmpty, "and the create is not sent again")

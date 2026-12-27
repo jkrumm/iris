@@ -19,3 +19,7 @@ Design is `docs/TDD.md` §4 (Capture engine, Outbox). Load skill `apple-capture-
 - The outbox stalls a transfer on a refusal (`PermanentTransferError`) or after 10 non-transient failures; no network, a 5xx, a 408 and a 429 are `TransientTransferError` and never count. A 401 is `RefusedTokenError`: it counts, and saving a connection retries the items it stalled.
 - A memo's pictures are outbox rows (`OutboxImage`, a `<memoUUID>-img-*.jpg` file): a typed memo's `create` and a take's `complete` wait until all of them are uploaded and carry their refs, and a 422 `unknown_image` re-uploads the named ones. A picture may join a take while it records, so the picker or the camera never touches the session; the system camera interrupts the audio session like a call (`CaptureSessionTests`, device row P-1). `removeImage` refuses once a `complete` may have landed.
 - The Live Activity `ContentState` stays far below Apple's 4 KB limit, with `headline` at most 60 characters and no transcript or reply text. Optional-field rules: `contracts/AGENTS.md`.
+
+## Tests
+
+- No wait without a deadline: a fake exposes a count or a flag and the test does `try #require(await waitUntil { … })`, never a parked continuation; a task's `value` goes through `inTime`, `settled()` is `settledInTime()`, and a suite that reads a stream carries `.timeLimit`. A continuation and `value` ignore cancellation, so `.timeLimit` alone does not end them (`TestSupport.swift`).

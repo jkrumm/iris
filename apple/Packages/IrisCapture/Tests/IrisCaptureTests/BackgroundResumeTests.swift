@@ -54,7 +54,7 @@ struct BackgroundResumeTests {
 
   private func waitForCompletion(of id: MemoID, in rig: Rig) async throws -> TestUploader.CompleteCall? {
     for _ in 0..<300 {
-      await rig.harness.outbox.settled()
+      guard await rig.harness.outbox.settledInTime() else { break }
       if let call = await rig.harness.uploader.completed.first(where: { $0.memoID == id }) { return call }
       try await Task.sleep(for: .milliseconds(10))
     }
@@ -102,7 +102,7 @@ struct BackgroundResumeTests {
     #expect(rig.events.entries(named: "capture.gap").count == 1, "the gap of the interruption is closed")
     await rig.fake.record(seconds: 4)
     let result = try #require(try await rig.session.stop())
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
     #expect(result.memoID == id)
     #expect(result.segmentCount == 2, "5 s before the interruption, 4 s after")
     #expect(result.failure == nil)
@@ -125,7 +125,7 @@ struct BackgroundResumeTests {
     let rig = try await makeRig()
     let id = try await refusedInBackground(rig)
     let result = try #require(try await rig.session.stop())
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
     #expect(result.memoID == id)
     #expect(result.segmentCount == 1, "what was captured before the interruption")
 
@@ -134,7 +134,7 @@ struct BackgroundResumeTests {
     await rig.fake.appActivity.setActive(true)
     await rig.harness.clock.advance(by: 10_000)
     try await Task.sleep(for: .milliseconds(80))
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
 
     #expect(await rig.session.current.phase == .idle)
     #expect(await rig.fake.session.activationCount == activations)

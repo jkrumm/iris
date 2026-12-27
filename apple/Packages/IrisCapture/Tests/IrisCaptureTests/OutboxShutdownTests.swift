@@ -8,7 +8,7 @@ private actor GatedSaveStore: OutboxStore {
   private var record = OutboxRecord()
   private var isClosed = false
   private var held: [CheckedContinuation<Void, Never>] = []
-  private var heldWaiters: [CheckedContinuation<Void, Never>] = []
+  var isHolding: Bool { !held.isEmpty }
 
   func load() -> OutboxRecord { record }
 
@@ -21,19 +21,9 @@ private actor GatedSaveStore: OutboxStore {
     for continuation in continuations { continuation.resume() }
   }
 
-  func waitUntilHeld() async {
-    guard held.isEmpty else { return }
-    await withCheckedContinuation { heldWaiters.append($0) }
-  }
-
   func save(_ record: OutboxRecord) async throws {
     if isClosed {
-      await withCheckedContinuation { continuation in
-        held.append(continuation)
-        let waiters = heldWaiters
-        heldWaiters = []
-        for waiter in waiters { waiter.resume() }
-      }
+      await withCheckedContinuation { held.append($0) }
     }
     self.record = record
   }
@@ -57,11 +47,11 @@ struct OutboxShutdownTests {
     let harness = try await OutboxHarness()
     await harness.uploader.hold()
     await harness.outbox.enqueue(segment(memo(1), 0))
-    await harness.uploader.waitUntilStarted(1)
+    try #require(await waitUntil { await harness.uploader.started >= 1 })
 
     let returned = Flag()
     let waiter = Task {
-      await harness.outbox.settled()
+      await harness.outbox.settledInTime()
       await returned.set()
     }
     try await Task.sleep(for: .milliseconds(50))
@@ -71,7 +61,7 @@ struct OutboxShutdownTests {
     #expect(await eventually { await returned.isSet }, "shutdown released the waiter")
 
     await harness.uploader.releaseAll()
-    await waiter.value
+    try await inTime { await waiter.value }
   }
 
   @Test func shutdownResumesAWaiterOfAPersistThatCoalescedOntoAFlush() async throws {
@@ -81,7 +71,7 @@ struct OutboxShutdownTests {
     await store.close()
 
     let first = Task { await outbox.persist() }
-    await store.waitUntilHeld()
+    try #require(await waitUntil { await store.isHolding })
     let returned = Flag()
     let second = Task {
       let saved = await outbox.persist()
@@ -93,9 +83,9 @@ struct OutboxShutdownTests {
 
     await outbox.shutdown()
     #expect(await eventually { await returned.isSet }, "shutdown released the waiter")
-    #expect(await second.value == false, "its own state was not saved yet")
+    #expect(try await inTime { await second.value } == false, "its own state was not saved yet")
 
     await store.open()
-    _ = await first.value
+    _ = try await inTime { await first.value }
   }
 }

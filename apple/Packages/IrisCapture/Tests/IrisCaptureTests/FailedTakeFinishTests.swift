@@ -44,7 +44,7 @@ struct FailedTakeFinishTests {
     // The phase flips to failed before the recorder's stop has been tried: wait for the `complete`, not for the phase.
     for _ in 0..<400 where await harness.uploader.completed.isEmpty {
       await harness.clock.advance(by: 11)  // the grace period the stream gets to deliver a tail first
-      await harness.outbox.settled()
+      guard await harness.outbox.settledInTime() else { break }
       try await Task.sleep(for: .milliseconds(5))
     }
 
@@ -77,7 +77,7 @@ struct FailedTakeFinishTests {
     // The memo stays open until the pump or the grace period has resolved it; nothing closed by then: it is dropped.
     for _ in 0..<400 where await !harness.outbox.queue().isEmpty {
       await harness.clock.advance(by: 11)
-      await harness.outbox.settled()
+      guard await harness.outbox.settledInTime() else { break }
       try await Task.sleep(for: .milliseconds(5))
     }
     #expect(await harness.uploader.completed.isEmpty)

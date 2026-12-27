@@ -128,7 +128,7 @@ struct UserPauseInterruptionTests {
     await rig.fake.record(seconds: 2)
     await rig.session.pause()
     let result = try #require(try await rig.session.stop())
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
     #expect(result.memoID == first)
 
     let second = try await rig.session.start(request)

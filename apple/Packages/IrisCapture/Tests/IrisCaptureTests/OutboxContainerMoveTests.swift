@@ -90,7 +90,7 @@ struct OutboxContainerMoveTests {
     let outbox = try await Outbox(
       store: rig.store, uploader: uploader, clock: ManualClock(), policy: OutboxPolicy(jitter: { 0 }),
       deletesFilesWhenDone: false)
-    await outbox.settled()
+    await outbox.settledInTime()
 
     #expect(await uploader.uploaded.sorted() == (0..<3).map { fileName(rig.id, $0) })
     #expect(await uploader.completed == [3])
@@ -125,7 +125,7 @@ struct OutboxContainerMoveTests {
     let outbox = try await Outbox(
       store: rig.store, uploader: uploader, clock: ManualClock(), policy: OutboxPolicy(jitter: { 0 }),
       deletesFilesWhenDone: false)
-    await outbox.settled()
+    await outbox.settledInTime()
 
     #expect(await uploader.uploaded.isEmpty)
     #expect(await outbox.entries().map(\.state) == [.stalled, .stalled, .stalled], "no retry loop on a lost file")
@@ -153,7 +153,7 @@ struct OutboxContainerMoveTests {
     let outbox = try await Outbox(
       store: rig.store, uploader: uploader, clock: ManualClock(), policy: OutboxPolicy(jitter: { 0 }),
       deletesFilesWhenDone: false)
-    await outbox.settled()
+    await outbox.settledInTime()
 
     #expect(await uploader.uploaded.isEmpty)
     #expect(await outbox.entries().map(\.state) == [.stalled, .stalled, .stalled])

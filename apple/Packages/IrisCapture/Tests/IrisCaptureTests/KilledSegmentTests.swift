@@ -162,7 +162,7 @@
       let report = await harness.outbox.sweepOrphans(using: DirectorySegmentFiles(directory: directory))
 
       #expect(report.adopted == [tail] && report.quarantined.isEmpty && report.stuck.isEmpty)
-      await harness.outbox.settled()
+      await harness.outbox.settledInTime()
       #expect(await harness.uploader.uploaded.map(\.index) == [2])
       #expect(await harness.uploader.completed == [.init(memoID: id, segmentCount: 3)], "the tail is part of the memo")
       #expect(FileManager.default.fileExists(atPath: tail.path), "nothing is deleted")
@@ -213,7 +213,7 @@
 
       #expect(report.adopted == [tail] && report.quarantined.isEmpty && report.stuck.isEmpty)
       await harness.outbox.resume()
-      await harness.outbox.settled()
+      await harness.outbox.settledInTime()
       #expect(await harness.uploader.uploaded.map(\.index) == [0])
       #expect(
         await harness.uploader.completed == [.init(memoID: id, segmentCount: 1)], "the first seconds are the memo")
@@ -324,7 +324,7 @@
       }
 
       let outcome = await writer.finish()
-      await opening.value
+      try await inTime { await opening.value }
 
       #expect(outcome.error == nil)
       #expect(abs(outcome.readableFrames - 2 * rate) <= 2_048)
@@ -394,6 +394,13 @@
     var all: [CaptureEvent] { lock.withLock { events } }
   }
 
+  extension SegmentCloser {
+    /// `idle()` with a deadline, like `Outbox.settledInTime()`.
+    fileprivate func idleInTime(sourceLocation: SourceLocation = #_sourceLocation) async {
+      _ = try? await inTime(sourceLocation: sourceLocation) { await self.idle() }
+    }
+  }
+
   struct SegmentCloserTests {
     private func file(_ index: Int) -> URL { URL(fileURLWithPath: "/tmp/\(index).m4a") }
     private func whole(_ index: Int) -> ScriptedSegment {
@@ -416,7 +423,7 @@
         for (index, segment) in segments.enumerated() {
           closer.close(segment, index: index, memoID: memo(UInt8(number + 1)), duration: 10, reason: .duration)
         }
-        await closer.idle()
+        await closer.idleInTime()
       }
       return published.all
     }
@@ -463,7 +470,7 @@
         UnwritableSegment(url: file(1), reason: "no writer"), index: 1, memoID: memo(1), duration: 10, reason: .duration
       )
       closer.close(whole(2), index: 2, memoID: memo(1), duration: 10, reason: .duration)
-      await closer.idle()
+      await closer.idleInTime()
 
       #expect(indices(published.all) == [0])
       #expect(failures(published.all) == 1)
@@ -477,7 +484,7 @@
       closer.close(hung, index: 1, memoID: memo(1), duration: 10, reason: .duration)
       closer.close(whole(2), index: 2, memoID: memo(1), duration: 10, reason: .duration)
 
-      await closer.idle()
+      await closer.idleInTime()
 
       #expect(indices(published.all) == [0], "the hung close publishes nothing and the one behind it is held back")
       #expect(failures(published.all) == 1, "the take ends there, with the prefix it has")
@@ -486,7 +493,7 @@
       let before = published.all
       hung.release()
       try? await Task.sleep(for: .milliseconds(100))
-      await closer.idle()
+      await closer.idleInTime()
       #expect(published.all == before, "a late finish is not published behind the failure")
     }
 
@@ -494,7 +501,7 @@
       let published = Published()
       let closer = SegmentCloser(sampleRate: 16_000, finishLimit: .seconds(30)) { published.add($0) }
       closer.close(whole(0), index: 0, memoID: memo(1), duration: 10, reason: .duration)
-      await closer.idle()
+      await closer.idleInTime()
 
       #expect(indices(published.all) == [0] && failures(published.all) == 0)
     }

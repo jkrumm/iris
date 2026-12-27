@@ -31,7 +31,7 @@ struct OutboxStalledSegmentTests {
 
   @Test func aTakeWhoseSegmentWasRefusedStillCompletesAndSendsItAgain() async throws {
     let harness = try await finishedTake(segments: 3, refusing: 1, times: 1)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     // Segment 1 stalled; 0 and 2 are up. `complete` went out anyway, was refused naming 1, and 1 was sent again.
     #expect(await harness.uploader.completeAttempts == 1, "complete is not held back by the stalled segment")
@@ -39,7 +39,7 @@ struct OutboxStalledSegmentTests {
     #expect(await harness.uploader.completed.isEmpty)
 
     await harness.clock.advance(by: 10)  // past the backoff
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.completed == [.init(memoID: id, segmentCount: 3)])
     #expect(await harness.uploader.uploaded.sorted { $0.index < $1.index }.map(\.index) == [0, 1, 2])
@@ -50,10 +50,10 @@ struct OutboxStalledSegmentTests {
   @Test func aSegmentTheServerKeepsRefusingEndsInAStallNotALoop() async throws {
     let harness = try await finishedTake(segments: 2, refusing: 0, times: 1_000)
     for _ in 0..<60 {
-      await harness.outbox.settled()
+      guard await harness.outbox.settledInTime() else { break }
       await harness.clock.advance(by: 400)
     }
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.completed.isEmpty)
     #expect(try await isStalled(harness), "visible, waiting for retry now or discard")
@@ -69,7 +69,7 @@ struct OutboxStalledSegmentTests {
     #expect(try await harness.outbox.enqueueItem(item))
     for position in 0..<2 { await harness.outbox.enqueue(segment(id, position)) }
     await harness.outbox.finishMemo(id, segmentCount: 2)
-    await harness.outbox.settled()
+    await harness.outbox.settledInTime()
 
     #expect(await harness.uploader.completeAttempts == 0, "no complete while a segment may still go up on its own")
     await harness.outbox.shutdown()

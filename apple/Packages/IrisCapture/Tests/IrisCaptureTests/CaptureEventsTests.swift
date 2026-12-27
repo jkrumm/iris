@@ -44,7 +44,7 @@ struct CaptureEventsTests {
     let id = try await rig.session.start(request)
     await rig.fake.record(seconds: 12)
     _ = try await rig.session.stop()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
 
     let phases = rig.events.entries(named: "take.phase")
     #expect(phases.map { $0.attributes["phase"] } == ["starting", "recording", "stopping", "stopped"])

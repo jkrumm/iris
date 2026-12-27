@@ -41,7 +41,7 @@ struct RecorderLockLossTests {
 
   private func waitForCompletion(of id: MemoID, in rig: Rig) async throws -> TestUploader.CompleteCall? {
     for _ in 0..<300 {
-      await rig.harness.outbox.settled()
+      guard await rig.harness.outbox.settledInTime() else { break }
       if let call = await rig.harness.uploader.completed.first(where: { $0.memoID == id }) { return call }
       try await Task.sleep(for: .milliseconds(10))
     }
@@ -100,7 +100,7 @@ struct RecorderLockLossTests {
     #expect(await rig.fake.session.activationCount == before + 1, "an interruption can leave the session inactive")
     await rig.fake.record(seconds: 4)
     let result = try await rig.session.stop()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
     #expect(result?.segmentCount == 2)
     #expect(result?.failure == nil)
     await finish(rig)
@@ -173,7 +173,7 @@ struct RecorderLockLossTests {
     #expect(await rig.session.current.phase == .failed)
     #expect(await rig.session.current.failure == "audio session could not be restored")
     let result = try #require(try await rig.session.stop())
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
     #expect(result.memoID == id && result.segmentCount == 1, "what the pause closed is sent")
     await finish(rig)
   }
@@ -194,7 +194,7 @@ struct RecorderLockLossTests {
     #expect(await rig.fake.session.activationCount == activated + 1)
     await rig.fake.record(seconds: 4)
     let result = try await rig.session.stop()
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
     #expect(result?.segmentCount == 2, "3 s before the reset, 4 s after, in separate files")
     #expect(result?.failure == nil)
     await finish(rig)
@@ -294,7 +294,7 @@ struct RecorderLockLossTests {
     await rig.fake.engineConfigurationChanged()
     await rig.fake.record(seconds: 3)
     let result = try #require(try await rig.session.stop())
-    await rig.harness.outbox.settled()
+    await rig.harness.outbox.settledInTime()
 
     #expect(result.segmentCount == 3)
     #expect(result.failure == nil)
