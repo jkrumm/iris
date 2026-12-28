@@ -141,5 +141,6 @@ describe("checkContracts", () => {
 
     writeFileSync(join(root, "manifest.json"), JSON.stringify({ routes: [] }));
     expect(problems().some((p) => p.startsWith("manifest.json:"))).toBe(true);
-  });
+    // Two full checks, over the 5 s default on a loaded host under --parallel.
+  }, 30_000);
 });

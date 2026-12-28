@@ -95,8 +95,8 @@ test-server: ## server/ unit and integration tests (bun test, coverage floor); i
 	@cd server && $(call slot,server) sh -c 'bun install --frozen-lockfile && bun run test $(call junit,server)'
 
 test-scripts: ## scripts/ tests (bun test ./scripts/: the directory, not every path that contains "scripts")
-	@echo "bun test ./scripts/"
-	@$(call slot,scripts) sh -c 'bun test ./scripts/ $(call junit,scripts)'
+	@echo "bun test --parallel=4 ./scripts/"
+	@$(call slot,scripts) sh -c 'bun test --parallel=4 ./scripts/ $(call junit,scripts)'
 
 # CI has no base branch to compare, so there the gate skips itself and the local run is the one that counts.
 .PHONY: check-fragment
