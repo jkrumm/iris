@@ -118,8 +118,8 @@ jobs:
     # Evaluated before the matrix, which is empty when no shard is needed.
     if: needs.uitest-select.outputs.uitest == 'true'
     runs-on: xcode-27
-    # A shard takes about 30 minutes. The job's 90 minutes cover setup, the slimming (15 at most), its UI-test step (stops at 60, below) and the
-    # 5 minutes of stop and log upload after it.
+    # A shard takes about 30 minutes. The job's 90 minutes cover setup, the slimming (15 at most, plus 3 to clean up after a failed one), its
+    # UI-test step (stops at 60, below) and the 5 minutes of stop and log upload after it.
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -135,11 +135,19 @@ jobs:
       # The runner has 7 GB and a stock simulator holds about 11 GiB, so it swapped at a load average of 400 to 800: xcodebuild sat before the
       # first test, and app launches and UI queries ran past their 4 minutes. scripts/sim-slim disables the services no test touches.
       - name: Slim the simulator
+        id: slim
         timeout-minutes: 15
         continue-on-error: true
         env:
           SIM_SLIM_WAIT: 600
         run: scripts/sim-slim
+      # A slimming that failed or met its limit leaves the simulator booted with its services running (a disable only takes effect at the
+      # next boot). The UI tests then ran beside it on 7 GB: in run 52269806493 an echo took minutes and the shard printed no test line.
+      - name: Stop what a failed slimming left
+        if: steps.slim.outcome == 'failure'
+        timeout-minutes: 3
+        continue-on-error: true
+        run: scripts/sim-stop
       - name: UI tests
         id: uitests
         # A stalled shard is cut off by the job limit, and a cancelled job uploads no log. 60 minutes ends this step first, so its log is kept.
