@@ -478,11 +478,11 @@ describe.skipIf(!ready)("release-hooks --run", () => {
     await mkdir(home, { recursive: true });
     await mkdir(app, { recursive: true });
     git("init", "-q");
-    // A stand-in for apple-slot: records the slot run limit the build gets.
+    // A stand-in for apple-slot: records the slot run limit and the step the build gets.
     await mkdir(join(app, "scripts"), { recursive: true });
     await writeFile(
       join(app, "scripts", "apple-slot"),
-      `#!/bin/sh\nprintf '%s' "$FACTORY_SLOT_RUN_MS" > "${dir}/slot-run-ms"\n`,
+      `#!/bin/sh\nprintf '%s' "$FACTORY_SLOT_RUN_MS" > "${dir}/slot-run-ms"\nprintf '%s' "$IRIS_APPLE_STEP" > "${dir}/step"\n`,
     );
     await chmod(join(app, "scripts", "apple-slot"), 0o755);
   });
@@ -497,5 +497,6 @@ describe.skipIf(!ready)("release-hooks --run", () => {
     });
     expect(r.exitCode).toBe(0);
     expect(Number(await readFile(join(dir, "slot-run-ms"), "utf8"))).toBeGreaterThan(2400 * 1000);
+    expect(await readFile(join(dir, "step"), "utf8")).toBe("release-mac");
   });
 });

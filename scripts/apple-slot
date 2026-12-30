@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # apple-slot [--sim] <cmd…> — run an Apple build or test inside the mini's machine budget (reset row 7b).
 #
-#   on the mini  `factory slot run --name iris-apple`: a name ending `-apple` is the factory's host-wide apple class, one holder at a time
+#   on the mini  `factory slot run --name iris-<step>-apple` (`iris-apple` without IRIS_APPLE_STEP): a name ending `-apple` is the factory's host-wide apple class, one holder at a time
 #                across repos, and the only guard (no lock file, dotfiles docs/apple-signing.md). While the factory server is down it falls
 #                back to host-local slots, which know no class. Called inside another slot, it runs under that one, without the class.
 #   elsewhere    (hosted CI, no `factory`): the bare command
@@ -70,7 +70,11 @@ if [[ -n "${FACTORY_ROLE:-}" && -z "${CI:-}" ]]; then
   fi
   rm -f "$tmp"
 fi
-slot=(factory slot run --name iris-apple -- "${inner[@]}")
+# The step (IRIS_APPLE_STEP, from the make target) is only in the slot's name, never in the memo key or the budget below.
+step="${IRIS_APPLE_STEP:-}"
+step="${step#_}"
+step="${step//[^a-zA-Z0-9-]/-}"
+slot=(factory slot run --name "iris-${step:+$step-}apple" -- "${inner[@]}")
 if [[ -z "$key" ]]; then
   exec "${slot[@]}"
 fi

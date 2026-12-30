@@ -64,6 +64,7 @@ function start(body: string, env: Record<string, string> = {}) {
       PATH: `${join(dir, "bin")}:${Bun.env["PATH"]}`,
       CI: "",
       IRIS_APPLE_SLOT: "",
+      IRIS_APPLE_STEP: "",
       IRIS_APPLE_MEMO: join(dir, "memo"),
       FACTORY_ROLE: "lead",
       IRIS_APPLE_FAILS: "99", // the worktree budget has its own describe below
@@ -92,6 +93,17 @@ describe("apple-slot and the factory slot", () => {
   it("queues for the factory's apple class", async () => {
     expect(await run(0)).toMatchObject({ code: 0, runs: 1 });
     expect(readFileSync(join(dir, "names"), "utf8")).toBe("iris-apple\n");
+  });
+
+  it("names the slot after the step, keeping the name safe", async () => {
+    await run(0, { IRIS_APPLE_STEP: "uitest" });
+    await run(0, { IRIS_APPLE_STEP: "_a b;c" });
+    expect(readFileSync(join(dir, "names"), "utf8")).toBe("iris-uitest-apple\niris-a-b-c-apple\n");
+  });
+
+  it("remembers a failed run whatever the step is called", async () => {
+    await run(65, { IRIS_APPLE_STEP: "uitest" });
+    expect(await run(65, { IRIS_APPLE_STEP: "snapshots" })).toMatchObject({ code: 76, runs: 1 });
   });
 
   it("runs nothing when it gets no slot", async () => {

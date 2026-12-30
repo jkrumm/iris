@@ -9,7 +9,7 @@ Every command below was run on the mini (Xcode 27.1 / 27A9275, Swift 6.4, 2026-1
 unless a line says **unverified**. No MCP servers (TDD D17, owner decision): UI automation goes through the
 `mobilebuildmcp` CLI. Never start dev servers; simulators are fine, shut them down when done (`simctl shutdown`).
 
-**Machine budget:** every make target below that runs `xcodebuild`, `swift test` or boots a simulator goes through `scripts/apple-slot` itself (`factory slot run --name iris-apple` on the mini, one Apple job at a time, bare in CI) and shuts the simulators down when it ends (`KEEP_SIM=1` keeps one; `make sim-down`). For a raw `xcodebuild` / `simctl` command outside those targets, prefix `scripts/apple-slot` (add `--sim` if it boots a simulator). At most one targeted local run per change; test runs are capped (`-parallel-testing-enabled NO`, one destination, `swift test --jobs 2`); `make uitest` needs `ONLY=` locally.
+**Machine budget:** every make target below that runs `xcodebuild`, `swift test` or boots a simulator goes through `scripts/apple-slot` itself (`factory slot run --name iris-<step>-apple` on the mini, one Apple job at a time, bare in CI) and shuts the simulators down when it ends (`KEEP_SIM=1` keeps one; `make sim-down`). For a raw `xcodebuild` / `simctl` command outside those targets, prefix `scripts/apple-slot` (add `--sim` if it boots a simulator). At most one targeted local run per change; test runs are capped (`-parallel-testing-enabled NO`, one destination, `swift test --jobs 2`); `make uitest` needs `ONLY=` locally.
 
 ## Toolchain
 

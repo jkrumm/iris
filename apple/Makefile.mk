@@ -23,8 +23,10 @@ XCB_AUTH   := -packageAuthorizationProvider netrc
 XCB        := $(XCB_NICE) xcodebuild -project $(APPLE_DIR)/Iris.xcodeproj -derivedDataPath $(DD) CODE_SIGNING_ALLOWED=NO -jobs $(SWIFT_JOBS) $(XCB_CAP) $(XCB_AUTH)
 # Machine budget (reset row 7b): every heavy Apple job runs through scripts/apple-slot (the factory's apple class slot on the mini,
 # bare in CI); `APPLE_SIM` also shuts every simulator down when the job ends. Test runners are capped: one worker, one destination, 2 build jobs.
-APPLE      := scripts/apple-slot
-APPLE_SIM  := scripts/apple-slot --sim
+# The slot is named after the step (the target, or the APPLE_STEP it sets), so these stay recursive: `$@` is known only in a recipe.
+APPLE_STEP = $@
+APPLE      = IRIS_APPLE_STEP=$(APPLE_STEP) scripts/apple-slot
+APPLE_SIM  = $(APPLE) --sim
 # On the mini a red run collects no sysdiagnose: `simctl diagnose` holds the Apple slot and two cores for up to 10 minutes after the
 # last test, and RECORD=1 is always red. CI keeps Xcode's default.
 XCB_TEST   := -parallel-testing-enabled NO -maximum-parallel-testing-workers 1 $(if $(CI),,-collect-test-diagnostics never)
@@ -65,6 +67,7 @@ test-packages: ## swift test per package, then the Prose benchmark on its own (m
 	  if [ "$$IRIS_BENCH" = 1 ]; then echo "== IrisUI benchmark"; cd $(APPLE_DIR)/Packages/IrisUI && $(XCB_WATCH) swift test --disable-keychain --jobs $(SWIFT_JOBS) --filter $(BENCH_TEST); fi'
 
 .PHONY: build-package
+build-package: APPLE_STEP = $@-$(PKG)
 build-package: ## swift build of one package and its tests (PKG=IrisUI), 2 jobs in the Apple slot: the compile check, never a bare swift build
 	$(if $(filter $(PKG),$(PACKAGES)),,$(error usage: make build-package PKG=<one of: $(PACKAGES)>))
 	@$(APPLE) sh -c 'cd $(APPLE_DIR)/Packages/$(PKG) && $(XCB_WATCH) swift build --disable-keychain --build-tests --jobs $(SWIFT_JOBS)'

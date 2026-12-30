@@ -357,7 +357,7 @@ run_hook() { # <hook> <sha>
   fi
   log "$hook: make $target (apple-slot, nice 10, xcodebuild -jobs $JOBS_CAP)"
   # shellcheck disable=SC2086  # $target is "testflight UPLOAD=1": two words on purpose
-  (cd "$tree" && SWIFT_JOBS="$JOBS_CAP" FACTORY_SLOT_WAIT_MS="$SLOT_WAIT_MS" FACTORY_SLOT_RUN_MS="$SLOT_RUN_MS" scripts/apple-slot nice -n 10 timeout "$BUILD_SECS" make ${=target})
+  (cd "$tree" && SWIFT_JOBS="$JOBS_CAP" FACTORY_SLOT_WAIT_MS="$SLOT_WAIT_MS" FACTORY_SLOT_RUN_MS="$SLOT_RUN_MS" IRIS_APPLE_STEP="release-$hook" scripts/apple-slot nice -n 10 timeout "$BUILD_SECS" make ${=target})
   rc=$?
   if (( rc != 0 )); then
     log "$hook: FAILED rc=$rc — held off for $(( FAILED_HOLD_SECS / 60 )) min"
