@@ -11,18 +11,6 @@ import notify
   import AVFAudio
 #endif
 
-/// The one place that decides which adapters the app runs on. Launch arguments are read here, once.
-///
-/// - `-IrisFakeCapture` (every UI test and `make run-sim`): the fake API client with sample data, silent media clips
-///   and fake capture, no network and no Keychain.
-/// - Otherwise: production. The server URL and device token come from the connection form in Settings (token in the
-///   Keychain); every model holds one ``ReconfigurableAPIClient``, which follows the saved connection. With nothing
-///   saved the app opens on Settings and loads nothing, so there is neither a crash nor a silent fake.
-///
-/// Capture runs through one ``CaptureStack`` (the persistent outbox and the capture session): typed memos and
-/// voice takes all go in through it, Settings reads the queue out, and the start intent records through the same session.
-/// Under `-IrisFakeCapture` the stack runs on fake audio and the fake API; `-IrisFakeOffline` makes the first create call
-/// of each kind fail, so a memo is queued and "retry now" sends it.
 /// What `CreatedMemoLog` tells History about a discarded memo, in the order it happened.
 private enum HiddenChange: Sendable {
   case hide(String)
@@ -35,6 +23,18 @@ private final class BackgroundTaskBox {
   var id = UIBackgroundTaskIdentifier.invalid
 }
 
+/// The one place that decides which adapters the app runs on. Launch arguments are read here, once.
+///
+/// - `-IrisFakeCapture` (every UI test and `make run-sim`): the fake API client with sample data, silent media clips
+///   and fake capture, no network and no Keychain.
+/// - Otherwise: production. The server URL and device token come from the connection form in Settings (token in the
+///   Keychain); every model holds one ``ReconfigurableAPIClient``, which follows the saved connection. With nothing
+///   saved the app opens on Settings and loads nothing, so there is neither a crash nor a silent fake.
+///
+/// Capture runs through one ``CaptureStack`` (the persistent outbox and the capture session): typed memos and
+/// voice takes all go in through it, Settings reads the queue out, and the start intent records through the same session.
+/// Under `-IrisFakeCapture` the stack runs on fake audio and the fake API; `-IrisFakeOffline` makes the first create call
+/// of each kind fail, so a memo is queued and "retry now" sends it.
 @MainActor
 @Observable
 final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIntentHandler {
