@@ -49,10 +49,13 @@ public struct LiveTranscript: View {
 
   /// Settled text then volatile text, one flowing paragraph (a space between the two only when both exist).
   private var transcript: Text {
-    let settled = Text(verbatim: text.finalized).foregroundStyle(Theme.Ink.primary)
-    guard !text.volatile.isEmpty else { return settled }
+    var settled = AttributedString(text.finalized)
+    settled.foregroundColor = Theme.Ink.primary
+    guard !text.volatile.isEmpty else { return Text(settled) }
     let separator = text.finalized.isEmpty ? "" : " "
-    return settled + Text(verbatim: separator + text.volatile).foregroundStyle(Theme.Ink.muted)
+    var volatile = AttributedString(separator + text.volatile)
+    volatile.foregroundColor = Theme.Ink.muted
+    return Text(settled + volatile)
   }
 
   private var spoken: String {

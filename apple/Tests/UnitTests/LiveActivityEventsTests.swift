@@ -15,7 +15,7 @@ struct LiveActivityEventsTests {
     let activity = ObservedTakeLiveActivity(recording, log: log)
     let memo = UUID().uuidString.lowercased()
 
-    await activity.start(
+    _ = await activity.start(
       memoID: memo, mode: .hermes, startedAt: Date(),
       state: LiveActivityContentState(phase: .recording, hasReply: false))
     await activity.update(memoID: memo, LiveActivityContentState(phase: .uploading, hasReply: false))

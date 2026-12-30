@@ -7,7 +7,7 @@ import Testing
 
 /// A media source that has no speech the first time it is asked and the fake's after that.
 private final class SilentSource: @unchecked Sendable {
-  nonisolated(unsafe) static let shared = SilentSource()
+  nonisolated static let shared = SilentSource()
   private var asked = 0
 
   func next() -> any MemoMediaSource {

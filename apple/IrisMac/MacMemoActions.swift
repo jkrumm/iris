@@ -21,7 +21,8 @@ struct MacMemoActions {
   func unfile(_ memo: Memo) { act(memo) { await $0.unfile($1) } }
   func requestNewTopic(for memo: Memo) { root.newTopicRequest = memo }
   func createTopic(named name: String, filing memo: Memo) {
-    act(memo) { await $0.createTopic(name: name, emoji: nil, filing: $1) }
+    // A refused name shows its own toast, and nothing here depends on it.
+    act(memo) { _ = await $0.createTopic(name: name, emoji: nil, filing: $1) }
   }
 
   /// The Delete of the toolbar, the context menu and the Delete key: it asks first (a dialog with Delete, Archive instead and Cancel,

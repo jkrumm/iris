@@ -22,7 +22,7 @@ struct ConnectionBoundClientTests {
     let call = Task { try await client.createTextMemo(request()) }
     await gate.waitUntilHeld()
     epoch.advance()  // the saved connection changes while the old server is still answering
-    await gate.release()
+    gate.release()
     await #expect(throws: APIError.transport(.cancelled)) { try await call.value }
   }
 

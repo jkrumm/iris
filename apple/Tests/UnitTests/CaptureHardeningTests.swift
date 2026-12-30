@@ -167,7 +167,7 @@ struct OverlappingTakeTests {
     await coordinator.begin(memoID: first, mode: .hermes, startedAt: MemoFactory.now)
     await rig.capture.recordWithoutClock(seconds: 3)
     _ = try await session.stop()
-    #expect(await waitForCondition { await activity.phases(of: first.wireID).contains(.uploading) })
+    #expect(await waitForCondition { activity.phases(of: first.wireID).contains(.uploading) })
     // The first create has failed and is waiting out its backoff before the second take starts.
     #expect(
       await waitForCondition {
@@ -178,22 +178,22 @@ struct OverlappingTakeTests {
 
     let second = try await session.start(TakeRequest(mode: "auto", title: "Voice memo"))
     await coordinator.begin(memoID: second, mode: .hermes, startedAt: MemoFactory.now)
-    #expect(await activity.phases(of: second.wireID).allSatisfy { $0 == .recording })
+    #expect(activity.phases(of: second.wireID).allSatisfy { $0 == .recording })
 
     // Back online: the first memo goes through while the second take is still recording.
     await rig.service.resume()
-    #expect(await waitForCondition { await activity.handedOverIDs.contains(first.wireID) })
+    #expect(await waitForCondition { activity.handedOverIDs.contains(first.wireID) })
     #expect(
-      await activity.phases(of: second.wireID).allSatisfy { $0 == .recording },
+      activity.phases(of: second.wireID).allSatisfy { $0 == .recording },
       "nothing of the first take reached the second")
-    #expect(await !activity.handedOverIDs.contains(second.wireID) && !activity.endedIDs.contains(second.wireID))
+    #expect(!activity.handedOverIDs.contains(second.wireID) && !activity.endedIDs.contains(second.wireID))
 
     await rig.capture.recordWithoutClock(seconds: 3)
     _ = try await session.stop()
     #expect(await rig.drain())
     await coordinator.finished()
-    #expect(await activity.handedOverIDs.sorted() == [first.wireID, second.wireID].sorted())
-    #expect(await !activity.ended)
+    #expect(activity.handedOverIDs.sorted() == [first.wireID, second.wireID].sorted())
+    #expect(!activity.ended)
   }
 
   @Test("a recorder failure ends the take's activity as failed")
@@ -208,9 +208,9 @@ struct OverlappingTakeTests {
     await rig.capture.recorder.fail(reason: "segment write failed")
     await coordinator.finished()
 
-    #expect(await activity.ends.map(\.finalState?.phase) == [.failed])
-    #expect(await activity.ends.first?.dismissal == .later)
-    #expect(await activity.endedIDs == [id.wireID])
+    #expect(activity.ends.map(\.finalState?.phase) == [.failed])
+    #expect(activity.ends.first?.dismissal == .later)
+    #expect(activity.endedIDs == [id.wireID])
     await #expect(throws: CaptureError.recordingFailed("segment write failed")) { try await session.stop() }
   }
 }

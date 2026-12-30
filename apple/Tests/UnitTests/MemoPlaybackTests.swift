@@ -1,3 +1,4 @@
+import IrisCore
 import Testing
 
 @testable import Iris

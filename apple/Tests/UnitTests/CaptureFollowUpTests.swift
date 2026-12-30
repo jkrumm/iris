@@ -31,13 +31,13 @@ struct CaptureFollowUpTests {
 
     await coordinator.endOrphans()  // the connection changed mid-take
 
-    #expect(await activity.sparedBySweeps == [[id.wireID]], "the live take keeps its activity")
-    #expect(await !activity.ended)
+    #expect(activity.sparedBySweeps == [[id.wireID]], "the live take keeps its activity")
+    #expect(!activity.ended)
 
     try await controller.stop()
     await coordinator.finished()
     await coordinator.endOrphans()
-    #expect(await activity.sparedBySweeps.last == [], "nothing is live any more")
+    #expect(activity.sparedBySweeps.last == [], "nothing is live any more")
   }
 
   @Test("two starts at once are one take with one Live Activity")
@@ -53,7 +53,7 @@ struct CaptureFollowUpTests {
     #expect(a == b, "both callers got the one take")
     let session = try await rig.stack.session()
     #expect(await session.current.memoID == a)
-    #expect(await activity.starts.count == 1)
+    #expect(activity.starts.count == 1)
     // A start that finds the take already running is that take too, not an error.
     #expect(try await controller.start(mode: .hermes) == a)
     try await controller.stop()
@@ -71,7 +71,7 @@ struct CaptureFollowUpTests {
     let (a, b) = try await (first, second)
 
     #expect(a == running && b == running, "the joined caller recovers the running take too, not alreadyRecording")
-    #expect(await activity.starts.count == 1)
+    #expect(activity.starts.count == 1)
     try await controller.stop()
   }
 

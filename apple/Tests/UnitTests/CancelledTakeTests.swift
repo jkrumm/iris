@@ -89,7 +89,7 @@ struct CancelledTakeTests {
     // The retry timer is armed once the outbox has recorded the failure (a persisted deadline).
     #expect(
       await waitForCondition {
-        if case .failed? = try? await store.load().deletions.first?.state { true } else { false }
+        if case .failed? = await store.load().deletions.first?.state { true } else { false }
       })
 
     await rig.clock.advance(by: 2)
@@ -141,7 +141,7 @@ struct CancelledTakeTests {
     // The upload now answers 409 bad_state for the deleted memo: nothing is queued, nothing stalled, the file is gone.
     #expect(await waitForCondition { await outbox.entries().isEmpty })
     #expect(await outbox.queue().isEmpty)
-    #expect(await !FileManager.default.fileExists(atPath: file.path))
+    #expect(!FileManager.default.fileExists(atPath: file.path))
   }
 
   @Test("a Discard that loses to a stop in flight hides nothing, deletes nothing and the memo is sent")
@@ -199,9 +199,9 @@ struct CancelledTakeTests {
     await session.cancel()
     await coordinator.finished()
 
-    #expect(await activity.ends == [.init(finalState: nil, dismissal: .immediate)])
-    #expect(await !activity.handedOver)
-    #expect(await !activity.phases.contains(.processing))
+    #expect(activity.ends == [.init(finalState: nil, dismissal: .immediate)])
+    #expect(!activity.handedOver)
+    #expect(!activity.phases.contains(.processing))
   }
 
   @Test("a take that starts while an earlier memo is still sending says so in its activity")
@@ -221,7 +221,7 @@ struct CancelledTakeTests {
     let second = try await session.start(TakeRequest(mode: "auto", title: "Voice memo"))
     await coordinator.begin(memoID: second, mode: .hermes, startedAt: MemoFactory.now)
 
-    let state = try #require(await activity.states.last)
+    let state = try #require(activity.states.last)
     #expect(state.phase == .recording)
     #expect(state.headline == "1 earlier memo is still sending")
     #expect((state.headline?.count ?? 0) <= 60)

@@ -545,7 +545,7 @@ struct ThreadModelTests {
     let loading = Task { await thread.load() }
     #expect(await waitUntilHeld(gate))
     thread.didSend(memo("b", age: 1, state: .transcribed))
-    await gate.release()
+    gate.release()
     await loading.value
 
     #expect(thread.memoIDs == ["a", "b"])

@@ -68,7 +68,7 @@ struct MacComposerTests {
     for _ in 0..<100 where !composer.isSending { await Task.yield() }
     #expect(composer.isSending)
     composer.text += " and the next thought"
-    await sending.value
+    _ = await sending.value
     #expect(composer.text == " and the next thought")
   }
 

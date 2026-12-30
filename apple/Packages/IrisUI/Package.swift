@@ -1,6 +1,9 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
+// A warning stops the build; a deprecation stays one, so a new Xcode stops no unrelated work.
+let strict: [SwiftSetting] = [.treatAllWarnings(as: .error), .treatWarning("DeprecatedDeclaration", as: .warning)]
+
 let package = Package(
   name: "IrisUI",
   defaultLocalization: "en",
@@ -17,7 +20,8 @@ let package = Package(
     .target(
       name: "IrisUI",
       dependencies: [.product(name: "Textual", package: "textual"), "IrisCore"],
-      resources: [.process("Resources")]
+      resources: [.process("Resources")],
+      swiftSettings: strict
     ),
     .testTarget(
       name: "IrisUITests",
@@ -26,7 +30,8 @@ let package = Package(
         "IrisCore",
         .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
       ],
-      exclude: ["__Snapshots__"]
+      exclude: ["__Snapshots__"],
+      swiftSettings: strict
     ),
   ],
   swiftLanguageModes: [.v6]

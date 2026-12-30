@@ -29,7 +29,7 @@ struct MacAgentsView: View {
   private var model: AgentsModel { root.agents }
 
   /// The room both columns need: the questions at their width, the pins at their least, the gutter and the two margins.
-  private static let wideThreshold =
+  private nonisolated static let wideThreshold =
     Theme.Spacing.macAgentsColumn + Theme.Spacing.macPinsMin + Theme.Spacing.gutter + 2 * Theme.Spacing.macDetailMargin
 
   var body: some View {

@@ -5,6 +5,7 @@ import Testing
 
 /// The parts of an artifact preview with no view: the excerpt of a document card, the row an adjacent run of artifacts makes, and
 /// the measures the plan fixes.
+@MainActor
 struct ArtifactPreviewTests {
   private static func asset(
     _ kind: ArtifactBlock.Kind, index: Int = 0, format: ArtifactAsset.Format? = nil, title: String? = nil

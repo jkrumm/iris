@@ -34,7 +34,7 @@ private nonisolated final class MediaStub: URLProtocol {
     let delay = Self.delays.withLock { $0[host] ?? 0 }
     // The protocol object is not Sendable; the delivery happens on the thread URLSession gave it.
     nonisolated(unsafe) let this = self
-    let deliver = {
+    let deliver: @Sendable () -> Void = {
       this.client?.urlProtocol(this, didReceive: response, cacheStoragePolicy: .notAllowed)
       this.client?.urlProtocol(this, didLoad: reply.body)
       this.client?.urlProtocolDidFinishLoading(this)

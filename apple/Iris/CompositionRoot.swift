@@ -24,6 +24,12 @@ import notify
 /// Under `-IrisFakeCapture` the stack runs on fake audio and the fake API; `-IrisFakeOffline` makes the first create call
 /// of each kind fail, so a memo is queued and "retry now" sends it.
 /// What `CreatedMemoLog` tells History about a discarded memo, in the order it happened.
+/// The id of a background task, filled after the closure that ends it is made.
+@MainActor
+private final class BackgroundTaskBox {
+  var id = UIBackgroundTaskIdentifier.invalid
+}
+
 private enum HiddenChange: Sendable {
   case hide(String)
   case unhide(String)
@@ -774,12 +780,13 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     guard mode == .production else { return }
     // Without a grace period the suspension would cut the `end` off; it needs a moment, not a service.
     let application = UIApplication.shared
-    var task = UIBackgroundTaskIdentifier.invalid
-    task = application.beginBackgroundTask(withName: "liveactivity.end") {
-      application.endBackgroundTask(task)
+    // A box, because the expiry handler needs the id that only `beginBackgroundTask` returns.
+    let task = BackgroundTaskBox()
+    task.id = application.beginBackgroundTask(withName: "liveactivity.end") {
+      application.endBackgroundTask(task.id)
     }
     await liveActivity.endUnreachable()
-    if task != .invalid { application.endBackgroundTask(task) }
+    if task.id != .invalid { application.endBackgroundTask(task.id) }
   }
 
   private func connectionChanged() {

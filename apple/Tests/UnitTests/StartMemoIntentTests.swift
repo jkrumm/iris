@@ -13,7 +13,7 @@ extension CaptureHandlerSuites {
     /// A take that has just started has written `.recording` and nothing later. The follower also writes a `.recording` update
     /// (it carries the input name) once it has subscribed, so the count is not fixed; the phases are.
     private func expectOnlyRecordingSoFar(_ activity: RecordingLiveActivity) async {
-      let phases = await activity.phases
+      let phases = activity.phases
       #expect(phases.first == .recording)
       #expect(phases.allSatisfy { $0 == .recording }, "no phase beyond recording before the take stops: \(phases)")
     }
@@ -26,7 +26,7 @@ extension CaptureHandlerSuites {
 
       _ = try await StartMemoIntent().perform()
 
-      let starts = await activity.starts
+      let starts = activity.starts
       #expect(starts.count == 1)
       #expect(starts.first?.mode == .hermes)
       await expectOnlyRecordingSoFar(activity)
@@ -34,10 +34,10 @@ extension CaptureHandlerSuites {
       // The silent microphone feeds the take; stopping finishes the memo and the outbox sends it.
       let result = try #require(try await root.stopMemo())
       #expect(result.segmentCount >= 1)
-      #expect(await waitForCondition { await activity.handedOver })
-      let phases = await activity.phases
+      #expect(await waitForCondition { activity.handedOver })
+      let phases = activity.phases
       #expect(phases.first == .recording && phases.contains(.uploading) && phases.last == .processing)
-      #expect(await !activity.ended, "a sent memo's activity is left to the server's pushes, not ended")
+      #expect(!activity.ended, "a sent memo's activity is left to the server's pushes, not ended")
       #expect(await root.outbox.queuedItems().isEmpty)
     }
 
@@ -54,7 +54,7 @@ extension CaptureHandlerSuites {
 
       _ = try await OpenRecorderIntent().perform()
 
-      #expect(await activity.starts.count == 1)
+      #expect(activity.starts.count == 1)
       await expectOnlyRecordingSoFar(activity)
       #expect(root.take.failure == nil)
       _ = try await root.stopMemo()
@@ -67,7 +67,7 @@ extension CaptureHandlerSuites {
 
       _ = try await OpenTranscribeRecorderIntent().perform()
 
-      let starts = await activity.starts
+      let starts = activity.starts
       #expect(starts.count == 1)
       #expect(starts.first?.mode == .transcribe)
       await expectOnlyRecordingSoFar(activity)
@@ -101,8 +101,8 @@ extension CaptureHandlerSuites {
       press.cancel()
       await #expect(throws: CancellationError.self) { _ = try await press.value }
 
-      #expect(await activity.starts.isEmpty)
-      #expect(await root.take.state.phase == .idle)
+      #expect(activity.starts.isEmpty)
+      #expect(root.take.state.phase == .idle)
     }
 
     @Test("waiting for the handler of a cold launch stops as soon as the press is cancelled")
@@ -250,21 +250,21 @@ struct TakeLiveActivityTests {
 
     await rig.capture.recordWithoutClock(seconds: 3)
     await rig.capture.interrupt()
-    #expect(await waitForCondition { await activity.phases.contains(.paused) })
+    #expect(await waitForCondition { activity.phases.contains(.paused) })
     await rig.capture.endInterruption()
     await rig.capture.recordWithoutClock(seconds: 2)
     _ = try await session.stop()
     #expect(await rig.drain())
     await coordinator.finished()
 
-    let phases = await activity.phases
+    let phases = activity.phases
     #expect(phases.first == .recording)
     #expect(phases.contains(.paused) && phases.contains(.uploading))
     #expect(phases.last == .processing)
-    #expect(await activity.handedOver)
-    #expect(await !activity.ended)
-    #expect(await activity.memoCreatedCount == 1, "the push token is registered once the server has the memo")
-    #expect(await activity.starts.map(\.memoID) == [id.wireID])
+    #expect(activity.handedOver)
+    #expect(!activity.ended)
+    #expect(activity.memoCreatedCount == 1, "the push token is registered once the server has the memo")
+    #expect(activity.starts.map(\.memoID) == [id.wireID])
   }
 
   @Test("a retryable failure keeps the activity on uploading; once the memo is sent it moves on")
@@ -280,15 +280,15 @@ struct TakeLiveActivityTests {
         await rig.service.queuedItems().contains { if case .failed(let at, _) = $0.state { at != nil } else { false } }
       })
     try await Task.sleep(for: .milliseconds(100))
-    #expect(await activity.phases.last == .uploading)
-    #expect(await !activity.ended && !activity.handedOver)
+    #expect(activity.phases.last == .uploading)
+    #expect(!activity.ended && !activity.handedOver)
 
     await rig.clock.advance(by: 2)
     #expect(await rig.drain())
     await coordinator.finished()
-    #expect(await activity.phases.last == .processing)
-    #expect(await activity.handedOver && !activity.ended)
-    #expect(await activity.memoCreatedCount == 1)
+    #expect(activity.phases.last == .processing)
+    #expect(activity.handedOver && !activity.ended)
+    #expect(activity.memoCreatedCount == 1)
   }
 
   @Test("a stall ends the activity as failed, kept for a while")
@@ -300,12 +300,12 @@ struct TakeLiveActivityTests {
       rig, activity, request: TakeRequest(mode: "hermes", threadID: "gone", title: "Voice reply"))
     await coordinator.finished()
 
-    let ends = await activity.ends
+    let ends = activity.ends
     #expect(ends.count == 1)
     #expect(ends.first?.dismissal == .later)
     #expect(ends.first?.finalState?.phase == .failed)
-    #expect(await !activity.handedOver)
-    #expect(await !activity.phases.contains(.processing))
+    #expect(!activity.handedOver)
+    #expect(!activity.phases.contains(.processing))
   }
 
   @Test("discarding the queued take ends the activity at once")
@@ -318,8 +318,8 @@ struct TakeLiveActivityTests {
 
     _ = await rig.service.discardQueued(id: id.wireID)
     await coordinator.finished()
-    #expect(await activity.ends == [.init(finalState: nil, dismissal: .immediate)])
-    #expect(await !activity.handedOver)
+    #expect(activity.ends == [.init(finalState: nil, dismissal: .immediate)])
+    #expect(!activity.handedOver)
   }
 
   @Test("at launch the coordinator asks for the activities a client phase left behind to be ended")
@@ -328,7 +328,7 @@ struct TakeLiveActivityTests {
     let activity = RecordingLiveActivity()
     let coordinator = TakeLiveActivityCoordinator(activity: activity, stack: rig.stack, created: rig.created)
     await coordinator.endOrphans()
-    #expect(await activity.orphanSweeps == 1)
+    #expect(activity.orphanSweeps == 1)
   }
 
   @Test("only the phases the device sets are client phases")

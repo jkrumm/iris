@@ -17,6 +17,9 @@ settings:
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_APPROACHABLE_CONCURRENCY: YES
     SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    # A warning in our code stops the build; the packages of others keep their own settings. A deprecation stays a warning, so a new Xcode stops no unrelated work.
+    # Flags, not SWIFT_TREAT_WARNINGS_AS_ERRORS: Xcode 27 passes that one last, where it turns the deprecations back into errors.
+    OTHER_SWIFT_FLAGS: $(inherited) -warnings-as-errors -Wwarning DeprecatedDeclaration
     # A dev value: the release scripts pass MARKETING_VERSION=$(bun scripts/version.ts) (0.MINOR.PATCH from git), so a local build is 0.0.0.
     MARKETING_VERSION: "0.0.0"
     CURRENT_PROJECT_VERSION: "1"
@@ -191,6 +194,8 @@ targets:
     dependencies:
       - package: IrisCore
       - package: IrisUI
+      # The metadata extractor warns on a target that does not link it.
+      - sdk: AppIntents.framework
 
   IrisMac:
     type: application

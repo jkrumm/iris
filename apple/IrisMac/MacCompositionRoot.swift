@@ -974,8 +974,10 @@ final class MacCompositionRoot {
       forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main
     ) { [weak self] _ in
       // Delivered on the main queue, so the main actor is where this runs. The launch event is only current inside this call.
-      let loginItem = MacLaunchOrigin.isLoginItem(NSAppleEventManager.shared().currentAppleEvent)
-      MainActor.assumeIsolated { self?.launchDidFinish(loginItem: loginItem) }
+      MainActor.assumeIsolated {
+        let loginItem = MacLaunchOrigin.isLoginItem(NSAppleEventManager.shared().currentAppleEvent)
+        self?.launchDidFinish(loginItem: loginItem)
+      }
     }
   }
 

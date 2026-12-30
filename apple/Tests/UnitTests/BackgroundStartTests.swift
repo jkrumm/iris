@@ -24,7 +24,7 @@ private nonisolated struct OrderedSession: AudioSessionController {
     try await base.activate()
   }
 
-  func deactivate() async throws { try await base.deactivate() }
+  func deactivate() async throws { await base.deactivate() }
 }
 
 /// A recorder that cannot start the engine (`!rec`).
@@ -52,24 +52,24 @@ private final class OrderedLiveActivity: TakeLiveActivity {
     memoID: String, mode: MemoMode, startedAt: Date, state: LiveActivityContentState
   ) async -> LiveActivityRequestResult {
     await log.add("activity.start")
-    return await base.start(memoID: memoID, mode: mode, startedAt: startedAt, state: state)
+    return base.start(memoID: memoID, mode: mode, startedAt: startedAt, state: state)
   }
 
-  func update(memoID: String, _ state: LiveActivityContentState) async { await base.update(memoID: memoID, state) }
-  func memoCreated(memoID: String) async { await base.memoCreated(memoID: memoID) }
-  func handOverToServer(memoID: String) async { await base.handOverToServer(memoID: memoID) }
+  func update(memoID: String, _ state: LiveActivityContentState) async { base.update(memoID: memoID, state) }
+  func memoCreated(memoID: String) async { base.memoCreated(memoID: memoID) }
+  func handOverToServer(memoID: String) async { base.handOverToServer(memoID: memoID) }
 
   func end(memoID: String, finalState: LiveActivityContentState?, dismissal: ActivityDismissal) async {
     await log.add("activity.end")
-    await base.end(memoID: memoID, finalState: finalState, dismissal: dismissal)
+    base.end(memoID: memoID, finalState: finalState, dismissal: dismissal)
   }
 
   func endClientPhaseActivities(except memoIDs: Set<String>) async {
-    await base.endClientPhaseActivities(except: memoIDs)
+    base.endClientPhaseActivities(except: memoIDs)
   }
 
-  func endStaleActivities() async { await base.endStaleActivities() }
-  func endUnreachableActivities() async { await base.endUnreachableActivities() }
+  func endStaleActivities() async { base.endStaleActivities() }
+  func endUnreachableActivities() async { base.endUnreachableActivities() }
 }
 
 /// A take controller over the fakes, with an ordered log of the session's activation and the activity's request.

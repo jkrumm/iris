@@ -42,7 +42,7 @@ extension CaptureHandlerSuites {
       #expect(await waitFor { !take.isActive })
       #expect(!take.showsFull)
       #expect(take.failure == nil)
-      #expect(await waitFor { await root.fakeLiveActivity?.handedOver == true }, "the memo reaches the server")
+      #expect(await waitFor { root.fakeLiveActivity?.handedOver == true }, "the memo reaches the server")
     }
 
     @Test("a Hermes take ended here opens its conversation; a Transcribe take and a reply into a thread do not")
@@ -128,7 +128,7 @@ extension CaptureHandlerSuites {
       await take.start(mode: .transcribe)
       #expect(await waitFor { take.isActive })
       #expect(take.modeTitle == "Transcribe")
-      #expect(await root.fakeLiveActivity?.starts.first?.mode == .transcribe)
+      #expect(root.fakeLiveActivity?.starts.first?.mode == .transcribe)
       await take.discard()
       #expect(await waitFor { !take.isActive })
     }

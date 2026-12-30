@@ -59,7 +59,7 @@ extension CaptureHandlerSuites {
       try await root.takeController.start(mode: .hermes, threadID: "t1")
       #expect(await waitFor { take.isActive && take.showsFull })
       #expect(take.state.request?.threadID == "t1" && take.state.request?.holdToTalk == false)
-      #expect(await root.fakeLiveActivity?.starts.count == 1)
+      #expect(root.fakeLiveActivity?.starts.count == 1)
       let item = try #require(await root.outbox.queuedItems().first)
       #expect(item.kind == .voiceReply, "the outbox item carries the thread id")
 

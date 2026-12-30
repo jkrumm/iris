@@ -205,6 +205,8 @@ private struct OverflowingCode: View {
 
   var body: some View {
     Overflow { state in
+      // The width, not `state`: Textual's type is not Sendable and the geometry closure is.
+      let container = state.containerWidth
       label
         .textual.lineSpacing(.fontScaled(0.39))
         .textual.fontScale(0.8125)
@@ -212,7 +214,7 @@ private struct OverflowingCode: View {
         .monospaced()
         .padding(Theme.Spacing.md)
         .onGeometryChange(for: CGFloat.self) { proxy in
-          guard let container = state.containerWidth else { return 0 }
+          guard let container else { return 0 }
           return max(0, proxy.frame(in: .scrollView).maxX - container)
         } action: {
           hiddenTrailing = $0
