@@ -815,17 +815,18 @@ names of the Record control, the Live Activity text and the Siri/Shortcuts phras
   - **`complete {segmentCount}`**, only once the take is finished and every index is uploaded or stalled (a segment refused for good while the server restarted must not strand the take: `complete` goes out, the 422 names the segment, `completeMissingSegments` sends it again with a fresh attempt count, and a server that keeps refusing ends in a stalled `complete`). A segment file is deleted only after
     `complete` succeeded (or the user discards the item).
   Retries back off `2 s · 2^(n-1)`, capped at 300 s, plus up to 25 % jitter, and the timer is a persisted `Date`, so it survives a
-  relaunch. At once for a refusal a retry cannot change (a 4xx other than 408/429: unknown thread, 409 another body, 400 too long,
+  relaunch. At once for the server's own refusal a retry cannot change (a contract error body with a 4xx other than 408/429: unknown thread, 409 another body, 400 too long,
   413), or after `maxAttempts` (10) failures that are not **transient**, a transfer **stalls**: nothing is scheduled, the Settings row
   shows the reason, and "retry now" (fresh attempt count) or "discard" is the way out. A transient failure (no network, a 5xx, a
   408 or 429: `TransientTransferError`) backs off for as long as it lasts and does not count toward `maxAttempts`, so a long
-  stretch offline never stalls the queue; a 401 (the token may still be fixed), an undecodable answer and a segment file that
+  stretch offline never stalls the queue; a 401 (the token may still be fixed), a 4xx without a contract error body (a proxy, a
+  hotel login page, a server mid-deploy), an undecodable answer and a segment file that
   exists but cannot be read (data protection before the first unlock; only a missing file is permanent) are retried and do count.
   A segment is held back from upload until a save that carries it has landed (a crash between the upload and the save would
   orphan a segment the server already has); a failed save is retried on a timer with the same backoff, `Outbox.saveFailure()` says
   why, and Settings shows it. A finished take's record is saved the same way (a relaunch finishes it from the segments on disk). Since every dispatch is saved before it is
   sent, a save that fails sends nothing: the handed-out transfers go back to pending (a create's `createMayHaveLanded` as it was) and the save's retry timer resumes them.
-  A first attempt the server refuses for good (a 4xx a retry cannot change) answers `SendOutcome.stalled(reason)`, not `queued`: the
+  A first attempt the server refuses for good (its own error body with a 4xx a retry cannot change) answers `SendOutcome.stalled(reason)`, not `queued`: the
   composer stays open with the text and the reason, and the refused item is removed from the queue so it cannot go out as a second
   copy. A take's stalled item stays queued for Retry and Discard.
   An item is saved before it is handed out (it is withheld from dispatch while the first save is out, so the server never creates a memo

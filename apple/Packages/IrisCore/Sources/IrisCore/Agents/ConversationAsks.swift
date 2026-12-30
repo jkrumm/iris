@@ -48,7 +48,7 @@ public final class ConversationAsks {
   public static let maxAnswerCharacters = 2000
 
   private var cards: [String: AskCardModel] = [:]
-  /// Asks the server does not have, or this client cannot read: their fence shows as code.
+  /// Asks the server says it does not have: their fence shows as code.
   private var unreadable: Set<String> = []
   /// Asks a fetch did not reach: they stay loading and are read again on the next load or `ready`.
   @ObservationIgnored private var unreached: Set<String> = []
@@ -107,7 +107,7 @@ public final class ConversationAsks {
 
   private static func isFinal(_ error: any Error) -> Bool {
     switch error as? APIError {
-    case .server(status: 404, body: _), .unexpectedStatus(404), .decoding: true
+    case .server(status: 404, body: _): true
     default: false
     }
   }

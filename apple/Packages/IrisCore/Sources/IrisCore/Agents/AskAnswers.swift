@@ -175,11 +175,11 @@ public enum AskAnswerDelivery {
     return outcomes
   }
 
-  /// A failure that says nothing about the answer itself: the network, a proxy, a server error, a token to fix.
+  /// A failure that says nothing about the answer itself: the network, a server error, a token to fix, or an answer that
+  /// is not the server's (a proxy, a login page, a server mid-deploy). Only a contract error body refuses it.
   private static func isLost(_ error: APIError) -> Bool {
     switch error {
-    case .transport, .unauthorized, .decoding: true
-    case .unexpectedStatus(let status): status == 408 || status == 429 || status >= 500
+    case .transport, .unauthorized, .decoding, .unexpectedStatus: true
     case .server(let status, _): status == 408 || status == 429 || status >= 500
     case .askClosed, .missingSegments, .unknownImages, .tooLarge, .notScripted: false
     }

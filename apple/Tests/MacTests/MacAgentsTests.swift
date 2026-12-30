@@ -265,12 +265,14 @@ struct MacAgentsTests {
     #expect(await store.all().isEmpty && notices.posted.isEmpty)
   }
 
-  @Test("a lost connection keeps the answer and says so; the next flush sends it")
-  func answerKept() async throws {
+  @Test(
+    "a lost connection or a foreign server keeps the answer and says so; the next flush sends it",
+    arguments: [APIError.transport(.notConnectedToInternet), .unexpectedStatus(404)])
+  func answerKept(failure: APIError) async throws {
     let api = await fake(AskSamples.twoOptions)
     let store = InMemoryPendingAskAnswerStore()
     let notices = Notices()
-    await api.enqueueFailure(.transport(.notConnectedToInternet), for: .answerAsk)
+    await api.enqueueFailure(failure, for: .answerAsk)
     #expect(
       await answerer(api, store: store, notices: notices).answer(askID: "ask-two", choice: AskChoice(option: "deploy"))
         == .kept)

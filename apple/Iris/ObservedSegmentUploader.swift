@@ -113,6 +113,7 @@ nonisolated final class ObservedSegmentUploader: SegmentUploader {
     switch error {
     case let permanent as PermanentTransferError: (permanent.httpStatus, permanent.code)
     case let transient as TransientTransferError: (transient.httpStatus, transient.code)
+    case APIError.unexpectedStatus(let status): (status, nil)
     default: nil
     }
   }

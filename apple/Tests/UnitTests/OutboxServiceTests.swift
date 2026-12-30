@@ -48,6 +48,17 @@ struct OutboxServiceTests {
     #expect(await client.memos.values.map(\.memo.transcript) == ["later"])
   }
 
+  @Test("an answer from a foreign server leaves the item retrying, and the next success sends it")
+  func foreignAnswer() async throws {
+    let rig = OutboxRig(client: client)
+    await client.enqueueFailure(.unexpectedStatus(404), for: .createTextMemo)
+    #expect(await rig.service.submitText(submission(1, text: "later")) == .queued)
+
+    await rig.clock.advance(by: 2)
+    #expect(await rig.drain())
+    #expect(await client.memos.values.map(\.memo.transcript) == ["later"])
+  }
+
   @Test("retry now sends a queued item before its deadline")
   func retryNow() async throws {
     let rig = OutboxRig(client: client)
@@ -221,7 +232,39 @@ struct APIOutboxUploaderTests {
     #expect(isPermanent(.server(status: 400, body: ErrorBody(error: .badRequest, message: "empty"))))
     #expect(isPermanent(.tooLarge(message: "big", maxBytes: 1)))
     #expect(isPermanent(.missingSegments(message: "gone", missing: [1])))
-    #expect(isPermanent(.unexpectedStatus(404)))
+  }
+
+  @Test(
+    "foreign answers are tried again, on every call of the outbox",
+    arguments: [APIError.unexpectedStatus(403), .unexpectedStatus(404), .decoding("<html>")])
+  func foreignAnswers(answer: APIError) async throws {
+    let client = FakeAPIClient()
+    let uploader = APIOutboxUploader(client: client, created: CreatedMemoLog())
+    let id = MemoID()
+    let file = FileManager.default.temporaryDirectory.appending(path: "iris-unit-\(UUID().uuidString)")
+    try Data("bytes".utf8).write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    for endpoint: FakeAPIClient.Endpoint in [.createMemo, .uploadSegment, .uploadImage, .completeMemo, .deleteMemo] {
+      await client.enqueueFailure(answer, for: endpoint)
+    }
+
+    await #expect(throws: answer) {
+      try await uploader.create(
+        OutboxItem(
+          memoID: id, kind: .voice, mode: "hermes", startedAt: MemoFactory.now, queuedAt: MemoFactory.now,
+          title: "Voice memo", topicID: "topic"))
+    }
+    await #expect(throws: answer) {
+      try await uploader.upload(ClosedSegment(memoID: id, index: 0, fileURL: file, byteCount: 5, duration: 1))
+    }
+    await #expect(throws: answer) {
+      _ = try await uploader.uploadImage(OutboxImage(memoID: id, index: 0, fileURL: file, byteCount: 5))
+    }
+    await #expect(throws: answer) {
+      try await uploader.complete(memoID: id, segmentCount: 1, preset: nil, images: [])
+    }
+    await #expect(throws: answer) { try await uploader.delete(memoID: id) }
+    #expect(await client.calls.count == 5, "no second attempt: a foreign 404 does not unfile the memo")
   }
 
   @Test("a classified failure keeps the HTTP status and the server's code")

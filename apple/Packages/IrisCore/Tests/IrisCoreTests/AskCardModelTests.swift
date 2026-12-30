@@ -128,6 +128,22 @@ struct AskCardModelTests {
     }
   }
 
+  @Test(
+    "an answer that is not the server's keeps the answer, and the next flush delivers it",
+    arguments: [APIError.unexpectedStatus(403), .unexpectedStatus(404), .decoding("<html>")])
+  func foreignAnswerKeeps(failure: APIError) async {
+    let (model, fake, store) = await make(AskSamples.twoOptions)
+    await fake.enqueueFailure(failure, for: .answerAsk)
+    await model.choose("deploy")
+    #expect(model.phase == .queued(AskChoice(option: "deploy")))
+    #expect(await store.all().count == 1)
+
+    let outcomes = await AskAnswerDelivery.flush(api: fake, store: store)
+
+    if case .answered = outcomes["ask-two"] {} else { Issue.record("expected answered") }
+    #expect(await store.all().isEmpty)
+  }
+
   @Test("a kept answer survives a relaunch: a new model shows it as waiting")
   func relaunch() async {
     let store = InMemoryPendingAskAnswerStore([

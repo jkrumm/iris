@@ -44,10 +44,12 @@ struct AskNotificationAnswererTests {
     #expect(try await fake.ask(id: "ask-two").answer?.text == "tomorrow")
   }
 
-  @Test("a failed post keeps the answer and a notice says it was not sent yet")
-  func failedPost() async throws {
+  @Test(
+    "a failed post keeps the answer and a notice says it was not sent yet",
+    arguments: [APIError.transport(.notConnectedToInternet), .unexpectedStatus(403)])
+  func failedPost(failure: APIError) async throws {
     let (answerer, fake, store, notices) = await make()
-    await fake.enqueueFailure(.transport(.notConnectedToInternet), for: .answerAsk)
+    await fake.enqueueFailure(failure, for: .answerAsk)
     let result = await answerer.answer(askID: "ask-two", choice: AskChoice(option: "deploy"), destructive: false)
     #expect(result == .kept)
     #expect(await store.all().map(\.askID) == ["ask-two"])

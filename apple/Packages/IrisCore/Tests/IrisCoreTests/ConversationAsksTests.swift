@@ -49,6 +49,20 @@ struct ConversationAsksTests {
     #expect(try card(asks).ask.id == "ask-reply")
   }
 
+  @Test(
+    "an answer that is not the server's leaves the ask loading, and ready brings the card",
+    arguments: [APIError.unexpectedStatus(404), .decoding("<html>")])
+  func foreignRead(failure: APIError) async throws {
+    let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })
+    await fake.seed(AskSamples.reply)
+    await fake.enqueueFailure(failure, for: .ask)
+    let asks = ConversationAsks(api: fake, now: { AskSamples.now })
+    await asks.load([asking])
+    guard case .loading = asks.slot(for: asking) else { throw Failure.noCard }
+    _ = await asks.handle(.ready)
+    #expect(try card(asks).ask.id == "ask-reply")
+  }
+
   @Test("while an answer is on its way, further text waits instead of withdrawing the question")
   func waiting() async throws {
     let (asks, fake) = await make()
