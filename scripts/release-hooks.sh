@@ -76,7 +76,8 @@ hook_field() { # <hook> <field>
 
 file_age_secs() {
   local m
-  m=$(stat -f %m "$1" 2>/dev/null) || return 1
+  # GNU stat first: its -f means "file system", so the BSD form would not fail cleanly there.
+  m=$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null) || return 1
   print $(( $(date +%s) - m ))
 }
 

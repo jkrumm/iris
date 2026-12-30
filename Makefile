@@ -90,7 +90,7 @@ check-server: ## basalt-server doctor, bun lint, bun fmt --check, bun check, bun
 # --timeout 30000 (here and in server/package.json): on a loaded mini a test that takes under 1 s alone passes Bun's 5 s default and
 # fails a green tree; the limit only bounds a hang.
 # The test steps of project.yaml `steps:`, each one slot named `iris <step>`. The `remote: true` ones run on a Linux step host
-# (`server` is `remote: false`, on the mini): they install first and start without a network; there they hold the slot (FACTORY_STEP_CORES), so these run bare.
+# : they install first, then run; there they hold the slot (FACTORY_STEP_CORES), so these run bare.
 .PHONY: test-server test-scripts test-web test-strings
 test-server: ## server/ unit and integration tests (bun test, coverage floor); installs its own deps (a no-op once installed)
 	@echo "cd server && bun run test"
@@ -98,7 +98,7 @@ test-server: ## server/ unit and integration tests (bun test, coverage floor); i
 
 test-scripts: ## scripts/ tests (bun test ./scripts/: the directory, not every path that contains "scripts")
 	@echo "bun test --parallel=4 --timeout 30000 ./scripts/"
-	@$(call slot,scripts) sh -c 'bun test --parallel=4 --timeout 30000 ./scripts/ $(call junit,scripts)'
+	@$(call slot,scripts) sh -c '(cd server && bun install --frozen-lockfile) && bun test --parallel=4 --timeout 30000 ./scripts/ $(call junit,scripts)'
 
 # CI has no base branch to compare, so there the gate skips itself and the local run is the one that counts.
 .PHONY: check-fragment

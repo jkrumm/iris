@@ -17,16 +17,16 @@ signals:
     author: jkrumm # the owner's new issues come in
     since: 2026-11-07T06:30:00Z # cut-over: older backlog is never filed
 # Six steps. The four `bun test` runs of the gate are Makefile targets through `$(call slot,<step>)`; `check-fast` and `check` are the
-# whole gates a lead runs bare. `remote: true` means the step passed in the step image on the VPS (Ubuntu 24.04): the install of
-# the root lockfile runs with a network and the step without one, so `server` and `web` (own lockfiles, own node_modules) say `needs: [network]`
-# and install themselves first. Each reads the worktree and writes only a temp dir or coverage/ (they ran with HOME=/tmp
-# and no home-directory file). `server` stays on the mini: its per-file coverage floor (server/bunfig.toml) counts the image
-# code, which passes only with the real ffmpeg the step image lacks.
+# whole gates a lead runs bare. `remote: true` means the step passed in its step image on the VPS: the install of the root
+# lockfile runs with a network and the step without one, so a step with other lockfiles says `needs: [network]` and installs
+# itself first. `web` and `strings` use the factory's image; `server` and `scripts` need the tools of docker/step/Dockerfile
+# (real ffmpeg for the server's coverage floor, rsync and zsh for the script tests).
 steps:
   server:
     make: test-server
     needs: [network]
-    remote: false
+    remote: true
+    dockerfile: docker/step/Dockerfile
   web:
     make: test-web
     needs: [network]
@@ -34,10 +34,11 @@ steps:
   strings:
     make: test-strings
     remote: true
-  # Stays on the mini: db-backup tests need rsync, release-hooks' need zsh and BSD stat (before the send-memo ffmpeg tests went: 5 red and 21 skipped in the image).
   scripts:
     make: test-scripts
-    remote: false
+    needs: [network] # its tests import server/, which has its own lockfile
+    remote: true
+    dockerfile: docker/step/Dockerfile
   # Stay on the mini: `guard` reads the untracked ~/.config/iris/guard-extra.txt, the fragment gate diffs against origin/master, the Apple lint needs swift.
   check-fast:
     make: check-fast
