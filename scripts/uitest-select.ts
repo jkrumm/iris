@@ -1,12 +1,12 @@
-// Which simulator jobs does a change need? `apple.yml` runs this on a push or pull request, over the changed files its own path filter
-// matches: the XCUITest classes whose screens they belong to (scripts/uitest-map.json), the smoke class when nothing maps, `ALL` when a
+// Which UI tests does a change need? `apple.yml` runs this on a push or pull request, over the changed files its own path filter
+// matches since the last commit with a green `uitest` job: the XCUITest classes whose screens they belong to (scripts/uitest-map.json), the smoke class when nothing maps, `ALL` when a
 // file the whole suite sits on changed, `NONE` when every one is on the map's `skip` list (the iOS app and its tests compile none of
-// them); and whether the IrisUI snapshots can have changed (the map's `snapshots` list). The full suite and the snapshots run nightly
-// and on workflow_dispatch. stdout is the answer (`ALL`, `NONE` or space-separated class names), stderr the reasons.
+// them). The full suite runs nightly
+// and on workflow_dispatch. Which jobs run at all is basalt-changed.json. stdout is the answer (`ALL`, `NONE` or space-separated class names), stderr the reasons.
 //
 //   bun scripts/uitest-select.ts (--base <sha|ref> | --all) [--map scripts/uitest-map.json] [--outputs]
 //
-// `--outputs` prints the answer as GitHub Actions step outputs instead: `uitest=` and `snapshots=` (true or false: the jobs' `if`) and
+// `--outputs` prints the answer as GitHub Actions step outputs instead: `uitest=` (true or false: the job's `if`) and
 // `matrix=`, the classes (`ALL` is every class in apple/Tests/UITests) split into balanced shards, one hosted job each, with `IrisTests`
 // in the lightest one. A hosted runner is 3 cores and 7 GB and stalls now and then, so a job that runs 36 tests in a row (about 60
 // minutes) has no room left for one stall.
@@ -28,8 +28,6 @@ export interface UiTestMap {
   all: string[];
   /** Files the `uitest` job cannot see: a change of only these runs no shard. */
   skip: string[];
-  /** Files the `snapshots` job can see. */
-  snapshots: string[];
   /** Classes that skip themselves in `apple.yml`: they take no share of a shard. */
   noWeight: string[];
   rules: UiTestRule[];
@@ -38,7 +36,6 @@ export interface UiTestMap {
 export interface Selection {
   /** `ALL`, the classes to run (sorted), or `NONE`: no `uitest` job. */
   classes: "ALL" | "NONE" | string[];
-  snapshots: boolean;
   reasons: string[];
 }
 
@@ -55,16 +52,15 @@ const matches = (patterns: string[], file: string): boolean =>
 export function select({ files, paths }: Change, map: UiTestMap): Selection {
   if (files === null || paths === null) {
     const unknown = files === null ? "the changed files are" : "the path filter of apple.yml is";
-    return { classes: "ALL", snapshots: true, reasons: [`${unknown} unknown -> everything`] };
+    return { classes: "ALL", reasons: [`${unknown} unknown -> everything`] };
   }
-  const seen = files.filter((file) => matchesPaths(paths, [file]));
-  return {
-    ...selectClasses(seen, map),
-    snapshots: seen.some((file) => matches(map.snapshots, file)),
-  };
+  return selectClasses(
+    files.filter((file) => matchesPaths(paths, [file])),
+    map,
+  );
 }
 
-function selectClasses(files: string[], map: UiTestMap): Omit<Selection, "snapshots"> {
+function selectClasses(files: string[], map: UiTestMap): Selection {
   const shared = files.find((file) => matches(map.all, file));
   if (shared) return { classes: "ALL", reasons: [`${shared}: the whole suite sits on it -> ALL`] };
 
@@ -180,8 +176,8 @@ if (import.meta.main) {
   const mapPath = value("--map") ?? new URL("./uitest-map.json", import.meta.url).pathname;
   const map = (await Bun.file(mapPath).json()) as UiTestMap;
   const root = new URL("..", import.meta.url).pathname;
-  const { classes, snapshots, reasons } = args.includes("--all")
-    ? { classes: "ALL" as const, snapshots: true, reasons: ["asked for everything"] }
+  const { classes, reasons } = args.includes("--all")
+    ? { classes: "ALL" as const, reasons: ["asked for everything"] }
     : select(
         {
           files: changedFiles(value("--base") ?? ""),
@@ -191,14 +187,13 @@ if (import.meta.main) {
       );
   const answer = Array.isArray(classes) ? classes.join(" ") : classes;
   for (const reason of reasons) console.error(`uitest subset: ${reason}`);
-  console.error(`uitest subset: ${answer}, snapshots: ${snapshots}`);
+  console.error(`uitest subset: ${answer}`);
 
   if (args.includes("--outputs")) {
     const weights = uiTestClasses(`${root}apple/Tests/UITests`);
     const names = classes === "ALL" ? [...weights.keys()].toSorted() : classes;
     const include = names === "NONE" ? [] : shard(names, weights, map.noWeight);
     console.log(`uitest=${include.length > 0}`);
-    console.log(`snapshots=${snapshots}`);
     console.log(`matrix=${JSON.stringify({ include })}`);
   } else {
     console.log(answer);

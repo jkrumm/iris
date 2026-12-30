@@ -19,14 +19,6 @@
     "package.json",
     "scripts/mac-shot-check.ts"
   ],
-  "snapshots": [
-    "apple/Packages/IrisUI/**",
-    "apple/Packages/IrisCore/**",
-    "apple/Makefile.mk",
-    ".github/workflows/apple.yml",
-    ".github/actions/apple/**",
-    "scripts/xcb-retry"
-  ],
   "noWeight": ["AgentsDemoUITests", "ReplyFlowReviewUITests"],
   "rules": [
     {

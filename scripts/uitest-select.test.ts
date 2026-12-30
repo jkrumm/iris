@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { Glob } from "bun";
 import { readdirSync } from "node:fs";
+import { matcher, parseConfig } from "../node_modules/basalt-config/src/changed/select";
+import changed from "../basalt-changed.json";
 import map from "./uitest-map.json";
-import { readApplePaths } from "./merge-guard";
+import { matchesPaths, readApplePaths } from "./merge-guard";
 import { changedFiles, select, shard, uiTestClasses } from "./uitest-select";
 
 const uiTestMap = map;
@@ -48,7 +50,6 @@ describe("select", () => {
   it("falls back to the smoke class for a file the map does not know", () => {
     expect(pick(["apple/Iris/BrandNew.swift"])).toMatchObject({
       classes: ["SmokeUITests"],
-      snapshots: false,
     });
     expect(pick(["apple/IrisMac/MacSidebar.swift", "apple/Iris/BrandNew.swift"]).classes).toEqual([
       "SmokeUITests",
@@ -63,7 +64,7 @@ describe("select", () => {
   it("runs no uitest job for a Mac-only push with a release fragment", () => {
     expect(
       pick(["apple/IrisMac/MacSidebar.swift", ".changes/unreleased/Fixed-1.yaml"]),
-    ).toMatchObject({ classes: "NONE", snapshots: false });
+    ).toMatchObject({ classes: "NONE" });
   });
 
   it("runs no uitest job for any file on the skip list, alone or together", () => {
@@ -96,31 +97,11 @@ describe("select", () => {
     }
   });
 
-  it("runs the snapshots for the files they can see", () => {
-    for (const file of [
-      "apple/Packages/IrisUI/Sources/IrisUI/X.swift",
-      "apple/Packages/IrisUI/Tests/IrisUITests/__Snapshots__/x.png",
-      "apple/Packages/IrisCore/Sources/IrisCore/X.swift",
-      "apple/Makefile.mk",
-      ".github/workflows/apple.yml",
-      ".github/actions/apple/action.yml",
-      "scripts/xcb-retry",
-    ])
-      expect(pick(["docs/x.md", file]).snapshots, file).toBe(true);
-    for (const file of ["apple/Iris/HistoryView.swift", "scripts/sim-slim", "contracts/x.json"])
-      expect(pick([file]).snapshots, file).toBe(false);
-    expect(pick(["apple/project.yml", "apple/Packages/IrisUI/Package.swift"])).toMatchObject({
-      classes: "ALL",
-      snapshots: true,
-    });
-  });
-
   it("selects everything when the files or the path filter are unknown", () => {
     for (const base of ["", "0".repeat(40), "1".repeat(40)])
-      expect(pick(changedFiles(base)), base).toMatchObject({ classes: "ALL", snapshots: true });
+      expect(pick(changedFiles(base)), base).toMatchObject({ classes: "ALL" });
     expect(select({ files: ["contracts/x.json"], paths: null }, uiTestMap)).toMatchObject({
       classes: "ALL",
-      snapshots: true,
     });
   });
 
@@ -154,7 +135,6 @@ describe("uitest-map.json", () => {
     const patterns = [
       ...uiTestMap.all,
       ...uiTestMap.skip,
-      ...uiTestMap.snapshots,
       ...uiTestMap.rules.flatMap((rule) => rule.paths),
     ];
     for (const pattern of patterns) {
@@ -164,6 +144,42 @@ describe("uitest-map.json", () => {
         pattern,
       ).toBe(true);
     }
+  });
+});
+
+// basalt-changed.json decides which apple.yml jobs run; its patterns repeat the workflow's path filter and the map's skip list.
+describe("basalt-changed.json", () => {
+  const { always, parts } = parseConfig(JSON.stringify(changed));
+  const reads = (name: string) => {
+    const part = parts.get(name);
+    if (!part || typeof part === "string") throw new Error(`no usable part ${name}`);
+    return matcher(part, always);
+  };
+  const filtered = tracked.filter((file) => matchesPaths(paths ?? [], [file]));
+  const skipped = (file: string) => uiTestMap.skip.some((pattern) => new Glob(pattern).match(file));
+
+  it("has check-apple read exactly what starts the workflow", () => {
+    expect(tracked.filter(reads("check-apple"))).toEqual(filtered);
+  });
+
+  it("has uitest read what starts the workflow, without the map's skip list", () => {
+    expect(tracked.filter(reads("uitest"))).toEqual(filtered.filter((file) => !skipped(file)));
+  });
+
+  it("has snapshots read IrisUI, IrisCore and the job's own recipe", () => {
+    const read = reads("snapshots");
+    for (const file of [
+      "apple/Packages/IrisUI/Sources/IrisUI/X.swift",
+      "apple/Packages/IrisUI/Tests/IrisUITests/__Snapshots__/x.png",
+      "apple/Packages/IrisCore/Sources/IrisCore/X.swift",
+      "apple/Makefile.mk",
+      ".github/workflows/apple.yml",
+      ".github/actions/apple/action.yml",
+      "scripts/xcb-retry",
+    ])
+      expect(read(file), file).toBe(true);
+    for (const file of ["apple/Iris/HistoryView.swift", "scripts/sim-slim", "contracts/x.json"])
+      expect(read(file), file).toBe(false);
   });
 });
 
@@ -230,9 +246,9 @@ describe("--outputs", () => {
     ) as Record<string, string>;
   };
 
-  it("hands the workflow every class and the snapshots when the base cannot be diffed", () => {
+  it("hands the workflow every class when the base cannot be diffed", () => {
     const everything = outputs("--base", "1".repeat(40));
-    expect(everything).toMatchObject({ uitest: "true", snapshots: "true" });
+    expect(everything).toMatchObject({ uitest: "true" });
     const { include } = JSON.parse(everything["matrix"] ?? "") as { include: { only: string }[] };
     expect(new Set(include.flatMap((entry) => entry.only.split(" ")))).toEqual(declaredClasses);
     expect(outputs("--all")).toEqual(everything);

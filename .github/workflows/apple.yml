@@ -19,13 +19,14 @@ concurrency:
   group: apple-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# check-apple always runs; snapshots and the uitest shards (none to three) start when uitest-select picks them, each on its own hosted runner
+# check-apple, snapshots and the uitest shards (none to three) start when uitest-select picks them (basalt-changed.json), each on its own hosted runner
 # (public repo: parallel jobs cost nothing). Each restores its SPM/DerivedData cache (a PR also reads master's); runs that are not a PR save one, so the first run
 # on a new manifest is cold and the next is warm.
 jobs:
   check-apple:
     # check-apple builds the iOS app only when the uitest job does not (IOS_IN_UITEST), so it reads that job's choice: uitest-select, a minute on ubuntu.
     needs: uitest-select
+    if: needs.uitest-select.outputs.check-apple == 'true'
     # Public repo: the hosted Xcode 27 image (TDD D14), same Xcode major as the mini.
     # Fall back to `macos-26` (Xcode 26.6, no iOS 27-only APIs) only if this label queues for more than 30 min.
     runs-on: xcode-27
@@ -84,7 +85,12 @@ jobs:
   uitest-select:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The proof of a job is read from this repository's own runs.
+    permissions:
+      contents: read
+      actions: read
     outputs:
+      check-apple: ${{ steps.select.outputs.check-apple }}
       uitest: ${{ steps.select.outputs.uitest }}
       snapshots: ${{ steps.select.outputs.snapshots }}
       matrix: ${{ steps.select.outputs.matrix }}
@@ -96,20 +102,31 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
-      # A push or PR runs IrisTests plus the XCUITest classes whose screens changed (scripts/uitest-map.json; the smoke class when nothing
-      # maps, everything when a shared file changed, no uitest job when the iOS app sees none of the files), and the snapshots only for
-      # files they can see. The nightly and workflow_dispatch run the full suite and the snapshots.
-      - name: Select UI tests and snapshots
+      - run: bun install --frozen-lockfile
+      # A push or PR compares each job with the last commit where it was green (basalt-changed, the parts are in basalt-changed.json):
+      # a job that sees none of the changes since then is skipped. The uitest job then runs IrisTests plus the XCUITest classes whose
+      # screens changed (scripts/uitest-map.json; the smoke class when nothing maps, everything when a shared file changed). With no
+      # green commit to compare with, everything runs. The nightly and workflow_dispatch run everything.
+      - name: Select the jobs and UI tests
         id: select
         env:
-          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ github.event_name }}" = push ] || [ "${{ github.event_name }}" = pull_request ]; then
-            outputs=$(bun scripts/uitest-select.ts --base "$BASE" --outputs)
+            base=$(bunx --no-install basalt-changed base uitest --workflow apple.yml)
+            parts=$(bunx --no-install basalt-changed select --workflow apple.yml)
+            if grep -qx 'uitest=false' <<<"$parts"; then
+              outputs=$'uitest=false\nmatrix={"include":[]}'
+            else
+              outputs=$(bun scripts/uitest-select.ts --base "$base" --outputs)
+            fi
+            jobs=$(grep -E '^(check-apple|snapshots)=' <<<"$parts")
           else
             echo "uitest subset: ${{ github.event_name }} runs the full suite" >&2
             outputs=$(bun scripts/uitest-select.ts --all --outputs)
+            jobs=$'check-apple=true\nsnapshots=true'
           fi
+          outputs+=$'\n'$jobs
           echo "$outputs" >> "$GITHUB_OUTPUT"
           { echo "<pre>"; echo "$outputs"; echo "</pre>"; } >> "$GITHUB_STEP_SUMMARY"
 
