@@ -14,6 +14,7 @@ import { createSqliteDeviceStore } from "../adapters/sqlite-devices.js";
 import { createSqliteStatsStore } from "../adapters/sqlite-stats.js";
 import { createMemoEvents, type MemoEvents } from "../memo/events.js";
 import type { HandlerStep } from "../memo/memo.js";
+import type { Destination } from "../ports/destination.js";
 import { createRunner, type StepHandler } from "../memo/runner.js";
 import { createMemoMedia } from "../memo/media.js";
 import { createImages, type Images } from "../media/images.js";
@@ -78,6 +79,8 @@ export function testApp(
     images?: false;
     /** Hermes is registered (a thread can be continued); default yes. */
     hermes?: boolean;
+    /** `Destination.stop` of the handlers' fake; default none, so nothing ever runs. */
+    stopTurn?: Destination["stop"];
     /** The model presets; default none. */
     presets?: Presets;
     /** The collector behind the telemetry relay; default a recording fake, `{down: true}` rejects. */
@@ -147,6 +150,7 @@ export function testApp(
     clock,
     maxSegmentBytes: options.maxSegmentBytes ?? 1024,
     hermes: options.hermes ?? true,
+    stopTurn: options.stopTurn,
     replyAsks,
     presets: options.presets,
     callMessages: (threadId) => callStore.threadMessages(threadId),

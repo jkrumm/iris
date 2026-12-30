@@ -34,10 +34,14 @@ export interface Delivery {
   /** The conversation the message landed in. The destination names it; `act` only persists it. */
   thread?: ThreadUpsert;
   meta?: DeliveryMeta;
+  /** The owner stopped the turn: `replyText` is what had streamed up to then (may be empty). */
+  stopped?: boolean;
 }
 
 /** How a turn reached Iris: the owner's pick on a memo, or `call` for a task the voice model of a live call handed over. */
 export type DeliveryMode = MemoMode | "call";
+
+export type StopResult = "stopping" | "not_running";
 
 /** The one place a memo goes: Hermes decides what it is and acts. */
 export interface Destination {
@@ -66,4 +70,10 @@ export interface Destination {
     preface?: string;
     onProgress?: (progress: DeliveryProgress) => void;
   }): Promise<Delivery>;
+
+  /**
+   * Stops the turn running for this memo; its `deliver` then resolves with `stopped`. `not_running` when there is nothing to
+   * stop yet or anymore (queued behind its thread, the run not named yet, or already over). Tools that ran stay done.
+   */
+  stop(memoId: string): Promise<StopResult>;
 }

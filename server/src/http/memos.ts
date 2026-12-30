@@ -161,6 +161,18 @@ export function memoRoutes(deps: {
         return memoJson(memo);
       },
     )
+    .post(
+      "/:id/stop",
+      {
+        params: MemoIdParams,
+        response: { 202: Memo, 404: ErrorBody, 409: ErrorBody, 503: ErrorBody },
+      },
+      async ({ params, set }) => {
+        const memo = await memos.stop(params.id);
+        set.status = 202;
+        return memoJson(memo);
+      },
+    )
     .get("/", { query: ListQuery, response: { 200: MemoList, 400: ErrorBody } }, ({ query }) => {
       const {
         memos: items,

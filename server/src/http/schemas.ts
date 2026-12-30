@@ -194,6 +194,8 @@ const memoFields = {
   // What Hermes did in the turn, step by step (the `memo.activity` shape without `id` and `attempt`), at most 60; on a memo's detail and on the
   // memos of a conversation, never on a list; omitted, never empty or null, otherwise and on memos from before steps were kept.
   activity: t.Optional(t.Array(ToolStep)),
+  // Only `true`: he stopped the turn, and `replyText` is what had streamed up to then (`POST /memos/:id/stop`).
+  stopped: t.Optional(t.Literal(true)),
   // User flags, always present. `archived` is derived from the archive time, which stays server-side.
   done: t.Boolean(),
   favorite: t.Boolean(),

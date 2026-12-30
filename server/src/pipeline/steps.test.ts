@@ -83,6 +83,7 @@ function metalessDestination(): FakeDestination {
   const calls: FakeDestination["calls"] = [];
   return {
     calls,
+    stop: async () => "not_running",
     async deliver(params) {
       calls.push(params);
       return { ref: "session-1", replyText: "plain reply" };
@@ -871,6 +872,7 @@ describe("pipeline end to end", () => {
     let broken = true;
     const destination: FakeDestination = {
       calls: inner.calls,
+      stop: async () => "not_running",
       async deliver(params) {
         if (broken) throw new Error("hermes down");
         return inner.deliver(params);
@@ -926,6 +928,7 @@ function gatedHermes() {
   const calls: FakeDestination["calls"] = [];
   const destination: FakeDestination = {
     calls,
+    stop: async () => "not_running",
     async deliver(params) {
       calls.push(params);
       const { memoId, threadId } = params;

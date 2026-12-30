@@ -149,6 +149,7 @@ const server = await lifecycle.boot("composition", () => {
     clock,
     maxSegmentBytes: env.IRIS_MAX_SEGMENT_BYTES,
     hermes: ports.destination !== undefined,
+    stopTurn: ports.destination?.stop,
     replyAsks,
     presets,
     callMessages: (threadId) => callStore.threadMessages(threadId),

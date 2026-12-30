@@ -114,6 +114,9 @@ export function fakeDestination(
   const calls: Parameters<Destination["deliver"]>[0][] = [];
   return {
     calls,
+    async stop() {
+      return "not_running";
+    },
     async deliver(params) {
       calls.push(params);
       if (options.failWith) throw options.failWith;
@@ -158,6 +161,7 @@ const SCRIPTED_ASK_FENCE = "```iris-ask";
 export function scriptedDestination(inner: Destination): Destination {
   const scripted = new Set<string>();
   return {
+    stop: (memoId) => inner.stop(memoId),
     async deliver(params) {
       // An answer to posts is echoed with what it carried, so a driver (`make e2e`) can read what the turn was told.
       if (params.preface !== undefined) {

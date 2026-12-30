@@ -202,6 +202,8 @@ export interface Memo {
    * (`memo/step-label.ts`); empty when none, unknown or the memo is from before steps were kept.
    */
   activity: ToolStep[];
+  /** He stopped the turn: `replyText` is what had streamed up to then, and no alert announces it. */
+  stopped: boolean;
   /** The pictures the memo came with, in the order the client sent them (`MemoImage`); empty for a memo without. */
   images: MemoImage[];
   /** User flags (swipe actions): handled, starred, and when it was archived. None of them affects the pipeline. */
@@ -301,6 +303,7 @@ export type MemoColumnPatch = Partial<
     | "hermesHeadline"
     | "actions"
     | "activity"
+    | "stopped"
   >
 >;
 

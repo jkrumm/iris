@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { AudioStore } from "../ports/audio.js";
 import type { Clock } from "../ports/clock.js";
+import type { Destination } from "../ports/destination.js";
 import { log } from "../telemetry/log.js";
 import { MemoError } from "./errors.js";
 import { memoEvent, type MemoEvents, type MemoListener } from "./events.js";
@@ -97,6 +98,11 @@ export interface MemoService {
     images?: MemoImage[] | undefined;
   }): Memo;
   retry(params: { id: string; from: Step }): Memo;
+  /**
+   * Stops the running turn of a memo: `not_running` when there is none to stop, `unavailable` when Hermes cannot be told.
+   * The memo goes on to `done` with the text streamed so far.
+   */
+  stop(id: string): Promise<Memo>;
   /**
    * Sets the given flags (at least one). `bad_state` on a soft-deleted memo. Publishes a flag-change `memo.updated`
    * (`flagChange`: the pipeline did not move, so no `memo.done`, alert or Live Activity push goes with it).
@@ -209,6 +215,8 @@ export function createMemoService(deps: {
   maxSegmentBytes: number;
   /** Hermes is registered: a thread can only be continued then. Default: no. */
   hermes?: boolean | undefined;
+  /** Stops the turn Hermes runs for a memo; absent, nothing ever runs. */
+  stopTurn?: Destination["stop"] | undefined;
   /** The asks of replies follow the memos of their conversation: a new turn, a retry and a delete reach them. */
   replyAsks?: Pick<ReplyAsks, "onTurn" | "drop" | "withdraw"> | undefined;
   /** The configured model presets; absent, a memo carries none and Hermes is asked for no model. */
@@ -515,6 +523,20 @@ export function createMemoService(deps: {
       // The reply an ask was read from is gone: the ask goes with it and `act` makes a new one if the new reply holds it.
       if (stepsFrom(params.from).includes("act")) replyAsks?.drop(params.id);
       return retried;
+    },
+
+    async stop(id) {
+      assertLive(mustGet(id));
+      const result = await (deps.stopTurn?.(id) ?? Promise.resolve("not_running" as const)).catch(
+        (err: unknown) => {
+          log("memo.stop_failed", { memo_id: id, error: String(err) });
+          throw new MemoError("unavailable", "hermes could not be told to stop");
+        },
+      );
+      if (result === "not_running") {
+        throw new MemoError("not_running", `memo ${id} has no running turn`);
+      }
+      return mustGet(id);
     },
 
     setFlags({ id, done, favorite, archived, thread }) {

@@ -77,6 +77,8 @@ interface MemoRow {
   actions_json: string | null;
   /** The steps of the turn as a JSON array of `ToolStep`, NULL before `act` and on memos from before steps were kept. */
   activity_json: string | null;
+  /** 1 when he stopped the turn, NULL or 0 otherwise. */
+  stopped: number | null;
   /** The memo's pictures as a JSON array of `MemoImage`, NULL for a memo without. */
   images_json: string | null;
   done: number;
@@ -332,6 +334,7 @@ const toMemo = (row: MemoRow): Memo => ({
   hermesHeadline: row.hermes_headline,
   actions: parseActions(row),
   activity: parseActivity(row),
+  stopped: row.stopped === 1,
   images: parseImages(row),
   done: row.done === 1,
   favorite: row.favorite === 1,
@@ -381,12 +384,13 @@ const PATCH_COLUMNS = {
   hermesHeadline: "hermes_headline",
   actions: "actions_json",
   activity: "activity_json",
+  stopped: "stopped",
 } as const satisfies Record<keyof MemoColumnPatch, string>;
 
 /** The data columns a step writes, cleared when the step is re-run. */
 const STEP_COLUMNS: Partial<Record<Step, (keyof MemoColumnPatch)[]>> = {
   transcribe: ["audioSeconds", "transcript"],
-  act: ["destinationRef", "replyText", "kind", "hermesHeadline", "actions", "activity"],
+  act: ["destinationRef", "replyText", "kind", "hermesHeadline", "actions", "activity", "stopped"],
   summarize: ["summary", "transcriptGist"],
 };
 

@@ -191,11 +191,32 @@ export function createApnsNotifier(deps: {
     if (!held) logger("notify.no_token", { memo_id: memo.id, device: memo.device });
   }
 
+  async function endStopped(params: {
+    memo: Memo;
+    summary: Summary;
+    activityToken: string | null;
+  }) {
+    const { memo, summary, activityToken } = params;
+    if (!activityToken) return;
+    const result = await push({
+      kind: "live_activity_end",
+      subject: memoSubject(memo),
+      token: activityToken,
+      message: buildLiveActivityEnd({ topic, memo, summary, now: clock.now() }),
+      clearToken: clearActivityToken(memo, activityToken),
+    });
+    if (!result.ok && isTransient(result)) {
+      throw new TransientError(`apns: ${result.status} ${result.reason}`, "after_send");
+    }
+  }
+
   return {
     async notify({ memo, summary, ask }) {
       const activityToken = devices.getActivityToken(memo.id);
       const alertToken = devices.getDevice(memo.device)?.apnsToken ?? null;
       if (ask) return notifyAsk({ memo, summary, ask, activityToken });
+      // He stopped this turn himself, so nothing announces it: the Live Activity only ends.
+      if (memo.stopped) return endStopped({ memo, summary, activityToken });
       if (!activityToken && !alertToken) {
         logger("notify.no_token", { memo_id: memo.id, device: memo.device });
         return;

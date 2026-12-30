@@ -30,6 +30,7 @@ function gatedHermes(steps: string[] = ["Looking at the calendar"]) {
   const inner = fakeDestination({ sessionPerMemo: true });
   const gates: Gate[] = [];
   const destination: Destination = {
+    stop: async () => "not_running",
     async deliver(params) {
       steps.forEach((title, i) => {
         params.onProgress?.({

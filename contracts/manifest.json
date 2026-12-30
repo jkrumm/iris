@@ -185,6 +185,33 @@
     },
     {
       "method": "POST",
+      "path": "/v1/memos/:id/stop",
+      "auth": "bearer",
+      "responses": {
+        "202": {
+          "mediaType": "application/json",
+          "schema": "memos.retry.response"
+        },
+        "401": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "409": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
+        "503": {
+          "mediaType": "application/json",
+          "schema": "error"
+        }
+      }
+    },
+    {
+      "method": "POST",
       "path": "/v1/memos/:id/retry",
       "auth": "bearer",
       "request": {

@@ -73,6 +73,8 @@ function fakeHermes(opts: {
   sessions?: Record<string, unknown>[];
   toolLabels?: ToolLabelRule[];
   now?: () => number;
+  /** What `POST /v1/runs/{id}/stop` answers. */
+  stop?: () => Response;
 }) {
   const calls: Call[] = [];
   const reads: Call[] = [];
@@ -88,6 +90,7 @@ function fakeHermes(opts: {
         : new Response("", { status: 404 });
     }
     calls.push({ url, init: init ?? {} });
+    if (url.endsWith("/stop") && opts.stop) return opts.stop();
     if (url.endsWith("/model")) {
       return opts.modelStatus === undefined || opts.modelStatus === 200
         ? Response.json({ object: "hermes.session.model_lock", session_id: MEMO_ID })
@@ -356,6 +359,79 @@ describe("hermes destination", () => {
       chat: () => sseResponse([completed("cut off", { interrupted: true }), runCompleted, done]),
     });
     await expect(deliver(destination)).rejects.toThrow("hermes reply was interrupted");
+  });
+
+  /** A turn whose frames the test sends one by one. */
+  function liveTurn(stop: () => Response) {
+    const encoder = new TextEncoder();
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start: (c) => void (stream = c) });
+    const hermes = fakeHermes({ chat: () => new Response(body, { status: 200 }), stop });
+    let seen = () => {};
+    const send = (...frames: string[]) => {
+      for (const f of frames) stream.enqueue(encoder.encode(f));
+    };
+    const delivery = hermes.destination.deliver({
+      memoId: MEMO_ID,
+      transcript: "buy milk",
+      mode: "auto",
+      onProgress: () => seen(),
+    });
+    /** Sends two deltas and waits until both are read. */
+    const stream2 = async () => {
+      let left = 2;
+      const read = new Promise<void>((resolve) => {
+        seen = () => void (--left === 0 && resolve());
+      });
+      send(
+        frame("assistant.delta", { delta: "\n\nBuying " }),
+        frame("assistant.delta", { delta: "milk ```ir" }),
+      );
+      await read;
+    };
+    const interrupt = () => {
+      send(
+        completed("Operation interrupted.", { interrupted: true, partial: true }),
+        frame("run.cancelled", { interrupted: true }),
+        done,
+      );
+      stream.close();
+    };
+    return { ...hermes, delivery, stream2, interrupt, send, close: () => stream.close() };
+  }
+
+  it("stops the run and replies with the text streamed so far", async () => {
+    const turn = liveTurn(() => Response.json({ run_id: "r1", status: "stopping" }));
+    expect(await turn.destination.stop(MEMO_ID)).toBe("not_running");
+    await turn.stream2();
+    expect(await turn.destination.stop(MEMO_ID)).toBe("stopping");
+    turn.interrupt();
+    const delivery = await turn.delivery;
+    expect(delivery.replyText).toBe("Buying milk");
+    expect(delivery.stopped).toBe(true);
+    expect(turn.calls.at(-1)?.url).toBe("http://127.0.0.1:1234/v1/runs/r1/stop");
+    expect(turn.calls.at(-1)?.init.method).toBe("POST");
+    expect(await turn.destination.stop(MEMO_ID)).toBe("not_running");
+  });
+
+  it("is not running when Hermes refuses the stop, and a completed reply stays a normal one", async () => {
+    const turn = liveTurn(() => Response.json({}, { status: 409 }));
+    await turn.stream2();
+    expect(await turn.destination.stop(MEMO_ID)).toBe("not_running");
+    turn.send(completed("Done."), done);
+    turn.close();
+    const delivery = await turn.delivery;
+    expect(delivery.replyText).toBe("Done.");
+    expect(delivery.stopped).toBeUndefined();
+  });
+
+  it("still throws on an interrupt after a refused stop", async () => {
+    const turn = liveTurn(() => Response.json({}, { status: 404 }));
+    await turn.stream2();
+    await turn.destination.stop(MEMO_ID);
+    turn.send(completed("cut", { interrupted: true }), done);
+    turn.close();
+    await expect(turn.delivery).rejects.toThrow("hermes reply was interrupted");
   });
 
   it("uses the last non-partial reply when several complete", async () => {

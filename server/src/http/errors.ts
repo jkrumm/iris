@@ -6,6 +6,7 @@ const STATUS: Record<MemoErrorCode, number> = {
   not_found: 404,
   conflict: 409,
   bad_state: 409,
+  not_running: 409,
   missing_segments: 422,
   unknown_image: 422,
   too_large: 413,

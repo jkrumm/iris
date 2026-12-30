@@ -11,6 +11,7 @@ import {
 import { estimateTurnCostUsd } from "../memo/pricing.js";
 import { createStepTracker, type ToolLabelRule } from "../memo/step-label.js";
 import type { PresetRequest } from "../memo/presets.js";
+import { visiblePrefix } from "../memo/progress.js";
 import type {
   Delivery,
   DeliveryMeta,
@@ -223,6 +224,25 @@ export function actionOf(frame: { tool_name: string; args?: unknown }): string |
   return skill === "" || skill === IRIS_SKILL ? null : skill;
 }
 const ErrorEvent = z.object({ message: z.string() });
+// Every event of a turn names its run, which `POST /v1/runs/{id}/stop` takes.
+const RunScoped = z.object({ run_id: z.string().min(1) });
+
+/** A turn while its stream is read: what a stop needs. */
+interface RunningTurn {
+  runId: string | null;
+  /** The delta text so far, joined. */
+  text: string;
+  stopRequested: boolean;
+}
+
+function runIdOf(frame: SseFrame): string | null {
+  try {
+    return RunScoped.safeParse(JSON.parse(frame.data)).data?.run_id ?? null;
+  } catch {
+    // An unreadable frame is judged by its own reader.
+    return null;
+  }
+}
 
 interface SessionTotals {
   model: string | null;
@@ -420,7 +440,27 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
     "Content-Type": "application/json",
   };
 
+  const running = new Map<string, RunningTurn>();
+
   return {
+    async stop(memoId) {
+      const live = running.get(memoId);
+      if (!live?.runId) return "not_running";
+      // Marked before the request: the interrupted reply can arrive before the answer does.
+      const wasRequested = live.stopRequested;
+      live.stopRequested = true;
+      // A request that throws leaves the mark: Hermes may have taken it.
+      const res = await doFetch(
+        new URL(`/v1/runs/${encodeURIComponent(live.runId)}/stop`, opts.baseUrl).toString(),
+        { method: "POST", headers, signal: AbortSignal.timeout(SESSION_TIMEOUT_MS) },
+      );
+      log("hermes.stop", { memo_id: memoId, status: res.status });
+      if (res.ok) return "stopping";
+      live.stopRequested = wasRequested;
+      if (res.status === 404 || res.status === 409) return "not_running";
+      throw new Error(`hermes stop failed: ${res.status}`);
+    },
+
     async deliver({
       memoId,
       transcript,
@@ -566,8 +606,11 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
           }
         };
 
+        const live: RunningTurn = { runId: null, text: "", stopRequested: false };
+        running.set(memoId, live);
         try {
           for await (const frame of readSseFrames(res.body, { idleMs })) {
+            live.runId ??= runIdOf(frame);
             // Set as it happens, so a turn that fails after a stall still shows how long Hermes took to answer.
             if (!sawFrame) {
               sawFrame = true;
@@ -583,6 +626,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
                   sawToken = true;
                   span.setAttributes({ first_token_ms: sinceSent() });
                 }
+                live.text += delta.data.delta;
                 progress({ type: "text", delta: delta.data.delta });
               }
             } else if (frame.event === "run.completed") {
@@ -638,10 +682,15 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
             throw hangGuardFailure(`hermes stream idle for ${idleMs} ms`, { cause: err });
           }
           throw err;
+        } finally {
+          running.delete(memoId);
         }
 
         if (!sawDone) throw new Error("hermes stream ended without done");
-        if (reply?.interrupted) throw new Error("hermes reply was interrupted");
+        // A turn he stopped ends interrupted, its `content` not what streamed (or with no final reply at all). One that
+        // completed before the stop took hold is a normal reply.
+        const stopped = live.stopRequested && (!reply || reply.interrupted || reply.content === "");
+        if (!stopped && reply?.interrupted) throw new Error("hermes reply was interrupted");
 
         const after = await readTurnTotals({
           doFetch,
@@ -663,7 +712,9 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
           log("hermes.cost_unpriced", { memo_id: memoId, model: turn.unpricedModel });
         }
 
-        const parsed = parseIrisBlock(reply?.content ?? "");
+        const parsed: IrisBlockResult = stopped
+          ? { reply: visiblePrefix(live.text), meta: null }
+          : parseIrisBlock(reply?.content ?? "");
         if (parsed.invalid !== undefined) {
           log("hermes.meta_invalid", { memo_id: memoId, reason: parsed.invalid });
         }
@@ -682,12 +733,14 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
           kind: meta.kind,
           actions: actions.length,
           steps: meta.steps.length,
+          stopped,
         });
         return {
           ref: sessionId,
           replyText: parsed.reply,
           thread: { id: sessionId, kind: "hermes", title: threadTitle(transcript) },
           meta,
+          ...(stopped && { stopped }),
           ...(turn.usage ? { usage: turn.usage } : {}),
           ...(turn.costUsd !== undefined ? { costUsd: turn.costUsd, costEstimated: true } : {}),
         };

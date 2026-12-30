@@ -63,6 +63,7 @@ export const memoJson = (memo: Memo) => ({
       height: image.height,
     })),
   }),
+  ...(memo.stopped && { stopped: true as const }),
   done: memo.done,
   favorite: memo.favorite,
   archived: memo.archivedAt !== null,

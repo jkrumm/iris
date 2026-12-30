@@ -2,6 +2,7 @@ export const MEMO_ERROR_CODES = [
   "not_found",
   "conflict",
   "bad_state",
+  "not_running",
   "missing_segments",
   "unknown_image",
   "too_large",

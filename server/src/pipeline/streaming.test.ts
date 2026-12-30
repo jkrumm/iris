@@ -25,6 +25,7 @@ function streamingDestination(opts: { failFirst?: boolean } = {}): Destination &
     get calls() {
       return calls;
     },
+    stop: async () => "not_running",
     async deliver(params) {
       calls += 1;
       params.onProgress?.({

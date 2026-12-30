@@ -154,6 +154,7 @@ describe("a follow-up while the opening turn runs", () => {
     let turns = 0;
     const destination = {
       calls: hermes.calls,
+      stop: async () => "not_running" as const,
       async deliver(params: Parameters<typeof hermes.deliver>[0]) {
         if (turns++ === 0) {
           started.resolve();

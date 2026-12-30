@@ -243,6 +243,7 @@ export function createStepHandlers(deps: {
             hermesHeadline: delivery.meta?.headline ?? null,
             actions: delivery.meta?.actions ?? [],
             activity: delivery.meta?.steps ?? [],
+            ...(delivery.stopped && { stopped: true }),
           },
           usage: delivery.costEstimated
             ? { ...(delivery.usage as object | undefined), ...costNote(delivery) }

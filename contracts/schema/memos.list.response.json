@@ -377,6 +377,10 @@
             ],
             "type": "string"
           },
+          "stopped": {
+            "const": true,
+            "type": "boolean"
+          },
           "summary": {
             "anyOf": [
               {

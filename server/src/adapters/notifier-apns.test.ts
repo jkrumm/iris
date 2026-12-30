@@ -72,6 +72,17 @@ describe("notify", () => {
     expect(JSON.stringify(transport.calls[1]?.payload)).not.toContain("alert");
   });
 
+  it("only ends the Live Activity of a stopped memo: no alert anywhere", async () => {
+    const { notifier, memo, transport, devices } = setup();
+    devices.registerDevice({ ...phone, apnsToken: "aa11" });
+    devices.setActivityToken({ memoId: memo.id, token: "bb22" });
+
+    await notifier.notify({ memo: { ...memo, stopped: true }, summary });
+
+    expect(transport.calls.map((c) => c.payload)).toMatchObject([{ aps: { event: "end" } }]);
+    expect(JSON.stringify(transport.calls)).not.toContain("alert");
+  });
+
   it("logs every delivered push with its type, event, alert and sound but not its text", async () => {
     const { notifier, memo, devices, lines } = setup({ apnsEnv: "production" });
     devices.setActivityToken({ memoId: memo.id, token: "bb22" });

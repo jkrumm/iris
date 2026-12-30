@@ -31,6 +31,7 @@ function setup(options: { images?: false; failFirstTurn?: boolean } = {}) {
   let failing = options.failFirstTurn === true;
   const destination: typeof inner = {
     calls: inner.calls,
+    stop: async () => "not_running",
     async deliver(params) {
       if (!failing) return inner.deliver(params);
       failing = false;

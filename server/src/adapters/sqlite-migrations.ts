@@ -455,4 +455,6 @@ export const MIGRATIONS: readonly string[] = [
   `,
   // The chat line elsewhere a post came from (`ChatRef` as JSON), NULL when it named none.
   `ALTER TABLE posts ADD COLUMN chat_json TEXT;`,
+  // 1 when the owner stopped the memo's turn; NULL before `act`.
+  `ALTER TABLE memos ADD COLUMN stopped INTEGER;`,
 ];

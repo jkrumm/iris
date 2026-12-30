@@ -37,6 +37,7 @@ type Json = Record<string, unknown>;
 function scripted(replies: string[]) {
   const calls: Parameters<Destination["deliver"]>[0][] = [];
   const destination: Destination = {
+    stop: async () => "not_running",
     async deliver(params) {
       calls.push(params);
       const ref = params.threadId ?? "session-1";
