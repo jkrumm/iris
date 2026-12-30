@@ -52,6 +52,7 @@ struct IrisMacApp: App {
     _root = State(initialValue: root)
     root.installNotificationClicks()
     root.installReconnectTriggers()
+    root.installSnapshotFlush()
     root.installHotkey()
     root.installLaunchDetection()
     root.startTelemetry()

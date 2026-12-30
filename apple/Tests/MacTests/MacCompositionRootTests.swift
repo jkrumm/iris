@@ -809,6 +809,46 @@ struct MacCompositionRootTests {
     root.connectionForm.save()
   }
 
+  @Test("a start whose server never answers shows the last rows in both lists; another server shows and keeps none")
+  func savedLists() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "iris-mac-history-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let credentials = InMemoryCredentialStore()
+    try credentials.save(#require(ConnectionCredentials(urlText: "https://iris.example.com", token: "token")))
+    let server = credentials.load()?.serverKey
+    let makeRoot = {
+      MacCompositionRoot(
+        arguments: [MacCompositionRoot.fakeDataArgument], credentials: credentials,
+        poster: RecordingNotificationPoster(),
+        historySnapshots: HistorySnapshotStore(folder: folder, server: server, delay: .milliseconds(10)))
+    }
+    let files = { (try? FileManager.default.contentsOfDirectory(atPath: folder.path()).sorted()) ?? [] }
+
+    let first = makeRoot()
+    first.begin()
+    #expect(await eventually { first.history.hasLoaded && !first.history.memos.isEmpty })
+    await first.windowHistory.load()
+    #expect(await eventually { files() == ["history-all.json", "history-chats.json"] })
+
+    let second = makeRoot()
+    let fake = try #require(second.fakeAPI)
+    var gates: [FakeAPIClient.Gate] = []
+    for _ in 0..<6 { gates.append(await fake.hold(.listMemos)) }
+    defer { for gate in gates { gate.release() } }
+    second.begin()
+    let window = second.windowHistory
+    let loading = Task { await window.load() }
+    #expect(await eventually { second.history.memos.map(\.id) == first.history.memos.map(\.id) })
+    #expect(await eventually { window.memos.map(\.id) == first.windowHistory.memos.map(\.id) })
+    #expect(!second.history.hasLoaded && !window.hasLoaded && second.history.freshAsOf == nil)
+
+    switchServer(second)
+    #expect(await eventually { files().isEmpty })
+    #expect(second.history.memos.isEmpty && second.windowHistory.memos.isEmpty)
+    for gate in gates { gate.release() }
+    await loading.value
+  }
+
   @Test("a row action runs on the model it was made for, and is dropped when the connection changed first")
   func queuedActionsAreBoundToTheirConnection() async {
     let root = fakeRoot()

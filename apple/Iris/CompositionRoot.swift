@@ -54,6 +54,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   let launchScreen: RootView.LaunchScreen?
   let fakeCapture: FakeCapture?
   let history: HistoryModel
+  /// History's last rows of each scope, for the next start; on disk in production.
+  let historySnapshots: HistorySnapshotStore
   let stats: StatsModel
   let agents: AgentsModel
   let settings: SettingsModel
@@ -182,6 +184,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       takeController = TakeController(
         stack: stack, liveActivity: coordinator, outbox: service, microphone: mic, canRecord: true,
         isConfigured: { true }, requestPermission: { true }, speech: speech, preview: .fake(tap: capture.recorder))
+      historySnapshots = HistorySnapshotStore()
       history = HistoryModel(
         client: fake, evictMedia: { MediaDownloader.shared.evict(memoID: $0) }, pasteboard: SystemPasteboard(),
         // Nothing saved by an earlier run of the same simulator: the scope is the launch argument's, else the first start's.
@@ -235,13 +238,15 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         canRecord: production.canRecord, isConfigured: { credentials.load() != nil },
         requestPermission: { await AVAudioApplication.requestRecordPermission() }, speech: speech,
         preview: production.preview)
+      let support = URL.applicationSupportDirectory.appending(path: "Iris", directoryHint: .isDirectory)
+      historySnapshots = HistorySnapshotStore(folder: support, server: saved?.serverKey)
       history = HistoryModel(
         client: client, hiddenStore: UserDefaultsHiddenMemoStore(),
         evictMedia: { MediaDownloader.shared.evict(memoID: $0) }, pasteboard: SystemPasteboard(),
-        scopeStore: UserDefaultsHistoryScopeStore(), seenStore: UserDefaultsHistorySeenStore())
+        scopeStore: UserDefaultsHistoryScopeStore(), seenStore: UserDefaultsHistorySeenStore(),
+        snapshots: historySnapshots)
       stats = StatsModel(client: client)
       seedsAgents = false
-      let support = URL.applicationSupportDirectory.appending(path: "Iris", directoryHint: .isDirectory)
       drafts = DraftStore(
         url: support.appending(path: "drafts.json"),
         options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
@@ -511,7 +516,9 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     // Cached media that outlived its memo (deleted elsewhere, or while the app was gone) does not pile up.
     MediaDownloader.shared.sweepStale()
     // Before the guard: a removed connection leaves nothing of the old server either.
-    await agents.use(server: credentials?.load()?.serverKey)
+    let server = credentials?.load()?.serverKey
+    await historySnapshots.use(server: server)
+    await agents.use(server: server)
     guard isConfigured else {
       await logLaunchOnce()
       return

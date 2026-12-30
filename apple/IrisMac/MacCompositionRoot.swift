@@ -44,6 +44,8 @@ final class MacCompositionRoot {
   /// events only while the window is open (``windowDidAppear()``); events come over a client of its own, so the popover's
   /// stream tap counts no second `ready`.
   private(set) var windowHistory: HistoryModel
+  /// The last rows of both lists, for the next start; on disk in production.
+  private let historySnapshots: HistorySnapshotStore
   /// The editable connection (server URL + token).
   @ObservationIgnored private(set) lazy var connectionForm = ConnectionModel(store: credentials) {
     [unowned self] in connectionChanged()
@@ -201,7 +203,8 @@ final class MacCompositionRoot {
     permission: (any MicrophonePermission)? = nil,
     hotkey: (any TakeHotkey)? = nil,
     log deviceLog: DeviceLog? = nil,
-    updateEngine: (any UpdateEngine)? = nil
+    updateEngine: (any UpdateEngine)? = nil,
+    historySnapshots: HistorySnapshotStore? = nil
   ) {
     updater = updateEngine.map(Updater.init(engine:))
     // A demo run (`-IrisDemoServer`, `DemoConnection`) is the production composition on a connection held in memory.
@@ -274,8 +277,14 @@ final class MacCompositionRoot {
     let tapped = tap.client
     api = tapped
     baseAPI = registering
-    history = Self.makeHistory(client: tapped, mode: mode, serverBox: serverBox)
-    windowHistory = Self.makeHistory(client: registering, mode: mode, serverBox: serverBox, view: .chats)
+    let support = URL.applicationSupportDirectory.appending(path: "Iris", directoryHint: .isDirectory)
+    let snapshots =
+      historySnapshots
+      ?? HistorySnapshotStore(folder: mode == .production ? support : nil, server: serverBox.value)
+    self.historySnapshots = snapshots
+    history = Self.makeHistory(client: tapped, mode: mode, serverBox: serverBox, snapshots: snapshots)
+    windowHistory = Self.makeHistory(
+      client: registering, mode: mode, serverBox: serverBox, snapshots: snapshots, view: .chats)
     agents = Self.makeAgents(client: registering, answers: askAnswers, mode: mode, serverBox: serverBox)
     let isFake = mode == .fake
     notifier = MemoNotifier(
@@ -354,15 +363,17 @@ final class MacCompositionRoot {
 
   /// `view`: where the model's switch starts. The popover's list shows everything, the window's starts on the chats.
   private static func makeHistory(
-    client: any APIClient, mode: Mode, serverBox: ServerKeyBox, view: HistoryScope = .all
+    client: any APIClient, mode: Mode, serverBox: ServerKeyBox, snapshots: HistorySnapshotStore,
+    view: HistoryScope = .all
   ) -> HistoryModel {
     // The key is given explicitly: the client is wrapped (`StreamTappingClient`), so the model cannot read it from the client.
     let serverKey: () -> String? = { serverBox.value }
     let scopeStore = InMemoryHistoryScopeStore(view)
     return mode == .fake
-      ? HistoryModel(client: client, serverKey: serverKey, scopeStore: scopeStore)
+      ? HistoryModel(client: client, serverKey: serverKey, scopeStore: scopeStore, snapshots: snapshots)
       : HistoryModel(
-        client: client, hiddenStore: UserDefaultsHiddenMemoStore(), serverKey: serverKey, scopeStore: scopeStore)
+        client: client, hiddenStore: UserDefaultsHiddenMemoStore(), serverKey: serverKey, scopeStore: scopeStore,
+        snapshots: snapshots)
   }
 
   private static func makeAgents(
@@ -600,6 +611,16 @@ final class MacCompositionRoot {
     // Owned by the root, which lives as long as the app. Reads `history` per trigger: the model of the current connection.
     reconnecting = Task { [weak self] in
       for await _ in triggers { self?.history.feed.reconnect() }
+    }
+  }
+
+  /// Production: the lists' last rows are written when the app leaves the front, not only after the store's delay.
+  func installSnapshotFlush() {
+    guard mode == .production else { return }
+    NotificationCenter.default.addObserver(
+      forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+    ) { [historySnapshots] _ in
+      Task { await historySnapshots.flush() }
     }
   }
 
@@ -1195,8 +1216,10 @@ final class MacCompositionRoot {
     presets.use(client: base)
     let server = credentials.load()?.serverKey
     serverBox.value = server
-    history = Self.makeHistory(client: api, mode: mode, serverBox: serverBox)
-    windowHistory = Self.makeHistory(client: base, mode: mode, serverBox: serverBox, view: .chats)
+    Task { [historySnapshots] in await historySnapshots.use(server: server) }
+    history = Self.makeHistory(client: api, mode: mode, serverBox: serverBox, snapshots: historySnapshots)
+    windowHistory = Self.makeHistory(
+      client: base, mode: mode, serverBox: serverBox, snapshots: historySnapshots, view: .chats)
     agents = Self.makeAgents(client: base, answers: askAnswers, mode: mode, serverBox: serverBox)
     askNotifier.reset(connectionID: Self.connectionID(for: credentials.load()))
     scope?.apply(to: &windowHistory.filters)

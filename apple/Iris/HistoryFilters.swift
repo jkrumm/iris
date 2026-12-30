@@ -62,6 +62,9 @@ struct HistoryFilters: Hashable {
 
   var isFiltering: Bool { activeFilterCount > 0 || trimmedSearch != nil }
 
+  /// The scope when nothing else narrows the list; nil under a filter or a search.
+  var plainScope: HistoryScope? { isFiltering ? nil : scope }
+
   /// A search is active: a conversation is found by any of its turns and listed once.
   var isSearching: Bool { trimmedSearch != nil }
 

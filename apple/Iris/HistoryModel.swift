@@ -7,17 +7,22 @@ import os
 /// updates and the optimistic flag actions, all through an `APIClient`.
 @Observable
 final class HistoryModel {
-  private(set) var items: [Memo] = [] {
+  var items: [Memo] = [] {
     didSet {
       regroup()
       syncUnread()
+      keepRows()
     }
   }
+  /// When the server said the rows on screen, while they are those of the last run (`HistoryModel+Saved`); nil once it has answered.
+  var savedAt: Date?
   /// The posts after the read mark of each conversation that has any, by thread id: what the rows seen so far and the events say. It
   /// outlives the rows, so the tab badge does not change with the scope or a search.
   private(set) var unreadThreads: [String: Int] = [:]
   /// The server `unreadThreads` was counted on.
   private var unreadServer: String?
+  /// `unreadThreads` holds counts of saved rows: the first answer drops them.
+  @ObservationIgnored var countsAreSaved = false
   /// The conversations with posts nobody has read: the History tab's and the Mac sidebar's badge.
   var unreadChats: Int { unreadThreads.count }
   private(set) var loadFailed = false
@@ -96,7 +101,7 @@ final class HistoryModel {
   /// after a connection switch an answer from the old one belongs to a list that is gone.
   let serverKey: () -> String?
   /// The server the rows and `nextCursor` came from.
-  private var loadedServer: String?
+  var loadedServer: String?
   let logger = Logger(subsystem: "com.jkrumm.iris", category: "history")
   @ObservationIgnored private var liveContinuations: [UUID: AsyncStream<ServerEvent>.Continuation] = [:]
   /// How many live streams are open.
@@ -104,14 +109,14 @@ final class HistoryModel {
   private var nextCursor: String?
   private var isLoadingMore = false
   /// The filters the rows and `nextCursor` belong to. A cursor is only ever sent with the filters that issued it.
-  private var loadedFilters: HistoryFilters?
+  var loadedFilters: HistoryFilters?
   /// Bumped when a memo is deleted or restored; a response that started before that is stale and dropped, so a late
   /// flag change or refresh cannot put a deleted memo back.
   private var lifecycle: [String: Int] = [:]
   /// Memos this device discarded (a cancelled take): never shown, whatever a refresh, an event or a late create brings back
   /// before the server's delete lands. Kept in the ``HiddenMemoStore``, so a relaunch before the delete settles still
   /// hides them; ``unhide(_:)`` clears an id once its delete is over.
-  private var hidden: Set<String>
+  private(set) var hidden: Set<String>
   /// The rows of conversations this session deleted, by the id the delete answered with, for the undo (the restore answers with the
   /// memo alone, so the row comes back as the conversation it was).
   private var deletedConversations: [String: Memo] = [:]
@@ -127,6 +132,7 @@ final class HistoryModel {
   private let pasteboard: (any Pasteboard)?
   private let scopeStore: any HistoryScopeStore
   private let seenStore: any HistorySeenStore
+  let snapshots: HistorySnapshotStore
   /// What this device has opened (see ``HistorySeen``); the set is the same ids, for the lookup a row makes.
   private var seen: HistorySeen
   private var seenIDs: Set<String>
@@ -152,8 +158,10 @@ final class HistoryModel {
     evictMedia: @escaping (String) -> Void = { _ in }, serverKey: (() -> String?)? = nil,
     pasteboard: (any Pasteboard)? = nil, feed: LiveFeed? = nil,
     scopeStore: any HistoryScopeStore = InMemoryHistoryScopeStore(),
-    seenStore: any HistorySeenStore = InMemoryHistorySeenStore()
+    seenStore: any HistorySeenStore = InMemoryHistorySeenStore(),
+    snapshots: HistorySnapshotStore = HistorySnapshotStore()
   ) {
+    self.snapshots = snapshots
     self.feed = feed ?? LiveFeed()
     self.pasteboard = pasteboard
     self.client = client
@@ -222,23 +230,35 @@ final class HistoryModel {
     // The unread counts belong to one server: a switch drops them (a scope or a search keeps them).
     if unreadServer != server {
       unreadThreads = [:]
+      countsAreSaved = false
       unreadServer = server
     }
     if !quiet { isLoading = true }
     defer { if current == generation { isLoading = false } }
+    if let saved = await savedRows(for: requested, server: server) {
+      guard current == generation, server == serverKey() else { return }
+      show(saved: saved, for: requested)
+    }
     do {
       let page = try await client.listMemos(requested.query())
       guard current == generation, server == serverKey() else { return }
       let fresh = page.items.filter { !hidden.contains($0.id) }
-      if fromTop {
+      if countsAreSaved {
+        unreadThreads = [:]
+        countsAreSaved = false
+      }
+      // Saved rows give way whole: a merge would keep a conversation deleted elsewhere.
+      if fromTop || savedAt != nil {
         items = fresh
         nextCursor = page.nextCursor
       } else {
         merge(firstPage: fresh, cursor: page.nextCursor)
       }
+      savedAt = nil
       loadedAt = Date()
       loadedFilters = requested
       loadedServer = server
+      keepRows()
       loadFailed = false
       hasLoaded = true
       link = .live
@@ -321,10 +341,11 @@ final class HistoryModel {
 
   /// Drops the rows and the cursor of filters that no longer apply.
   private func reset() {
-    items = []
-    nextCursor = nil
     loadedFilters = nil
     loadedServer = nil
+    savedAt = nil
+    items = []
+    nextCursor = nil
   }
 
   /// The row that stands for `memo`: the row of the memo itself, else of the conversation it is a turn of (a row is its conversation's
