@@ -15,6 +15,8 @@ IRIS_HOST_NAME=mini
 # Voice calls (`on` | `off`): a live session at the audio door, billed by the minute. The apps draw no call button while off
 # (`GET /v1/capabilities`). A change here needs a server restart.
 IRIS_CALLS=on
+# Today's and tomorrow's appointments (the `argo` CLI) in the context a call starts with, so the voice answers those at once.
+IRIS_AGENDA=argo
 
 # APNs (paid team, 2026-11-04): the team-wide token key from the `apple-developer` item. The .p8 field holds the PEM on
 # one line (1Password turns its newlines into spaces); `normalizePem` rebuilds it. The topic is the app's bundle id.

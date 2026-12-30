@@ -159,6 +159,7 @@ const server = await lifecycle.boot("composition", () => {
     door: ports.live,
     memos,
     memoStore: store,
+    agenda: ports.agenda,
     pins,
     progress,
     clock,

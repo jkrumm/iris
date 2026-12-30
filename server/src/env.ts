@@ -40,6 +40,8 @@ export const Env = z.object({
   // required for `transcribe` and `speech` to register.
   AUDIO_DOOR_URL: z.preprocess(emptyToUndefined, bearerUrl("AUDIO_DOOR_URL").optional()),
   AUDIO_DOOR_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+  // `argo`: a live call starts with today's and tomorrow's appointments, read through the `argo` CLI on the PATH.
+  IRIS_AGENDA: z.preprocess(emptyToUndefined, z.enum(["argo"]).optional()),
   // Smoke runs only: the door replays recorded live events instead of calling the provider (`x-agw-live-loopback`), so a call costs nothing.
   AUDIO_DOOR_LIVE_LOOPBACK: z.preprocess(emptyToUndefined, z.stringbool().default(false)),
   // The agent-workflows host (`triage`, the summarize step): `http://127.0.0.1:7791` on the mini, and its bearer

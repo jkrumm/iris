@@ -66,6 +66,7 @@ describe("compose", () => {
       HERMES_TOKEN: "t",
     });
     expect(Object.keys(composed.ports).toSorted()).toEqual([
+      "agenda",
       "assets",
       "combiner",
       "destination",

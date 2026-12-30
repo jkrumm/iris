@@ -73,7 +73,7 @@ const TEXT = {
     done: "Erledigt.",
     prefaceHead: "## Das Telefongespräch bisher",
     prefaceLead:
-      "Er telefoniert gerade mit dir; die Sprachstimme hat folgendes mit ihm besprochen. Die Aufgabe steht darunter.",
+      "Er telefoniert gerade mit dir; die Sprachstimme hat folgendes mit ihm besprochen. Die Mitschrift ist bruchstückhaft: korrigiere nichts davon, ohne dass er danach fragt. Die Aufgabe steht darunter.",
     prefaceTask: "## Die Aufgabe",
     title: "Anruf",
     headline: (time: string | null) => (time === null ? "Anruf läuft" : `Anruf, ${time} Min.`),
@@ -108,7 +108,7 @@ const TEXT = {
     done: "Done.",
     prefaceHead: "## The phone call so far",
     prefaceLead:
-      "He is on the phone with you; the voice model discussed this with him. The task follows below.",
+      "He is on the phone with you; the voice model discussed this with him. The transcript is fragmentary: correct nothing in it unless he asks. The task follows below.",
     prefaceTask: "## The task",
     title: "Call",
     headline: (time: string | null) => (time === null ? "Call in progress" : `Call, ${time}`),
@@ -249,10 +249,12 @@ export function messagesContext(
 /** The whole text the voice model is created with: its instructions, the pins and the conversation so far. */
 export function sessionInstructions(params: {
   language: CallLanguage;
+  /** Today's and tomorrow's appointments (`agenda.ts`); empty when they could not be read. */
+  agenda?: string | undefined;
   pins: string;
   messages: string;
 }): string {
-  return [callInstructions(params.language), params.pins, params.messages]
+  return [callInstructions(params.language), params.agenda ?? "", params.pins, params.messages]
     .filter((part) => part !== "")
     .join("\n\n");
 }

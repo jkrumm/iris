@@ -13,12 +13,14 @@ import { createAgwSummarizer } from "./adapters/agw.js";
 import { createAudioDoorClient } from "./adapters/audio-door-client.js";
 import { createAudioDoorSpeaker } from "./adapters/audio-door-speaker.js";
 import { createAudioDoorLive } from "./adapters/live-door.js";
+import { createArgoAgenda } from "./adapters/argo-agenda.js";
 import { createAudioDoorTranscriber, ffmpegCombiner } from "./adapters/audio-door.js";
 import { createHermesDestination } from "./adapters/hermes.js";
 import { createSqliteStatsStore } from "./adapters/sqlite-stats.js";
 import type { env as parsedEnv } from "./env.js";
 import { parseDeviceTokens } from "./http/auth.js";
 import { selectNotifier } from "./notify/select.js";
+import type { Agenda } from "./ports/agenda.js";
 import type { AudioCombiner } from "./ports/audio.js";
 import type { Clock } from "./ports/clock.js";
 import type { DeviceStore } from "./ports/devices.js";
@@ -28,6 +30,7 @@ import type { FactoryArtifacts } from "./ports/factory-artifacts.js";
 import {
   FAKE_ARTIFACTS,
   FAKE_CALL_SCRIPT,
+  fakeAgenda,
   fakeAssetStore,
   fakeDiagramRenderer,
   fakeDestination,
@@ -65,6 +68,7 @@ export type ComposeEnv = Partial<
     | "AUDIO_DOOR_URL"
     | "AUDIO_DOOR_TOKEN"
     | "AUDIO_DOOR_LIVE_LOOPBACK"
+    | "IRIS_AGENDA"
     | "AGW_URL"
     | "AGW_API_SECRET"
     | "HERMES_URL"
@@ -106,6 +110,7 @@ const fakePorts = () => ({
   // A call that asks one question and delegates it, so `make e2e` runs a whole call.
   live: fakeLiveDoor({ script: FAKE_CALL_SCRIPT }),
   notifier: fakeNotifier(),
+  agenda: fakeAgenda(),
   speaker: fakeSpeaker({ result: { bytes: MP3_FRAME } }),
   speechCache: fakeSpeechCache(),
   assets: fakeAssetStore(),
@@ -191,6 +196,10 @@ export function compose(deps: {
           })
         : undefined,
     ),
+    // The appointments a call starts with. Off (unset) is a choice, not a fault, so it is not `degraded`.
+    agenda:
+      fakes?.agenda ??
+      ((env.IRIS_AGENDA === "argo" ? createArgoAgenda() : undefined) satisfies Agenda | undefined),
     summarizer: choose<Summarizer>("summarize", fakes?.summarizer, () =>
       agw ? createAgwSummarizer({ client: agw }) : undefined,
     ),

@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { z } from "zod";
 import {
   clipCodePoints,
@@ -91,8 +92,18 @@ function chatMessage(params: {
  * Sent instead of `IRIS_SYSTEM_MESSAGE` for a task of a live call: the message is what the call's voice model took from the owner, and
  * the iris skill's call reference (its `Mode: call` line) says how to answer, spoken part first.
  */
-const IRIS_CALL_SYSTEM_MESSAGE =
-  "This turn comes from Iris: the owner is on a live voice call, and the message is a task its voice model took from him (German or English, speech-to-text errors likely). Follow the iris skill, which is already loaded in your system prompt, and its call reference, then end your reply with exactly one ```iris block.\nMode: call";
+const AGENDA_SCRIPT = join(import.meta.dir, "../../../scripts/agenda.ts");
+
+// He waits on the line and every model call costs seconds, so the everyday lookups are named here: without them Hermes loads
+// skills and reads `--help` first. The same bytes every turn of one deploy, so the prompt cache holds.
+const IRIS_CALL_SYSTEM_MESSAGE = [
+  "This turn comes from Iris: the owner is on a live voice call, and the message is a task its voice model took from him (German or English, speech-to-text errors likely). Follow the iris skill, which is already loaded in your system prompt, and its call reference, then end your reply with exactly one ```iris block.",
+  "He is waiting. For these lookups run the command in your first step: load no other skill for them, read no --help, and if you load the call reference, do it in that same step.",
+  `- Appointments, work and private, any day from today on: \`bun ${AGENDA_SCRIPT} N\` lists N days from today in local time (2 = today and tomorrow).`,
+  "- Tasks: `argo productivity get-ticktick-projects`, then `argo productivity get-ticktick-projects-by-project-id-data --projectId <id>` (the inbox id is `inbox`).",
+  "- Mail that needs him: `argo mail topics --needsMe true --order recent`.",
+  "Mode: call",
+].join("\n");
 
 /** The `system_message` of a turn in `mode`. */
 export function systemMessage(mode: DeliveryMode): string {

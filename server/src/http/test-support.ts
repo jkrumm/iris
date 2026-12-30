@@ -6,6 +6,7 @@ import { createPinService } from "../pin/service.js";
 import { createSqlitePostStore } from "../adapters/sqlite-posts.js";
 import { createSqliteCallStore } from "../adapters/sqlite-calls.js";
 import { createCallService, type CallService, type CallTurns } from "../call/service.js";
+import type { Agenda } from "../ports/agenda.js";
 import { createPostService } from "../post/service.js";
 import { createReplyAssets } from "../memo/reply-assets.js";
 import { createMemoryPresence } from "../adapters/presence-memory.js";
@@ -93,6 +94,8 @@ export function testApp(
     callFlushMs?: number;
     callSettleMs?: number;
     callProgressGapMs?: number;
+    /** What a call reads its appointments from; default none. */
+    callAgenda?: Agenda;
   } = {},
 ) {
   const { store, clock, db } = testStore();
@@ -156,6 +159,7 @@ export function testApp(
     door: live,
     memos,
     memoStore: store,
+    agenda: options.callAgenda,
     pins,
     progress,
     clock,

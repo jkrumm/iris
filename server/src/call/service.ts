@@ -4,6 +4,7 @@ import type { MemoState } from "../memo/memo.js";
 import type { ReplyProgress } from "../memo/progress.js";
 import type { MemoStore } from "../memo/store.js";
 import type { PinService } from "../pin/service.js";
+import type { Agenda } from "../ports/agenda.js";
 import type { Clock } from "../ports/clock.js";
 import {
   LiveDoorError,
@@ -14,6 +15,7 @@ import {
   type Sideband,
 } from "../ports/live.js";
 import { log } from "../telemetry/log.js";
+import { agendaContext, readAgenda } from "./agenda.js";
 import {
   callHeadline,
   callTitle,
@@ -91,8 +93,12 @@ const REPLIED: ReadonlySet<MemoState> = new Set(["acted", "summarized", "notifie
 const DEFAULT_SETTLE_MS = 800;
 /** A task is taken at the latest this many settle times after its delegation. */
 const SETTLE_CAP = 4;
+/** This much of the voice (characters) is an answer, not a filler: what the caller said before it is dealt with, not part of the next task. */
+const ANSWERED_CHARS = 100;
 const DEFAULT_PROGRESS_GAP_MS = 3_000;
 const DEFAULT_FLUSH_MS = 1_500;
+/** A call does not wait longer than this for the appointments it starts with. */
+const DEFAULT_AGENDA_MS = 3_000;
 
 interface Task {
   delegationId: string | null;
@@ -113,6 +119,10 @@ interface Active {
   run: string;
   /** What the caller said since a delegation last took it: the next task's text. */
   heard: string;
+  /** How much the voice has said since the caller's last words. */
+  answered: number;
+  /** A delegation whose task is not read yet. */
+  delegating: boolean;
   /** `performance.now()` of the caller's last words. */
   heardAt: number;
   /** Stores the run after a pause in the speech. */
@@ -147,6 +157,9 @@ export function createCallService(deps: {
   door: LiveDoor | undefined;
   memos: Pick<MemoService, "createTextMemo" | "getThread" | "subscribe">;
   memoStore: Pick<MemoStore, "getMemo">;
+  /** Absent: a call starts without the appointments, and every calendar question is Hermes'. */
+  agenda?: Agenda | undefined;
+  agendaTimeoutMs?: number;
   /** Absent: a call starts without the pins. */
   pins?: Pick<PinService, "list"> | undefined;
   /** Absent: Hermes's tool steps are not forwarded. */
@@ -160,7 +173,8 @@ export function createCallService(deps: {
   /** A speaker's run is stored as a message once it has been quiet this long, so the conversation shows it while the call goes on. */
   flushMs?: number;
 }): CallService {
-  const { store, door, memos, memoStore, pins, progress, clock } = deps;
+  const { store, door, memos, memoStore, agenda, pins, progress, clock } = deps;
+  const agendaTimeoutMs = deps.agendaTimeoutMs ?? DEFAULT_AGENDA_MS;
   const newId = deps.newId ?? (() => crypto.randomUUID());
   const settleMs = deps.settleMs ?? DEFAULT_SETTLE_MS;
   const progressGapMs = deps.progressGapMs ?? DEFAULT_PROGRESS_GAP_MS;
@@ -179,6 +193,26 @@ export function createCallService(deps: {
 
   const now = () => clock.now();
   const iso = () => now().toISOString();
+
+  /** Today's and tomorrow's appointments as instructions; empty, and logged, when they cannot be read in time. */
+  const agendaBlock = async (language: CallLanguage) => {
+    if (!agenda) return "";
+    const signal = AbortSignal.timeout(agendaTimeoutMs);
+    const late = new Promise<never>((_, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("timed out")), { once: true });
+    });
+    try {
+      const at = now();
+      const appointments = await Promise.race([
+        readAgenda({ agenda, now: at, days: 2, signal }),
+        late,
+      ]);
+      return agendaContext({ appointments, now: at, language });
+    } catch (err) {
+      log("call.agenda_unread", { error: String(err) });
+      return "";
+    }
+  };
 
   const publish = (event: CallEvent) => {
     for (const listener of Array.from(listeners)) {
@@ -244,7 +278,11 @@ export function createCallService(deps: {
       call.side = side;
     }
     call.run += delta;
+    if (side === "voice") call.answered += delta.length;
     if (side === "owner") {
+      // What it answered itself (small talk, an appointment from the call's list) never reaches Hermes with a later task.
+      if (call.answered >= ANSWERED_CHARS && !call.delegating) call.heard = "";
+      call.answered = 0;
       call.heard += delta;
       call.heardAt = performance.now();
     }
@@ -372,7 +410,9 @@ export function createCallService(deps: {
       return;
     }
     const delegationId = typeof delegation?.id === "string" ? delegation.id : null;
+    call.delegating = true;
     const take = () => {
+      call.delegating = false;
       flushRun(call);
       const text = taskText(call.heard);
       call.heard = "";
@@ -492,6 +532,7 @@ export function createCallService(deps: {
       }
       const instructions = sessionInstructions({
         language,
+        agenda: await agendaBlock(language),
         pins: pinsContext({ pins: pins?.list() ?? [], now: now(), language }),
         messages: thread ? messagesContext(thread.messages, language) : "",
       });
@@ -529,6 +570,8 @@ export function createCallService(deps: {
         run: "",
         heard: "",
         heardAt: 0,
+        answered: 0,
+        delegating: false,
         flushTimer: undefined,
         queue: [],
         running: false,

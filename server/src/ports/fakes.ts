@@ -1,4 +1,5 @@
 import { threadTitle, type Summary } from "../memo/memo.js";
+import type { Agenda, Appointment } from "./agenda.js";
 import type { ApnsResult, ApnsTransport } from "./apns.js";
 import type { AssetStore } from "./assets.js";
 import type { AudioCombiner } from "./audio.js";
@@ -26,6 +27,20 @@ import type { Transcriber, TranscriptionResult } from "./transcriber.js";
 
 type Calls<P> = { calls: P[] };
 type Options<R> = { result?: Partial<R>; failWith?: Error };
+
+export function fakeAgenda(
+  options: { appointments?: Appointment[]; failWith?: Error } = {},
+): Agenda & Calls<Parameters<Agenda["read"]>[0]> {
+  const calls: Parameters<Agenda["read"]>[0][] = [];
+  return {
+    calls,
+    async read(params) {
+      calls.push(params);
+      if (options.failWith) throw options.failWith;
+      return options.appointments ?? [];
+    },
+  };
+}
 
 export function fakeTranscriber(
   options: Options<TranscriptionResult> = {},

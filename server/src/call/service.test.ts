@@ -7,6 +7,7 @@ import { call, PHONE, testApp } from "../http/test-support.js";
 import { createStepHandlers } from "../pipeline/steps.js";
 import type { Delivery, Destination } from "../ports/destination.js";
 import {
+  fakeAgenda,
   fakeAssetStore,
   fakeDestination,
   fakeDiagramRenderer,
@@ -15,6 +16,7 @@ import {
   fakeSummarizer,
   type FakeLiveDoor,
 } from "../ports/fakes.js";
+import type { Agenda } from "../ports/agenda.js";
 import { LiveDoorError, type LiveEvent } from "../ports/live.js";
 
 interface Gate {
@@ -56,6 +58,7 @@ function setup(
     flushMs?: number;
     settleMs?: number;
     progressGapMs?: number;
+    agenda?: Agenda;
   } = {},
 ) {
   const hermes = gatedHermes(options.steps);
@@ -67,6 +70,7 @@ function setup(
     assets,
     progress,
     live,
+    ...(options.agenda && { callAgenda: options.agenda }),
     ...(options.flushMs !== undefined && { callFlushMs: options.flushMs }),
     ...(options.settleMs !== undefined && { callSettleMs: options.settleMs }),
     ...(options.progressGapMs !== undefined && { callProgressGapMs: options.progressGapMs }),
@@ -181,6 +185,24 @@ describe("POST /v1/calls", () => {
       expect.objectContaining({ id: body.id, kind: "call", state: "notified" }),
     ]);
     expect(entry.memos[0]?.summary?.headline).toBe("Anruf läuft");
+  });
+
+  it("starts with today's and tomorrow's appointments, and without them when they cannot be read", async () => {
+    // The test clock's day.
+    const today = "2026-01-01";
+    const agenda = fakeAgenda({
+      appointments: [
+        { title: "Zahnarzt", start: today, end: today, allDay: true, calendar: "personal" },
+      ],
+    });
+    const ctx = setup({ agenda });
+    await started(ctx);
+    expect(ctx.fake?.created[0]?.instructions).toContain("ganztägig Zahnarzt (privat)");
+    expect(agenda.calls[0]?.days).toBe(4);
+
+    const unread = setup({ agenda: fakeAgenda({ failWith: new Error("work calendar down") }) });
+    await started(unread);
+    expect(unread.fake?.created[0]?.instructions).not.toContain("Seine Termine");
   });
 
   it("hands the phone's offer to the door and returns its answer; English by the device's language", async () => {
@@ -417,6 +439,22 @@ describe("a delegation", () => {
     expect(
       contents(commentaries(ctx, "d2")).filter((c) => c.includes("Keine neuen Mails")),
     ).toHaveLength(1);
+  });
+
+  it("leaves what the voice already answered itself out of the next task, not what a filler followed", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    hear(ctx, "Was steht morgen an?");
+    speak(
+      ctx,
+      "Morgen hast du um zehn das Daily, um elf das zweite Daily und am Abend die Feier in der Bar, das war alles.",
+    );
+    hear(ctx, "Und in einer Woche?");
+    speak(ctx, "Ich schaue kurz nach.");
+    hear(ctx, " Nur vormittags.");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the turn");
+    expect(ctx.hermes.calls()[0]?.transcript).toBe("Und in einer Woche? Nur vormittags.");
   });
 
   it("keeps the request at the end of a long speech, cut at a word and marked, within 2,000 characters", async () => {

@@ -11,10 +11,10 @@
  * The replay proves the door's create, attach, close and the whole path behind the sideband, not a model hearing speech. Exit 0 only when
  * the voice model got a Hermes result and the conversation holds the call, the turn and the reply.
  *
- * `--live` opens a real session instead (it costs money) over a websocket, through `call-tap.ts`: two generated German questions go in as
- * audio, one about tomorrow's calendar and one of small talk, and the seconds to the first word and to Hermes' spoken answer are printed.
- * Exit 0 only when the calendar question became one Hermes turn holding the whole question, its answer was spoken, the small talk made
- * no turn and the call ended with reason `client`.
+ * `--live` opens a real session instead (it costs money) over a websocket, through `call-tap.ts`: three generated German questions go in
+ * as audio (tomorrow's calendar, a day a week away, small talk) and the seconds to the spoken answers are printed, with the split of the
+ * Hermes one and the appointments to compare by eye. Exit 0 only when tomorrow was answered with no Hermes turn, the other day became
+ * one turn holding the whole question and its answer was spoken, the small talk made no turn and the call ended with reason `client`.
  */
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -23,9 +23,10 @@ import { resultCommentary } from "../server/src/call/call.js";
 import { createCallTap, type CallTap } from "./call-tap.js";
 
 const LIVE = process.argv.includes("--live");
-const CALENDAR_QUESTION = "Was steht morgen in meinem Kalender, und wann beginnt der erste Termin?";
-/** The words the turn's text must hold, the last one the question's last. */
-const CALENDAR_WORDS = ["morgen", "kalender", "erste", "termin"];
+const TOMORROW_QUESTION = "Was steht morgen in meinem Kalender, und wann beginnt der erste Termin?";
+const LATER_QUESTION = "Und was steht heute in einer Woche in meinem Kalender?";
+/** The words the other day's turn must hold, the last one the question's last. */
+const LATER_WORDS = ["woche", "kalender"];
 const SMALL_TALK = "Sag mal, wie viele Beine hat eigentlich eine Spinne?";
 /** The voice is done when it has been quiet this long. */
 const QUIET_MS = 6_000;
@@ -236,16 +237,18 @@ async function until<T>(what: string, probe: () => T | undefined | Promise<T | u
 }
 
 async function liveCall(api: Api, line: CallTap) {
-  const [calendar, smallTalk] = await Promise.all([
-    line.synthesize(CALENDAR_QUESTION),
+  const [tomorrow, later, smallTalk] = await Promise.all([
+    line.synthesize(TOMORROW_QUESTION),
+    line.synthesize(LATER_QUESTION),
     line.synthesize(SMALL_TALK),
   ]);
   const call = await startCall(api);
   const readThread = () => read<Thread>(api, `/threads/${call.conversationId}`);
   const turns = async () => (await readThread()).messages.filter((m) => m.memoId !== call.id);
 
-  const spokenSince = (at: number) =>
-    line.events.filter((e) => e.type === "session.output_transcript.delta" && e.at > at);
+  const since = (type: string, at: number) =>
+    line.events.filter((e) => e.type === type && e.at > at);
+  const spokenSince = (at: number) => since("session.output_transcript.delta", at);
   const firstWordSince = (at: number) => until("word of the voice", () => spokenSince(at)[0]?.at);
   const quiet = () =>
     until("pause of the voice", () => {
@@ -258,16 +261,41 @@ async function liveCall(api: Api, line: CallTap) {
       .map((e) => e.delta)
       .join("")
       .trim();
+  /** Says a question and resolves once the voice has been quiet again. */
+  const question = async (audio: Uint8Array) => {
+    const from = Date.now();
+    const asked = await line.say(audio);
+    await firstWordSince(from);
+    return { from, asked };
+  };
+  const spoken = (from: number, asked: number) => {
+    const words = spokenSince(from);
+    return `first word after ${seconds(asked, words[0]?.at ?? asked)} s, last after ${seconds(asked, words.at(-1)?.at ?? asked)} s`;
+  };
 
-  // The calendar question.
+  // Tomorrow: the call starts with that day's appointments, so no Hermes turn.
   await Bun.sleep(1_000);
-  const askedFrom = Date.now();
-  const asked = await line.say(calendar);
-  const firstWord = await firstWordSince(askedFrom);
+  const first = await question(tomorrow);
+  await quiet();
+  // A delegation that was about to become a turn has had the whole pause to show.
+  const firstTurns = (await turns()).length;
+  out(`--- tomorrow (from the call's appointments) ---`);
+  out(`sent:  ${TOMORROW_QUESTION}`);
+  out(`voice: ${said(first.from)}`);
+  out(`answer: ${spoken(first.from, first.asked)}; Hermes turns: ${firstTurns}`);
+  // Printed to compare the spoken appointments with the calendar (the owner's machine only).
+  out((await Bun.$`bun ${join(ROOT, "scripts/agenda.ts")} 2`.text()).trim());
+
+  // Another day: Hermes'.
+  const second = await question(later);
+  const taskAt = await until("Hermes turn", async () =>
+    (await turns()).some((m) => m.role === "user") ? Date.now() : undefined,
+  );
   const reply = await until("Hermes reply", async () => {
     const found = (await turns()).find((m) => m.role === "assistant");
     return found?.content;
   });
+  const repliedAt = Date.now();
   const result = resultCommentary(reply, "de");
   const handedAt = await until(
     "result handed to the voice",
@@ -276,49 +304,41 @@ async function liveCall(api: Api, line: CallTap) {
   );
   const answeredAt = await firstWordSince(handedAt);
   await quiet();
-  const question = (await turns()).find((m) => m.role === "user")?.content ?? "";
-  out(`--- calendar question ---`);
-  out(`sent:  ${CALENDAR_QUESTION}`);
-  out(`task:  ${question}`);
-  for (const e of line.events.filter((e) => e.type === "session.commentary.append"))
+  const task = (await turns()).find((m) => m.role === "user")?.content ?? "";
+  const delegatedAt = since("session.delegation.created", second.from)[0]?.at ?? second.asked;
+  out(`--- another day (Hermes) ---`);
+  out(`sent:  ${LATER_QUESTION}`);
+  out(`task:  ${task}`);
+  for (const e of since("session.commentary.append", second.from))
     out(`told:  ${e.content.slice(0, 600)}`);
-  out(`voice: ${said(askedFrom)}`);
-  const delegatedAt = line.events.find((e) => e.type === "session.delegation.created")?.at;
-  const words = line.events.filter((e) => e.type === "session.input_transcript.delta");
-  if (delegatedAt !== undefined) {
-    const late = words.filter((e) => e.at > delegatedAt);
-    const last = late.at(-1);
-    out(
-      `delegated ${seconds(asked, delegatedAt)} s after the question; ${late.length} transcript parts after it${last ? `, the last ${seconds(delegatedAt, last.at)} s later` : ""}`,
-    );
-  }
-  out(`first word after ${seconds(asked, firstWord)} s`);
-  out(`Hermes' answer spoken after ${seconds(asked, answeredAt)} s`);
+  out(`voice: ${said(second.from)}`);
+  out(`Hermes' answer spoken after ${seconds(second.asked, answeredAt)} s`);
+  out(
+    `split: delegation ${seconds(second.asked, delegatedAt)} s, transcript wait ${seconds(delegatedAt, taskAt)} s, Hermes ${seconds(taskAt, repliedAt)} s, hand-over ${seconds(repliedAt, handedAt)} s, voice ${seconds(handedAt, answeredAt)} s`,
+  );
 
   // Small talk.
-  const talkFrom = Date.now();
-  const talked = await line.say(smallTalk);
-  const talkWord = await firstWordSince(talkFrom);
+  const talk = await question(smallTalk);
   await quiet();
   out(`--- small talk ---`);
   out(`sent:  ${SMALL_TALK}`);
-  out(`voice: ${said(talkFrom)}`);
-  out(`first word after ${seconds(talked, talkWord)} s`);
-  const delegations = line.events.filter((e) => e.type === "session.delegation.created");
-  out(
-    `delegations: ${delegations.length} (${delegations.filter((e) => e.at > talkFrom).length} for the small talk)`,
-  );
+  out(`voice: ${said(talk.from)}`);
+  out(spoken(talk.from, talk.asked));
+  const delegations = since("session.delegation.created", 0);
+  const talkDelegations = since("session.delegation.created", talk.from).length;
+  out(`delegations: ${delegations.length} (${talkDelegations} for the small talk)`);
 
   const after = await turns();
   const ended = await api(`/calls/${call.id}/end`, { method: "POST" });
   const record = (await ended.json()) as Detail["call"];
   out(`call ${record.state}, reason ${record.reason}, ${record.seconds} s`);
 
+  if (firstTurns !== 0) fail("tomorrow's question became a Hermes turn");
   const userTurns = after.filter((m) => m.role === "user");
   if (userTurns.length !== 1)
-    fail(`${userTurns.length} Hermes turns, expected the calendar one only`);
-  const lower = question.toLowerCase();
-  const missing = CALENDAR_WORDS.filter((word) => !lower.includes(word));
+    fail(`${userTurns.length} Hermes turns, expected the other day's only`);
+  const lower = task.toLowerCase();
+  const missing = LATER_WORDS.filter((word) => !lower.includes(word));
   if (missing.length > 0) fail(`the task lacks: ${missing.join(", ")}`);
   if (record.reason !== "client") fail(`the call ended with reason ${record.reason}`);
   out("call smoke ok");
