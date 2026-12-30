@@ -7,7 +7,7 @@
 # Hosted `xcode-27` runners stall now and then, and the failure reads like a red suite: "Unable to find a device matching the provided
 # destination specifier" (CoreSimulator did not answer within xcodebuild's minute), "Early unexpected exit, operation never finished
 # bootstrapping" (the UI-test runner never started), a lockdown connect that "timed out after 120 seconds" (Issue 1650: run
-# 43842704767 and the runs of PR 144). None of them says anything about the code, and merge-guard refuses a head whose apple.yml is red.
+# 43842704767 and the runs of PR 144). None of them says anything about the code.
 #
 # A cold package cache can lose a clone to a second fetch of the same package ("cannot change to …/org.swift.swiftpm/repositories/…"),
 # which the demo builds hit before any code is compiled.

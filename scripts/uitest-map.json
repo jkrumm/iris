@@ -8,6 +8,7 @@
     "apple/Tests/UITests/Info.plist",
     "apple/Iris/Sample*.swift",
     "scripts/uitest-select.ts",
+    "scripts/uitest-paths.ts",
     "scripts/uitest-map.json"
   ],
   "skip": [

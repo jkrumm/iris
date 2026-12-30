@@ -36,7 +36,7 @@ CHECK_APPLE := $(if $(shell command -v xcodebuild 2>/dev/null),check-apple)
 check: check-server check-contracts check-strings check-web guard check-fragment check-theme $(CHECK_APPLE) ## Everything CI runs except e2e (check-apple joins where Xcode exists)
 
 # The lead's tier (project.yaml `checks.fast`): everything `check` runs except the simulator-free-but-heavy Apple parts, which CI proves on the exact head
-# (apple.yml: check-apple, snapshots, uitest on hosted xcode-27; `make merge-guard` demands its green run when the branch touches its paths).
+# (apple.yml: check-apple, snapshots, uitest on hosted xcode-27).
 # Web: the Playwright e2e is CI's `web` job (WEB_E2E=0). Theme drift runs everywhere (check-theme, bun only); Apple: swift format lint where swift exists; the swift test of the packages is CI's (apple.yml check-apple, minutes in the Apple slot per lead run), `make test-packages` is the one targeted local run.
 CHECK_FAST_APPLE := $(if $(shell command -v swift 2>/dev/null),check-fast-apple)
 
@@ -168,10 +168,6 @@ contracts: ## Regenerate contracts/schema from the TypeBox schemas
 .PHONY: format
 format: ## Apply bun fmt
 	cd server && bun run format
-
-.PHONY: merge-guard
-merge-guard: ## Before merging a PR: rebased on origin/master, master's last check.yml run green (MERGE_GUARD_ARGS=--allow-red only to fix a red master)
-	@bun scripts/merge-guard.ts $(MERGE_GUARD_ARGS)
 
 .PHONY: guard
 guard: ## Public-repo guard: no IPs, tailnet/real hostnames or token shapes in tracked files

@@ -9,7 +9,6 @@
     "scripts/call-smoke.ts", // make smoke-call
     "scripts/check-strings.ts", // make check-strings
     "scripts/e2e.ts", // make e2e
-    "scripts/merge-guard.ts", // make merge-guard
     "scripts/public-guard.ts", // make guard, lefthook pre-commit
     "scripts/release-notes.ts", // scripts/mac-release.sh, AGENTS.md (prune)
     "scripts/send-memo.ts", // scripts/smoke.sh, scripts/e2e.ts

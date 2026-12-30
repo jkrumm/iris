@@ -4,7 +4,7 @@ import { readdirSync } from "node:fs";
 import { matcher, parseConfig } from "../node_modules/basalt-config/src/changed/select";
 import changed from "../basalt-changed.json";
 import map from "./uitest-map.json";
-import { matchesPaths, readApplePaths } from "./merge-guard";
+import { matchesPaths, readApplePaths } from "./uitest-paths";
 import { changedFiles, select, shard, uiTestClasses } from "./uitest-select";
 
 const uiTestMap = map;

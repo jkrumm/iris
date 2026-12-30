@@ -15,7 +15,7 @@
 // known one.
 import { Glob } from "bun";
 import { readdirSync, readFileSync } from "node:fs";
-import { matchesPaths, readApplePaths } from "./merge-guard";
+import { matchesPaths, readApplePaths } from "./uitest-paths";
 
 export interface UiTestRule {
   name: string;
