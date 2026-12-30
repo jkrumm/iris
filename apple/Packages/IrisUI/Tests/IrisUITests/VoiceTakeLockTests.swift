@@ -42,11 +42,13 @@ struct VoiceTakeLockTests {
     lock.takeChanged(isRecording: true)
     lock.detachHold(isRunning: true)
     #expect(lock.isLocked)
-    #expect(!lock.release(isTap: false, isRunning: true), "a late release neither sends nor cancels")
+    let late = lock.release(isTap: false, isRunning: true)
+    #expect(!late, "a late release neither sends nor cancels")
     #expect(lock.isLocked)
     lock.takeChanged(isRecording: false)
     lock.beginUnlocked()
-    #expect(lock.release(isTap: false, isRunning: true), "the next hold ends by its release again")
+    let next = lock.release(isTap: false, isRunning: true)
+    #expect(next, "the next hold ends by its release again")
   }
 
   @Test("a take that ends clears the lock and the request with it")
