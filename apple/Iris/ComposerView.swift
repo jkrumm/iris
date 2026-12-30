@@ -27,6 +27,7 @@ struct ComposerView: View {
   var body: some View {
     NavigationStack {
       VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+        if model.openedOnDraft, !model.text.isEmpty { clearButton }
         ComposerField(
           text: $model.text,
           placeholder: String(localized: "What should Iris do?", comment: "Composer placeholder"))
@@ -59,6 +60,22 @@ struct ComposerView: View {
       .interactiveDismissDisabled(model.isSending)
       .task { await model.refreshPresets() }
     }
+  }
+
+  /// Throws the kept draft away.
+  private var clearButton: some View {
+    Button {
+      model.text = ""
+    } label: {
+      Text("Clear", comment: "Composer: empties the text kept from last time")
+        .themeFont(.footnote, weight: .semibold)
+        .frame(minWidth: Theme.Spacing.tapTarget, minHeight: Theme.Spacing.tapTarget, alignment: .trailing)
+    }
+    .buttonStyle(.plain)
+    .foregroundStyle(Theme.Accent.fill)
+    .frame(maxWidth: .infinity, alignment: .trailing)
+    .disabled(model.isSending)
+    .accessibilityIdentifier("composer.clear")
   }
 
   /// One bar directly above the keyboard: the pictures as a strip, then plus, the model chip, Save text only and the round send

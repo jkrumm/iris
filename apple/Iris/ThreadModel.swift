@@ -57,6 +57,9 @@ final class ThreadModel {
   private var sentMemos: [Memo] = []
   /// A typed reply waiting for the first memo's thread.
   private var held: String?
+  /// Where the reply bar's draft is kept, and the server it is kept for (read as the screen opens).
+  @ObservationIgnored private let drafts: DraftStore?
+  @ObservationIgnored private let draftServer: String?
   /// The tools and reply text of the memos still in `act`. Display only: never logged or stored.
   @ObservationIgnored private var live = LiveTurns()
 
@@ -90,8 +93,10 @@ final class ThreadModel {
       (
         (_ text: String, _ threadID: String, _ preset: String?, _ pictures: [PreparedPicture]) async -> TypedReplyResult
       )? =
-      nil, factory: FactorySends? = nil
+      nil, factory: FactorySends? = nil, drafts: DraftStore? = nil, serverKey: String? = nil
   ) {
+    self.drafts = drafts
+    draftServer = serverKey
     self.factory = factory
     self.sleep = sleep
     self.sendPictures = sendPictures
@@ -107,8 +112,16 @@ final class ThreadModel {
     toastTimer = ExpiryTimer(sleep: sleep)
     replyBar = ReplyBarModel(voice: voice, now: now)
     replyBar.onNotice = { [weak self] notice in self?.show(notice) }
+    keepDraft()
     reclaimHeld()
     rebuild()
+  }
+
+  /// The draft is the conversation's: its thread's once it has one, before that its first memo's.
+  private func keepDraft() {
+    guard let drafts else { return }
+    let ids = (threadID.map { [$0] } ?? []) + memoIDs + [anchor.id]
+    replyBar.keepDraft(in: drafts, server: draftServer, places: ids.map(DraftStore.Place.conversation))
   }
 
   /// The screen (re)appears: what the queue still holds for the anchor comes back here. Also on a reappear of a screen whose
@@ -287,6 +300,7 @@ final class ThreadModel {
         let fresh = try await client.memo(id: anchor.id)
         guard !Task.isCancelled, mine == generation else { return }
         anchor = fresh.memo
+        keepDraft()
         live.seed(fresh)
         seeded = anchor.id
         if anchor.threadId == nil {
@@ -302,6 +316,7 @@ final class ThreadModel {
       let fresh = try await client.thread(id: id)
       guard !Task.isCancelled, mine == generation else { return }
       detail = fresh
+      keepDraft()
       revisions.join(fresh.memos.map(\.id), at: counts)
       sentMemos = []
       loadFailed = false
@@ -442,6 +457,7 @@ final class ThreadModel {
     // While the newest reply asks something, what is typed here is its answer.
     switch await asks.answer(text, in: memos) {
     case .answered:
+      replyBar.delivered(text)
       await load()
       return
     case .rejected:
@@ -475,6 +491,7 @@ final class ThreadModel {
     }
     guard let id = threadID else {
       held = held.map { $0 + "\n" + text } ?? text
+      replyBar.delivered(text)
       rebuild()
       return
     }
@@ -488,9 +505,11 @@ final class ThreadModel {
     }
     switch await sendPictures(text, id, wirePreset, pictures) {
     case .sent(let memo):
+      replyBar.delivered(text)
       didSend(memo)
       onSent(memo)
     case .queued:
+      replyBar.delivered(text)
       show(.queued)
     case .failed:
       replyBar.restoreSend(text: text, pictures: pictures)
@@ -504,9 +523,11 @@ final class ThreadModel {
   private func send(_ text: String, threadID: String) async {
     switch await sendText(text, threadID, wirePreset) {
     case .sent(let memo):
+      replyBar.delivered(text)
       didSend(memo)
       onSent(memo)
     case .queued:
+      replyBar.delivered(text)
       show(.queued)
     case .failed:
       replyBar.restoreDraft(text)

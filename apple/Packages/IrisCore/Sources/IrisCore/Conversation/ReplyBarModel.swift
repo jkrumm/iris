@@ -26,12 +26,16 @@ public final class ReplyBarModel {
   /// A hold shorter than this is a touch, not a take.
   public static let minimumTake: TimeInterval = 0.8
 
-  public var draft = ""
+  public var draft = "" {
+    didSet { if draft != oldValue { keepTyped() } }
+  }
   /// The pictures of the next reply: staged while typing, they go with the text, or with the take that begins. While a take
   /// records they are queued as they are added.
   public let tray: AttachmentTray
   /// The preset the user picked in this conversation; `nil` while none was, so the conversation keeps its own. A reply carries it.
-  public var chosenPreset: String?
+  public var chosenPreset: String? {
+    didSet { if chosenPreset != oldValue { keepTyped() } }
+  }
   /// When the hold began; `nil` when idle. The bar's recording look shows from here.
   public private(set) var voiceStartedAt: Date?
   /// When the microphone began the take (the capture's `begin` returned); `nil` until then. The timer counts from here.
@@ -48,6 +52,13 @@ public final class ReplyBarModel {
   /// The pictures that were in the bar when the take began: they come back if the take ends without being sent.
   private var stagedForTake: [PreparedPicture] = []
 
+  /// Where the draft is kept past the life of this model; `nil` keeps none.
+  @ObservationIgnored private var drafts: DraftStore?
+  @ObservationIgnored private var draftServer: String?
+  @ObservationIgnored private var draftPlace: DraftStore.Place?
+  /// The field changes without the user: a send took the text, or the kept draft fills it.
+  @ObservationIgnored private var isSilent = false
+
   public init(
     voice: any VoiceReplyCapture, tray: AttachmentTray = AttachmentTray(), now: @escaping () -> Date = { Date() },
     onNotice: @escaping (Notice) -> Void = { _ in }
@@ -59,6 +70,50 @@ public final class ReplyBarModel {
   }
 
   // MARK: Draft
+
+  /// Keeps the draft in `drafts` from now on, at the first of `places`; one kept under another of them (the conversation before it
+  /// had a thread) moves there. An empty field takes up a kept draft it has not shown yet.
+  public func keepDraft(in drafts: DraftStore, server: String?, places: [DraftStore.Place]) {
+    guard let place = places.first else { return }
+    let previous = draftPlace
+    self.drafts = drafts
+    draftServer = server
+    draftPlace = place
+    let older = places.dropFirst() + (previous.map { [$0] } ?? [])
+    let found = ([place] + older).lazy
+      .compactMap { key in drafts.draft(server: server, places: [key]).map { (key: key, draft: $0) } }
+      .first
+    guard let found else { return }
+    if found.key != place {
+      drafts.save(found.draft, server: server, place: place)
+      drafts.remove(server: server, places: older.filter { $0 != place })
+    }
+    guard draft.isEmpty, found.key != previous else { return }
+    silently {
+      draft = found.draft.text
+      if chosenPreset == nil { chosenPreset = found.draft.preset }
+    }
+  }
+
+  /// The text a send took is gone for good (sent, queued, held or taken as an answer). Text typed meanwhile stays kept.
+  public func delivered(_ text: String) {
+    guard let drafts, let draftPlace,
+      let kept = drafts.draft(server: draftServer, places: [draftPlace]),
+      kept.text.trimmingCharacters(in: .whitespacesAndNewlines) == text
+    else { return }
+    drafts.remove(server: draftServer, places: [draftPlace])
+  }
+
+  private func keepTyped() {
+    guard !isSilent, let drafts, let draftPlace else { return }
+    drafts.save(.init(text: draft, preset: chosenPreset), server: draftServer, place: draftPlace)
+  }
+
+  private func silently(_ change: () -> Void) {
+    isSilent = true
+    defer { isSilent = false }
+    change()
+  }
 
   public var canSendDraft: Bool {
     (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || tray.count > 0) && tray.preparing == 0
@@ -72,7 +127,7 @@ public final class ReplyBarModel {
   public func takeSend() -> (text: String, pictures: [PreparedPicture])? {
     guard canSendDraft else { return nil }
     let text = draftText
-    draft = ""
+    silently { draft = "" }
     return (text, tray.take())
   }
 
@@ -86,7 +141,7 @@ public final class ReplyBarModel {
   public func takeDraft() -> String? {
     let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return nil }
-    draft = ""
+    silently { draft = "" }
     return text
   }
 

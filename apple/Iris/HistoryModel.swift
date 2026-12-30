@@ -48,6 +48,8 @@ final class HistoryModel {
   var onStreamReady: (() -> Void)?
   /// Told the id of a memo on each `memo.updated`, before the list is refreshed: the moment the event reached the app.
   var onMemoUpdated: ((String) -> Void)?
+  /// Told of a row the server deleted: a memo, or a whole conversation.
+  var onDeleted: ((Memo, MemoScope) -> Void)?
   /// Bumped for a memo on each `memo.updated` event, so an open detail screen knows to reload.
   private(set) var revisions: [String: Int] = [:]
 
@@ -570,6 +572,7 @@ final class HistoryModel {
     do {
       let deleted = try await client.deleteMemo(id: before.id, scope: Self.scope(of: before))
       guard lifecycle[before.id] == started else { return }
+      onDeleted?(before, Self.scope(of: before))
       evictMedia(deleted.id)
       if before.conversation != nil { deletedConversations[deleted.id] = before }
       toast = HistoryToast(

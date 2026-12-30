@@ -87,6 +87,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   let artifacts: ArtifactStore
   /// Typed replies held for a first memo's thread, kept past the life of their screen.
   let heldReplies: HeldReplyQueue
+  /// What was typed and not sent, in the composer and the reply bars; on disk in production.
+  let drafts: DraftStore
   /// The editable connection; nil when running on fakes.
   private(set) var connectionForm: ConnectionModel?
   /// Bumped when the saved connection changes; `IrisApp` restarts ``start()`` on it.
@@ -143,6 +145,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       let presetStore = PresetStore(client: fake)
       presets = presetStore
       askAnswers = InMemoryPendingAskAnswerStore()
+      drafts = DraftStore()
       fakeAPI = fake
       self.credentials = nil
       reconfigurable = nil
@@ -239,6 +242,9 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       stats = StatsModel(client: client)
       seedsAgents = false
       let support = URL.applicationSupportDirectory.appending(path: "Iris", directoryHint: .isDirectory)
+      drafts = DraftStore(
+        url: support.appending(path: "drafts.json"),
+        options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
       agents = AgentsModel(
         client: client, answers: askAnswers,
         snapshots: AgentsSnapshotStore(url: support.appending(path: "agents.json")),
@@ -284,6 +290,11 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       createdHere: { await outbox.created.memo(id: $0) != nil },
       takes: { [take] in TakeActivity(isOpen: take.isCapturing, started: take.takesStarted) })
     spokenReplies = reader
+    history.onDeleted = { [weak self] memo, scope in
+      guard let self else { return }
+      let ids = scope == .thread ? [memo.threadId, memo.id].compactMap { $0 } : [memo.id]
+      drafts.remove(server: draftServerKey, places: ids.map(DraftStore.Place.conversation))
+    }
     // An answer kept while the server was away goes out on every connect, whether or not its conversation is open.
     history.onStreamReady = { [api, askAnswers, outbox] in
       Task { _ = await AskAnswerDelivery.flush(api: api, store: askAnswers) }
@@ -396,8 +407,11 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
 
   /// The model behind one open composer sheet.
   func composerModel(for request: ComposerRequest) -> ComposerModel {
-    ComposerModel(request: request, outbox: outbox, presets: presets)
+    ComposerModel(request: request, outbox: outbox, presets: presets, drafts: drafts, serverKey: draftServerKey)
   }
+
+  /// The server a draft typed now belongs to.
+  private var draftServerKey: String? { mode == .fake ? "fake" : credentials?.load()?.serverKey }
 
   /// The model behind one open conversation, anchored at the memo History opened. A typed reply goes through the composer's
   /// path (the outbox), so there is no second way to create a memo.
@@ -405,7 +419,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     ThreadModel(
       memo: memo, client: api, voice: voiceReply, sendText: Self.typedReplySender(outbox: outbox), presets: presets,
       heldReplies: heldReplies, askAnswers: askAnswers, sendPictures: Self.pictureReplySender(outbox: outbox),
-      factory: factory)
+      factory: factory, drafts: drafts, serverKey: draftServerKey)
   }
 
   /// The typed path of a reply into a thread: the composer's, so the outbox stays the one way to create a memo.

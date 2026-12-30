@@ -20,13 +20,17 @@ struct ComposerRequest: Identifiable, Equatable {
 /// "queued" when the server could not be reached.
 @Observable
 final class ComposerModel {
-  var text = ""
+  var text = "" {
+    didSet { if text != oldValue { keepTyped() } }
+  }
   /// The pictures that go with the text (at most six). Hermes memos only: Transcribe runs no model that could see them.
   let tray = AttachmentTray()
   let threadId: String?
   /// The preset the user picked, a preset id; `nil` leaves it to the server (the default for a new memo, the conversation's for a
   /// reply). A composer is one send, so the next one starts at the default again.
-  var chosenPreset: String?
+  var chosenPreset: String? {
+    didSet { if chosenPreset != oldValue { keepTyped() } }
+  }
   /// The preset the conversation runs on (a reply's composer); the owner of the screen sets it from the thread it shows.
   var conversationPreset: String?
   private(set) var isSending = false
@@ -37,6 +41,12 @@ final class ComposerModel {
   /// by the next send.
   private(set) var failure: String?
 
+  /// The sheet opened on a draft kept from before.
+  private(set) var openedOnDraft = false
+
+  /// Where the text is kept past the life of the sheet, and the server it is kept for (read as the sheet opens).
+  private let drafts: DraftStore?
+  private let draftServer: String?
   private let outbox: OutboxService
   /// The presets of the connected server; `nil` leaves the composer without a chip.
   private let presets: PresetStore?
@@ -46,13 +56,27 @@ final class ComposerModel {
   init(
     request: ComposerRequest, outbox: OutboxService, presets: PresetStore? = nil,
     now: @escaping () -> Date = { Date() },
-    makeID: @escaping () -> MemoID = { MemoID() }
+    makeID: @escaping () -> MemoID = { MemoID() }, drafts: DraftStore? = nil, serverKey: String? = nil
   ) {
+    self.drafts = drafts
+    draftServer = serverKey
     threadId = request.threadId
     self.outbox = outbox
     self.presets = presets
     self.now = now
     self.makeID = makeID
+    // Set in `init`, so no `didSet` writes it back.
+    if let kept = drafts?.draft(server: serverKey, places: [draftPlace]) {
+      _text = kept.text
+      _chosenPreset = kept.preset
+      openedOnDraft = true
+    }
+  }
+
+  private var draftPlace: DraftStore.Place { threadId.map(DraftStore.Place.conversation) ?? .newMemo }
+
+  private func keepTyped() {
+    drafts?.save(.init(text: text, preset: chosenPreset), server: draftServer, place: draftPlace)
   }
 
   /// The presets of the server, empty for one without presets (no chip).
@@ -131,6 +155,12 @@ final class ComposerModel {
     case .sent, .queued:
       // The next new memo starts at the default again; a reply keeps its pick, which is the conversation's preset from now on.
       if threadId == nil { chosenPreset = nil }
+      // Gone once it is out; text typed while it went out stays kept.
+      if let kept = drafts?.draft(server: draftServer, places: [draftPlace]),
+        kept.text.trimmingCharacters(in: .whitespacesAndNewlines) == submission.text
+      {
+        drafts?.remove(server: draftServer, places: [draftPlace])
+      }
       if threadId == nil, mode == .hermes {
         if case .sent(let memo) = outcome {
           conversation = memo

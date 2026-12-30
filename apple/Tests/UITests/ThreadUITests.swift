@@ -117,6 +117,26 @@ final class ThreadUITests: IrisUITestCase {
     XCTAssertTrue(waitForAbsence(pending, timeout: 10))
   }
 
+  /// What was typed and not sent is still in the reply field after going back to History and opening the conversation again.
+  @MainActor
+  func testATypedReplyIsStillThereAfterLeavingTheConversation() {
+    let app = launch()
+    revealRow(containing: "Wochenplan abgestimmt", in: app).tap()
+    let field = element(app, "thread.reply.field")
+    XCTAssertTrue(waitForPresence(field, timeout: 10))
+    gesture { field.tap() }
+    field.typeText("One more thing")
+
+    let back = app.navigationBars.buttons.element(boundBy: 0)
+    gesture { back.tap() }
+    XCTAssertTrue(waitForPresence(element(app, "history.list"), timeout: 10))
+    let row = revealRow(containing: "Wochenplan abgestimmt", in: app)
+    gesture { row.tap() }
+
+    XCTAssertTrue(waitForPresence(field, timeout: 10))
+    XCTAssertTrue(waitFor(field, where: "value == %@", "One more thing"))
+  }
+
   /// A single finished Hermes memo (its own session, not one of the seeded multi-memo threads) opens the conversation, not the
   /// document detail, and a typed reply appears in place.
   @MainActor

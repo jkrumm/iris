@@ -1110,6 +1110,17 @@
         }
       }
     },
+    "Clear" : {
+      "comment" : "Composer: empties the text kept from last time",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leeren"
+          }
+        }
+      }
+    },
     "Clear search" : {
       "localizations" : {
         "de" : {

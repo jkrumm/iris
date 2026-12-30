@@ -68,6 +68,33 @@ struct ComposerModelTests {
     #expect(await rig.service.queuedItems().isEmpty, "nothing is left in the queue to go out a second time")
   }
 
+  @Test("the typed text is kept until it is sent or queued; a refused one stays")
+  func keepsTheDraft() async {
+    let drafts = DraftStore()
+    let rig = OutboxRig(client: client)
+    func composer(_ request: ComposerRequest = ComposerRequest()) -> ComposerModel {
+      ComposerModel(request: request, outbox: rig.service, drafts: drafts, serverKey: "a")
+    }
+    composer().text = "Order a router"
+    let reopened = composer()
+    #expect(reopened.text == "Order a router" && reopened.openedOnDraft)
+    guard case .sent? = await reopened.send() else {
+      Issue.record("expected the memo")
+      return
+    }
+    #expect(composer().text.isEmpty)
+
+    composer().text = "for later"
+    await client.enqueueFailure(.transport(.notConnectedToInternet), for: .createTextMemo)
+    #expect(await composer().send() == .queued)
+    #expect(composer().text.isEmpty)
+
+    let reply = ComposerRequest(threadId: "gone")
+    composer(reply).text = "do not lose me"
+    #expect(await composer(reply).send() == nil)
+    #expect(composer(reply).text == "do not lose me")
+  }
+
   @Test("the counter counts Unicode code points like the server and blocks past the limit")
   func limit() {
     let (composer, _) = model()
