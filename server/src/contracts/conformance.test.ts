@@ -45,6 +45,8 @@ const OPTIONAL_KEYS = [
   // A memo or a message carries `from` only when it is a post; where `from` is required (an ask, a pin) the schema holds it.
   "from",
   "quiet",
+  // Only a post from a chat elsewhere has `chat`.
+  "chat",
   "deletedAt",
   "purgeAt",
   "replyBlocks",

@@ -70,6 +70,9 @@ final class ThreadModel {
   private let toastDuration: Duration
   private let heldReplies: HeldReplyQueue
   private let logger = Logger(subsystem: "com.jkrumm.iris", category: "thread")
+  /// Where the posts' chats are marked read; `nil` marks nothing there.
+  private let factory: FactorySends?
+  private let sleep: @Sendable (Duration) async throws -> Void
   /// Bumped by every fetch and every local change; a fetch that is no longer the latest drops its answer.
   private var generation = 0
   private var toastCount = 0
@@ -87,8 +90,10 @@ final class ThreadModel {
       (
         (_ text: String, _ threadID: String, _ preset: String?, _ pictures: [PreparedPicture]) async -> TypedReplyResult
       )? =
-      nil
+      nil, factory: FactorySends? = nil
   ) {
+    self.factory = factory
+    self.sleep = sleep
     self.sendPictures = sendPictures
     anchor = memo
     revisions = ConversationRevisions(anchor: memo.id)
@@ -146,6 +151,18 @@ final class ThreadModel {
 
   /// The posts of this conversation after the read mark, as of the last load.
   var unread: Int { detail?.thread.unread ?? 0 }
+
+  /// Per chat the posts came from, the message reading this conversation marks there.
+  var chatReadMarks: [Int: Int] { memos.chatReadMarks }
+
+  /// The screen shows the conversation: once it has for `delay`, its posts count as read, here and in their chats. Cancelled before
+  /// that, nothing happens.
+  func read(after delay: Duration) async {
+    guard (try? await sleep(delay)) != nil else { return }
+    let marks = chatReadMarks
+    await markRead()
+    await factory?.markRead(marks)
+  }
 
   /// The conversation has been on screen long enough: the read mark moves for every device. A failure leaves the posts unread, so the
   /// next appearance tries again.

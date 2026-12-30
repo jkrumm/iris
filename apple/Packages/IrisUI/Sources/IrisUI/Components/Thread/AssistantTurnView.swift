@@ -24,6 +24,7 @@ public struct AssistantTurnView<Footer: View>: View {
   private let ask: ReplyAskSlot?
   private let onOwnAnswer: (() -> Void)?
   private let sender: String?
+  private let chat: MemoChat?
   private let footer: Footer
 
   /// - Parameters:
@@ -36,6 +37,7 @@ public struct AssistantTurnView<Footer: View>: View {
   ///   - ask: What stands for the reply's question, and `onOwnAnswer` its "Own answer" (`MessageContentView`).
   ///   - sender: The name of the agent whose post this is: one small line above the bubble names it with the time, and the bubble
   ///     carries no time of its own. `nil` for Hermes' own answers.
+  ///   - chat: The chat the post came from: one line under the sender line with its title, which opens it.
   public init(
     markdown: String, time: String, mermaid: [Int: MermaidAsset] = [:],
     artifacts: [ArtifactAsset.Key: ArtifactAsset] = [:], identifier: String = "thread.turn.assistant",
@@ -43,8 +45,9 @@ public struct AssistantTurnView<Footer: View>: View {
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
     live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false,
     announcer: StepAnnouncement? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil,
-    sender: String? = nil, hasFooter: Bool = true, @ViewBuilder footer: () -> Footer
+    sender: String? = nil, chat: MemoChat? = nil, hasFooter: Bool = true, @ViewBuilder footer: () -> Footer
   ) {
+    self.chat = chat
     self.sender = sender
     self.markdown = markdown
     self.time = time
@@ -69,6 +72,7 @@ public struct AssistantTurnView<Footer: View>: View {
   public var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.bubbleCaptionGap) {
       if let sender { senderLine(sender) }
+      if let chat, let url = URL(string: chat.url) { chatLine(chat.title, url: url) }
       ChatBubble(
         side: .assistant, time: sender == nil ? time : "", onCopy: onCopy, onDetails: onDetails, hasFooter: hasFooter
       ) {
@@ -98,6 +102,18 @@ public struct AssistantTurnView<Footer: View>: View {
       .padding(.horizontal, Theme.Spacing.bubbleCaptionInset)
       .accessibilityIdentifier("thread.turn.sender")
   }
+
+  private func chatLine(_ title: String, url: URL) -> some View {
+    Link(destination: url) {
+      HStack(spacing: Theme.Spacing.hair) {
+        Text(verbatim: title).lineLimit(1)
+        Image(systemName: "arrow.up.right").accessibilityHidden(true)
+      }
+      .themeFont(.caption)
+    }
+    .padding(.horizontal, Theme.Spacing.bubbleCaptionInset)
+    .accessibilityIdentifier("thread.turn.chat")
+  }
 }
 
 extension AssistantTurnView where Footer == EmptyView {
@@ -108,14 +124,14 @@ extension AssistantTurnView where Footer == EmptyView {
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
     live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false,
     announcer: StepAnnouncement? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil,
-    sender: String? = nil
+    sender: String? = nil, chat: MemoChat? = nil
   ) {
     self.init(
       markdown: markdown, time: time, mermaid: mermaid, artifacts: artifacts, identifier: identifier,
       textRole: textRole,
       onOpenImage: onOpenImage, onCopy: onCopy, onDetails: onDetails, isStreaming: isStreaming, live: live,
       recap: recap, compactSteps: compactSteps, announcer: announcer, ask: ask, onOwnAnswer: onOwnAnswer,
-      sender: sender, hasFooter: false,
+      sender: sender, chat: chat, hasFooter: false,
       footer: { EmptyView() })
   }
 }

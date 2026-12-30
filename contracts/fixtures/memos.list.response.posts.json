@@ -34,7 +34,13 @@
         "turns": 3,
         "unread": 1
       },
-      "quiet": true
+      "quiet": true,
+      "chat": {
+        "number": 7,
+        "message": 5,
+        "title": "Weekly consumption report",
+        "url": "https://example.com/chats/7"
+      }
     }
   ],
   "nextCursor": null

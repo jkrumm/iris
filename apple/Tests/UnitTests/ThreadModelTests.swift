@@ -6,6 +6,16 @@ import Testing
 
 @testable import Iris
 
+/// Remembers the read marks it was asked for.
+@MainActor
+private final class MarkingFactory: FactoryAPI {
+  private(set) var marks: [[Int]] = []
+
+  func chats() async throws(FactoryError) -> FactoryChats { FactoryChats(threads: [], on: []) }
+  func send(_ text: String, id: String, to target: FactoryTarget) async throws(FactoryError) -> Int { 1 }
+  func markRead(chat: Int, upTo message: Int) async throws(FactoryError) { marks.append([chat, message]) }
+}
+
 @MainActor
 @Suite("ThreadModel")
 struct ThreadModelTests {
@@ -98,6 +108,39 @@ struct ThreadModelTests {
     await thread.load()
 
     #expect(thread.turns.compactMap(\.sender) == ["Reports"])
+  }
+
+  @Test("the posts' chat is marked read up to its highest message after the delay, with nothing unread, once per value")
+  func marksChatRead() async {
+    var first = memo("a", age: 120, reply: "Report")
+    first.chat = MemoChat(number: 7, message: 3, title: "Chat", url: "https://example.com/chats/7")
+    var second = memo("b", age: 60, reply: "More")
+    second.chat = MemoChat(number: 7, message: 5, title: "Chat", url: "https://example.com/chats/7")
+    await client.seed(detail([first, second]))
+    let fake = MarkingFactory()
+    let factory = FactorySends(
+      store: InMemoryFactorySendStore(), address: { URL(string: "https://example.com") },
+      memo: { _ in first }, client: { _ in fake })
+    let (delay, elapse) = AsyncStream.makeStream(of: Void.self)
+    let thread = ThreadModel(
+      memo: first, client: client, voice: UnavailableVoiceReplyCapture(), sendText: { _, _, _ in .queued },
+      now: { MemoFactory.now },
+      sleep: { _ in
+        for await _ in delay { return }
+        throw CancellationError()
+      }, factory: factory)
+    await thread.load()
+    #expect(thread.unread == 0)
+
+    let reading = Task { await thread.read(after: .seconds(1)) }
+    for _ in 0..<20 { await Task.yield() }
+    #expect(fake.marks.isEmpty)
+    elapse.yield()
+    await reading.value
+    elapse.yield()
+    await thread.read(after: .seconds(1))
+
+    #expect(fake.marks == [[7, 5]])
   }
 
   // MARK: Questions

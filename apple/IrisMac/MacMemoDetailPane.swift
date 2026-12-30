@@ -53,13 +53,12 @@ struct MacMemoDetailPane: View {
     .task {
       for await event in root.windowHistory.liveEvents() { await model.apply(event) }
     }
-    // Posts nobody has read count as read once the conversation has been on screen for a second in the front window; losing the
-    // window or leaving first cancels the wait, and posts that arrive meanwhile restart it.
+    // Posts count as read, here and in their chats, once the conversation has been on screen for a second in the front window; losing
+    // the window or leaving first cancels the wait, and posts that arrive meanwhile restart it.
     .task(id: readKey) {
-      guard readKey > 0, let id = model.thread?.thread.id, (try? await Task.sleep(for: .seconds(1))) != nil else {
-        return
-      }
-      if await root.markRead(thread: id) { model.didRead() }
+      guard let key = readKey, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+      if key.unread > 0, let id = model.thread?.thread.id, await root.markRead(thread: id) { model.didRead() }
+      await root.factory.markRead(key.chats)
     }
     // A memo opened from the popover or a banner may be past the window's filter or pages: the list takes it in, so its actions find it.
     .task(id: model.memo?.id) {
@@ -81,7 +80,15 @@ struct MacMemoDetailPane: View {
   }
 
   /// The unread posts of the open conversation while the window is the front one; 0 (nothing to wait for) otherwise.
-  private var readKey: Int { root.isMainWindowFront ? model.unread : 0 }
+  private var readKey: ReadKey? {
+    let key = ReadKey(unread: model.unread, chats: model.chatReadMarks)
+    return root.isMainWindowFront && (key.unread > 0 || !key.chats.isEmpty) ? key : nil
+  }
+
+  private struct ReadKey: Equatable {
+    let unread: Int
+    let chats: [Int: Int]
+  }
 
   @ViewBuilder private var content: some View {
     if let memo = model.memo {

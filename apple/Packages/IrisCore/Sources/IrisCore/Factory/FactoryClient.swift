@@ -50,12 +50,14 @@ public enum FactoryError: Error, Sendable, Equatable {
   case refused(String)
 }
 
-/// The two things Iris asks of the factory, through its Console door on the tailnet: a write from there is the owner's.
+/// The things Iris asks of the factory, through its Console door on the tailnet: a write from there is the owner's.
 public protocol FactoryAPI: Sendable {
   func chats() async throws(FactoryError) -> FactoryChats
   /// Stores `text` as a message of the chat, or begins one; the same `id` again answers the stored message. Returns the
   /// chat's number.
   func send(_ text: String, id: String, to target: FactoryTarget) async throws(FactoryError) -> Int
+  /// Marks the chat read up to `message`; the factory never moves the mark back.
+  func markRead(chat: Int, upTo message: Int) async throws(FactoryError)
 }
 
 private struct Refusal: Decodable {
@@ -102,6 +104,18 @@ public struct URLSessionFactoryClient: FactoryAPI {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = try? JSONEncoder().encode(message)
     return try await answer(Stored.self, for: request).thread
+  }
+
+  public func markRead(chat: Int, upTo message: Int) async throws(FactoryError) {
+    struct Mark: Encodable {
+      var n: Int
+    }
+    struct Stored: Decodable {}
+    var request = self.request("v1/threads/\(chat)/read")
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try? JSONEncoder().encode(Mark(n: message))
+    _ = try await answer(Stored.self, for: request)
   }
 
   private func request(_ path: String) -> URLRequest {

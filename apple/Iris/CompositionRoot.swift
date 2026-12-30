@@ -404,7 +404,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   func threadModel(for memo: Memo) -> ThreadModel {
     ThreadModel(
       memo: memo, client: api, voice: voiceReply, sendText: Self.typedReplySender(outbox: outbox), presets: presets,
-      heldReplies: heldReplies, askAnswers: askAnswers, sendPictures: Self.pictureReplySender(outbox: outbox))
+      heldReplies: heldReplies, askAnswers: askAnswers, sendPictures: Self.pictureReplySender(outbox: outbox),
+      factory: factory)
   }
 
   /// The typed path of a reply into a thread: the composer's, so the outbox stays the one way to create a memo.

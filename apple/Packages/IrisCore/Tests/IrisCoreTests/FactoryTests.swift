@@ -17,6 +17,10 @@ final class FakeFactory: FactoryAPI {
     FactoryChats(threads: [FactoryChat(thread: 1, title: "A")], on: [])
   }
 
+  func markRead(chat: Int, upTo message: Int) async throws(FactoryError) {
+    if let failure { throw failure }
+  }
+
   func send(_ text: String, id: String, to target: FactoryTarget) async throws(FactoryError) -> Int {
     if let failure { throw failure }
     sent.append((text, id, target))
@@ -283,6 +287,7 @@ struct FactoryTests {
       switch request.url.path {
       case "/v1/threads/12/messages": .text(200, #"{"thread":12,"n":3}"#)
       case "/v1/threads": .text(200, #"{"thread":13}"#)
+      case "/v1/threads/12/read": .text(200, #"{"thread":12}"#)
       case "/v1/threads/99/messages": .text(404, #"{"error":"no chat 99","code":"not_found"}"#)
       case "/v1/threads/5/messages": .text(404, "NOT_FOUND")
       default: .empty(401)
@@ -301,5 +306,9 @@ struct FactoryTests {
     }
     await #expect(throws: FactoryError.away) { try await factory.send("a", id: memoID, to: .chat(5)) }
     await #expect(throws: FactoryError.away) { try await factory.send("a", id: memoID, to: .chat(6)) }
+
+    try await factory.markRead(chat: 12, upTo: 5)
+    #expect(server.requests.last?.method == "POST" && server.requests.last?.url.path == "/v1/threads/12/read")
+    await #expect(throws: FactoryError.away) { try await factory.markRead(chat: 6, upTo: 1) }
   }
 }

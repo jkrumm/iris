@@ -95,6 +95,8 @@ public final class FactorySends {
   @ObservationIgnored private var again = false
   @ObservationIgnored private var delay = 1.0
   @ObservationIgnored private var flushing = false
+  /// Per chat, the message it was marked read up to since the app started (or is being marked right now).
+  @ObservationIgnored private var marked: [Int: Int] = [:]
 
   public init(
     store: any FactorySendStore,
@@ -147,6 +149,28 @@ public final class FactorySends {
   public func chats() async throws(FactoryError) -> FactoryChats {
     guard let base = await resolveBase() else { throw .away }
     return try await makeClient(base).chats()
+  }
+
+  /// Marks each chat read up to its message, once per value while the app runs. Nothing is queued: without an address or an answer
+  /// the mark is asked again the next time the conversation is read. The requests are a task of their own, so a screen that goes away
+  /// does not cancel them.
+  public func markRead(_ marks: [Int: Int]) async {
+    await Task {
+      for (chat, message) in marks.sorted(by: { $0.key < $1.key }) {
+        await markRead(chat: chat, upTo: message)
+      }
+    }.value
+  }
+
+  private func markRead(chat: Int, upTo message: Int) async {
+    let earlier = marked[chat]
+    guard message > earlier ?? 0, let base = await resolveBase(), message > marked[chat] ?? 0 else { return }
+    marked[chat] = message
+    do throws(FactoryError) {
+      try await makeClient(base).markRead(chat: chat, upTo: message)
+    } catch {
+      if marked[chat] == message { marked[chat] = earlier }
+    }
   }
 
   /// Sends what is pending now, and goes on trying while something is left. Saves what could not be saved before.

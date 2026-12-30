@@ -96,8 +96,13 @@ extension ConversationTurn {
     if case .user = entry.kind { pictures = MemoPictures(entry.memo) }
     // An agent's post is the answer bubble of its sender; `from` is set on posts only.
     var sender: String?
-    if case .reply = entry.kind { sender = entry.memo.from }
+    var chat: MemoChat?
+    if case .reply = entry.kind {
+      sender = entry.memo.from
+      chat = entry.memo.chat
+    }
     self.init(
-      id: entry.id, memoID: entry.memo.id, date: entry.date, content: content, pictures: pictures, sender: sender)
+      id: entry.id, memoID: entry.memo.id, date: entry.date, content: content, pictures: pictures, sender: sender,
+      chat: chat)
   }
 }

@@ -233,6 +233,17 @@
       Self.assert(view, width: 390, height: 360)
     }
 
+    @Test("a post names its chat in a line under the sender", .tags(.snapshot))
+    func postWithChat() {
+      let view = AssistantTurnView(
+        markdown: "The weekly run is done.", time: "9:41 AM", sender: "Reports",
+        chat: MemoChat(
+          number: 7, message: 5, title: "Weekly consumption report", url: "https://example.com/chats/7")
+      )
+      .padding(Theme.Spacing.lg)
+      Self.assert(view, width: 390, height: 180)
+    }
+
     @Test("a second exchange opens with a divider", .tags(.snapshot))
     func exchanges() {
       let view = VStack(alignment: .leading, spacing: Theme.Spacing.lg) {

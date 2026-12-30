@@ -131,6 +131,9 @@ final class MacMemoDetailModel {
   /// The conversation's memos, oldest first: the loaded thread's, else the open memo alone.
   private var conversationMemos: [Memo] { thread?.memos ?? (memo.map { [$0] } ?? []) }
 
+  /// Per chat the posts came from, the message reading this conversation marks there.
+  var chatReadMarks: [Int: Int] { conversationMemos.chatReadMarks }
+
   // MARK: Questions
 
   /// Text from the composer answers the newest reply's open question, when there is one.

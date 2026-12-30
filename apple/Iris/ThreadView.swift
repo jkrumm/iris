@@ -43,6 +43,11 @@ struct ThreadView: View {
     let image: CGImage
   }
 
+  private struct ReadKey: Equatable {
+    let unread: Int
+    let chats: [Int: Int]
+  }
+
   private struct PresenceKey: Equatable {
     let threadID: String?
     let memoIDs: [String]
@@ -176,11 +181,11 @@ struct ThreadView: View {
     .task {
       for await event in liveEvents() { await model.apply(event) }
     }
-    // Posts nobody has read count as read once the conversation has been on screen for a moment; leaving first cancels the wait. Posts
-    // that arrive meanwhile restart it (the id is the unread count).
-    .task(id: model.unread) {
-      guard model.unread > 0, (try? await Task.sleep(for: readDelay)) != nil else { return }
-      await model.markRead()
+    // Posts count as read, here and in their chats, once the conversation has been on screen for a moment; leaving first cancels the
+    // wait. Posts that arrive meanwhile restart it (the id is what there is to mark).
+    .task(id: ReadKey(unread: model.unread, chats: model.chatReadMarks)) {
+      guard model.unread > 0 || !model.chatReadMarks.isEmpty else { return }
+      await model.read(after: readDelay)
     }
     .onAppear {
       model.reclaimHeld()

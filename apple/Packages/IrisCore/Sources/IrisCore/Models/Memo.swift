@@ -122,6 +122,32 @@ public struct MemoImage: Codable, Hashable, Sendable {
   }
 }
 
+/// The line of a chat elsewhere that a post came from (`POST /v1/posts` `chat`): the chat's number and title, the message's
+/// number in it and the address that opens it.
+public struct MemoChat: Codable, Hashable, Sendable {
+  public var number: Int
+  public var message: Int
+  public var title: String
+  public var url: String
+
+  public init(number: Int, message: Int, title: String, url: String) {
+    self.number = number
+    self.message = message
+    self.title = title
+    self.url = url
+  }
+}
+
+extension Collection where Element == Memo {
+  /// Per chat the posts came from, the highest message among them: what reading these memos marks as read there.
+  public var chatReadMarks: [Int: Int] {
+    reduce(into: [:]) { marks, memo in
+      guard let chat = memo.chat else { return }
+      marks[chat.number] = Swift.max(marks[chat.number] ?? 0, chat.message)
+    }
+  }
+}
+
 /// A memo as returned by create, complete, retry, result and list. Every key is always present on the
 /// wire, unset ones as explicit `null`, which `encode(to:)` reproduces; the exceptions are `threadId`, `typed`, `images`, `replyBlocks`, `replyArtifacts`, `replyAsk`, `deletedAt` and `purgeAt`, which are omitted when `nil` / `false` / empty (and `conversation`, present only on an item of a collapsed list).
 public struct Memo: Codable, Hashable, Sendable, Identifiable {
@@ -142,6 +168,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
   public var from: String?
   /// `true` only on a post sent quiet: no banner is shown for it.
   public var quiet: Bool?
+  /// The chat line a post came from; omitted on the wire for a post without one and every other memo.
+  public var chat: MemoChat?
   /// The reply's Mermaid blocks that the server rendered (SVG and PNG, light and dark); empty when there are none, never
   /// `null` on the wire, omitted then. A block that failed to render is absent and stays a code block in `replyText`.
   public var replyBlocks: [ReplyBlock]
@@ -201,6 +229,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     replyText: String? = nil,
     from: String? = nil,
     quiet: Bool? = nil,
+    chat: MemoChat? = nil,
     replyBlocks: [ReplyBlock] = [],
     replyArtifacts: [ReplyArtifact] = [],
     replyAsk: ReplyAskRef? = nil,
@@ -237,6 +266,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     self.replyText = replyText
     self.from = from
     self.quiet = quiet
+    self.chat = chat
     self.replyBlocks = replyBlocks
     self.replyArtifacts = replyArtifacts
     self.replyAsk = replyAsk
@@ -264,7 +294,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     case destinationRef, replyText, replyBlocks, replyArtifacts, replyAsk, summary, transcriptGist, threadId, createdAt,
       updatedAt, preset
     case done, favorite, archived, deletedAt, purgeAt, kind, actions, activity, conversation, images, from,
-      quiet
+      quiet, chat
     case isTyped = "typed"
   }
 
@@ -285,6 +315,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     replyText = try container.decode(String?.self, forKey: .replyText)
     from = try container.decodeIfPresent(String.self, forKey: .from)
     quiet = try container.decodeIfPresent(Bool.self, forKey: .quiet)
+    chat = try container.decodeIfPresent(MemoChat.self, forKey: .chat)
     replyBlocks = try container.decodeIfPresent([ReplyBlock].self, forKey: .replyBlocks) ?? []
     replyArtifacts = try container.decodeIfPresent([ReplyArtifact].self, forKey: .replyArtifacts) ?? []
     replyAsk = try container.decodeIfPresent(ReplyAskRef.self, forKey: .replyAsk)
@@ -325,6 +356,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     try container.encode(replyText, forKey: .replyText)
     try container.encodeIfPresent(from, forKey: .from)
     try container.encodeIfPresent(quiet, forKey: .quiet)
+    try container.encodeIfPresent(chat, forKey: .chat)
     if !replyBlocks.isEmpty { try container.encode(replyBlocks, forKey: .replyBlocks) }
     if !replyArtifacts.isEmpty { try container.encode(replyArtifacts, forKey: .replyArtifacts) }
     try container.encodeIfPresent(replyAsk, forKey: .replyAsk)

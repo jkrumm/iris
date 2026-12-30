@@ -29,10 +29,14 @@ public struct ConversationTurn: Identifiable, Equatable, Sendable {
   public let pictures: MemoPictures?
   /// The sender of an agent's post (`POST /v1/posts`): its answer bubble is named; `nil` for Hermes' own turns.
   public let sender: String?
+  /// The chat a post came from: its answer bubble carries a line that opens it.
+  public let chat: MemoChat?
 
   public init(
-    id: String, memoID: String?, date: Date?, content: Content, pictures: MemoPictures? = nil, sender: String? = nil
+    id: String, memoID: String?, date: Date?, content: Content, pictures: MemoPictures? = nil, sender: String? = nil,
+    chat: MemoChat? = nil
   ) {
+    self.chat = chat
     self.sender = sender
     self.id = id
     self.memoID = memoID
