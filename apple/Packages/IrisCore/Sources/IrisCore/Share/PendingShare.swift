@@ -37,8 +37,10 @@ public struct PendingShare: Codable, Hashable, Sendable {
 
 /// Where the pending memo of the share sheet is kept: one record, the latest.
 public protocol PendingShareStore: Sendable {
-  func load() -> PendingShare?
-  func save(_ pending: PendingShare)
+  /// Throws while the record cannot be read, which is not the same as none.
+  func load() throws -> PendingShare?
+  /// Throws when the record is not kept.
+  func save(_ pending: PendingShare) throws
   func clear()
 }
 
@@ -47,42 +49,53 @@ public final class InMemoryPendingShareStore: PendingShareStore, @unchecked Send
   // @unchecked: every access holds `lock`.
   private let lock = NSLock()
   private var pending: PendingShare?
+  private let saveError: (any Error)?
 
-  public init(_ pending: PendingShare? = nil) {
+  /// - Parameter saveError: What every save fails with, as a full disk would.
+  public init(_ pending: PendingShare? = nil, saveError: (any Error)? = nil) {
     self.pending = pending
+    self.saveError = saveError
   }
 
   public func load() -> PendingShare? { lock.withLock { pending } }
-  public func save(_ pending: PendingShare) { lock.withLock { self.pending = pending } }
+  public func save(_ pending: PendingShare) throws {
+    if let saveError { throw saveError }
+    lock.withLock { self.pending = pending }
+  }
   public func clear() { lock.withLock { pending = nil } }
 }
 
 /// One JSON file, in the extension's own container. The text of a memo sits in it until the server has the memo, so it is written
 /// with complete file protection (readable after the first unlock, which a share sheet always follows).
 public struct FilePendingShareStore: PendingShareStore {
-  public let fileURL: URL
+  private let file: DurableFile<PendingShare>
 
-  public init(fileURL: URL) {
-    self.fileURL = fileURL
+  public init(fileURL: URL, onProblem: @escaping DurableFile<PendingShare>.OnProblem = { _, _ in }) {
+    file = DurableFile(
+      url: fileURL, name: "pending-share", options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication],
+      makeEncoder: {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return encoder
+      },
+      makeDecoder: {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+      }, onProblem: onProblem)
   }
 
-  public func load() -> PendingShare? {
-    guard let data = try? Data(contentsOf: fileURL) else { return nil }
-    let decoder = JSONDecoder()
-    decoder.dateDecodingStrategy = .iso8601
-    return try? decoder.decode(PendingShare.self, from: data)
+  public func load() throws -> PendingShare? { try file.load() }
+
+  /// Reads first: a record that cannot be read now is not written over, and one that does not decode is set aside.
+  public func save(_ pending: PendingShare) throws {
+    _ = try file.load()
+    try file.save(pending)
   }
 
-  public func save(_ pending: PendingShare) {
-    let encoder = JSONEncoder()
-    encoder.dateEncodingStrategy = .iso8601
-    guard let data = try? encoder.encode(pending) else { return }
-    try? FileManager.default.createDirectory(
-      at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-  }
-
+  /// Leaves a record that cannot be read: it may be another share's words.
   public func clear() {
-    try? FileManager.default.removeItem(at: fileURL)
+    guard (try? file.load()) != nil else { return }
+    try? file.remove()
   }
 }

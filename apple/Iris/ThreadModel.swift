@@ -430,9 +430,13 @@ final class ThreadModel {
     case .rejected:
       replyBar.restoreDraft(text)
       showFailure(
-        String(
-          localized: "The question no longer takes this answer. Your text is back in the field.",
-          comment: "Toast when text typed while a question was open could not be its answer"))
+        asks.couldNotSave(in: memos)
+          ? String(
+            localized: "Could not save your answer. Try again.",
+            comment: "An answer to a question was neither sent nor kept on this device")
+          : String(
+            localized: "The question no longer takes this answer. Your text is back in the field.",
+            comment: "Toast when text typed while a question was open could not be its answer"))
       await load()
       return
     case .waiting:

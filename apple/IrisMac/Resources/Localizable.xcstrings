@@ -3354,6 +3354,17 @@
         }
       }
     },
+    "Could not save your answer. Try again." : {
+      "comment" : "An answer to a question was neither sent nor kept on this Mac",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Antwort konnte nicht gespeichert werden. Versuche es noch einmal."
+          }
+        }
+      }
+    },
     "Answer not sent yet" : {
       "comment" : "Notice after an answer from a notification: no connection",
       "localizations" : {

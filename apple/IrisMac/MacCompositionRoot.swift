@@ -246,7 +246,8 @@ final class MacCompositionRoot {
       fakeAPI = nil
       askAnswers = ServerBoundAskAnswerStore(
         FilePendingAskAnswerStore(
-          url: URL.applicationSupportDirectory.appending(path: "Iris/ask-answers.json", directoryHint: .notDirectory)),
+          url: URL.applicationSupportDirectory.appending(path: "Iris/ask-answers.json", directoryHint: .notDirectory),
+          onProblem: { [log] in log.storeProblem($0, $1) }),
         serverKey: { store.load()?.serverKey })
       self.credentials = store
       let stack = MacCaptureStack.production(credentials: saved, log: log)
@@ -287,7 +288,7 @@ final class MacCompositionRoot {
       connectionID: Self.connectionID(for: isFake ? nil : self.credentials.load()))
     let engine: any TakeEngine = takeEngine ?? capture?.engine ?? FakeTakeEngine()
     fakeTake = engine as? FakeTakeEngine
-    factory = Self.makeFactory(store: store, fake: fakeAPI)
+    factory = Self.makeFactory(store: store, fake: fakeAPI, log: log)
     recording = RecordingPanelModel(
       engine: engine, permission: permission ?? (isFake ? FakeMicrophonePermission() : SystemMicrophonePermission()),
       isConfigured: { isFake || store.load() != nil }, presets: presets)
@@ -476,13 +477,16 @@ final class MacCompositionRoot {
   /// Starts following the server: the list and its event stream. Called once at launch
   /// and again on each connection change.
   /// Each call reads the saved connection, so a changed server is asked at once.
-  private static func makeFactory(store: any CredentialStore, fake: FakeAPIClient?) -> FactorySends {
+  private static func makeFactory(
+    store: any CredentialStore, fake: FakeAPIClient?, log: DeviceLog
+  ) -> FactorySends {
     let address = FactoryAddress()
     let client: @Sendable () -> URLSessionAPIClient? = {
       store.load().map { URLSessionAPIClient(baseURL: $0.serverURL, bearerToken: $0.token) }
     }
     return FactorySends(
-      store: fake == nil ? FileFactorySendStore.standard() : InMemoryFactorySendStore(),
+      store: fake == nil
+        ? FileFactorySendStore.standard(onProblem: { log.storeProblem($0, $1) }) : InMemoryFactorySendStore(),
       address: {
         if let fake { return (try? await fake.capabilities())?.factory.flatMap(URL.init(string:)) }
         return await address.resolve {

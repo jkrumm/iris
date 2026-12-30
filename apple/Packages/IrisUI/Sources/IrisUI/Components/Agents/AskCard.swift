@@ -26,10 +26,14 @@ public struct AskCard: View {
   public var body: some View {
     TimelineView(.everyMinute) { context in
       AskCardContent(
-        ask: model.ask, phase: model.phase, lostRace: model.lostRace, wasRefused: model.wasRefused, now: context.date,
+        ask: model.ask, phase: model.phase, lostRace: model.lostRace, wasRefused: model.wasRefused,
+        wasUnsaved: model.wasUnsaved, now: context.date,
         onChoose: { id in Task { await model.choose(id) } },
         onCancelConfirmation: { model.cancelConfirmation() },
-        onSend: { text in Task { await model.send(text: text) } },
+        onSend: { text in
+          await model.send(text: text)
+          return !model.wasUnsaved
+        },
         onDictate: onDictate, showsSender: showsSender, showsKeys: showsKeys, onOwnAnswer: onOwnAnswer)
     }
     .task { await model.load() }
@@ -46,10 +50,11 @@ public struct AskCardContent: View {
   private let phase: AskCardPhase
   private let lostRace: Bool
   private let wasRefused: Bool
+  private let wasUnsaved: Bool
   private let now: Date
   private let onChoose: (String) -> Void
   private let onCancelConfirmation: () -> Void
-  private let onSend: (String) -> Void
+  private let onSend: (String) async -> Bool
   private let onDictate: (() -> Void)?
   private let showsSender: Bool
   private let showsKeys: Bool
@@ -63,11 +68,13 @@ public struct AskCardContent: View {
 
   /// `showsSender: false` is the card inside a conversation: no sender line, and no age on the folded line (the turn has its
   /// time). `onOwnAnswer` replaces the card's own field: "Own answer" then goes to the screen's text field. `showsKeys` marks
-  /// the first `Ask.keyedOptionLimit` options with their number key (the Mac window).
+  /// the first `Ask.keyedOptionLimit` options with their number key (the Mac window). `onSend` returns false for a text that
+  /// reached neither the server nor this device's store: the field takes it back.
   public init(
-    ask: Ask, phase: AskCardPhase, lostRace: Bool = false, wasRefused: Bool = false, now: Date = Date(),
+    ask: Ask, phase: AskCardPhase, lostRace: Bool = false, wasRefused: Bool = false, wasUnsaved: Bool = false,
+    now: Date = Date(),
     onChoose: @escaping (String) -> Void = { _ in }, onCancelConfirmation: @escaping () -> Void = {},
-    onSend: @escaping (String) -> Void = { _ in }, onDictate: (() -> Void)? = nil, showsSender: Bool = true,
+    onSend: @escaping (String) async -> Bool = { _ in true }, onDictate: (() -> Void)? = nil, showsSender: Bool = true,
     showsKeys: Bool = false, onOwnAnswer: (() -> Void)? = nil
   ) {
     self.showsSender = showsSender
@@ -77,6 +84,7 @@ public struct AskCardContent: View {
     self.phase = phase
     self.lostRace = lostRace
     self.wasRefused = wasRefused
+    self.wasUnsaved = wasUnsaved
     self.now = now
     self.onChoose = onChoose
     self.onCancelConfirmation = onCancelConfirmation
@@ -132,6 +140,15 @@ public struct AskCardContent: View {
         )
         .themeFont(.footnote)
         .foregroundStyle(Theme.Status.bad)
+      }
+      if wasUnsaved, isOpenForAnswer {
+        Text(
+          "Could not save your answer. Try again.", bundle: #bundle,
+          comment: "Under an open question: the answer was neither sent nor kept on this device"
+        )
+        .themeFont(.footnote)
+        .foregroundStyle(Theme.Status.bad)
+        .accessibilityIdentifier("ask.unsaved")
       }
       fallbackLine
     }
@@ -269,7 +286,11 @@ public struct AskCardContent: View {
         let text = draft
         draft = ""
         isTyping = false
-        onSend(text)
+        Task {
+          guard await !onSend(text) else { return }
+          draft = text
+          isTyping = true
+        }
       } label: {
         Image(systemName: "arrow.up.circle.fill")
           .font(.system(size: Theme.Spacing.tapTarget - Theme.Spacing.sm))

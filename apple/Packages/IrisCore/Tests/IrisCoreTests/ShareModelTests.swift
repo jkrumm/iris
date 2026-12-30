@@ -241,14 +241,40 @@ struct ShareModelTests {
     let directory = FileManager.default.temporaryDirectory.appending(path: "iris-share-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: directory) }
     let store = FilePendingShareStore(fileURL: directory.appending(path: "pending.json"))
-    #expect(store.load() == nil)
+    #expect(try store.load() == nil)
     let record = PendingShare(
       id: "memo-1", startedAt: Date(timeIntervalSince1970: 1_800_000_000), fingerprint: "abc", text: "Hi",
       preset: "fast",
       attempted: "body")
-    store.save(record)
-    #expect(store.load() == record)
+    try store.save(record)
+    #expect(try store.load() == record)
     store.clear()
-    #expect(store.load() == nil)
+    #expect(try store.load() == nil)
+  }
+
+  @Test("a file record that does not decode is set aside by the next save, not written over")
+  func garbageFile() throws {
+    let folder = try TemporaryFolder()
+    let garbage = Data("{ not json".utf8)
+    try garbage.write(to: folder.file("pending.json"))
+    let store = FilePendingShareStore(fileURL: folder.file("pending.json"))
+    let record = PendingShare(
+      id: "memo-1", startedAt: Date(timeIntervalSince1970: 1_800_000_000), fingerprint: "abc", text: "Hi")
+    try store.save(record)
+    let aside = try #require(try folder.quarantined().first)
+    #expect(try Data(contentsOf: folder.file(aside)) == garbage)
+    #expect(try store.load() == record)
+  }
+
+  @Test("a record that cannot be saved does not stop the send")
+  func unsavedRecord() async {
+    let fake = FakeAPIClient()
+    let store = InMemoryPendingShareStore(saveError: CocoaError(.fileWriteOutOfSpace))
+    let model = makeModel(client: fake, store: store)
+    await model.add(.image(png(100)))
+    model.text = "Compare these"
+    await model.send()
+    #expect(model.phase == .sent)
+    #expect(await requests(fake).map(\.text) == ["Compare these"])
   }
 }

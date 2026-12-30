@@ -12,13 +12,13 @@ struct AskNotificationAnswererTests {
   }
 
   private func make(
-    unlocked: Bool = true, connected: Bool = true, ask: Ask = AskSamples.twoOptions
+    unlocked: Bool = true, connected: Bool = true, ask: Ask = AskSamples.twoOptions, saveError: (any Error)? = nil
   ) async -> (
     answerer: AskNotificationAnswerer, fake: FakeAPIClient, store: InMemoryPendingAskAnswerStore, notices: Notices
   ) {
     let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })
     await fake.seed(ask)
-    let store = InMemoryPendingAskAnswerStore()
+    let store = InMemoryPendingAskAnswerStore(saveError: saveError)
     let notices = Notices()
     let answerer = AskNotificationAnswerer(
       client: { () -> (any APIClient)? in connected ? fake : nil }, store: store, isUnlocked: { unlocked },
@@ -60,6 +60,18 @@ struct AskNotificationAnswererTests {
     #expect(outcomes["ask-two"] != .kept)
     #expect(try await fake.ask(id: "ask-two").answer?.option == "deploy")
     #expect(await store.all().isEmpty)
+  }
+
+  @Test("an answer that cannot be saved is posted all the same; only when both fail a notice says so")
+  func unsaved() async throws {
+    let (answerer, fake, _, notices) = await make(saveError: CocoaError(.fileWriteOutOfSpace))
+    await fake.enqueueFailure(.transport(.notConnectedToInternet), for: .answerAsk)
+    #expect(
+      await answerer.answer(askID: "ask-two", choice: AskChoice(option: "deploy"), destructive: false) == .notSaved)
+    #expect(notices.posted == [.notSaved])
+    #expect(await answerer.answer(askID: "ask-two", choice: AskChoice(option: "deploy"), destructive: false) == .sent)
+    #expect(try await fake.ask(id: "ask-two").answer?.option == "deploy")
+    #expect(notices.posted == [.notSaved])
   }
 
   @Test("an ask answered first is not answered again, and a notice says so")

@@ -11,6 +11,8 @@ public struct FactorySend: Sendable, Hashable, Codable {
     case sent(chat: Int)
     /// The factory said no (its words): it is not tried again unless the user picks a chat.
     case refused(String)
+    /// It did not get through within `FactorySends.lifetime`: it is not tried again unless the user picks a chat.
+    case expired
   }
 
   public var memoID: String
@@ -24,36 +26,31 @@ public struct FactorySend: Sendable, Hashable, Codable {
 }
 
 public protocol FactorySendStore: Sendable {
-  func load() -> [FactorySend]
-  func save(_ sends: [FactorySend])
+  /// Throws while the sends cannot be read, which is not the same as none.
+  func load() throws -> [FactorySend]
+  func save(_ sends: [FactorySend]) throws
 }
 
 /// The sends in one JSON file, so a kill or a restart loses none.
 public struct FileFactorySendStore: FactorySendStore {
-  private let fileURL: URL
+  private let file: DurableFile<[FactorySend]>
 
-  public init(fileURL: URL) {
-    self.fileURL = fileURL
+  public init(fileURL: URL, onProblem: @escaping DurableFile<[FactorySend]>.OnProblem = { _, _ in }) {
+    file = DurableFile(url: fileURL, name: "factory-sends", onProblem: onProblem)
   }
 
   /// The app's own file in Application Support.
-  public static func standard() -> FileFactorySendStore {
+  public static func standard(
+    onProblem: @escaping DurableFile<[FactorySend]>.OnProblem = { _, _ in }
+  ) -> FileFactorySendStore {
     let folder =
       FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
       ?? FileManager.default.temporaryDirectory
-    return FileFactorySendStore(fileURL: folder.appending(path: "factory-sends.json"))
+    return FileFactorySendStore(fileURL: folder.appending(path: "factory-sends.json"), onProblem: onProblem)
   }
 
-  public func load() -> [FactorySend] {
-    guard let data = try? Data(contentsOf: fileURL) else { return [] }
-    return (try? JSONDecoder().decode([FactorySend].self, from: data)) ?? []
-  }
-
-  public func save(_ sends: [FactorySend]) {
-    try? FileManager.default.createDirectory(
-      at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try? JSONEncoder().encode(sends).write(to: fileURL, options: .atomic)
-  }
+  public func load() throws -> [FactorySend] { try file.load() ?? [] }
+  public func save(_ sends: [FactorySend]) throws { try file.save(sends) }
 }
 
 // `sends` is read and written under `lock` only.
@@ -71,13 +68,17 @@ public final class InMemoryFactorySendStore: FactorySendStore, @unchecked Sendab
 @MainActor
 @Observable
 public final class FactorySends {
-  /// A send that never found its memo, or never got through, is given up after this long.
+  /// A send that never found its memo, or never got through, is given up after this long, and says so.
   public static let lifetime: TimeInterval = 7 * 24 * 60 * 60
   /// Sent and refused sends stay this long, so the memo goes on saying where its words went.
   public static let historyLimit = 200
   private static let retryCeiling = 30.0
 
-  public private(set) var sends: [String: FactorySend]
+  public private(set) var sends: [String: FactorySend] = [:]
+  /// Memos whose send (or whose removal, when `sends` has none) is not in the store yet.
+  private var unsaved: Set<String> = []
+  /// The store has been read. Until then nothing is written to it: it may hold sends of an earlier run.
+  @ObservationIgnored private var isLoaded = false
   /// The factory's address, once the server has said it.
   public private(set) var base: URL?
 
@@ -107,10 +108,13 @@ public final class FactorySends {
     self.memo = memo
     self.makeClient = client
     self.now = now
-    sends = Dictionary(store.load().map { ($0.memoID, $0) }, uniquingKeysWith: { _, last in last })
+    loadStored()
   }
 
   public func send(of memoID: String) -> FactorySend? { sends[memoID] }
+
+  /// The memo's send is held in memory only: a restart would lose it. The next `kick()` saves it again.
+  public func isUnsaved(_ memoID: String) -> Bool { unsaved.contains(memoID) }
 
   /// The page of the chat a memo's words went to.
   public func chatURL(of send: FactorySend) -> URL? {
@@ -120,16 +124,20 @@ public final class FactorySends {
 
   /// Records that the memo's words go to `target`, and starts sending. A memo that is sent already stays as it is.
   public func expect(memoID: String, target: FactoryTarget, text: String? = nil) {
+    loadStored()
     if case .sent = sends[memoID]?.state { return }
     sends[memoID] = FactorySend(
       memoID: memoID, target: target, text: text ?? sends[memoID]?.text, since: now(), state: .waiting)
+    unsaved.insert(memoID)
     persist()
     kick()
   }
 
   /// The memo was discarded.
   public func forget(memoID: String) {
-    guard sends.removeValue(forKey: memoID) != nil else { return }
+    loadStored()
+    guard sends.removeValue(forKey: memoID) != nil || !isLoaded else { return }
+    unsaved.insert(memoID)
     persist()
   }
 
@@ -141,8 +149,10 @@ public final class FactorySends {
     return try await makeClient(base).chats()
   }
 
-  /// Sends what is pending now, and goes on trying while something is left.
+  /// Sends what is pending now, and goes on trying while something is left. Saves what could not be saved before.
   public func kick() {
+    loadStored()
+    if !unsaved.isEmpty { persist() }
     delay = 1
     guard sends.values.contains(where: \.isPending) else { return }
     holdAwake()
@@ -189,7 +199,7 @@ public final class FactorySends {
 
   private func deliver(_ pending: FactorySend) async {
     guard now().timeIntervalSince(pending.since) < Self.lifetime else {
-      return finish(pending, nil)
+      return finish(pending, .expired)
     }
     var text = pending.text
     if text == nil {
@@ -211,7 +221,7 @@ public final class FactorySends {
     }
   }
 
-  /// Stores the outcome, unless the user chose another chat or discarded the memo while the request ran.
+  /// Stores the outcome (`nil`: the memo is gone), unless the user chose another chat or discarded the memo while the request ran.
   private func finish(_ pending: FactorySend, _ state: FactorySend.State?) {
     guard sends[pending.memoID] == pending else { return }
     if let state {
@@ -219,6 +229,7 @@ public final class FactorySends {
     } else {
       sends[pending.memoID] = nil
     }
+    unsaved.insert(pending.memoID)
     persist()
   }
 
@@ -227,9 +238,34 @@ public final class FactorySends {
     return base
   }
 
+  /// Reads the store once. While it cannot be read, what happens here stays in memory and is merged when it can.
+  private func loadStored() {
+    guard !isLoaded, let stored = try? store.load() else { return }
+    isLoaded = true
+    for earlier in stored {
+      let id = earlier.memoID
+      guard unsaved.contains(id) else {
+        sends[id] = earlier
+        continue
+      }
+      // Discarded meanwhile.
+      guard let current = sends[id] else { continue }
+      // As in `expect`: a memo that is sent stays as it is, and words known before are kept.
+      if case .sent = earlier.state {
+        sends[id] = earlier
+      } else if current.text == nil {
+        sends[id]?.text = earlier.text
+      }
+    }
+  }
+
+  /// Writes every send. What cannot be written stays in memory and in `unsaved`; the store reports the failure.
   private func persist() {
+    loadStored()
+    guard isLoaded else { return }
     let done = sends.values.filter { !$0.isPending }.sorted { $0.since > $1.since }
     for old in done.dropFirst(Self.historyLimit) { sends[old.memoID] = nil }
-    store.save(sends.values.sorted { $0.since < $1.since })
+    guard (try? store.save(sends.values.sorted { $0.since < $1.since })) != nil else { return }
+    unsaved = []
   }
 }

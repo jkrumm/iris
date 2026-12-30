@@ -71,6 +71,23 @@ struct ConversationAsksTests {
     #expect(await asks.answer("And one more thing", in: [asking]) == .waiting)
   }
 
+  @Test("text that is neither sent nor saved is rejected, so the reply bar keeps it, and it can be sent again")
+  func unsaved() async throws {
+    let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })
+    await fake.seed(AskSamples.reply)
+    let store = InMemoryPendingAskAnswerStore(saveError: CocoaError(.fileWriteOutOfSpace))
+    let asks = ConversationAsks(api: fake, store: store, now: { AskSamples.now })
+    await asks.load([asking])
+    await fake.enqueueFailure(.transport(.notConnectedToInternet), for: .answerAsk)
+
+    #expect(await asks.answer("Tomorrow", in: [asking]) == .rejected)
+    #expect(asks.couldNotSave(in: [asking]))
+    #expect(try card(asks).phase == .open && asks.pendingAnswer(in: [asking]) == nil)
+
+    #expect(await asks.answer("Tomorrow", in: [asking]) == .answered)
+    #expect(!asks.couldNotSave(in: [asking]))
+  }
+
   @Test("text for a question that was not reached is held once, then answers it if it can be read")
   func unreachedAnswer() async {
     let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })
@@ -91,12 +108,13 @@ struct ConversationAsksTests {
   }
 
   @Test("a kept answer belongs to the server it was given to")
-  func serverBound() async {
+  func serverBound() async throws {
     let base = InMemoryPendingAskAnswerStore()
     let answer = PendingAskAnswer(askID: "ask-reply", choice: AskChoice(option: "deploy"), createdAt: AskSamples.now)
-    await ServerBoundAskAnswerStore(base, serverKey: { "a.example.com" }).save(answer)
-    #expect(await ServerBoundAskAnswerStore(base, serverKey: { "b.example.com" }).all().isEmpty)
-    #expect(await ServerBoundAskAnswerStore(base, serverKey: { "a.example.com" }).all().map(\.askID) == ["ask-reply"])
+    try await ServerBoundAskAnswerStore(base, serverKey: { "a.example.com" }).save(answer)
+    #expect(try await ServerBoundAskAnswerStore(base, serverKey: { "b.example.com" }).all().isEmpty)
+    let own = try await ServerBoundAskAnswerStore(base, serverKey: { "a.example.com" }).all()
+    #expect(own.map(\.askID) == ["ask-reply"])
   }
 
   @Test("a question that keeps failing to load never blocks the conversation")

@@ -140,9 +140,14 @@ final class MacMemoDetailModel {
     switch outcome {
     case .answered: await load()
     case .rejected:
-      failure = String(
-        localized: "The question no longer takes this answer. Your text is back in the field.",
-        comment: "Detail: text typed while a question was open could not be its answer")
+      failure =
+        asks.couldNotSave(in: conversationMemos)
+        ? String(
+          localized: "Could not save your answer. Try again.",
+          comment: "An answer to a question was neither sent nor kept on this Mac")
+        : String(
+          localized: "The question no longer takes this answer. Your text is back in the field.",
+          comment: "Detail: text typed while a question was open could not be its answer")
       await load()
     case .waiting:
       failure = String(

@@ -283,6 +283,18 @@ struct MacAgentsTests {
     #expect(try await api.ask(id: "ask-two").answer?.option == "deploy")
   }
 
+  @Test("an answer that is neither sent nor saved says so; one that is only not saved is sent")
+  func answerUnsaved() async throws {
+    let api = await fake(AskSamples.twoOptions)
+    let store = InMemoryPendingAskAnswerStore(saveError: CocoaError(.fileWriteOutOfSpace))
+    let notices = Notices()
+    let answerer = answerer(api, store: store, notices: notices)
+    await api.enqueueFailure(.transport(.notConnectedToInternet), for: .answerAsk)
+    #expect(await answerer.answer(askID: "ask-two", choice: AskChoice(option: "deploy")) == .notSaved)
+    #expect(await answerer.answer(askID: "ask-two", choice: AskChoice(option: "deploy")) == .sent)
+    #expect(notices.posted == [.notSaved])
+  }
+
   @Test("an ask answered first, or an answer the server refuses, is dropped with a notice")
   func answerClosedOrRefused() async throws {
     let api = await fake(AskSamples.twoOptions)

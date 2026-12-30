@@ -30,8 +30,10 @@ public final class AskCardModel {
   public private(set) var lostRace = false
   /// The server refused the last answer (it does not fit the ask); the card is open again.
   public private(set) var wasRefused = false
+  /// The last answer reached neither the server nor this device's store; the card is open again.
+  public private(set) var wasUnsaved = false
   /// What this device sent from this card and the server took or has yet to take: the conversation shows it as the next turn.
-  public var submitted: AskChoice? { lostRace || wasRefused ? nil : sent }
+  public var submitted: AskChoice? { lostRace || wasRefused || wasUnsaved ? nil : sent }
   private var sent: AskChoice?
   /// An answer was given through this card since the screen holding it was last left (`endVisit()`).
   public private(set) var answeredThisVisit = false
@@ -64,7 +66,7 @@ public final class AskCardModel {
   /// Picks up an answer kept from before (a relaunch): the card shows it as waiting to be sent.
   public func load() async {
     guard ask.state == .open, phase == .open,
-      let pending = await store.all().first(where: { $0.askID == ask.id })
+      let pending = try? await store.all().first(where: { $0.askID == ask.id })
     else { return }
     phase = .queued(pending.choice)
   }
@@ -109,7 +111,8 @@ public final class AskCardModel {
   public func resend() async {
     guard case .queued(let choice) = phase else { return }
     phase = .sending(choice)
-    await deliver(PendingAskAnswer(askID: ask.id, choice: choice, createdAt: now()))
+    let pending = PendingAskAnswer(askID: ask.id, choice: choice, createdAt: now())
+    show(await AskAnswerDelivery.deliver(pending, api: api, store: store), of: choice)
   }
 
   /// Fetches the ask: the outcome, an answer from another device, a lapse.
@@ -145,25 +148,30 @@ public final class AskCardModel {
 
   private func submit(_ choice: AskChoice) async {
     wasRefused = false
+    wasUnsaved = false
     sent = choice
     answeredThisVisit = true
     phase = .sending(choice)
     let pending = PendingAskAnswer(askID: ask.id, choice: choice, createdAt: now())
-    await store.save(pending)
-    await deliver(pending)
+    show(await AskAnswerDelivery.submit(pending, api: api, store: store), of: choice)
   }
 
-  /// Sends a stored answer and shows what the server made of it.
-  private func deliver(_ pending: PendingAskAnswer) async {
-    switch await AskAnswerDelivery.deliver(pending, api: api, store: store) {
+  /// Shows what became of the answer `choice`.
+  private func show(_ outcome: AskAnswerDelivery.Outcome, of choice: AskChoice) {
+    switch outcome {
     case .answered(let updated):
       settle(updated)
     case .closed(let current):
-      lostRace = Self.differs(current.answer, from: pending.choice)
+      lostRace = Self.differs(current.answer, from: choice)
       settle(current)
     case .kept:
       // Only while this send is still what the card shows: an ask.updated may have settled the card while the request was in flight.
-      if phase == .sending(pending.choice) { phase = .queued(pending.choice) }
+      if phase == .sending(choice) { phase = .queued(choice) }
+    case .unsaved:
+      guard phase == .sending(choice) else { return }
+      wasUnsaved = true
+      answeredThisVisit = false
+      phase = .open
     case .refused(let gone):
       wasRefused = true
       phase = gone ? .withdrawn : .open

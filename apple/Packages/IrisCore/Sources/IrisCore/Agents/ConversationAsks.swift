@@ -29,7 +29,7 @@ public enum ReplyBarAnswer: Hashable, Sendable {
   case notAnAnswer
   /// It answers the question (the server took it, or it is kept for later).
   case answered
-  /// The question did not take it (closed meanwhile, or refused): the text is still the owner's.
+  /// The question did not take it (closed meanwhile, refused, or neither sent nor kept): the text is still the owner's.
   case rejected
   /// An answer to the question is still on its way: a new turn now would withdraw the question and lose that answer, so
   /// the text has to wait.
@@ -157,7 +157,7 @@ public final class ConversationAsks {
     guard let card = cards[ref.askId] else {
       guard !unreadable.contains(ref.askId) else { return .notAnAnswer }
       // An answer kept from before (a relaunch) is on its way, whether or not its question can be read.
-      if await store.all().contains(where: { $0.askID == ref.askId }) { return .waiting }
+      if let kept = try? await store.all(), kept.contains(where: { $0.askID == ref.askId }) { return .waiting }
       // Not reached: it may well be open. A read that keeps failing must not block the conversation, so it warns once.
       return warned.insert(ref.askId).inserted ? .unreached : .notAnAnswer
     }
@@ -169,8 +169,12 @@ public final class ConversationAsks {
     // The server counts UTF-16 units.
     guard card.ask.text != .off, trimmed.utf16.count <= Self.maxAnswerCharacters else { return .notAnAnswer }
     await card.send(text: trimmed)
-    return card.wasRefused || card.lostRace ? .rejected : .answered
+    return card.wasRefused || card.lostRace || card.wasUnsaved ? .rejected : .answered
   }
+
+  /// The last answer to the newest turn's question reached neither the server nor this device's store: why a text was
+  /// `rejected` although its question still takes it.
+  public func couldNotSave(in memos: [Memo]) -> Bool { newestCard(in: memos)?.wasUnsaved ?? false }
 
   private func newestCard(in memos: [Memo]) -> AskCardModel? {
     guard let newest = memos.last(where: { !$0.isDeleted }), let ref = newest.replyAsk else { return nil }

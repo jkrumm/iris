@@ -34,6 +34,8 @@ nonisolated enum MacAskNotice: Equatable, Sendable {
   case alreadyAnswered
   /// The server refused the answer.
   case notAccepted
+  /// The answer was neither sent nor kept.
+  case notSaved
 
   var title: String {
     switch self {
@@ -46,6 +48,10 @@ nonisolated enum MacAskNotice: Equatable, Sendable {
     case .notAccepted:
       String(
         localized: "Answer not accepted", comment: "Notice after an answer from a notification: the server refused it")
+    case .notSaved:
+      String(
+        localized: "Could not save your answer. Try again.",
+        comment: "An answer to a question was neither sent nor kept on this Mac")
     }
   }
 
@@ -59,7 +65,7 @@ nonisolated enum MacAskNotice: Equatable, Sendable {
       String(
         localized: "Another device or a deadline was first. Click to see it.",
         comment: "Body of the notice: the question was closed first")
-    case .notAccepted:
+    case .notAccepted, .notSaved:
       String(localized: "Click to answer in Iris.", comment: "Body of the notice: the server refused the answer")
     }
   }
@@ -170,6 +176,8 @@ struct MacAskAnswerer {
     case alreadyAnswered
     /// The server refused it.
     case refused
+    /// Neither the server nor this Mac has the answer, and a notice says so.
+    case notSaved
   }
 
   let client: () -> any APIClient
@@ -178,8 +186,7 @@ struct MacAskAnswerer {
 
   func answer(askID: String, choice: AskChoice) async -> Result {
     let pending = PendingAskAnswer(askID: askID, choice: choice, createdAt: Date())
-    await store.save(pending)
-    switch await AskAnswerDelivery.deliver(pending, api: client(), store: store) {
+    switch await AskAnswerDelivery.submit(pending, api: client(), store: store) {
     case .answered:
       return .sent
     case .closed:
@@ -191,6 +198,9 @@ struct MacAskAnswerer {
     case .refused:
       await notify(.notAccepted, askID)
       return .refused
+    case .unsaved:
+      await notify(.notSaved, askID)
+      return .notSaved
     }
   }
 }

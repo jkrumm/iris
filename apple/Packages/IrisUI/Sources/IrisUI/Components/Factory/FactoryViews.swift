@@ -27,7 +27,17 @@ public enum FactoryWords {
       String(
         localized: "Not sent: \(reason)", bundle: #bundle,
         comment: "Memo line when the factory said no, with its own words")
+    case .expired:
+      String(
+        localized: "Not sent within 7 days", bundle: #bundle,
+        comment: "Memo line when its words did not get through to a factory chat in time")
     }
+  }
+
+  static var unsaved: String {
+    String(
+      localized: "Not saved on this device yet", bundle: #bundle,
+      comment: "Memo line while its words wait for a factory chat and could not be written to disk")
   }
 }
 
@@ -50,11 +60,13 @@ public struct FactorySendRow: View {
         Image(systemName: icon(send.state))
           .foregroundStyle(tint(send.state))
           .accessibilityHidden(true)
-        Text(verbatim: FactoryWords.status(send.state))
-          .themeFont(.footnote)
-          .foregroundStyle(Theme.Ink.secondary)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .accessibilityIdentifier("factory.status")
+        Text(
+          verbatim: send.isPending && sends.isUnsaved(memoID) ? FactoryWords.unsaved : FactoryWords.status(send.state)
+        )
+        .themeFont(.footnote)
+        .foregroundStyle(Theme.Ink.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("factory.status")
         if let url = sends.chatURL(of: send) {
           Button {
             openURL(url)
@@ -62,11 +74,13 @@ public struct FactorySendRow: View {
             Text("Open chat", bundle: #bundle, comment: "Opens the factory chat a memo was sent to")
           }
           .accessibilityIdentifier("factory.open")
-        } else if case .refused = send.state {
+        } else if needsChat(send.state) {
           Button {
             isChoosing = true
           } label: {
-            Text("Choose chat", bundle: #bundle, comment: "Picks another factory chat after a refusal")
+            Text(
+              "Choose chat", bundle: #bundle,
+              comment: "Picks a factory chat after a refusal or a send that ran out of time")
           }
           .accessibilityIdentifier("factory.choose")
         }
@@ -76,12 +90,20 @@ public struct FactorySendRow: View {
     }
   }
 
+  /// Nothing more happens unless a chat is picked.
+  private func needsChat(_ state: FactorySend.State) -> Bool {
+    switch state {
+    case .refused, .expired: true
+    case .waiting, .kept, .sent: false
+    }
+  }
+
   private func icon(_ state: FactorySend.State) -> String {
     switch state {
     case .waiting: "paperplane"
     case .kept: "clock"
     case .sent: "checkmark.circle.fill"
-    case .refused: "exclamationmark.triangle"
+    case .refused, .expired: "exclamationmark.triangle"
     }
   }
 
@@ -89,7 +111,7 @@ public struct FactorySendRow: View {
     switch state {
     case .waiting, .kept: Theme.Ink.muted
     case .sent: Theme.Status.good
-    case .refused: Theme.Status.bad
+    case .refused, .expired: Theme.Status.bad
     }
   }
 }

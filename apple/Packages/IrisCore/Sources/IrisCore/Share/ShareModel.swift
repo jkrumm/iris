@@ -112,7 +112,7 @@ public final class ShareModel {
 
   /// Opens the record of an earlier try on the same items, if there is one that is still fresh.
   public func adoptPending() {
-    guard let stored = store.load() else { return }
+    guard let stored = try? store.load() else { return }
     let current = PendingShare.fingerprint(link: link, pictures: tray.pictures)
     guard stored.fingerprint == current, now().timeIntervalSince(stored.startedAt) < Self.pendingLifetime else {
       store.clear()
@@ -186,9 +186,10 @@ public final class ShareModel {
           refs.append(ref)
           continue
         }
-        // The record is written before the first request of this memo, so a kill in the middle loses nothing.
+        // The record is written before the first request of this memo, so a kill in the middle loses nothing. One that cannot be
+        // written does not hold the send back: the sheet still has everything.
         pending = record
-        store.save(record)
+        try? store.save(record)
         let image = try await client.uploadImage(data: picture.jpeg, contentType: "image/jpeg")
         uploaded[picture.id] = image.ref
         refs.append(image.ref)
@@ -203,7 +204,7 @@ public final class ShareModel {
       }
       record.attempted = body
       pending = record
-      store.save(record)
+      try? store.save(record)
       let request = CreateTextMemoRequest(
         id: record.id, mode: .hermes, startedAt: record.startedAt, text: text, preset: preset,
         images: refs.isEmpty ? nil : refs, language: refs.isEmpty ? nil : language)
@@ -231,7 +232,7 @@ public final class ShareModel {
     }
     record.attempted = body
     pending = record
-    store.save(record)
+    try? store.save(record)
     guard let factory else {
       phase = .failed(.factoryAway)
       return

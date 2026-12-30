@@ -1,5 +1,4 @@
 import Foundation
-import os
 
 /// What an owner chose: an option, free text or both.
 public struct AskChoice: Codable, Hashable, Sendable {
@@ -33,8 +32,11 @@ public struct PendingAskAnswer: Codable, Hashable, Sendable {
 
 /// Where unconfirmed answers are kept. One answer per ask: a newer one replaces the older.
 public protocol PendingAskAnswerStore: Sendable {
-  func all() async -> [PendingAskAnswer]
-  func save(_ answer: PendingAskAnswer) async
+  /// Throws while the kept answers cannot be read, which is not the same as none.
+  func all() async throws -> [PendingAskAnswer]
+  /// Throws when the answer is not kept; the answers kept before stay as they were.
+  func save(_ answer: PendingAskAnswer) async throws
+  /// An answer that cannot be removed is sent once more later, and the server settles it then.
   func remove(askID: String) async
 }
 
@@ -49,15 +51,15 @@ public struct ServerBoundAskAnswerStore: PendingAskAnswerStore {
     self.serverKey = serverKey
   }
 
-  public func all() async -> [PendingAskAnswer] {
+  public func all() async throws -> [PendingAskAnswer] {
     let key = serverKey()
-    return await base.all().filter { $0.server == key }
+    return try await base.all().filter { $0.server == key }
   }
 
-  public func save(_ answer: PendingAskAnswer) async {
+  public func save(_ answer: PendingAskAnswer) async throws {
     var stamped = answer
     stamped.server = serverKey()
-    await base.save(stamped)
+    try await base.save(stamped)
   }
 
   public func remove(askID: String) async { await base.remove(askID: askID) }
@@ -66,67 +68,61 @@ public struct ServerBoundAskAnswerStore: PendingAskAnswerStore {
 /// Keeps pending answers in memory (tests, previews, fake data).
 public actor InMemoryPendingAskAnswerStore: PendingAskAnswerStore {
   private var answers: [String: PendingAskAnswer] = [:]
+  private let saveError: (any Error)?
 
-  public init(_ answers: [PendingAskAnswer] = []) {
+  /// - Parameter saveError: What every save fails with, as a full disk or a locked phone would.
+  public init(_ answers: [PendingAskAnswer] = [], saveError: (any Error)? = nil) {
+    self.saveError = saveError
     self.answers = Dictionary(answers.map { ($0.askID, $0) }, uniquingKeysWith: { _, new in new })
   }
 
   public func all() -> [PendingAskAnswer] { answers.values.sorted { $0.createdAt < $1.createdAt } }
-  public func save(_ answer: PendingAskAnswer) { answers[answer.askID] = answer }
+  public func save(_ answer: PendingAskAnswer) throws {
+    if let saveError { throw saveError }
+    answers[answer.askID] = answer
+  }
   public func remove(askID: String) { answers[askID] = nil }
 }
 
 /// Keeps pending answers in one JSON file, so they survive a relaunch.
 public actor FilePendingAskAnswerStore: PendingAskAnswerStore {
-  private static let logger = Logger(subsystem: "com.jkrumm.iris", category: "ask-answers")
-  private let url: URL
+  private let file: DurableFile<[PendingAskAnswer]>
+  /// What the file holds; `nil` until it could be read.
   private var answers: [String: PendingAskAnswer]?
 
-  public init(url: URL) {
-    self.url = url
+  public init(url: URL, onProblem: @escaping DurableFile<[PendingAskAnswer]>.OnProblem = { _, _ in }) {
+    file = DurableFile(
+      url: url, name: "ask-answers", makeEncoder: IrisJSON.makeEncoder, makeDecoder: IrisJSON.makeDecoder,
+      onProblem: onProblem)
   }
 
-  public func all() -> [PendingAskAnswer] {
-    load().values.sorted { $0.createdAt < $1.createdAt }
+  public func all() throws -> [PendingAskAnswer] {
+    try load().values.sorted { $0.createdAt < $1.createdAt }
   }
 
-  public func save(_ answer: PendingAskAnswer) {
-    var current = load()
+  public func save(_ answer: PendingAskAnswer) throws {
+    var current = try load()
     current[answer.askID] = answer
-    write(current)
+    try write(current)
   }
 
   public func remove(askID: String) {
-    var current = load()
-    guard current.removeValue(forKey: askID) != nil else { return }
-    write(current)
+    // The file reports a failure itself; the answer then stays and is settled by its next send.
+    guard var current = try? load(), current.removeValue(forKey: askID) != nil else { return }
+    try? write(current)
   }
 
-  private func load() -> [String: PendingAskAnswer] {
+  private func load() throws -> [String: PendingAskAnswer] {
     if let answers { return answers }
-    var loaded: [String: PendingAskAnswer] = [:]
-    if let data = try? Data(contentsOf: url) {
-      do {
-        let list = try IrisJSON.makeDecoder().decode([PendingAskAnswer].self, from: data)
-        loaded = Dictionary(list.map { ($0.askID, $0) }, uniquingKeysWith: { _, new in new })
-      } catch {
-        Self.logger.error("pending answers unreadable: \(String(describing: error), privacy: .public)")
-      }
-    }
+    let loaded = Dictionary(
+      (try file.load() ?? []).map { ($0.askID, $0) }, uniquingKeysWith: { _, new in new })
     answers = loaded
     return loaded
   }
 
-  private func write(_ current: [String: PendingAskAnswer]) {
+  private func write(_ current: [String: PendingAskAnswer]) throws {
+    try file.save(current.values.sorted { $0.createdAt < $1.createdAt })
     answers = current
-    do {
-      let list = current.values.sorted { $0.createdAt < $1.createdAt }
-      try FileManager.default.createDirectory(
-        at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-      try IrisJSON.makeEncoder().encode(list).write(to: url, options: .atomic)
-    } catch {
-      Self.logger.error("pending answers not saved: \(String(describing: error), privacy: .public)")
-    }
   }
 }
 
@@ -141,6 +137,18 @@ public enum AskAnswerDelivery {
     case kept
     /// The server refused the answer (400, 403) and it is dropped; with `gone`, the ask no longer exists (404).
     case refused(gone: Bool)
+    /// Neither the server nor this device has the answer: only the owner can give it again.
+    case unsaved
+  }
+
+  /// Keeps a new answer, then sends it. An answer that cannot be kept is sent all the same: it is lost only when both fail.
+  public static func submit(_ pending: PendingAskAnswer, api: any APIClient, store: any PendingAskAnswerStore) async
+    -> Outcome
+  {
+    var isKept = true
+    do { try await store.save(pending) } catch { isKept = false }
+    let outcome = await deliver(pending, api: api, store: store)
+    return outcome == .kept && !isKept ? .unsaved : outcome
   }
 
   public static func deliver(_ pending: PendingAskAnswer, api: any APIClient, store: any PendingAskAnswerStore) async
@@ -166,10 +174,11 @@ public enum AskAnswerDelivery {
     }
   }
 
-  /// Sends every pending answer (a reconnect, a launch). Answers that stay kept are tried again by the next call.
+  /// Sends every pending answer (a reconnect, a launch). Answers that stay kept, or cannot be read now, are tried again by the
+  /// next call.
   public static func flush(api: any APIClient, store: any PendingAskAnswerStore) async -> [String: Outcome] {
     var outcomes: [String: Outcome] = [:]
-    for pending in await store.all() {
+    for pending in (try? await store.all()) ?? [] {
       outcomes[pending.askID] = await deliver(pending, api: api, store: store)
     }
     return outcomes

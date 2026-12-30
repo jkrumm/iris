@@ -221,6 +221,28 @@
         }
       }
     },
+    "Not saved on this device yet" : {
+      "comment" : "Memo line while its words wait for a factory chat and could not be written to disk",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht auf diesem Gerät gespeichert"
+          }
+        }
+      }
+    },
+    "Not sent within 7 days" : {
+      "comment" : "Memo line when its words did not get through to a factory chat in time",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht innerhalb von 7 Tagen gesendet"
+          }
+        }
+      }
+    },
     "Not sent: %@" : {
       "localizations" : {
         "de" : {
@@ -1745,6 +1767,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mehr"
+          }
+        }
+      }
+    },
+    "Could not save your answer. Try again." : {
+      "comment" : "Under an open question: the answer was neither sent nor kept on this device",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Antwort konnte nicht gespeichert werden. Versuche es noch einmal."
           }
         }
       }

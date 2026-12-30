@@ -33,6 +33,14 @@ struct MacMenuAskCard: View {
       VStack(spacing: Theme.Spacing.xs) {
         ForEach(ask.options) { option in optionButton(option, on: card) }
       }
+      if card.wasUnsaved {
+        Text(
+          "Could not save your answer. Try again.",
+          comment: "An answer to a question was neither sent nor kept on this Mac"
+        )
+        .macFont(.caption)
+        .foregroundStyle(Theme.Status.bad)
+      }
       footer(card)
     }
     .padding(Theme.Spacing.cozy)

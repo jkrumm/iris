@@ -328,7 +328,9 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   private static func makeFactory(api: any APIClient, isFake: Bool) -> FactorySends {
     let address = FactoryAddress()
     let factory = FactorySends(
-      store: isFake ? InMemoryFactorySendStore() : FileFactorySendStore.standard(),
+      store: isFake
+        ? InMemoryFactorySendStore()
+        : FileFactorySendStore.standard(onProblem: { DeviceLog.shared.storeProblem($0, $1) }),
       address: {
         await address.resolve {
           guard let server = api as? any CallAPI else { throw APIError.unauthorized }

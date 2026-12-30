@@ -1,5 +1,6 @@
 import Foundation
 import IrisCapture
+import IrisCore
 import IrisTelemetry
 import Synchronization
 import SwiftUI
@@ -61,6 +62,12 @@ nonisolated final class DeviceLog: Sendable {
     _ name: String, memoID: UUID? = nil, severity: LogSeverity = .info, _ attributes: [String: AttributeValue] = [:]
   ) {
     events.event(name, memoID: memoID, severity: severity, attributes)
+  }
+
+  /// `store.problem`: a file of answers or messages that wait on this device could not be read (`unreadable`), was set aside
+  /// (`quarantined`) or could not be written (`unsaved`). The store's name and the kind only.
+  func storeProblem(_ store: String, _ problem: DurableFileProblem) {
+    event("store.problem", severity: .warn, ["store": .string(store), "kind": .string(problem.rawValue)])
   }
 
   /// An event that is in the crash file when this returns (``DeviceEventLog/durableEvent(_:memoID:timeout:_:)``).

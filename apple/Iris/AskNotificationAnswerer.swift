@@ -15,6 +15,8 @@ nonisolated enum AskNotice: Equatable {
   case notAccepted
   /// No server is set up on this device.
   case notConnected
+  /// The answer was neither sent nor kept.
+  case notSaved
 
   var title: String {
     switch self {
@@ -29,6 +31,10 @@ nonisolated enum AskNotice: Equatable {
         localized: "Answer not accepted", comment: "Notice after an answer from a notification: the server refused it")
     case .notConnected:
       String(localized: "Answer not sent", comment: "Notice after an answer from a notification: no server is set up")
+    case .notSaved:
+      String(
+        localized: "Could not save your answer. Try again.",
+        comment: "An answer to a question was neither sent nor kept on this device")
     }
   }
 
@@ -42,7 +48,7 @@ nonisolated enum AskNotice: Equatable {
       String(
         localized: "Another device or a deadline was first. Tap to see it.",
         comment: "Body of the notice: the question was closed first")
-    case .notAccepted:
+    case .notAccepted, .notSaved:
       String(localized: "Tap to answer in the app.", comment: "Body of the notice: the server refused the answer")
     case .notConnected:
       String(
@@ -53,7 +59,8 @@ nonisolated enum AskNotice: Equatable {
 
 /// Posts the answer of a notification button. It runs in whatever process the system started for the action (a cold start with no
 /// window), so it reads the saved connection itself and needs nothing from the composition root. The answer is stored before it is
-/// sent and is removed only when the server settles it, so a lost connection never loses it (``AskAnswerDelivery``).
+/// sent and is removed only when the server settles it, so a lost connection never loses it (``AskAnswerDelivery``); one that can
+/// be neither stored nor sent says so in a notice.
 struct AskNotificationAnswerer {
   enum Result: Equatable {
     /// The server took the answer.
@@ -68,6 +75,8 @@ struct AskNotificationAnswerer {
     case needsUnlock
     /// No server is set up.
     case notConnected
+    /// Neither the server nor this device has the answer, and a notice says so.
+    case notSaved
   }
 
   /// The API of the saved connection; `nil` without one.
@@ -84,8 +93,7 @@ struct AskNotificationAnswerer {
       return .notConnected
     }
     let pending = PendingAskAnswer(askID: askID, choice: choice, createdAt: Date())
-    await store.save(pending)
-    switch await AskAnswerDelivery.deliver(pending, api: api, store: store) {
+    switch await AskAnswerDelivery.submit(pending, api: api, store: store) {
     case .answered:
       return .sent
     case .closed:
@@ -97,6 +105,9 @@ struct AskNotificationAnswerer {
     case .refused:
       await notify(.notAccepted, askID)
       return .refused
+    case .unsaved:
+      await notify(.notSaved, askID)
+      return .notSaved
     }
   }
 }
@@ -119,7 +130,8 @@ extension AskNotificationAnswerer {
 /// instances of the file store would each cache the file and overwrite the other's answer).
 nonisolated enum AskAnswerStorage {
   private static let file = FilePendingAskAnswerStore(
-    url: URL.applicationSupportDirectory.appending(path: "Iris/ask-answers.json", directoryHint: .notDirectory))
+    url: URL.applicationSupportDirectory.appending(path: "Iris/ask-answers.json", directoryHint: .notDirectory),
+    onProblem: { DeviceLog.shared.storeProblem($0, $1) })
 
   /// The saved connection's answers; none stored while no server is set up.
   static func store(serverKey: (@Sendable () -> String?)? = nil) -> any PendingAskAnswerStore {

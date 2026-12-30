@@ -28,11 +28,17 @@ final class FakeFactory: FactoryAPI {
 @MainActor
 private final class World {
   let factory = FakeFactory()
-  let store = InMemoryFactorySendStore()
+  let store: any FactorySendStore
   var memo: Memo?
+  var time = then
+
+  init(store: any FactorySendStore = InMemoryFactorySendStore()) {
+    self.store = store
+  }
 
   func sends() -> FactorySends {
-    FactorySends(
+    let time = time
+    return FactorySends(
       store: store, address: { base },
       // Strong: a kick leaves a task that asks for the memo after the test has returned.
       memo: { _ in
@@ -40,7 +46,7 @@ private final class World {
         return memo
       },
       client: { [factory] _ in factory },
-      now: { then })
+      now: { time })
   }
 }
 
@@ -112,6 +118,89 @@ struct FactoryTests {
     await second.flush()
     #expect(second.send(of: memoID)?.state == .sent(chat: 40))
     #expect(world.factory.sent.map(\.id) == [memoID])
+  }
+
+  @Test("a send of 8 days is not tried again, stays listed as expired and goes out once a chat is picked")
+  @MainActor
+  func expired() async {
+    let world = World()
+    world.factory.failure = .away
+    let first = world.sends()
+    first.expect(memoID: memoID, target: .chat(12), text: "Hallo")
+    await first.flush()
+
+    world.factory.failure = nil
+    world.time = then.addingTimeInterval(8 * 24 * 60 * 60)
+    let later = world.sends()
+    await later.flush()
+    #expect(later.send(of: memoID)?.state == .expired)
+    #expect(world.factory.sent.isEmpty)
+    let reopened = world.sends()
+    #expect(reopened.send(of: memoID)?.state == .expired)
+
+    reopened.expect(memoID: memoID, target: .chat(1))
+    await reopened.flush()
+    #expect(reopened.send(of: memoID)?.state == .sent(chat: 1))
+    #expect(world.factory.sent.map(\.text) == ["Hallo"])
+  }
+
+  @Test("sends that do not decode are set aside by the next save, not written over")
+  @MainActor
+  func garbage() throws {
+    let folder = try TemporaryFolder()
+    let url = folder.file("factory-sends.json")
+    let garbage = Data("{ not json".utf8)
+    try garbage.write(to: url)
+    let sends = World(store: FileFactorySendStore(fileURL: url)).sends()
+    sends.expect(memoID: memoID, target: .chat(1), text: "Hallo")
+    let aside = try #require(try folder.quarantined().first)
+    #expect(try Data(contentsOf: folder.file(aside)) == garbage)
+    #expect(try FileFactorySendStore(fileURL: url).load().map(\.memoID) == [memoID])
+  }
+
+  @Test("a send that cannot be saved is kept in memory and says so; the next kick saves it")
+  @MainActor
+  func unsaved() throws {
+    let folder = try TemporaryFolder()
+    let store = FileFactorySendStore(fileURL: folder.file("factory-sends.json"))
+    let sends = World(store: store).sends()
+    try folder.setMode(0o500)
+    sends.expect(memoID: memoID, target: .chat(1), text: "Hallo")
+    #expect(sends.send(of: memoID)?.state == .waiting && sends.isUnsaved(memoID))
+
+    try folder.setMode(0o700)
+    sends.kick()
+    #expect(!sends.isUnsaved(memoID))
+    #expect(try store.load().map(\.memoID) == [memoID])
+  }
+
+  @Test("while the file cannot be read nothing is written; then its sends and what came since are merged")
+  @MainActor
+  func unreadable() throws {
+    let folder = try TemporaryFolder()
+    let url = folder.file("factory-sends.json")
+    let store = FileFactorySendStore(fileURL: url)
+    func stored(_ id: String, _ state: FactorySend.State) -> FactorySend {
+      FactorySend(memoID: id, target: .chat(1), text: "old", since: then, state: state)
+    }
+    try store.save([stored("sent", .sent(chat: 1)), stored("waiting", .refused("no")), stored("gone", .kept)])
+    let before = try Data(contentsOf: url)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+
+    let sends = World(store: store).sends()
+    sends.expect(memoID: "sent", target: .chat(2))
+    sends.expect(memoID: "waiting", target: .chat(2))
+    sends.expect(memoID: "new", target: .chat(2))
+    sends.forget(memoID: "gone")
+    #expect(sends.isUnsaved("new"))
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    #expect(try Data(contentsOf: url) == before)
+
+    sends.kick()
+    #expect(sends.send(of: "sent")?.state == .sent(chat: 1))
+    #expect(sends.send(of: "waiting")?.target == .chat(2) && sends.send(of: "waiting")?.text == "old")
+    #expect(sends.send(of: "gone") == nil && !sends.isUnsaved("new"))
+    #expect(try store.load().map(\.memoID).sorted() == ["new", "sent", "waiting"])
   }
 
   @Test("an unknown chat is said in the factory's words and not retried, until another chat is picked")

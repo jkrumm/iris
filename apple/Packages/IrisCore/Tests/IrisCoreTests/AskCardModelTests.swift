@@ -9,8 +9,8 @@ struct AskCardModelTests {
   private let clock = AskSamples.now
 
   private func make(
-    _ ask: Ask, device: String = "iphone", store: any PendingAskAnswerStore = InMemoryPendingAskAnswerStore()
-  ) async -> (model: AskCardModel, fake: FakeAPIClient, store: any PendingAskAnswerStore) {
+    _ ask: Ask, device: String = "iphone", store: InMemoryPendingAskAnswerStore = InMemoryPendingAskAnswerStore()
+  ) async -> (model: AskCardModel, fake: FakeAPIClient, store: InMemoryPendingAskAnswerStore) {
     let fake = FakeAPIClient(deviceID: device, now: { AskSamples.now })
     await fake.seed(ask)
     let model = AskCardModel(ask: ask, api: fake, store: store, now: { AskSamples.now })
@@ -103,6 +103,30 @@ struct AskCardModelTests {
     #expect(await store.all().isEmpty)
   }
 
+  @Test("an answer that is neither sent nor saved opens the card again and is not shown as given")
+  func unsavedOffline() async {
+    let store = InMemoryPendingAskAnswerStore(saveError: CocoaError(.fileWriteOutOfSpace))
+    let (model, fake, _) = await make(AskSamples.twoOptions, store: store)
+    await fake.enqueueFailure(.transport(.notConnectedToInternet), for: .answerAsk)
+
+    await model.choose("deploy")
+
+    #expect(model.phase == .open && model.wasUnsaved)
+    #expect(model.submitted == nil && !model.answeredThisVisit)
+
+    await model.choose("deploy")
+    #expect(model.phase == .answered && !model.wasUnsaved)
+    #expect(model.submitted == AskChoice(option: "deploy"))
+  }
+
+  @Test("an answer that cannot be saved is sent all the same")
+  func unsavedOnline() async {
+    let store = InMemoryPendingAskAnswerStore(saveError: CocoaError(.fileWriteOutOfSpace))
+    let (model, _, _) = await make(AskSamples.twoOptions, store: store)
+    await model.choose("deploy")
+    #expect(model.phase == .answered && !model.wasUnsaved)
+  }
+
   @Test("the stream coming back (ready) sends the kept answer")
   func readySendsKept() async {
     let (model, fake, _) = await make(AskSamples.twoOptions)
@@ -165,12 +189,12 @@ struct AskCardModelTests {
     defer { try? FileManager.default.removeItem(at: url) }
     let answer = PendingAskAnswer(askID: "a1", choice: AskChoice(option: "x", text: "t"), createdAt: clock)
 
-    await FilePendingAskAnswerStore(url: url).save(answer)
+    try await FilePendingAskAnswerStore(url: url).save(answer)
     let reopened = FilePendingAskAnswerStore(url: url)
-    #expect(await reopened.all() == [answer])
+    #expect(try await reopened.all() == [answer])
 
     await reopened.remove(askID: "a1")
-    #expect(await FilePendingAskAnswerStore(url: url).all().isEmpty)
+    #expect(try await FilePendingAskAnswerStore(url: url).all().isEmpty)
   }
 
   @Test("flush sends every kept answer and leaves the ones that still fail")
