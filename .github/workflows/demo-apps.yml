@@ -1,11 +1,11 @@
 name: demo-apps
 # The real iPhone app (simulator) and the real Mac app against the demo server, a picture at each step, one page with the pictures of the
-# server scenarios (make demo-apple, then make demo APPS=...). Never a required check, so no push or pull request starts it: it runs nightly
+# server scenarios (make demo-apple, then make demo APPS=...). Never a required check, so no push or pull request starts it: it runs on Sundays
 # and on demand (the account runs 5 macOS jobs at once, and this one holds 7). A change to the demo proves itself by
 # `gh workflow run demo-apps.yml --ref <branch>`. Hosted CI renders, not the mini.
 on:
   schedule:
-    - cron: "47 3 * * *"
+    - cron: "47 3 * * 0"
   workflow_dispatch:
 
 permissions:
