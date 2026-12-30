@@ -17,13 +17,16 @@ struct MacConversationView: View {
   var reply: ReplyControls?
   /// The cards of the replies' questions.
   var asks: AskControls?
+  /// Stop under a running answer, and the memos whose Stop was tapped.
+  var onStop: ((String) -> Void)?
+  var stopping: Set<String> = []
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.macTurnGap) {
       ConversationTurnList(
         turns: turns, style: .mac, dayTitle: { HistoryDaySection.title(of: $0) },
-        plainText: { PlainMarkdown.text(from: $0) }, onCopy: onCopy, onOpenImage: onOpenImage, reply: reply,
-        asks: asks)
+        plainText: { PlainMarkdown.text(from: $0) }, onCopy: onCopy, onOpenImage: onOpenImage, onStop: onStop,
+        stopping: stopping, reply: reply, asks: asks)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain)

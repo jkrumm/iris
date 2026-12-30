@@ -622,6 +622,56 @@ struct ThreadModelTests {
     #expect(thread.failure == nil)
   }
 
+  // MARK: Stop
+
+  @Test("Stop on a running answer calls the server, and the turn reads stopped above the text it had")
+  func stopRunningTurn() async {
+    let running = memo("a", age: 10, state: .transcribed)
+    let thread = await openedOn([running])
+    await client.seed(MemoDetail(memo: running, steps: []))
+    await thread.load()
+    await thread.apply(activity("terminal"))
+    #expect(working(thread) != nil)
+
+    await thread.stop(memoID: "a")
+
+    #expect(await client.calls.contains(.stopMemo(id: "a")))
+    #expect(thread.memo(id: "a")?.stopped == true)
+    #expect(thread.failure == nil && thread.stopping.isEmpty)
+  }
+
+  @Test("a turn stopped before any text is the line alone, not a pending answer")
+  func stoppedWithoutText() async {
+    var stopped = memo("a", age: 10)
+    stopped.stopped = true
+    let thread = await openedOn([stopped])
+    await thread.load()
+    #expect(thread.turns.map(\.id) == ["a.user", "a.reply"])
+    #expect(thread.turns.last?.isStopped == true)
+    #expect(thread.turns.last?.content == .assistant("", mermaid: [:]))
+  }
+
+  @Test("Stop with nothing left to stop reads the conversation again, without a toast")
+  func stopWhenNotRunning() async {
+    let thread = await openedOn([memo("a", age: 10, reply: "x")])
+    await thread.load()
+
+    await thread.stop(memoID: "a")
+
+    #expect(thread.failure == nil && thread.stopping.isEmpty)
+    #expect(await client.calls.filter { $0 == .thread(id: threadID) }.count == 2)
+  }
+
+  @Test("Stop that does not reach the server says so and can be tapped again")
+  func stopFails() async {
+    let thread = await openedOn([memo("a", age: 10, state: .transcribed)])
+    await client.enqueueFailure(.unexpectedStatus(503), for: .stopMemo)
+
+    await thread.stop(memoID: "a")
+
+    #expect(thread.failure != nil && thread.stopping.isEmpty)
+  }
+
   // MARK: Typed reply
 
   @Test(

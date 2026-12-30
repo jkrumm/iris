@@ -139,10 +139,14 @@ public enum ConversationTimeline {
     return entries
   }
 
-  /// A memo without a reply is either failed or still running; a finished one (a transcript only) has nothing to add.
+  /// A memo without a reply is failed, stopped or still running; a finished one (a transcript only) has nothing to add.
   private static func outcome(of memo: Memo) -> ConversationEntry? {
     if memo.state == .failed {
       return ConversationEntry(id: "\(memo.id).failed", memo: memo, date: memo.updatedAt, kind: .failed(memo.error))
+    }
+    // A turn stopped before any text has no reply message, and still says that it was stopped.
+    if memo.stopped, memo.state.isResultReady {
+      return ConversationEntry(id: "\(memo.id).reply", memo: memo, date: memo.updatedAt, kind: .reply(""))
     }
     guard !memo.state.isResultReady else { return nil }
     return ConversationEntry(id: "\(memo.id).pending", memo: memo, date: nil, kind: .pending)

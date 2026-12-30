@@ -56,6 +56,7 @@ private struct ReplyFooter: View {
 ///
 /// With `onDetails` set, a long press on a bubble offers Details and reports the turn's memo id; a turn without a memo (a reply
 /// held on this device) never gets one. With `onRetry` set, a failed turn is followed by a Retry button that reports its memo's id.
+/// With `onStop` set, an answer that works or streams is followed by a Stop button that reports its memo's id.
 public struct ConversationTurnList: View {
   /// What differs between the platforms.
   public struct Style: Equatable, Sendable {
@@ -109,6 +110,8 @@ public struct ConversationTurnList: View {
   private let onOpenImage: (CGImage) -> Void
   private let onDetails: ((String) -> Void)?
   private let onRetry: ((String) -> Void)?
+  private let onStop: ((String) -> Void)?
+  private let stopping: Set<String>
   private let reply: ReplyControls?
   private let asks: AskControls?
   /// What VoiceOver was last told about the steps: shared by the working and the streaming bubble of a turn.
@@ -120,14 +123,19 @@ public struct ConversationTurnList: View {
   ///   - onCopy: Adds Copy to a bubble's long press with the text to copy; `nil` leaves the bubbles without it.
   ///   - onDetails: Called with a memo's id; non-nil adds Details to the long press of the memo's bubbles.
   ///   - onRetry: Called with a memo's id; non-nil shows Retry under a failed turn.
+  ///   - onStop: Called with a memo's id; non-nil shows Stop under an answer that works or streams.
+  ///   - stopping: The memos whose Stop was tapped: their button is disabled until the turn ends.
   ///   - reply: Non-nil puts the play control (summary or full) under every finished answer that can speak.
   ///   - asks: Non-nil shows an answer's question as its card; without it the question's fence shows as code.
   public init(
     turns: [ConversationTurn], style: Style, dayTitle: @escaping (Date) -> String,
     plainText: @escaping (String) -> String = { $0 }, onCopy: ((String) -> Void)? = nil,
     onOpenImage: @escaping (CGImage) -> Void = { _ in }, onDetails: ((String) -> Void)? = nil,
-    onRetry: ((String) -> Void)? = nil, reply: ReplyControls? = nil, asks: AskControls? = nil
+    onRetry: ((String) -> Void)? = nil, onStop: ((String) -> Void)? = nil, stopping: Set<String> = [],
+    reply: ReplyControls? = nil, asks: AskControls? = nil
   ) {
+    self.onStop = onStop
+    self.stopping = stopping
     self.asks = asks
     self.turns = turns
     self.style = style
@@ -190,10 +198,16 @@ public struct ConversationTurnList: View {
       assistant(
         turn, markdown: markdown, mermaid: mermaid, artifacts: artifacts, isStreaming: false, live: nil, recap: recap)
     case .streaming(let markdown, let live):
-      assistant(
-        turn, markdown: markdown, mermaid: [:], artifacts: [:], isStreaming: true, live: live, recap: nil)
+      VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+        assistant(
+          turn, markdown: markdown, mermaid: [:], artifacts: [:], isStreaming: true, live: live, recap: nil)
+        stopButton(for: turn)
+      }
     case .working(let live):
-      ActivityTurnView(live: live, compact: style.compactSteps, announcer: announcer.scoped(to: turn.memoID))
+      VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+        ActivityTurnView(live: live, compact: style.compactSteps, announcer: announcer.scoped(to: turn.memoID))
+        stopButton(for: turn)
+      }
     case .pending(let progress, let caption):
       PendingTurnView(progress: progress, caption: caption)
     case .failed(let message):
@@ -215,12 +229,13 @@ public struct ConversationTurnList: View {
       markdown: markdown, time: time(turn.date), mermaid: mermaid, artifacts: artifacts,
       identifier: isStreaming ? "thread.turn.streaming" : style.assistantIdentifier ?? "thread.turn.assistant",
       textRole: style.textRole ?? .callout,
-      onOpenImage: onOpenImage, onCopy: copy(plainText(markdown)), onDetails: details(of: turn),
+      onOpenImage: onOpenImage, onCopy: markdown.isEmpty ? nil : copy(plainText(markdown)),
+      onDetails: details(of: turn),
       isStreaming: isStreaming, live: live, recap: recap, compactSteps: style.compactSteps,
       announcer: announcer.scoped(to: turn.memoID),
       ask: turn.memoID.flatMap { asks?.slot($0) },
       onOwnAnswer: asks?.onOwnAnswer, sender: isStreaming ? nil : turn.sender,
-      chat: isStreaming ? nil : turn.chat, hasFooter: speaking != nil
+      chat: isStreaming ? nil : turn.chat, isStopped: turn.isStopped, hasFooter: speaking != nil
     ) {
       if let reply, let speaking { ReplyFooter(controls: reply, memoID: speaking) }
     }
@@ -272,6 +287,26 @@ public struct ConversationTurnList: View {
     .buttonBorderShape(.capsule)
     .tint(Theme.Accent.tint)
     .accessibilityIdentifier("thread.turn.retry")
+  }
+
+  @ViewBuilder private func stopButton(for turn: ConversationTurn) -> some View {
+    if let onStop, let memoID = turn.memoID {
+      Button {
+        onStop(memoID)
+      } label: {
+        Label {
+          Text("Stop", bundle: #bundle, comment: "Button under a running answer: stops it")
+        } icon: {
+          Image(systemName: "stop.fill")
+        }
+        .themeFont(.footnote, weight: .semibold)
+      }
+      .buttonStyle(.bordered)
+      .buttonBorderShape(.capsule)
+      .tint(Theme.Accent.tint)
+      .disabled(stopping.contains(memoID))
+      .accessibilityIdentifier("thread.turn.stop")
+    }
   }
 
   /// The clock time only: the day sits in the exchange dividers.

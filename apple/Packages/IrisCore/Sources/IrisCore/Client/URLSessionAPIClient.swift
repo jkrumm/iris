@@ -66,6 +66,10 @@ public struct URLSessionAPIClient: APIClient {
     try await decode(Memo.self, from: makeJSONRequest("POST", ["v1", "memos", id, "retry"], body: body))
   }
 
+  public func stopMemo(id: String) async throws -> Memo {
+    try await decode(Memo.self, from: makeRequest("POST", ["v1", "memos", id, "stop"]))
+  }
+
   public func setFlags(id: String, done: Bool?, favorite: Bool?, archived: Bool?, scope: MemoScope) async throws -> Memo
   {
     let body = SetFlagsRequest(done: done, favorite: favorite, archived: archived)

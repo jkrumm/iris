@@ -12,6 +12,7 @@
   "route": null,
   "destinationRef": "iris-0b6d1f4e-3a52-4c1d-9f0e-7a2c5d8e1b34",
   "replyText": "Erledigt.",
+  "stopped": true,
   "summary": {
     "headline": "Wochenplan notiert, Release am Donnerstag",
     "detail": "Der Plan für die Woche steht: Montag Review der offenen Pull Requests, Mittwoch Feature-Freeze, Donnerstag Release. Offen bleibt nur die Migration der Datenbank.",

@@ -36,9 +36,13 @@
 
     private static let reply = "The release notes take one fragment per change. Run **changie new** to add yours."
 
-    private static func list(_ turns: [ConversationTurn], style: ConversationTurnList.Style) -> some View {
+    private static func list(
+      _ turns: [ConversationTurn], style: ConversationTurnList.Style, onStop: ((String) -> Void)? = nil,
+      stopping: Set<String> = []
+    ) -> some View {
       VStack(alignment: .leading, spacing: style.rowSpacing) {
-        ConversationTurnList(turns: turns, style: style, dayTitle: { _ in "Today" })
+        ConversationTurnList(
+          turns: turns, style: style, dayTitle: { _ in "Today" }, onStop: onStop, stopping: stopping)
       }
       .padding(Theme.Spacing.lg)
       .environment(\.locale, Locale(identifier: "en"))
@@ -72,6 +76,49 @@
     @Test("running, on the Mac's style", .tags(.snapshot))
     func runningMac() {
       SnapshotSupport.assertFitting(Self.list(Self.running(), style: .mac), width: 560)
+    }
+
+    private static func streamingTurn() -> [ConversationTurn] {
+      [
+        question(),
+        ConversationTurn(
+          id: "a.reply", memoID: "a", date: nil, content: .streaming(markdown: "The release notes take", live: nil)),
+      ]
+    }
+
+    private static func stopped(_ text: String) -> [ConversationTurn] {
+      [
+        question(),
+        ConversationTurn(
+          id: "a.reply", memoID: "a", date: nil, content: .assistant(text, mermaid: [:]), isStopped: true),
+      ]
+    }
+
+    private static func stopCases(style: ConversationTurnList.Style) -> some View {
+      VStack(alignment: .leading, spacing: 0) {
+        list(running(), style: style, onStop: { _ in })
+        list(streamingTurn(), style: style, onStop: { _ in })
+        list(streamingTurn(), style: style, onStop: { _ in }, stopping: ["a"])
+      }
+    }
+
+    @Test("running and streaming turns carry Stop, disabled once tapped", .tags(.snapshot))
+    func stopPhone() {
+      SnapshotSupport.assertFitting(Self.stopCases(style: .phone), width: 390)
+    }
+
+    @Test("Stop, on the Mac's style", .tags(.snapshot))
+    func stopMac() {
+      SnapshotSupport.assertFitting(Self.stopCases(style: .mac), width: 560)
+    }
+
+    @Test("stopped: the line above the text so far, and alone when there is none", .tags(.snapshot))
+    func stoppedPhone() {
+      let both = VStack(alignment: .leading, spacing: 0) {
+        Self.list(Self.stopped("The release notes take"), style: .phone)
+        Self.list(Self.stopped(""), style: .phone)
+      }
+      SnapshotSupport.assertFitting(both, width: 390)
     }
 
     @Test("done: one quiet line above the answer", .tags(.snapshot))

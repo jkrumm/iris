@@ -1371,6 +1371,23 @@
         }
       }
     },
+    "Stop" : {
+      "comment" : "Button under a running answer: stops it",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stoppen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
     "Stop and send" : {
       "comment" : "VoiceOver label while a voice reply is recording",
       "localizations" : {
@@ -1569,6 +1586,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You"
+          }
+        }
+      }
+    },
+    "Stopped" : {
+      "comment" : "Quiet line above an answer the user stopped",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestoppt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped"
           }
         }
       }

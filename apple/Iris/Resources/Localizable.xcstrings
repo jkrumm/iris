@@ -1517,6 +1517,23 @@
         }
       }
     },
+    "Could not stop the answer" : {
+      "comment" : "Toast when Stop did not reach the server",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Antwort ließ sich nicht stoppen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not stop the answer"
+          }
+        }
+      }
+    },
     "Could not store the token in the Keychain." : {
       "localizations" : {
         "de" : {

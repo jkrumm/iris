@@ -35,6 +35,8 @@ final class ThreadModel {
   /// How many turns (questions asked) the thread holds, for the header.
   private(set) var turnCount = 0
   private(set) var loadFailed = false
+  /// The memos whose Stop was tapped and whose turn has not ended yet.
+  private(set) var stopping: Set<String> = []
   /// The bottom bar: the draft and the voice take.
   let replyBar: ReplyBarModel
   /// A toast for the last failed action. The id tells two toasts with the same words apart.
@@ -224,6 +226,9 @@ final class ThreadModel {
               localized: "Sends once Hermes has the first message", comment: "Pending turn of a held reply"))))
     }
     if next != timeline { timeline = next }
+    // A turn that ended can run again (retry), with a Stop of its own.
+    let ended = stopping.filter { memo(id: $0)?.state.isResultReady == true }
+    if !ended.isEmpty { stopping.subtract(ended) }
   }
 
   /// A recording is in the conversation as sent before its transcript exists: a message that names it, under the id the transcript then takes.
@@ -284,6 +289,28 @@ final class ThreadModel {
     defer { isRetrying = false }
     await memo.retry(from: step)
     if let failed = memo.failure { showFailure(failed.message) }
+    await load()
+  }
+
+  // MARK: Stop
+
+  /// Stops the running answer of `memoID`. The turn ends on the event stream; until then its button stays disabled. A 409 means
+  /// there was nothing left to stop, so the conversation is read again.
+  func stop(memoID: String) async {
+    guard stopping.insert(memoID).inserted else { return }
+    do {
+      _ = try await client.stopMemo(id: memoID)
+    } catch APIError.server(status: 409, body: _) {
+      stopping.remove(memoID)
+    } catch is CancellationError {
+      stopping.remove(memoID)
+      return
+    } catch {
+      stopping.remove(memoID)
+      logger.error("stop failed: \(String(describing: error), privacy: .public)")
+      showFailure(String(localized: "Could not stop the answer", comment: "Toast when Stop did not reach the server"))
+      return
+    }
     await load()
   }
 

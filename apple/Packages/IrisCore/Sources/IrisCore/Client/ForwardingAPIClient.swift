@@ -29,6 +29,10 @@ extension ForwardingAPIClient {
   public func retryMemo(id: String, request: RetryMemoRequest) async throws -> Memo {
     try await forwardingTarget().retryMemo(id: id, request: request)
   }
+
+  public func stopMemo(id: String) async throws -> Memo {
+    try await forwardingTarget().stopMemo(id: id)
+  }
   public func setFlags(id: String, done: Bool?, favorite: Bool?, archived: Bool?, scope: MemoScope) async throws -> Memo
   {
     try await forwardingTarget().setFlags(id: id, done: done, favorite: favorite, archived: archived, scope: scope)

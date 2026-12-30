@@ -100,6 +100,7 @@ struct ThreadView: View {
               guard let memo = model.memo(id: id) else { return }
               Task { await model.retry(makeDetail(memo)) }
             },
+            onStop: { id in Task { await model.stop(memoID: id) } }, stopping: model.stopping,
             reply: replyControls, asks: askControls)
           Color.clear.frame(height: 1).id(Self.bottom)
         }

@@ -18,6 +18,7 @@ public actor FakeAPIClient: APIClient {
     case uploadImage(byteCount: Int, contentType: String)
     case completeMemo(id: String, request: CompleteMemoRequest)
     case retryMemo(id: String, request: RetryMemoRequest)
+    case stopMemo(id: String)
     case setFlags(id: String, done: Bool?, favorite: Bool?, archived: Bool?, scope: MemoScope = .memo)
     case deleteMemo(id: String, scope: MemoScope = .memo)
     case restoreMemo(id: String, scope: MemoScope = .memo)
@@ -45,7 +46,7 @@ public actor FakeAPIClient: APIClient {
 
   /// The endpoints a failure can be scripted for.
   public enum Endpoint: Hashable, Sendable {
-    case health, whoami, createMemo, createTextMemo, uploadSegment, uploadImage, completeMemo, retryMemo
+    case health, whoami, createMemo, createTextMemo, uploadSegment, uploadImage, completeMemo, retryMemo, stopMemo
     case setFlags, deleteMemo, restoreMemo
     case listMemos, memo, listThreads, thread, markThreadRead, result
     case registerDevice, setActivityToken, setPresence, stats
@@ -350,6 +351,22 @@ public actor FakeAPIClient: APIClient {
     detail.memo.segmentCount = request.segmentCount
     if let preset = request.preset { detail.memo.preset = preset }
     detail.memo.updatedAt = now()
+    memos[id] = detail
+    return detail.memo
+  }
+
+  /// Ends a running memo at once as the server would later: `notified` and `stopped`, with the reply it has.
+  public func stopMemo(id: String) async throws -> Memo {
+    calls.append(.stopMemo(id: id))
+    try failIfScripted(.stopMemo)
+    guard var detail = memos[id] else { throw notFound("memo not found") }
+    guard !detail.memo.state.isResultReady else {
+      throw APIError.server(status: 409, body: ErrorBody(error: .notRunning, message: "no turn is running"))
+    }
+    detail.memo.state = .notified
+    detail.memo.stopped = true
+    detail.memo.updatedAt = now()
+    detail.partialReply = nil
     memos[id] = detail
     return detail.memo
   }

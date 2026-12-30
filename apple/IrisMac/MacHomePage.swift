@@ -354,7 +354,8 @@ private struct MacQuickAnswer: View {
           // The popover has no reply bar for a conversation: "Own answer" continues in the window.
           asks: AskControls(
             slot: { id in answer.memo(id: id).flatMap { answer.asks.slot(for: $0) } },
-            onOwnAnswer: { root.openQuickAnswerInWindow() }))
+            onOwnAnswer: { root.openQuickAnswerInWindow() }),
+          onStop: { id in Task { await answer.stop(memoID: id) } }, stopping: answer.stopping)
       }
       .frame(maxHeight: Theme.Spacing.menuAnswerMaxHeight)
       .fixedSize(horizontal: false, vertical: true)

@@ -25,6 +25,7 @@ public struct AssistantTurnView<Footer: View>: View {
   private let onOwnAnswer: (() -> Void)?
   private let sender: String?
   private let chat: MemoChat?
+  private let isStopped: Bool
   private let footer: Footer
 
   /// - Parameters:
@@ -38,6 +39,7 @@ public struct AssistantTurnView<Footer: View>: View {
   ///   - sender: The name of the agent whose post this is: one small line above the bubble names it with the time, and the bubble
   ///     carries no time of its own. `nil` for Hermes' own answers.
   ///   - chat: The chat the post came from: one line under the sender line with its title, which opens it.
+  ///   - isStopped: The owner stopped the answer: a quiet line above the text, alone when there is none.
   public init(
     markdown: String, time: String, mermaid: [Int: MermaidAsset] = [:],
     artifacts: [ArtifactAsset.Key: ArtifactAsset] = [:], identifier: String = "thread.turn.assistant",
@@ -45,10 +47,12 @@ public struct AssistantTurnView<Footer: View>: View {
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
     live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false,
     announcer: StepAnnouncement? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil,
-    sender: String? = nil, chat: MemoChat? = nil, hasFooter: Bool = true, @ViewBuilder footer: () -> Footer
+    sender: String? = nil, chat: MemoChat? = nil, isStopped: Bool = false, hasFooter: Bool = true,
+    @ViewBuilder footer: () -> Footer
   ) {
     self.chat = chat
     self.sender = sender
+    self.isStopped = isStopped
     self.markdown = markdown
     self.time = time
     self.mermaid = mermaid
@@ -79,9 +83,17 @@ public struct AssistantTurnView<Footer: View>: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.cozy) {
           if let live { LiveStepsView(live: live, compact: compactSteps, announcer: announcer) }
           if let recap, !recap.isEmpty { ActivityRecapView(recap: recap, compact: compactSteps) }
-          MessageContentView(
-            markdown: markdown, isStreaming: isStreaming, mermaid: mermaid, artifacts: artifacts, textRole: textRole,
-            ask: ask, onOwnAnswer: onOwnAnswer, onOpenImage: onOpenImage)
+          if isStopped {
+            Text("Stopped", bundle: #bundle, comment: "Quiet line above an answer the user stopped")
+              .themeFont(compactSteps ? .caption : .footnote)
+              .foregroundStyle(Theme.Ink.muted)
+              .accessibilityIdentifier("thread.turn.stopped")
+          }
+          if !isStopped || !markdown.isEmpty {
+            MessageContentView(
+              markdown: markdown, isStreaming: isStreaming, mermaid: mermaid, artifacts: artifacts, textRole: textRole,
+              ask: ask, onOwnAnswer: onOwnAnswer, onOpenImage: onOpenImage)
+          }
         }
       } footer: {
         footer
@@ -124,14 +136,14 @@ extension AssistantTurnView where Footer == EmptyView {
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
     live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false,
     announcer: StepAnnouncement? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil,
-    sender: String? = nil, chat: MemoChat? = nil
+    sender: String? = nil, chat: MemoChat? = nil, isStopped: Bool = false
   ) {
     self.init(
       markdown: markdown, time: time, mermaid: mermaid, artifacts: artifacts, identifier: identifier,
       textRole: textRole,
       onOpenImage: onOpenImage, onCopy: onCopy, onDetails: onDetails, isStreaming: isStreaming, live: live,
       recap: recap, compactSteps: compactSteps, announcer: announcer, ask: ask, onOwnAnswer: onOwnAnswer,
-      sender: sender, chat: chat, hasFooter: false,
+      sender: sender, chat: chat, isStopped: isStopped, hasFooter: false,
       footer: { EmptyView() })
   }
 }

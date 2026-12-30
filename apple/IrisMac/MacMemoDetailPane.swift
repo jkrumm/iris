@@ -128,7 +128,8 @@ struct MacMemoDetailPane: View {
       reply: MacReplyControls.make(player: player, source: { root.mediaSource }, memo: { model.memo(id: $0) }),
       asks: AskControls(
         slot: { id in model.memo(id: id).flatMap { model.asks.slot(for: $0) } },
-        onOwnAnswer: { ownAnswerRequest += 1 })
+        onOwnAnswer: { ownAnswerRequest += 1 }),
+      onStop: { id in Task { await model.stop(memoID: id) } }, stopping: model.stopping
     )
     .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: model.turns)
     // Only a conversation of several memos is worth a warning; a memo alone in its session has its own turns to show.

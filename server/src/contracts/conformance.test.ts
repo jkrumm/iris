@@ -40,6 +40,8 @@ const OPTIONAL_KEYS = [
   "kind",
   "actions",
   "typed",
+  // Only on a memo whose turn the owner stopped.
+  "stopped",
   "threadId",
   "conversation",
   // A memo or a message carries `from` only when it is a post; where `from` is required (an ask, a pin) the schema holds it.

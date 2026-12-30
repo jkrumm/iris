@@ -97,12 +97,14 @@ extension ConversationTurn {
     // An agent's post is the answer bubble of its sender; `from` is set on posts only.
     var sender: String?
     var chat: MemoChat?
+    var isStopped = false
     if case .reply = entry.kind {
       sender = entry.memo.from
       chat = entry.memo.chat
+      isStopped = entry.memo.stopped
     }
     self.init(
       id: entry.id, memoID: entry.memo.id, date: entry.date, content: content, pictures: pictures, sender: sender,
-      chat: chat)
+      chat: chat, isStopped: isStopped)
   }
 }

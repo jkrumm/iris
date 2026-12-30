@@ -31,11 +31,14 @@ public struct ConversationTurn: Identifiable, Equatable, Sendable {
   public let sender: String?
   /// The chat a post came from: its answer bubble carries a line that opens it.
   public let chat: MemoChat?
+  /// The owner stopped this answer: the bubble says so above what had been written.
+  public let isStopped: Bool
 
   public init(
     id: String, memoID: String?, date: Date?, content: Content, pictures: MemoPictures? = nil, sender: String? = nil,
-    chat: MemoChat? = nil
+    chat: MemoChat? = nil, isStopped: Bool = false
   ) {
+    self.isStopped = isStopped
     self.chat = chat
     self.sender = sender
     self.id = id

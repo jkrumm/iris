@@ -210,6 +210,10 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
   /// memo has no recording (`GET /audio` is a 409). Read it from here, never derive it from `segmentCount`.
   public var isTyped: Bool
 
+  /// The owner stopped the turn (`POST /v1/memos/:id/stop`), present and `true` only then: `replyText` is what had streamed by
+  /// then, maybe empty.
+  public var stopped: Bool
+
   /// Soft-deleted: awaiting the purge, restorable until `purgeAt`.
   public var isDeleted: Bool { deletedAt != nil }
 
@@ -243,6 +247,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     actions: [String] = [],
     activity: [AgentStep] = [],
     isTyped: Bool = false,
+    stopped: Bool = false,
     done: Bool = false,
     favorite: Bool = false,
     archived: Bool = false,
@@ -280,6 +285,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     self.actions = actions
     self.activity = activity
     self.isTyped = isTyped
+    self.stopped = stopped
     self.done = done
     self.favorite = favorite
     self.archived = archived
@@ -294,7 +300,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     case destinationRef, replyText, replyBlocks, replyArtifacts, replyAsk, summary, transcriptGist, threadId, createdAt,
       updatedAt, preset
     case done, favorite, archived, deletedAt, purgeAt, kind, actions, activity, conversation, images, from,
-      quiet, chat
+      quiet, chat, stopped
     case isTyped = "typed"
   }
 
@@ -329,6 +335,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     actions = try container.decodeIfPresent([String].self, forKey: .actions) ?? []
     activity = try container.decodeIfPresent([AgentStep].self, forKey: .activity) ?? []
     isTyped = try container.decodeIfPresent(Bool.self, forKey: .isTyped) ?? false
+    stopped = try container.decodeIfPresent(Bool.self, forKey: .stopped) ?? false
     // Always sent by a server with flags; a missing key (an older server) reads as unset.
     done = try container.decodeIfPresent(Bool.self, forKey: .done) ?? false
     favorite = try container.decodeIfPresent(Bool.self, forKey: .favorite) ?? false
@@ -366,6 +373,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     try container.encodeIfPresent(preset, forKey: .preset)
     try container.encodeIfPresent(conversation, forKey: .conversation)
     if isTyped { try container.encode(true, forKey: .isTyped) }
+    if stopped { try container.encode(true, forKey: .stopped) }
     try container.encode(done, forKey: .done)
     try container.encode(favorite, forKey: .favorite)
     try container.encode(archived, forKey: .archived)

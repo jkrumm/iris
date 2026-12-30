@@ -46,6 +46,8 @@ final class MacMemoDetailModel {
   @ObservationIgnored private var live = LiveTurns()
   private(set) var baselines = StepBaselines()
   private(set) var isRetrying = false
+  /// The memos whose Stop was tapped and whose turn has not ended yet.
+  private(set) var stopping: Set<String> = []
   private(set) var loadFailed = false
   /// The toolbar's Details popover is open. A model per memo means it closes when the selection moves.
   var isShowingDetails = false
@@ -126,6 +128,9 @@ final class MacMemoDetailModel {
     let entries = thread.map { ConversationTimeline.entries(of: $0) } ?? ConversationTimeline.entries(of: memo)
     let next = LiveConversation.turns(of: entries, live: &live)
     if next != timeline { timeline = next }
+    // A turn that ended can run again (retry), with a Stop of its own.
+    let ended = stopping.filter { self.memo(id: $0)?.state.isResultReady == true }
+    if !ended.isEmpty { stopping.subtract(ended) }
   }
 
   /// The conversation's memos, oldest first: the loaded thread's, else the open memo alone.
@@ -309,6 +314,29 @@ final class MacMemoDetailModel {
       if thread == nil { threadFailed = true }
       logger.error("thread load failed: \(String(describing: error), privacy: .public)")
     }
+  }
+
+  // MARK: Stop
+
+  /// Stops the running answer of `memoID`. The turn ends on the event stream; until then its button stays disabled. A 409 means
+  /// there was nothing left to stop, so the conversation is read again.
+  func stop(memoID: String) async {
+    guard stopping.insert(memoID).inserted else { return }
+    failure = nil
+    do {
+      _ = try await client.stopMemo(id: memoID)
+    } catch APIError.server(status: 409, body: _) {
+      stopping.remove(memoID)
+    } catch is CancellationError {
+      stopping.remove(memoID)
+      return
+    } catch {
+      stopping.remove(memoID)
+      logger.error("stop failed: \(String(describing: error), privacy: .public)")
+      failure = String(localized: "Could not stop the answer", comment: "Detail: Stop did not reach the server")
+      return
+    }
+    await load()
   }
 
   // MARK: Copy

@@ -22,6 +22,9 @@ public protocol APIClient: Sendable {
   func completeMemo(id: String, request: CompleteMemoRequest) async throws -> Memo
   /// `POST /v1/memos/:id/retry`.
   func retryMemo(id: String, request: RetryMemoRequest) async throws -> Memo
+  /// `POST /v1/memos/:id/stop`: the running turn is told to stop; the memo ends later, `stopped`, on the event stream. A 409
+  /// `not_running` when there is no turn to stop.
+  func stopMemo(id: String) async throws -> Memo
   /// `PATCH /v1/memos/:id`: sets the flags that are not `nil` (at least one, else a 400 `APIError.server`). A soft-deleted
   /// memo is a 409.
   /// `scope: .thread` (`?scope=thread`) sets them on every live memo of the memo's thread, which is what a collapsed row means; the
