@@ -17,6 +17,8 @@ IRIS_HOST_NAME=mini
 IRIS_CALLS=on
 # Today's and tomorrow's appointments (the `argo` CLI) in the context a call starts with, so the voice answers those at once.
 IRIS_AGENDA=argo
+# The `argo` CLI's token, so it renders no template of its own at each call start: that took up to 3 s and missed the budget.
+ARGO_TOKEN=op://common/api/SECRET
 
 # APNs (paid team, 2026-11-04): the team-wide token key from the `apple-developer` item. The .p8 field holds the PEM on
 # one line (1Password turns its newlines into spaces); `normalizePem` rebuilds it. The topic is the app's bundle id.
