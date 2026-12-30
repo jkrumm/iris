@@ -9,6 +9,7 @@ import type { ImageNormalizer, ImageStore, ImageType, StoredImage } from "./imag
 import type { DiagramRenderer, RenderedDiagram } from "./diagram.js";
 import type { Delivery, DeliveryMeta, Destination } from "./destination.js";
 import type { FactoryArtifacts, FactoryDocument, FactoryView } from "./factory-artifacts.js";
+import type { ChatDelivery, FactoryChat } from "./factory-chat.js";
 import {
   LiveDoorError,
   type LiveClosed,
@@ -453,6 +454,41 @@ export function fakeAssetStore(): AssetStore & { files: Map<string, Uint8Array> 
     async removeAll(memoId) {
       for (const key of files.keys()) if (key.startsWith(`${memoId}/`)) files.delete(key);
       changed.delete(memoId);
+    },
+  };
+}
+
+export interface FakeFactoryChat extends FactoryChat {
+  /** The deliveries asked for, in order. */
+  said: Parameters<FactoryChat["say"]>[0][];
+}
+
+/**
+ * An in-memory `FactoryChat`: a memo is one message however often it is said, a new chat of a product takes the next number. The
+ * first calls throw `failures` in turn.
+ */
+export function fakeFactoryChat(options: { failures?: Error[] } = {}): FakeFactoryChat {
+  const failures = [...(options.failures ?? [])];
+  const said: FakeFactoryChat["said"] = [];
+  const stored = new Map<string, ChatDelivery>();
+  return {
+    said,
+    async say(params) {
+      said.push(params);
+      const failure = failures.shift();
+      if (failure) throw failure;
+      const { memoId, to } = params;
+      const known = stored.get(memoId);
+      if (known) return known;
+      const number = "chat" in to ? to.chat : 100 + stored.size;
+      const delivery = {
+        number,
+        message: stored.size + 1,
+        title: "product" in to ? `A new chat of ${to.product}` : `Chat ${number}`,
+        url: `https://console.example/chats/${number}`,
+      };
+      stored.set(memoId, delivery);
+      return delivery;
     },
   };
 }

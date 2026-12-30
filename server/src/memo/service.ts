@@ -21,6 +21,7 @@ import {
   type MemoFlags,
   type MemoImage,
   type MemoMode,
+  type Receiver,
   type MemoState,
   type Step,
   type StepRecord,
@@ -52,6 +53,9 @@ export interface ThreadDetail {
   messages: ThreadMessage[];
 }
 
+/** The `to` of a request: `"hermes"` says what naming none says, and replaces an earlier receiver at `complete`. */
+export type RequestedReceiver = "hermes" | Receiver;
+
 export interface MemoService {
   /** The per-segment byte cap; the HTTP layer enforces it while streaming the body in. */
   readonly maxSegmentBytes: number;
@@ -64,6 +68,11 @@ export interface MemoService {
     threadId?: string | undefined;
     /** The preset the client picked (`memo/presets.ts`): an unknown id is the default; none is the conversation's last (newest live memo, else the thread's), else the default. */
     preset?: string | undefined;
+    /**
+     * Who the memo is for: a factory chat instead of Hermes, whatever the mode (`unavailable` without the factory's
+     * chats). The last one named wins until `complete`; none is Hermes.
+     */
+    to?: RequestedReceiver | undefined;
   }): {
     memo: Memo;
     created: boolean;
@@ -85,6 +94,8 @@ export interface MemoService {
     /** As for `createMemo`. */
     images?: MemoImage[] | undefined;
     language?: string | undefined;
+    /** As for `createMemo`; a receiver takes no pictures. */
+    to?: RequestedReceiver | undefined;
   }): { memo: Memo; created: boolean };
   putSegment(params: { id: string; index: number; bytes: Uint8Array }): Promise<void>;
   /**
@@ -96,6 +107,8 @@ export interface MemoService {
     segmentCount: number;
     preset?: string | undefined;
     images?: MemoImage[] | undefined;
+    /** As for `createMemo`; absent keeps the memo's. */
+    to?: RequestedReceiver | undefined;
   }): Memo;
   retry(params: { id: string; from: Step }): Memo;
   /**
@@ -192,6 +205,10 @@ function assertSameSegment(params: {
   throw new MemoError("conflict", `segment ${index} of ${id} already holds other bytes`);
 }
 
+/** A requested receiver as a memo stores it: `"hermes"` is none. */
+const receiverOf = (to: RequestedReceiver | undefined): Receiver | null =>
+  to === undefined || to === "hermes" ? null : to;
+
 const sameImages = (stored: readonly MemoImage[], given: readonly MemoImage[]) =>
   stored.length === given.length && stored.every((image, i) => image.id === given[i]?.id);
 
@@ -215,6 +232,8 @@ export function createMemoService(deps: {
   maxSegmentBytes: number;
   /** Hermes is registered: a thread can only be continued then. Default: no. */
   hermes?: boolean | undefined;
+  /** The factory's chats are registered: a memo can only name one as its receiver then. Default: no. */
+  chats?: boolean | undefined;
   /** Stops the turn Hermes runs for a memo; absent, nothing ever runs. */
   stopTurn?: Destination["stop"] | undefined;
   /** The asks of replies follow the memos of their conversation: a new turn, a retry and a delete reach them. */
@@ -232,6 +251,7 @@ export function createMemoService(deps: {
     clock,
     maxSegmentBytes,
     hermes = false,
+    chats = false,
     replyAsks,
     presets,
     callMessages,
@@ -246,11 +266,12 @@ export function createMemoService(deps: {
   const presetFor = (params: {
     id: string;
     mode: MemoMode;
+    to: Receiver | null;
     requested: string | undefined;
     threadId?: string | undefined;
   }): string | null => {
-    const { id, mode, requested, threadId } = params;
-    if (!presets || !runsAct(mode)) return null;
+    const { id, mode, to, requested, threadId } = params;
+    if (!presets || to || !runsAct(mode, to)) return null;
     if (requested !== undefined) {
       const { preset, fellBack } = presets.resolve(requested);
       if (fellBack) log("memo.preset_unknown", { memo_id: id, preset: requested });
@@ -259,7 +280,9 @@ export function createMemoService(deps: {
     const inherited =
       threadId === undefined
         ? undefined
-        : (store.listThreadMemos(threadId).findLast((turn) => turn.from === null)?.preset ??
+        : (store
+            .listThreadMemos(threadId)
+            .findLast((turn) => turn.from === null && turn.to === null)?.preset ??
           store.getThread(threadId)?.preset);
     return presets.resolve(inherited).preset.id;
   };
@@ -285,6 +308,7 @@ export function createMemoService(deps: {
       !first ||
       first.deletedAt !== null ||
       first.mode !== "transcribe" ||
+      first.to !== null ||
       first.threadId !== null
     ) {
       return null;
@@ -302,6 +326,38 @@ export function createMemoService(deps: {
     return store.getThread(memoId);
   };
 
+  /** The receiver can be delivered to and takes what the memo carries. */
+  const assertReceiver = (params: { to: Receiver | null; images: readonly MemoImage[] }) => {
+    const { to, images } = params;
+    if (!to) return;
+    if (!chats) {
+      throw new MemoError(
+        "unavailable",
+        "the factory is not available, so a memo cannot go to a chat",
+      );
+    }
+    if (images.length > 0) {
+      throw new MemoError("bad_request", "a memo for a factory chat takes no images");
+    }
+  };
+
+  const assertThreadFits = (params: { thread: Thread; mode: MemoMode; to: Receiver | null }) => {
+    const { thread, mode, to } = params;
+    const transcript = thread.kind === "transcript";
+    if (transcript === runsAct(mode, to)) {
+      throw new MemoError(
+        "conflict",
+        `thread ${thread.id} is a ${transcript ? "transcript" : "hermes"} thread, which mode ${mode} cannot continue`,
+      );
+    }
+    if (!transcript && !to && !hermes) {
+      throw new MemoError(
+        "destination_unavailable",
+        "hermes is not available, so a thread cannot be continued",
+      );
+    }
+  };
+
   /**
    * A thread to continue must exist and be of the memo's kind: a `transcribe` memo continues a transcript (its first memo's id
    * names it), every other mode a Hermes session, which needs Hermes registered (a turn accepted now could only fail at act).
@@ -310,26 +366,22 @@ export function createMemoService(deps: {
   const assertCanContinue = (params: {
     id: string;
     mode: MemoMode;
+    to: Receiver | null;
     threadId: string | undefined;
   }) => {
-    const { id, mode, threadId } = params;
+    const { id, mode, to, threadId } = params;
     if (threadId === undefined || store.getMemo(id)) return;
     const thread =
-      store.getThread(threadId) ?? (runsAct(mode) ? null : promoteTranscript(threadId));
+      store.getThread(threadId) ?? (runsAct(mode, to) ? null : promoteTranscript(threadId));
     if (!thread) throw new MemoError("not_found", `thread ${threadId} not found`);
-    const transcript = thread.kind === "transcript";
-    if (transcript === runsAct(mode)) {
-      throw new MemoError(
-        "conflict",
-        `thread ${threadId} is a ${transcript ? "transcript" : "hermes"} thread, which mode ${mode} cannot continue`,
-      );
-    }
-    if (!transcript && !hermes) {
-      throw new MemoError(
-        "destination_unavailable",
-        "hermes is not available, so a thread cannot be continued",
-      );
-    }
+    assertThreadFits({ thread, mode, to });
+  };
+
+  /** A receiver named for a memo still being recorded: it can go there and, continuing a conversation, still fits it. */
+  const assertNewReceiver = (memo: Memo, to: Receiver | null) => {
+    assertReceiver({ to, images: [] });
+    const thread = memo.threadId === null ? null : store.getThread(memo.threadId);
+    if (thread) assertThreadFits({ thread, mode: memo.mode, to });
   };
 
   /** The ids of the live memos of the memo's thread, oldest first; the memo alone when it has no thread. */
@@ -353,40 +405,51 @@ export function createMemoService(deps: {
   return {
     maxSegmentBytes,
 
-    createMemo({ id, mode, device, startedAt, threadId, preset }) {
+    createMemo({ id, mode, device, startedAt, threadId, preset, to }) {
       if (!UUID.test(id)) throw new MemoError("bad_request", "id must be a UUID");
       if (!MEMO_MODES.includes(mode)) throw new MemoError("bad_request", `unknown mode ${mode}`);
       if (Number.isNaN(Date.parse(startedAt))) {
         throw new MemoError("bad_request", "startedAt must be an ISO timestamp");
       }
-      assertCanContinue({ id, mode, threadId });
+      const receiver = receiverOf(to);
+      assertReceiver({ to: receiver, images: [] });
+      assertCanContinue({ id, mode, to: receiver, threadId });
       const result = store.createMemo({
         id,
         mode,
         device,
         startedAt,
         threadId,
-        preset: presetFor({ id, mode, requested: preset, threadId }),
+        preset: presetFor({ id, mode, to: receiver, requested: preset, threadId }),
+        to: receiver,
       });
       if (!result.created) {
         if (result.memo.device !== device) {
           throw new MemoError("conflict", `memo ${id} belongs to another device`);
         }
         assertSameThread(result.memo, threadId);
-        return result;
+        // The last receiver named wins until `complete`; a replay that names none keeps the stored one.
+        if (to === undefined || result.memo.state !== "receiving") return result;
+        assertNewReceiver(result.memo, receiver);
+        store.setReceiver({ id, to: receiver });
+        return { memo: mustGet(id), created: false };
       }
       const { memo } = result;
       events.publish(memoEvent({ memo, step: null, clock }));
       return { memo, created: true };
     },
 
-    createTextMemo({ id, mode, device, startedAt, text, threadId, preset, images = [], language }) {
+    createTextMemo(params) {
+      const { id, mode, device, startedAt, text, threadId, preset, language } = params;
+      const images = params.images ?? [];
+      const to = receiverOf(params.to);
       if (!UUID.test(id)) throw new MemoError("bad_request", "id must be a UUID");
       if (!MEMO_MODES.includes(mode)) throw new MemoError("bad_request", `unknown mode ${mode}`);
       if (Number.isNaN(Date.parse(startedAt))) {
         throw new MemoError("bad_request", "startedAt must be an ISO timestamp");
       }
-      if (images.length > 0 && !runsAct(mode)) {
+      assertReceiver({ to, images });
+      if (images.length > 0 && !runsAct(mode, to)) {
         throw new MemoError("bad_request", `mode ${mode} takes no images`);
       }
       if (images.length > MAX_MEMO_IMAGES) {
@@ -400,7 +463,7 @@ export function createMemoService(deps: {
       if ([...trimmed].length > MAX_TEXT_CHARS) {
         throw new MemoError("bad_request", `text exceeds ${MAX_TEXT_CHARS} characters`);
       }
-      assertCanContinue({ id, mode, threadId });
+      assertCanContinue({ id, mode, to, threadId });
       const result = store.createTextMemo({
         id,
         mode,
@@ -408,8 +471,9 @@ export function createMemoService(deps: {
         startedAt,
         text: trimmed,
         threadId,
-        preset: presetFor({ id, mode, requested: preset, threadId }),
+        preset: presetFor({ id, mode, to, requested: preset, threadId }),
         images,
+        to,
       });
       if (!result.created) {
         const { memo } = result;
@@ -422,13 +486,15 @@ export function createMemoService(deps: {
           memo.startedAt === startedAt &&
           memo.transcript === trimmed &&
           sameImages(memo.images, images) &&
+          JSON.stringify(memo.to) === JSON.stringify(to) &&
           continuedThread(memo) === (threadId ?? null);
         if (!same) throw new MemoError("conflict", `memo ${id} already exists with another body`);
         return result;
       }
       const { memo } = result;
       events.publish(memoEvent({ memo, step: null, clock }));
-      if (threadId !== undefined) replyAsks?.onTurn({ threadId, memoId: id });
+      // A message to a factory chat answers no question Hermes asked.
+      if (threadId !== undefined && !to) replyAsks?.onTurn({ threadId, memoId: id });
       void drive(id);
       return { memo, created: true };
     },
@@ -466,7 +532,7 @@ export function createMemoService(deps: {
       });
     },
 
-    complete({ id, segmentCount, preset, images = [] }) {
+    complete({ id, segmentCount, preset, images = [], to }) {
       if (!Number.isInteger(segmentCount) || segmentCount < 1 || segmentCount > MAX_SEGMENTS) {
         throw new MemoError("bad_request", "segmentCount must be a positive integer");
       }
@@ -479,7 +545,10 @@ export function createMemoService(deps: {
         );
       }
       assertLive(memo);
-      if (images.length > 0 && !runsAct(memo.mode)) {
+      const receiver = to === undefined ? memo.to : receiverOf(to);
+      if (to !== undefined) assertNewReceiver(memo, receiver);
+      assertReceiver({ to: receiver, images });
+      if (images.length > 0 && !runsAct(memo.mode, receiver)) {
         throw new MemoError("bad_request", `mode ${memo.mode} takes no images`);
       }
       const indices = store.listSegmentIndices(id);
@@ -495,14 +564,23 @@ export function createMemoService(deps: {
       if (missing.length > 0) {
         throw new MemoError("missing_segments", `${missing.length} segments missing`, { missing });
       }
+      // A memo that was for a chat carries no preset: back with Hermes it takes the conversation's, as `createMemo` would.
       const picked =
-        preset === undefined ? null : presetFor({ id, mode: memo.mode, requested: preset });
-      if (!store.markReceived({ id, segmentCount, preset: picked, images })) {
+        preset === undefined && (receiver || memo.preset !== null)
+          ? null
+          : presetFor({
+              id,
+              mode: memo.mode,
+              to: receiver,
+              requested: preset,
+              threadId: memo.threadId ?? undefined,
+            });
+      if (!store.markReceived({ id, segmentCount, preset: picked, images, to: receiver })) {
         throw new MemoError("bad_state", `memo ${id} is no longer receiving`);
       }
       const received = mustGet(id);
       // A spoken follow-up is a turn once it is whole: a take thrown away leaves the open question standing.
-      if (received.threadId !== null)
+      if (received.threadId !== null && !received.to)
         replyAsks?.onTurn({ threadId: received.threadId, memoId: id });
       events.publish(memoEvent({ memo: received, step: "ingest", clock }));
       void drive(id);

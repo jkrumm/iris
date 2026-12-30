@@ -4,6 +4,10 @@
     "calls": {
       "type": "boolean"
     },
+    "chats": {
+      "const": true,
+      "type": "boolean"
+    },
     "factory": {
       "type": "string"
     }

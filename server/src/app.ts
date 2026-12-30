@@ -60,6 +60,8 @@ export interface AppDeps {
   callsOn?: boolean | undefined;
   /** The Console's address as an app reaches it (`GET /v1/capabilities`). */
   factoryConsoleUrl?: string | undefined;
+  /** The factory's chats are registered, so a memo may name one as its receiver. */
+  factoryChats?: boolean | undefined;
   /** Uploaded images: unset, `POST /v1/uploads` answers 503 and `iris-image:` references are served as they are. */
   images?: Images | undefined;
   /** The model presets (`IRIS_MODEL_PRESETS`); unset, `GET /v1/presets` lists none. */
@@ -105,6 +107,7 @@ export function createApp(deps: AppDeps) {
         .get("/capabilities", { response: Capabilities }, () => ({
           calls: callsOn && calls?.connectable === true,
           ...(deps.factoryConsoleUrl && { factory: deps.factoryConsoleUrl }),
+          ...(deps.factoryChats && { chats: true as const }),
         }))
         .use(memoRoutes({ memos, auth, progress: deps.progress, images, closing: deps.closing }))
         .use(presetRoutes({ presets, auth }))

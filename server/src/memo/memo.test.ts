@@ -32,35 +32,39 @@ describe("transition table", () => {
   ];
 
   it.each(happy)("%s moves %s to %s", (step, from, to) => {
-    expect(advance({ state: from, step, mode: "auto" })).toBe(to);
-    expect(stateBefore({ step, mode: "auto" })).toBe(from);
+    expect(advance({ state: from, step, mode: "auto", to: null })).toBe(to);
+    expect(stateBefore({ step, mode: "auto", to: null })).toBe(from);
   });
 
   it("throws on every step run from the wrong state", () => {
     for (const [step, from] of happy) {
       for (const state of MEMO_STATES.filter((s) => s !== from)) {
-        expect(() => advance({ state, step, mode: "auto" })).toThrow(IllegalTransitionError);
+        expect(() => advance({ state, step, mode: "auto", to: null })).toThrow(
+          IllegalTransitionError,
+        );
       }
     }
   });
 
   it("has no route step in any pipeline", () => {
-    expect(() => advance({ state: "transcribed", step: "route", mode: "auto" })).toThrow(
+    expect(() => advance({ state: "transcribed", step: "route", mode: "auto", to: null })).toThrow(
       IllegalTransitionError,
     );
-    expect(() => stateBefore({ step: "route", mode: "auto" })).toThrow(IllegalTransitionError);
+    expect(() => stateBefore({ step: "route", mode: "auto", to: null })).toThrow(
+      IllegalTransitionError,
+    );
   });
 });
 
 describe("helpers", () => {
   it("nextStep names the handler step, never ingest, and stops at old and final states", () => {
-    expect(nextStep({ state: "receiving", mode: "auto" })).toBeNull();
-    expect(nextStep({ state: "received", mode: "auto" })).toBe("transcribe");
-    expect(nextStep({ state: "transcribed", mode: "auto" })).toBe("act");
-    expect(nextStep({ state: "acted", mode: "auto" })).toBe("summarize");
-    expect(nextStep({ state: "summarized", mode: "auto" })).toBe("notify");
+    expect(nextStep({ state: "receiving", mode: "auto", to: null })).toBeNull();
+    expect(nextStep({ state: "received", mode: "auto", to: null })).toBe("transcribe");
+    expect(nextStep({ state: "transcribed", mode: "auto", to: null })).toBe("act");
+    expect(nextStep({ state: "acted", mode: "auto", to: null })).toBe("summarize");
+    expect(nextStep({ state: "summarized", mode: "auto", to: null })).toBe("notify");
     for (const state of ["routed", "needs_route", "notified", "failed"] as const) {
-      expect(nextStep({ state, mode: "auto" })).toBeNull();
+      expect(nextStep({ state, mode: "auto", to: null })).toBeNull();
     }
   });
 
@@ -112,47 +116,53 @@ describe("mergeByTime", () => {
 });
 
 describe("runsAct", () => {
-  it("is every mode but transcribe", () => {
+  it("is every mode but transcribe without a receiver, and every mode with one", () => {
+    expect(runsAct("transcribe", { chat: 1 })).toBe(true);
+    expect(stepsOf("transcribe", { product: "iris" })).toContain("act");
     for (const mode of ["auto", "journal", "hermes", "tab", "chat"] as const) {
-      expect(runsAct(mode)).toBe(true);
+      expect(runsAct(mode, null)).toBe(true);
     }
-    expect(runsAct("transcribe")).toBe(false);
+    expect(runsAct("transcribe", null)).toBe(false);
   });
 });
 
 describe("stepsOf", () => {
   it("is ingest, transcribe, act, summarize, notify for every mode that runs act", () => {
     for (const mode of ["auto", "journal", "hermes", "tab", "chat"] as const) {
-      expect(stepsOf(mode)).toEqual(["ingest", "transcribe", "act", "summarize", "notify"]);
+      expect(stepsOf(mode, null)).toEqual(["ingest", "transcribe", "act", "summarize", "notify"]);
     }
   });
 });
 
 describe("mode transcribe", () => {
   it("runs transcribe, then summarize and notify, with no act in between", () => {
-    expect(stepsOf("transcribe")).toEqual(["ingest", "transcribe", "summarize", "notify"]);
-    expect(nextStep({ state: "received", mode: "transcribe" })).toBe("transcribe");
-    expect(nextStep({ state: "transcribed", mode: "transcribe" })).toBe("summarize");
-    expect(nextStep({ state: "summarized", mode: "transcribe" })).toBe("notify");
-    expect(nextStep({ state: "notified", mode: "transcribe" })).toBeNull();
-    expect(advance({ state: "transcribed", step: "summarize", mode: "transcribe" })).toBe(
+    expect(stepsOf("transcribe", null)).toEqual(["ingest", "transcribe", "summarize", "notify"]);
+    expect(nextStep({ state: "received", mode: "transcribe", to: null })).toBe("transcribe");
+    expect(nextStep({ state: "transcribed", mode: "transcribe", to: null })).toBe("summarize");
+    expect(nextStep({ state: "summarized", mode: "transcribe", to: null })).toBe("notify");
+    expect(nextStep({ state: "notified", mode: "transcribe", to: null })).toBeNull();
+    expect(advance({ state: "transcribed", step: "summarize", mode: "transcribe", to: null })).toBe(
       "summarized",
     );
-    expect(advance({ state: "summarized", step: "notify", mode: "transcribe" })).toBe("notified");
-    expect(stateBefore({ step: "summarize", mode: "transcribe" })).toBe("transcribed");
-    expect(stateBefore({ step: "notify", mode: "transcribe" })).toBe("summarized");
+    expect(advance({ state: "summarized", step: "notify", mode: "transcribe", to: null })).toBe(
+      "notified",
+    );
+    expect(stateBefore({ step: "summarize", mode: "transcribe", to: null })).toBe("transcribed");
+    expect(stateBefore({ step: "notify", mode: "transcribe", to: null })).toBe("summarized");
   });
 
   it("refuses the steps it does not have, and summarize from acted", () => {
     for (const step of ["route", "act"] as const) {
-      expect(() => advance({ state: "transcribed", step, mode: "transcribe" })).toThrow(
+      expect(() => advance({ state: "transcribed", step, mode: "transcribe", to: null })).toThrow(
         IllegalTransitionError,
       );
     }
-    expect(() => advance({ state: "acted", step: "summarize", mode: "transcribe" })).toThrow(
+    expect(() =>
+      advance({ state: "acted", step: "summarize", mode: "transcribe", to: null }),
+    ).toThrow(IllegalTransitionError);
+    expect(() => stateBefore({ step: "act", mode: "transcribe", to: null })).toThrow(
       IllegalTransitionError,
     );
-    expect(() => stateBefore({ step: "act", mode: "transcribe" })).toThrow(IllegalTransitionError);
   });
 });
 
@@ -167,27 +177,45 @@ describe("optional steps", () => {
 
 describe("canRetryFrom", () => {
   it("allows any pipeline step up to the failed one", () => {
-    expect(canRetryFrom({ from: "transcribe", failedStep: "act", mode: "auto" })).toBe(true);
-    expect(canRetryFrom({ from: "act", failedStep: "act", mode: "auto" })).toBe(true);
-    expect(canRetryFrom({ from: "notify", failedStep: "act", mode: "auto" })).toBe(false);
-    expect(canRetryFrom({ from: "act", failedStep: "transcribe", mode: "auto" })).toBe(false);
+    expect(canRetryFrom({ from: "transcribe", failedStep: "act", mode: "auto", to: null })).toBe(
+      true,
+    );
+    expect(canRetryFrom({ from: "act", failedStep: "act", mode: "auto", to: null })).toBe(true);
+    expect(canRetryFrom({ from: "notify", failedStep: "act", mode: "auto", to: null })).toBe(false);
+    expect(canRetryFrom({ from: "act", failedStep: "transcribe", mode: "auto", to: null })).toBe(
+      false,
+    );
   });
 
   it("treats an old failed(route) as failed at act", () => {
-    expect(canRetryFrom({ from: "transcribe", failedStep: "route", mode: "auto" })).toBe(true);
-    expect(canRetryFrom({ from: "act", failedStep: "route", mode: "auto" })).toBe(true);
-    expect(canRetryFrom({ from: "notify", failedStep: "route", mode: "auto" })).toBe(false);
+    expect(canRetryFrom({ from: "transcribe", failedStep: "route", mode: "auto", to: null })).toBe(
+      true,
+    );
+    expect(canRetryFrom({ from: "act", failedStep: "route", mode: "auto", to: null })).toBe(true);
+    expect(canRetryFrom({ from: "notify", failedStep: "route", mode: "auto", to: null })).toBe(
+      false,
+    );
   });
 
   it("allows summarize and refuses notify after a failed summarize", () => {
-    expect(canRetryFrom({ from: "act", failedStep: "summarize", mode: "auto" })).toBe(true);
-    expect(canRetryFrom({ from: "summarize", failedStep: "summarize", mode: "auto" })).toBe(true);
-    expect(canRetryFrom({ from: "notify", failedStep: "summarize", mode: "auto" })).toBe(false);
+    expect(canRetryFrom({ from: "act", failedStep: "summarize", mode: "auto", to: null })).toBe(
+      true,
+    );
+    expect(
+      canRetryFrom({ from: "summarize", failedStep: "summarize", mode: "auto", to: null }),
+    ).toBe(true);
+    expect(canRetryFrom({ from: "notify", failedStep: "summarize", mode: "auto", to: null })).toBe(
+      false,
+    );
   });
 
   it("refuses a step outside the pipeline", () => {
-    expect(canRetryFrom({ from: "act", failedStep: "transcribe", mode: "transcribe" })).toBe(false);
-    expect(canRetryFrom({ from: "notify", failedStep: "notify", mode: "transcribe" })).toBe(true);
+    expect(
+      canRetryFrom({ from: "act", failedStep: "transcribe", mode: "transcribe", to: null }),
+    ).toBe(false);
+    expect(
+      canRetryFrom({ from: "notify", failedStep: "notify", mode: "transcribe", to: null }),
+    ).toBe(true);
   });
 });
 

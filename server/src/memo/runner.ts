@@ -65,6 +65,9 @@ export interface StepContext {
 
 export type StepHandler = (ctx: StepContext) => Promise<StepResult>;
 
+/** A handler per step; `actChat` is `act` of a memo with a receiver, which goes to the factory instead of Hermes. */
+export type StepHandlers = Partial<Record<HandlerStep, StepHandler>> & { actChat?: StepHandler };
+
 export interface Runner {
   /**
    * Runs the memo forward from its current state until it parks, finishes or fails. Single-flight
@@ -95,6 +98,10 @@ const MAX_CONCURRENT_DRIVES = 3;
 /** Backoff before each automatic retry of a transient failure: two retries, so three tries in all. */
 export const RETRY_DELAYS_MS = [2_000, 8_000] as const;
 
+/** A delivery to a factory chat is one message however often it is sent: again every 30 s for 15 min. */
+export const CHAT_RETRY_DELAY_MS = 30_000;
+export const CHAT_RETRIES = 30;
+
 /**
  * Whether a transient failure is worth another try. `act` delivers a side effect (a Hermes turn), so it only retries
  * when the request provably never reached the destination; every other step is safe to repeat.
@@ -103,7 +110,10 @@ const retryable = (step: HandlerStep, kind: TransientKind | null) =>
   kind !== null && (step !== "act" || kind === "before_send");
 
 /** The backoff before the next try of a step that failed on try `tries`, undefined when it is not worth another. */
-const retryDelay = (step: HandlerStep, tries: number, err: unknown) => {
+const retryDelay = (step: HandlerStep, tries: number, err: unknown, chat = false) => {
+  if (chat && step === "act") {
+    return tries <= CHAT_RETRIES && transientKind(err) !== null ? CHAT_RETRY_DELAY_MS : undefined;
+  }
   const delayMs = RETRY_DELAYS_MS[tries - 1];
   return delayMs !== undefined && retryable(step, transientKind(err)) ? delayMs : undefined;
 };
@@ -115,7 +125,7 @@ const logDriveFailure = (id: string) => (err: unknown) =>
 
 export function createRunner(deps: {
   store: MemoStore;
-  handlers: Partial<Record<HandlerStep, StepHandler>>;
+  handlers: StepHandlers;
   events: MemoEvents;
   clock: Clock;
   /** Waits out a retry's backoff; tests inject an instant one. */
@@ -164,9 +174,9 @@ export function createRunner(deps: {
     if (stopping) return null;
     const memo = store.getMemo(id);
     if (!memo) return null;
-    const step = nextStep({ state: memo.state, mode: memo.mode });
+    const step = nextStep({ state: memo.state, mode: memo.mode, to: memo.to });
     if (!step) return null;
-    const handler = handlers[step];
+    const handler = step === "act" && memo.to ? handlers.actChat : handlers[step];
     if (!handler) {
       if (!warnedNoHandler.has(step)) {
         warnedNoHandler.add(step);
@@ -215,16 +225,23 @@ export function createRunner(deps: {
         );
       } catch (err) {
         if (err instanceof Stopped) return null;
-        const delayMs = retryDelay(step, tries, err);
+        const delayMs = retryDelay(step, tries, err, memo.to !== null);
         if (delayMs === undefined) throw err;
         if (stopping) return null;
         const error = errorMessage(err);
         if (store.markStepRetrying({ id: memo.id, step, error }) === null) throw err;
         log("step.retry", { memo_id: memo.id, step, attempt: tries + 1, delay_ms: delayMs, error });
+        const wait = () => Promise.race([sleep(delayMs), stopped.promise]);
         await withSpan(
           "memo.retry_wait",
           { memo_id: memo.id, step, attempt: tries + 1, delay_ms: delayMs, error },
-          () => Promise.race([sleep(delayMs), stopped.promise]),
+          // A chat's quarter hour of waits must not hold a `driveAll` slot.
+          () =>
+            memo.to === null
+              ? wait()
+              : whileWaiting(wait()).catch((cut: unknown) => {
+                  if (!(cut instanceof Stopped)) throw cut;
+                }),
         );
         if (isStopping()) return null;
       }
@@ -327,7 +344,7 @@ export function createRunner(deps: {
     if (result === null) return false;
     let to: MemoState;
     try {
-      to = advance({ state: memo.state, step, mode: memo.mode });
+      to = advance({ state: memo.state, step, mode: memo.mode, to: memo.to });
     } catch (err) {
       // A handler that asks for something its step cannot do is a real failure, optional step or not.
       failStep(memo, step, errorMessage(err));
@@ -461,7 +478,7 @@ export function createRunner(deps: {
       if (from === "ingest" || !STEPS.includes(from)) {
         throw new MemoError("bad_request", `cannot retry from ${from}`);
       }
-      if (!stepsOf(memo.mode).includes(from)) {
+      if (!stepsOf(memo.mode, memo.to).includes(from)) {
         throw new MemoError(
           "bad_request",
           `cannot retry from ${from}: mode ${memo.mode} has no such step`,
@@ -482,7 +499,8 @@ export function createRunner(deps: {
         if (memo.state !== "failed" || !memo.failedStep) {
           throw new MemoError("bad_state", `memo ${id} is ${memo.state}, only failed memos retry`);
         }
-        if (!canRetryFrom({ from, failedStep: memo.failedStep, mode: memo.mode })) {
+        const { failedStep, mode, to } = memo;
+        if (!canRetryFrom({ from, failedStep, mode, to })) {
           throw new MemoError(
             "bad_request",
             `cannot retry from ${from}: failed at ${memo.failedStep}`,

@@ -165,6 +165,15 @@ export function createSqliteThreadStore(params: {
       return found;
     },
 
+    listToldChats(id) {
+      const rows = db
+        .query<{ id: string }, [string]>(
+          "SELECT id FROM memos WHERE thread_id = ? AND chat_told_at IS NOT NULL",
+        )
+        .all(id);
+      return new Set(rows.map((row) => row.id));
+    },
+
     listThreadReplies(id) {
       const rows = db
         .query<{ memo_id: string; finished_at: string }, [string]>(

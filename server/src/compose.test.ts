@@ -53,6 +53,7 @@ describe("compose", () => {
       "calls",
       "summarize",
       "speech",
+      "factory-chat",
       "factory",
     ]);
     expect(composed.notifierKind).toBe("log");
@@ -72,6 +73,7 @@ describe("compose", () => {
       "destination",
       "diagrams",
       "factory",
+      "factoryChat",
       "imageNormalizer",
       "imageStore",
       "live",
@@ -95,9 +97,19 @@ describe("compose", () => {
       FACTORY_URL: "http://127.0.0.1:1",
       FACTORY_READ_TOKEN: "factory-read",
       FACTORY_CONSOLE_URL: "https://console.example.com",
+      FACTORY_CALLER_TOKEN: "factory-caller",
     });
-    const { transcriber, destination, summarizer, speaker, factory, live } = composed.ports;
-    for (const port of [transcriber, destination, summarizer, speaker, factory, live]) {
+    const { transcriber, destination, summarizer, speaker, factory, factoryChat, live } =
+      composed.ports;
+    for (const port of [
+      transcriber,
+      destination,
+      summarizer,
+      speaker,
+      factory,
+      factoryChat,
+      live,
+    ]) {
       expect(port).toBeDefined();
     }
     expect(composed.degraded).toEqual([]);

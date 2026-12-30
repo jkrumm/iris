@@ -5,12 +5,19 @@ export type MemoMode = (typeof MEMO_MODES)[number];
 
 /** The `triage` route of a memo that never reached Hermes: the host puts it in the prompt as the memo's destination. */
 export const TRANSCRIBE_ROUTE = "transcript only, not sent to an assistant";
+/** The same for a memo with a receiver. */
+export const CHAT_ROUTE = "sent to a chat of the software factory";
+
+/** A receiver a memo names instead of Hermes: a chat of the software factory, or a new chat of a product. */
+export type Receiver = { chat: number } | { product: string };
 
 /**
- * Every mode but `transcribe` hands the memo to Hermes (`act`); `transcribe` stops after the transcript. The other modes are the
- * owner's pick as the app offered it (`auto` and `hermes` pick nothing); Hermes decides either way.
+ * A memo with a receiver is delivered to the factory (`act`) whatever its mode. Without one, every mode but `transcribe` hands the
+ * memo to Hermes, and `transcribe` stops after the transcript. The other modes are the owner's pick as the app offered it (`auto`
+ * and `hermes` pick nothing); Hermes decides either way.
  */
-export const runsAct = (mode: MemoMode): boolean => mode !== "transcribe";
+export const runsAct = (mode: MemoMode, to: Receiver | null): boolean =>
+  to !== null || mode !== "transcribe";
 
 export const MEMO_STATES = [
   "receiving",
@@ -135,7 +142,7 @@ export interface ReplyAskRef {
   index: number;
 }
 
-/** A line of a chat elsewhere (`POST /v1/posts` `chat`). */
+/** A line of a chat elsewhere (`POST /v1/posts` `chat`, or where the factory put a memo with a receiver). */
 export interface ChatRef {
   number: number;
   message: number;
@@ -166,8 +173,13 @@ export interface Memo {
   from: string | null;
   /** A post sent with `notify: "quiet"`: no banner anywhere. False for every other memo. */
   quiet: boolean;
-  /** The chat line elsewhere a post came from; null for a post without one and every other memo. */
-  chat: ChatRef | null;
+  /** The receiver the memo names instead of Hermes; null for Hermes and every post. */
+  to: Receiver | null;
+  /**
+   * The chat line elsewhere a post came from, or the line the factory stored a memo with a receiver as; null for every other memo and
+   * while it is not delivered. No `url` when the factory has no Console address.
+   */
+  chat: (Omit<ChatRef, "url"> & { url?: string }) | null;
   /** The reply's Mermaid blocks that rendered, by block index; blocks that did not render stay code blocks and are absent. */
   replyBlocks: ReplyBlock[];
   /** The reply's valid artifacts, kind then index (`show` before `doc`); invalid fences stay code blocks and are absent. */
@@ -304,6 +316,7 @@ export type MemoColumnPatch = Partial<
     | "actions"
     | "activity"
     | "stopped"
+    | "chat"
   >
 >;
 
@@ -490,15 +503,15 @@ const ACT_STEPS: readonly Step[] = ["ingest", "transcribe", "act", "summarize", 
 const TRANSCRIBE_ONLY_STEPS: readonly Step[] = ["ingest", "transcribe", "summarize", "notify"];
 
 /** The steps a memo of `mode` goes through, in pipeline order; the pipeline of every memo, old ones included. */
-export function stepsOf(mode: MemoMode): readonly Step[] {
-  return runsAct(mode) ? ACT_STEPS : TRANSCRIBE_ONLY_STEPS;
+export function stepsOf(mode: MemoMode, to: Receiver | null): readonly Step[] {
+  return runsAct(mode, to) ? ACT_STEPS : TRANSCRIBE_ONLY_STEPS;
 }
 
-function transitionOf(step: Step, mode: MemoMode): Transition {
-  if (!stepsOf(mode).includes(step)) {
+function transitionOf(step: Step, mode: MemoMode, to: Receiver | null): Transition {
+  if (!stepsOf(mode, to).includes(step)) {
     throw new IllegalTransitionError(`step ${step} does not run in mode ${mode}`);
   }
-  if (step === "summarize" && !runsAct(mode)) return { from: "transcribed", to: "summarized" };
+  if (step === "summarize" && !runsAct(mode, to)) return { from: "transcribed", to: "summarized" };
   const transition = TRANSITIONS[step];
   if (!transition) throw new IllegalTransitionError(`step ${step} has no transition`);
   return transition;
@@ -531,11 +544,15 @@ export class IllegalTransitionError extends Error {
 }
 
 /** The handler step to run from `state`, or null when the runner has nothing to do there. */
-export function nextStep(params: { state: MemoState; mode: MemoMode }): HandlerStep | null {
-  const { state, mode } = params;
+export function nextStep(params: {
+  state: MemoState;
+  mode: MemoMode;
+  to: Receiver | null;
+}): HandlerStep | null {
+  const { state, mode, to } = params;
   return (
     HANDLER_STEPS.find(
-      (step) => stepsOf(mode).includes(step) && transitionOf(step, mode).from === state,
+      (step) => stepsOf(mode, to).includes(step) && transitionOf(step, mode, to).from === state,
     ) ?? null
   );
 }
@@ -551,8 +568,12 @@ export function isResultReady(state: MemoState): boolean {
 }
 
 /** The state a retry from `step` resets the memo to. */
-export function stateBefore(params: { step: Step; mode: MemoMode }): MemoState {
-  return transitionOf(params.step, params.mode).from;
+export function stateBefore(params: {
+  step: Step;
+  mode: MemoMode;
+  to: Receiver | null;
+}): MemoState {
+  return transitionOf(params.step, params.mode, params.to).from;
 }
 
 function stepIndex(step: Step): number {
@@ -569,16 +590,26 @@ export function stepsFrom(step: Step): Step[] {
  * old memo that failed at `route` or `summarize` (steps no pipeline has any more) counts as failed at the next step of the
  * pipeline, so it retries from `act` or `notify`.
  */
-export function canRetryFrom(params: { from: Step; failedStep: Step; mode: MemoMode }): boolean {
-  const { from, failedStep, mode } = params;
-  const failedAt = stepsOf(mode).find((step) => stepIndex(step) >= stepIndex(failedStep));
+export function canRetryFrom(params: {
+  from: Step;
+  failedStep: Step;
+  mode: MemoMode;
+  to: Receiver | null;
+}): boolean {
+  const { from, failedStep, mode, to } = params;
+  const failedAt = stepsOf(mode, to).find((step) => stepIndex(step) >= stepIndex(failedStep));
   return failedAt !== undefined && stepIndex(from) <= stepIndex(failedAt);
 }
 
 /** The state after `step` succeeds from `state`; throws when the move is not in the table. */
-export function advance(params: { state: MemoState; step: Step; mode: MemoMode }): MemoState {
-  const { state, step, mode } = params;
-  const t = transitionOf(step, mode);
+export function advance(params: {
+  state: MemoState;
+  step: Step;
+  mode: MemoMode;
+  to: Receiver | null;
+}): MemoState {
+  const { state, step, mode, to } = params;
+  const t = transitionOf(step, mode, to);
   if (state !== t.from) {
     throw new IllegalTransitionError(`step ${step} cannot run from state ${state}`);
   }

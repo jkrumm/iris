@@ -3,6 +3,7 @@ import type {
   MemoFlags,
   MemoImage,
   MemoMode,
+  Receiver,
   MemoColumnPatch,
   MemoPatch,
   MemoState,
@@ -31,6 +32,8 @@ export interface ThreadStore {
   listThreadMemos(id: string): Memo[];
   /** When `act` finished (the assistant's reply landed) for each live memo of the thread that got that far, by memo id. */
   listThreadReplies(id: string): Map<string, string>;
+  /** The memos of the thread for a factory chat that a Hermes turn has carried. */
+  listToldChats(id: string): Set<string>;
   /**
    * The conversations among `threadIds`, by thread id: only threads with at least two live memos have one (a memo alone in its
    * session is no conversation). The title is the first live memo's summary headline, else the thread's title, else the clipped transcript.
@@ -40,6 +43,8 @@ export interface ThreadStore {
 
 /** Synchronous on purpose: the one adapter is bun:sqlite, and every method is a single statement or transaction. */
 export interface MemoStore extends ThreadStore {
+  /** A Hermes turn carried these memos for a factory chat, so no later turn names them again. */
+  markChatsTold(ids: readonly string[]): void;
   /**
    * Makes a memo the first part of a `transcript` thread: one transaction inserts the thread (id = the memo's id) and sets the
    * memo's `thread_id` to it. Idempotent: an existing thread stays as it is. False when the memo does not exist.
@@ -63,6 +68,8 @@ export interface MemoStore extends ThreadStore {
     threadId?: string | undefined;
     /** The resolved preset id (`MemoService` checks it); ignored for an existing memo. */
     preset?: string | null | undefined;
+    /** The receiver instead of Hermes; absent or null is Hermes. Ignored for an existing memo. */
+    to?: Receiver | null | undefined;
   }): {
     memo: Memo;
     created: boolean;
@@ -81,7 +88,10 @@ export interface MemoStore extends ThreadStore {
     preset?: string | null | undefined;
     /** The pictures it came with (`MemoService` has resolved them); none when absent. */
     images?: MemoImage[] | undefined;
+    to?: Receiver | null | undefined;
   }): { memo: Memo; created: boolean };
+  /** Replaces the receiver of a live memo that is still `receiving` (the last one named wins until `complete`); any other is left. */
+  setReceiver(params: { id: string; to: Receiver | null }): void;
   getMemo(id: string): Memo | null;
   /**
    * History, newest first. `q` searches the transcript, the summary headline, the reply text, Hermes's headline and the thread title (case,
@@ -142,6 +152,8 @@ export interface MemoStore extends ThreadStore {
     preset?: string | null | undefined;
     /** Replaces the memo's pictures while it is still `receiving`; absent keeps them. */
     images?: MemoImage[] | undefined;
+    /** Replaces the memo's receiver (null is Hermes); absent keeps it. */
+    to?: Receiver | null | undefined;
   }): boolean;
   /** The id of every picture a memo names, deleted memos not yet purged included, repeats and all: what keeps the stored copies alive. */
   listImageIds(): string[];

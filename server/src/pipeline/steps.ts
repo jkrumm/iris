@@ -9,12 +9,13 @@ import {
   needsGist,
   runsAct,
   threadTitle,
+  CHAT_ROUTE,
   TRANSCRIBE_ROUTE,
   type Summary,
 } from "../memo/memo.js";
 import { requestOf, type Presets } from "../memo/presets.js";
 import type { ReplyProgress } from "../memo/progress.js";
-import type { LateResult, LateWork, StepHandler } from "../memo/runner.js";
+import type { LateResult, LateWork, StepHandlers } from "../memo/runner.js";
 import { isSpokenWhole } from "../memo/speech-text.js";
 import type { ReplyAssets } from "../memo/reply-assets.js";
 import type { ReplyAsks } from "../memo/reply-asks.js";
@@ -23,7 +24,8 @@ import type { DeliveryProgress, Destination } from "../ports/destination.js";
 import type { StoredImage } from "../ports/images.js";
 import type { Notifier } from "../ports/notifier.js";
 import type { CallTurns } from "../call/service.js";
-import { postsPreface, turnContext } from "../post/post.js";
+import { ANSWER_HEADING, chatsPreface, postsPreface, turnContext } from "../post/post.js";
+import type { FactoryChat } from "../ports/factory-chat.js";
 import type { Images } from "../media/images.js";
 import type { Summarizer } from "../ports/summarizer.js";
 import type { Transcriber } from "../ports/transcriber.js";
@@ -67,6 +69,8 @@ export function createStepHandlers(deps: {
   transcriber?: Transcriber | undefined;
   /** Hermes, where every memo but a `transcribe` one goes; absent, `act` has no handler and memos wait at `transcribed`. */
   destination?: Destination | undefined;
+  /** The factory's chats, where a memo with a receiver goes instead; absent, such a memo waits at `transcribed`. */
+  factoryChat?: FactoryChat | undefined;
   /** agw `triage`, behind `summarize`; absent, the step fails and is skipped (it is optional). */
   summarizer?: Summarizer | undefined;
   /** Renders the reply's Mermaid blocks once it is delivered; absent, a reply stays plain markdown. */
@@ -82,12 +86,13 @@ export function createStepHandlers(deps: {
   images?: Pick<Images, "read"> | undefined;
   /** The turns a live call handed to Hermes: they run in mode `call` with the call's exchanges in front, and the voice reads their reply while the call is on. */
   calls?: CallTurns | undefined;
-}): Partial<Record<HandlerStep, StepHandler>> {
+}): StepHandlers {
   const {
     store,
     audio,
     transcriber,
     destination,
+    factoryChat,
     summarizer,
     replyAssets,
     notifier,
@@ -104,7 +109,7 @@ export function createStepHandlers(deps: {
   const inThread = createKeyedQueue({ maxWaitMs: THREAD_WAIT_MS });
   // The answering turns Hermes has had since this start: the queue lets the next one in before this one's reply is committed.
   const delivered = new Set<string>();
-  const handlers: Partial<Record<HandlerStep, StepHandler>> = {};
+  const handlers: StepHandlers = {};
 
   if (transcriber) {
     handlers.transcribe = async ({ memo }) => {
@@ -150,7 +155,12 @@ export function createStepHandlers(deps: {
       // Read inside the thread's queue (below), so an answer queued behind another does not repeat what that one carried.
       const conversation = () =>
         threadId
-          ? turnContext({ memoId: memo.id, turns: store.listThreadMemos(threadId), delivered })
+          ? turnContext({
+              memoId: memo.id,
+              turns: store.listThreadMemos(threadId),
+              delivered,
+              told: store.listToldChats(threadId),
+            })
           : null;
       // The turn starts when delivery does (not while queued behind the thread) and ends with the handler, so a client
       // connecting during asset rendering still sees the partial.
@@ -190,8 +200,12 @@ export function createStepHandlers(deps: {
         const stored = threadId ? store.getThread(threadId)?.preset : undefined;
         const running = stored == null ? presets?.default : presets?.get(stored);
         const context = conversation();
+        const posts = context && context.posts.length > 0 ? postsPreface(context.posts) : null;
+        const chats = context && context.chats.length > 0 ? chatsPreface(context.chats) : null;
         const preface = [
-          context && context.posts.length > 0 ? postsPreface(context.posts) : null,
+          // The posts' block ends with the heading of his message; without them this one carries it.
+          chats && !posts ? `${chats}\n\n${ANSWER_HEADING}` : chats,
+          posts,
           callTask?.preface ?? null,
         ].filter((part): part is string => part !== null);
         // A session still to be opened runs on whatever this turn names: there is nothing to switch.
@@ -210,6 +224,8 @@ export function createStepHandlers(deps: {
           ...(current && { onProgress: (p: DeliveryProgress) => current.onProgress(p) }),
         });
         current?.finish(answer.replyText);
+        if (context && context.chats.length > 0)
+          store.markChatsTold(context.chats.map((c) => c.id));
         // The opening turn too: a follow-up queued behind it must count it as answered before its reply is committed.
         delivered.add(memo.id);
         return answer;
@@ -256,6 +272,19 @@ export function createStepHandlers(deps: {
     };
   }
 
+  // A memo with a receiver goes to the factory by its id, outside the Hermes thread's queue: nothing answers it here.
+  if (factoryChat) {
+    handlers.actChat = async ({ memo, changed }) => {
+      const to = required(memo.to, "receiver", "act");
+      const title = threadTitle(required(memo.transcript, "transcript", "act"));
+      const thread = { id: memo.threadId ?? memo.id, kind: "hermes" as const, title };
+      // The conversation opens before delivery, so a follow-up can continue it while the factory is down.
+      if (memo.threadId === null && store.openThread({ memoId: memo.id, thread })) changed?.();
+      const chat = await factoryChat.say({ memoId: memo.id, to });
+      return { patch: { chat, thread } };
+    };
+  }
+
   // Always present: without a summarizer (or when triage fails) the step fails and the runner skips it, `summarize` being optional.
   // Triage sees the transcript and the final reply only, never tool traffic; a `transcribe` memo has no reply and no Hermes turn.
   // Nothing but the headline waits for the notification. The gist is an extra of the extra: it lands after the step
@@ -269,7 +298,7 @@ export function createStepHandlers(deps: {
     const triage = async (): Promise<LateResult> => {
       const result = await summarizer.summarize({
         memoId: memo.id,
-        route: runsAct(memo.mode) ? "hermes" : TRANSCRIBE_ROUTE,
+        route: memo.to ? CHAT_ROUTE : runsAct(memo.mode, memo.to) ? "hermes" : TRANSCRIBE_ROUTE,
         transcript,
         replyText: memo.replyText,
       });

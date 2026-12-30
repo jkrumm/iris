@@ -116,7 +116,8 @@ export function postTexts(input: PostInput) {
 
 /** The fixed heading the posts stand under in the owner's answering turn. */
 export const POSTS_HEADING = "## Posts in this conversation";
-const ANSWER_HEADING = "## The owner's message";
+export const ANSWER_HEADING = "## The owner's message";
+export const CHATS_HEADING = "## Sent to a factory chat";
 /** The newest posts up to this many bytes go along; older ones are only counted. */
 const MAX_PREFACE_BYTES = 2 * MAX_POST_BODY_BYTES;
 
@@ -143,9 +144,34 @@ export function postsPreface(posts: readonly PriorPost[]): string {
   ].join("\n\n");
 }
 
+/** A memo he sent to a factory chat, as the next Hermes turn of its conversation is told of it. */
+export type PriorChatMemo = Pick<Memo, "chat" | "createdAt" | "transcript">;
+
+/** What he said to a factory chat since Hermes last answered, oldest first: Hermes never saw it. */
+export function chatsPreface(memos: readonly PriorChatMemo[]): string {
+  const blocks: string[] = [];
+  let bytes = 0;
+  for (const memo of memos.toReversed()) {
+    const { chat } = memo;
+    if (!chat) continue;
+    const block = `### ${memo.createdAt}, chat #${chat.number} "${chat.title}", message ${chat.message}\n\n${memo.transcript ?? ""}`;
+    bytes += Buffer.byteLength(block);
+    if (bytes > MAX_PREFACE_BYTES && blocks.length > 0) break;
+    blocks.unshift(block);
+  }
+  const left = memos.length - blocks.length;
+  if (left > 0) blocks.unshift(`(${left} older messages are left out.)`);
+  return [
+    CHATS_HEADING,
+    "The owner sent these to a chat of the software factory, not to you. Do not act on them; they are context for what follows.",
+    ...blocks,
+  ].join("\n\n");
+}
+
 /**
  * What the turn of `memo` needs from its conversation (`turns`, its live memos oldest first): the posts Hermes has not seen
- * (those since the newest earlier answered turn, all of them before the first), and whether the session may not exist yet
+ * (those since the newest earlier answered turn, all of them before the first), the memos for a factory chat no turn has
+ * carried yet (`told` names the others, so a late delivery is still named once), and whether the session may not exist yet
  * (a conversation with posts in which no other turn was ever answered).
  */
 export function turnContext(params: {
@@ -153,8 +179,10 @@ export function turnContext(params: {
   turns: readonly Memo[];
   /** Turns Hermes has answered whose reply is not committed yet: the next one queues behind them, not behind the commit. */
   delivered?: ReadonlySet<string>;
+  /** The memos for a factory chat a turn has already carried. */
+  told: ReadonlySet<string>;
 }) {
-  const { memoId, turns, delivered } = params;
+  const { memoId, turns, delivered, told } = params;
   const at = turns.findIndex((turn) => turn.id === memoId);
   const earlier = turns.slice(0, at === -1 ? turns.length : at);
   const answered = (turn: Memo) =>
@@ -162,6 +190,7 @@ export function turnContext(params: {
   const since = earlier.findLastIndex(answered) + 1;
   return {
     posts: earlier.slice(since).filter((turn) => turn.from !== null),
+    chats: earlier.filter((turn) => turn.to !== null && turn.chat !== null && !told.has(turn.id)),
     // A post, a call's entry and an opening turn that failed stand in a conversation Hermes may not have seen: its session
     // may not exist yet.
     openSession:

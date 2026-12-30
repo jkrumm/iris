@@ -143,6 +143,12 @@ const ChatRef = t.Object({
   url: t.String({ maxLength: 500, pattern: "^https?://\\S+$" }),
 });
 
+/** A factory chat a memo is for instead of Hermes: an existing chat, or a new one of a product. */
+const ChatReceiver = t.Union([
+  t.Object({ chat: t.Number({ multipleOf: 1, minimum: 1 }) }),
+  t.Object({ product: t.String({ minLength: 1, maxLength: 64 }) }),
+]);
+
 const memoFields = {
   id: t.String(),
   mode: t.UnionEnum([...MEMO_MODES]),
@@ -162,7 +168,9 @@ const memoFields = {
   from: t.Optional(t.String()),
   // Only `true`, on a post sent quiet: a client that banners memos itself shows none for it.
   quiet: t.Optional(t.Literal(true)),
-  // The chat line elsewhere a post came from (`POST /posts` `chat`); omitted, never null, otherwise.
+  // The receiver the memo names instead of Hermes; omitted, never null, for Hermes.
+  to: t.Optional(ChatReceiver),
+  // The chat line elsewhere a post came from (`POST /posts` `chat`), or the one a memo with `to` was delivered as; omitted, never null, otherwise.
   chat: t.Optional(ChatRef),
   // Present only when the reply has Mermaid blocks that rendered; omitted, never empty or null, otherwise.
   replyBlocks: t.Optional(t.Array(ReplyBlock)),
@@ -331,12 +339,16 @@ const PresetId = t.String({ minLength: 1, maxLength: 64 });
 // stored copies together exceed 8 MiB is 413. A typed memo may carry pictures alone: its text is then a fixed line in `language` (the app's
 // language, English for a code that starts with `en`, else German).
 const ImageRefs = t.Array(t.String({ pattern: "^iris-image:[0-9a-f]{32}$" }), { maxItems: 6 });
+// The receiver instead of Hermes; the last one named wins until `complete`.
+const RequestReceiver = t.Union([t.Literal("hermes"), ...ChatReceiver.anyOf]);
+
 export const CreateMemoBody = t.Object({
   id: t.String(),
   mode: RequestMode,
   startedAt: t.String(),
   threadId: t.Optional(t.String({ minLength: 1 })),
   preset: t.Optional(PresetId),
+  to: t.Optional(RequestReceiver),
 });
 export const CreateTextMemoBody = t.Object({
   id: t.String(),
@@ -352,6 +364,7 @@ export const CreateTextMemoBody = t.Object({
   }),
   images: t.Optional(ImageRefs),
   language: t.Optional(t.String({ minLength: 2, maxLength: 35 })),
+  to: t.Optional(RequestReceiver),
 });
 // The last `preset` wins until `complete`, so a pick made while recording replaces the one the take started with.
 export const CompleteBody = t.Object({
@@ -359,6 +372,7 @@ export const CompleteBody = t.Object({
   preset: t.Optional(PresetId),
   // A non-empty list replaces the references of an earlier call while the memo is still `receiving`; a replay of a completed memo changes nothing.
   images: t.Optional(ImageRefs),
+  to: t.Optional(RequestReceiver),
 });
 
 /** One model preset the owner can pick; never the provider, the model or a key name behind it. */
@@ -375,7 +389,7 @@ export const RetryBody = t.Object({
   from: t.UnionEnum([...STEPS], {
     default: undefined,
     description:
-      "The step to re-run from. 400 `bad_request` for a typed memo's `transcribe` (no recording) and for a step the memo's pipeline does not have (`transcribe`, `act`, `summarize`, `notify`; mode `transcribe` runs only `transcribe` and `notify`, an old memo that failed at `route` retries from `act`). 409 `bad_state` unless the memo `failed`, or is `notified` with `from: \"summarize\"` and its `summarize` step failed (the step is optional).",
+      "The step to re-run from. 400 `bad_request` for a typed memo's `transcribe` (no recording) and for a step the memo's pipeline does not have (`transcribe`, `act`, `summarize`, `notify`; mode `transcribe` without a receiver runs only `transcribe`, `summarize` and `notify`, an old memo that failed at `route` retries from `act`). 409 `bad_state` unless the memo `failed`, or is `notified` with `from: \"summarize\"` and its `summarize` step failed (the step is optional).",
   }),
 });
 /** `PATCH /memos/:id`: at least one flag, nothing else (400). */
@@ -405,7 +419,7 @@ export const ListQuery = t.Object({
   thread: t.Optional(t.Literal("true")),
   // `collapse=thread` lists each conversation once, as its newest memo (with `conversation`); `q`, `favorite` and the cursor see the whole conversation.
   collapse: t.Optional(t.Literal("thread")),
-  // `transcripts=only` keeps the transcript-only memos (mode `transcribe`), `exclude` everything else (conversations and old memos). With `collapse=thread` it reads the item.
+  // `transcripts=only` keeps the transcript-only memos (mode `transcribe` without a receiver), `exclude` everything else (conversations, old memos, memos for a chat). With `collapse=thread` it reads the item.
   transcripts: t.Optional(t.UnionEnum(["only", "exclude"], { default: undefined })),
 });
 /** `?scope=thread` on `PATCH`, `DELETE` and `restore`: the change covers every live memo of the memo's thread (restore: the memos deleted with it). */
@@ -504,7 +518,12 @@ export const WhoamiResponse = t.Object({ device: t.String() });
  * `GET /v1/capabilities`: what an app may offer right now. `calls`: a voice call is switched on and can be opened. `factory`:
  * the address of the software factory's Console, where an app sends a memo's words itself; absent when none is configured.
  */
-export const Capabilities = t.Object({ calls: t.Boolean(), factory: t.Optional(t.String()) });
+// `chats`: a memo may name a factory chat as its receiver (`to`); omitted otherwise.
+export const Capabilities = t.Object({
+  calls: t.Boolean(),
+  factory: t.Optional(t.String()),
+  chats: t.Optional(t.Literal(true)),
+});
 
 // ── Telemetry ────────────────────────────────────────────────────────────────
 

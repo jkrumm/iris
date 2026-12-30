@@ -8,6 +8,9 @@ PORT=7730
 HOST=127.0.0.1
 NODE_ENV=production
 
+# A memo can name a factory chat as its receiver (`to`): Iris's caller token there, sent to `FACTORY_URL`.
+FACTORY_CALLER_TOKEN=op://mini/software-factory/FACTORY_IRIS_CALLER_TOKEN
+
 # Same service name the server defaults to; host.name says where it runs.
 OTEL_SERVICE_NAME=iris-server
 IRIS_HOST_NAME=mini

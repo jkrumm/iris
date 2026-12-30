@@ -13,9 +13,8 @@ import { createMemoryPresence } from "../adapters/presence-memory.js";
 import { createSqliteDeviceStore } from "../adapters/sqlite-devices.js";
 import { createSqliteStatsStore } from "../adapters/sqlite-stats.js";
 import { createMemoEvents, type MemoEvents } from "../memo/events.js";
-import type { HandlerStep } from "../memo/memo.js";
 import type { Destination } from "../ports/destination.js";
-import { createRunner, type StepHandler } from "../memo/runner.js";
+import { createRunner, type StepHandlers } from "../memo/runner.js";
 import { createMemoMedia } from "../memo/media.js";
 import { createImages, type Images } from "../media/images.js";
 import { documentReferrers } from "../media/referrers.js";
@@ -53,7 +52,7 @@ export function testApp(
   options: {
     /** Step handlers, or a function of the test's store (for `createStepHandlers`). */
     handlers?:
-      | Partial<Record<HandlerStep, StepHandler>>
+      | StepHandlers
       | ((
           store: MemoStore,
           ctx: {
@@ -62,10 +61,12 @@ export function testApp(
             /** The calls' turns, for `createStepHandlers({ calls })`: read through, the service is built after the handlers. */
             callTurns: CallTurns;
           },
-        ) => Partial<Record<HandlerStep, StepHandler>>);
+        ) => StepHandlers);
     maxSegmentBytes?: number;
     sseKeepaliveMs?: number;
     closing?: AbortSignal;
+    /** The runner's backoff timer; default a real one. */
+    sleep?: (ms: number) => Promise<void>;
     /** The progress bus; pass the one the handlers' `createStepHandlers` publishes to. Default a fresh one. */
     progress?: ReplyProgress;
     /** `false` leaves speech unconfigured (503). */
@@ -79,6 +80,8 @@ export function testApp(
     images?: false;
     /** Hermes is registered (a thread can be continued); default yes. */
     hermes?: boolean;
+    /** The factory's chats are registered (a memo can name one as its receiver); default no. */
+    chats?: boolean;
     /** `Destination.stop` of the handlers' fake; default none, so nothing ever runs. */
     stopTurn?: Destination["stop"];
     /** The model presets; default none. */
@@ -141,7 +144,13 @@ export function testApp(
     typeof options.handlers === "function"
       ? options.handlers(store, { asks, replyAsks, callTurns })
       : (options.handlers ?? {});
-  const runner = createRunner({ store, handlers, events, clock });
+  const runner = createRunner({
+    store,
+    handlers,
+    events,
+    clock,
+    ...(options.sleep && { sleep: options.sleep }),
+  });
   const memos = createMemoService({
     store,
     runner,
@@ -150,6 +159,7 @@ export function testApp(
     clock,
     maxSegmentBytes: options.maxSegmentBytes ?? 1024,
     hermes: options.hermes ?? true,
+    chats: options.chats ?? false,
     stopTurn: options.stopTurn,
     replyAsks,
     presets: options.presets,
@@ -227,6 +237,7 @@ export function testApp(
     calls,
     callsOn: options.callsOn !== false,
     factoryConsoleUrl: options.factoryConsoleUrl,
+    factoryChats: options.chats ?? false,
     media,
     images,
     presets: options.presets,
@@ -295,7 +306,7 @@ export function call(
 }
 
 /** Trivial handlers for every step: the pipeline runs transcribe → act → summarize → notify with no external calls. */
-export const fakeHandlers: Record<HandlerStep, StepHandler> = {
+export const fakeHandlers: Required<Omit<StepHandlers, "actChat">> = {
   transcribe: async () => ({}),
   act: async () => ({}),
   summarize: async () => ({}),

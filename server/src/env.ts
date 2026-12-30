@@ -59,6 +59,9 @@ export const Env = z.object({
   // are required for the `factory` port to register.
   FACTORY_URL: z.preprocess(emptyToUndefined, bearerUrl("FACTORY_URL").optional()),
   FACTORY_READ_TOKEN: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+  // Iris's caller token at the factory (`op://mini/software-factory/FACTORY_IRIS_CALLER_TOKEN`): with `FACTORY_URL` it registers the
+  // `factory-chat` port, so a memo can name a factory chat as its receiver.
+  FACTORY_CALLER_TOKEN: z.preprocess(emptyToUndefined, z.string().trim().optional()),
   FACTORY_CONSOLE_URL: z.preprocess(
     emptyToUndefined,
     z

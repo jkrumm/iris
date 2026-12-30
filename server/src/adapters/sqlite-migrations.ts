@@ -457,4 +457,9 @@ export const MIGRATIONS: readonly string[] = [
   `ALTER TABLE posts ADD COLUMN chat_json TEXT;`,
   // 1 when the owner stopped the memo's turn; NULL before `act`.
   `ALTER TABLE memos ADD COLUMN stopped INTEGER;`,
+  // The receiver a memo names instead of Hermes (`Receiver` as JSON), the chat line the factory stored it as (`ChatRef`)
+  // and when a Hermes turn told its session of it.
+  `ALTER TABLE memos ADD COLUMN to_json TEXT;
+   ALTER TABLE memos ADD COLUMN sent_chat_json TEXT;
+   ALTER TABLE memos ADD COLUMN chat_told_at TEXT;`,
 ];

@@ -215,8 +215,8 @@ export function createApnsNotifier(deps: {
       const activityToken = devices.getActivityToken(memo.id);
       const alertToken = devices.getDevice(memo.device)?.apnsToken ?? null;
       if (ask) return notifyAsk({ memo, summary, ask, activityToken });
-      // He stopped this turn himself, so nothing announces it: the Live Activity only ends.
-      if (memo.stopped) return endStopped({ memo, summary, activityToken });
+      // He stopped this turn himself, or sent the memo to a factory chat where nothing answers it: the Live Activity only ends.
+      if (memo.stopped || memo.to) return endStopped({ memo, summary, activityToken });
       if (!activityToken && !alertToken) {
         logger("notify.no_token", { memo_id: memo.id, device: memo.device });
         return;

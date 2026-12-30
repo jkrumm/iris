@@ -59,7 +59,14 @@ export function memoRoutes(deps: {
       "/",
       {
         body: CreateMemoBody,
-        response: { 200: Memo, 201: Memo, 400: ErrorBody, 404: ErrorBody, 409: ErrorBody },
+        response: {
+          200: Memo,
+          201: Memo,
+          400: ErrorBody,
+          404: ErrorBody,
+          409: ErrorBody,
+          503: ErrorBody,
+        },
       },
       ({ body, device, set }) => {
         const { memo, created } = memos.createMemo({
@@ -69,6 +76,7 @@ export function memoRoutes(deps: {
           startedAt: body.startedAt,
           threadId: body.threadId,
           preset: body.preset,
+          to: body.to,
         });
         set.status = created ? 201 : 200;
         return memoJson(memo);
@@ -99,6 +107,7 @@ export function memoRoutes(deps: {
           preset: body.preset,
           images: await attached(body.images),
           language: body.language,
+          to: body.to,
         });
         set.status = 202;
         return memoJson(memo);
@@ -143,6 +152,7 @@ export function memoRoutes(deps: {
           segmentCount: body.segmentCount,
           preset: body.preset,
           images: await attached(body.images),
+          to: body.to,
         });
         set.status = 202;
         return memoJson(memo);

@@ -26,6 +26,39 @@
     "threadId": {
       "minLength": 1,
       "type": "string"
+    },
+    "to": {
+      "anyOf": [
+        {
+          "const": "hermes",
+          "type": "string"
+        },
+        {
+          "properties": {
+            "chat": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "chat"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "product": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "product"
+          ],
+          "type": "object"
+        }
+      ]
     }
   },
   "required": [

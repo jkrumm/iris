@@ -12,6 +12,7 @@ import {
   stepsFrom,
   type Memo,
   type ChatRef,
+  type Receiver,
   type MemoColumnPatch,
   type MemoImage,
   type MemoMode,
@@ -98,6 +99,10 @@ interface MemoRow {
   post_quiet: number;
   /** The `chat` of the post the memo is (`POST_CHAT`), NULL when it has none. */
   post_chat_json: string | null;
+  /** The receiver the memo names (`Receiver` as JSON), NULL for Hermes. */
+  to_json: string | null;
+  /** Where the factory stored a memo with a receiver (`ChatRef`), NULL before `act`. */
+  sent_chat_json: string | null;
 }
 
 interface ReplyArtifactRow {
@@ -306,6 +311,10 @@ function parseReplyArtifacts(row: MemoRow): ReplyArtifact[] {
   return [];
 }
 
+const parseChat = (json: string | null) => (json === null ? null : (JSON.parse(json) as ChatRef));
+
+const receiverJson = (to: Receiver | null | undefined) => (to ? JSON.stringify(to) : null);
+
 const toMemo = (row: MemoRow): Memo => ({
   id: row.id,
   mode: row.mode,
@@ -322,7 +331,8 @@ const toMemo = (row: MemoRow): Memo => ({
   replyText: row.reply_text,
   from: row.post_from,
   quiet: row.post_quiet === 1,
-  chat: row.post_chat_json === null ? null : (JSON.parse(row.post_chat_json) as ChatRef),
+  to: row.to_json === null ? null : (JSON.parse(row.to_json) as Receiver),
+  chat: parseChat(row.post_chat_json ?? row.sent_chat_json),
   replyBlocks: parseReplyBlocks(row),
   replyArtifacts: parseReplyArtifacts(row),
   replyAsk: row.reply_ask_id === null ? null : { askId: row.reply_ask_id, index: REPLY_ASK_INDEX },
@@ -385,12 +395,22 @@ const PATCH_COLUMNS = {
   actions: "actions_json",
   activity: "activity_json",
   stopped: "stopped",
+  chat: "sent_chat_json",
 } as const satisfies Record<keyof MemoColumnPatch, string>;
 
 /** The data columns a step writes, cleared when the step is re-run. */
 const STEP_COLUMNS: Partial<Record<Step, (keyof MemoColumnPatch)[]>> = {
   transcribe: ["audioSeconds", "transcript"],
-  act: ["destinationRef", "replyText", "kind", "hermesHeadline", "actions", "activity", "stopped"],
+  act: [
+    "destinationRef",
+    "replyText",
+    "kind",
+    "hermesHeadline",
+    "actions",
+    "activity",
+    "stopped",
+    "chat",
+  ],
   summarize: ["summary", "transcriptGist"],
 };
 
@@ -475,8 +495,9 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
   });
 
   const resetForRetry = db.transaction((id: string, from: Step) => {
-    const mode = memoById(id)?.mode;
-    if (mode === undefined) return false;
+    const row = memoById(id);
+    if (!row) return false;
+    const { mode, to } = toMemo(row);
     // A failed memo, or a finished one whose optional step failed on the way (`from` is that step), or whose summarize
     // was left without a summary by late work that never landed (a restart cut it).
     const reset = db
@@ -486,7 +507,7 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
              SELECT 1 FROM memo_steps WHERE memo_id = memos.id AND step = ?
                AND (status = 'failed' OR (status = 'done' AND step = 'summarize' AND summary_json IS NULL)))))`,
       )
-      .run(stateBefore({ step: from, mode }), stamp(), id, from);
+      .run(stateBefore({ step: from, mode, to }), stamp(), id, from);
     if (reset.changes === 0) return false;
     const cleared = stepsFrom(from);
     const columns = cleared
@@ -624,7 +645,7 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
     if (fields.length === 0) return;
     const values = fields.map((field) => {
       const value = columns?.[field];
-      if (field !== "summary" && field !== "actions" && field !== "activity")
+      if (field !== "summary" && field !== "actions" && field !== "activity" && field !== "chat")
         return value as string | number | null;
       return value === null ? null : JSON.stringify(value);
     });
@@ -707,14 +728,31 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
     startTranscriptThread,
     openThread,
 
-    createMemo: db.transaction(({ id, mode, device, startedAt, threadId, preset }) => {
+    markChatsTold(ids) {
+      const at = stamp();
+      for (const id of ids) {
+        db.query("UPDATE memos SET chat_told_at = ? WHERE id = ?").run(at, id);
+      }
+    },
+
+    createMemo: db.transaction(({ id, mode, device, startedAt, threadId, preset, to }) => {
       const at = stamp();
       const inserted = db
         .query(
-          `INSERT INTO memos (id, mode, device, started_at, state, thread_id, preset, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 'receiving', ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+          `INSERT INTO memos (id, mode, device, started_at, state, thread_id, preset, to_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 'receiving', ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
         )
-        .run(id, mode, device, startedAt, threadId ?? null, preset ?? null, at, at);
+        .run(
+          id,
+          mode,
+          device,
+          startedAt,
+          threadId ?? null,
+          preset ?? null,
+          receiverJson(to),
+          at,
+          at,
+        );
       if (inserted.changes > 0) {
         touchTranscriptThread({ threadId, memoId: id, at });
         inheritFavorite(db, { id, threadId });
@@ -725,12 +763,12 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
     }),
 
     createTextMemo: db.transaction(
-      ({ id, mode, device, startedAt, text, threadId, preset, images }) => {
+      ({ id, mode, device, startedAt, text, threadId, preset, images, to }) => {
         const at = stamp();
         const inserted = db
           .query(
-            `INSERT INTO memos (id, mode, device, started_at, state, transcript, thread_id, preset, images_json, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 'transcribed', ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+            `INSERT INTO memos (id, mode, device, started_at, state, transcript, thread_id, preset, images_json, to_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 'transcribed', ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
           )
           .run(
             id,
@@ -741,6 +779,7 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
             threadId ?? null,
             preset ?? null,
             imagesJson(images),
+            receiverJson(to),
             at,
             at,
           );
@@ -837,10 +876,11 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
              GROUP BY thread_id HAVING count(*) >= 2 OR count(posts.memo_id) > 0)`,
         );
       }
-      if (transcripts)
-        filters.push(
-          transcripts === "only" ? "memos.mode = 'transcribe'" : "memos.mode <> 'transcribe'",
-        );
+      if (transcripts) {
+        // A transcribe memo sent to a chat is a message there, not a transcript.
+        const transcriptOnly = "(memos.mode = 'transcribe' AND memos.to_json IS NULL)";
+        filters.push(transcripts === "only" ? transcriptOnly : `NOT ${transcriptOnly}`);
+      }
       if (kind !== undefined) {
         filters.push("memos.kind = ?");
         args.push(kind);
@@ -928,12 +968,26 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       return row?.n ?? 0;
     },
 
-    markReceived({ id, segmentCount, preset, images }) {
+    setReceiver({ id, to }) {
+      db.query(
+        "UPDATE memos SET to_json = ?, updated_at = ? WHERE id = ? AND state = 'receiving' AND deleted_at IS NULL",
+      ).run(receiverJson(to), stamp(), id);
+    },
+
+    markReceived({ id, segmentCount, preset, images, to }) {
       const result = db
         .query(
-          "UPDATE memos SET state = 'received', segment_count = ?, preset = COALESCE(?, preset), images_json = COALESCE(?, images_json), updated_at = ? WHERE id = ? AND state = 'receiving' AND deleted_at IS NULL",
+          "UPDATE memos SET state = 'received', segment_count = ?, preset = COALESCE(?, preset), images_json = COALESCE(?, images_json), to_json = CASE WHEN ? THEN ? ELSE to_json END, updated_at = ? WHERE id = ? AND state = 'receiving' AND deleted_at IS NULL",
         )
-        .run(segmentCount, preset ?? null, imagesJson(images), stamp(), id);
+        .run(
+          segmentCount,
+          preset ?? null,
+          imagesJson(images),
+          to !== undefined,
+          receiverJson(to),
+          stamp(),
+          id,
+        );
       return result.changes === 1;
     },
 

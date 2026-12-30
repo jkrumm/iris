@@ -403,14 +403,15 @@ A question Hermes puts in a reply as one top-level ```` ```iris-ask ```` fence b
 | `AGW_URL`, `AGW_API_SECRET` | The agent-workflows host (`http://127.0.0.1:7791`) and its bearer (`op://mini/agent-workflows/API_SECRET`). Both register `summarize` (agw `triage`); unset, the step is skipped and `summarize` is `degraded` |
 | `HERMES_URL`, `HERMES_TOKEN` | Hermes endpoint and bearer. Both register `act`, the one destination; unset leaves every memo waiting at `transcribed` and `act` in `/health` `degraded` |
 | `FACTORY_URL`, `FACTORY_READ_TOKEN`, `FACTORY_CONSOLE_URL` | The software factory on this machine (`http://127.0.0.1:7793`), its read token (`op://mini/software-factory/FACTORY_READ_TOKEN`) and the Console's base (`op://mini/iris/factory-console-url`). All three register the `factory` port behind `iris-doc artifact=<id>`; unset, `factory` is `degraded` and such a fence stays a code block |
+| `FACTORY_URL`, `FACTORY_CALLER_TOKEN` | Iris's caller token at the factory (`op://mini/software-factory/FACTORY_IRIS_CALLER_TOKEN`). Both register the port that delivers a memo to a factory chat; unset, `factory-chat` is `degraded` and such a memo is refused with 503 |
 | `APNS_KEY_P8`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` | APNs credentials |
 | `IRIS_FAKES` | Boots every downstream port from in-memory fakes (`make e2e`); `degraded` then lists `fakes`. Never set in production (`launch.sh` refuses) |
 | `OTEL_*` | Telemetry export |
 
 The full list with its rules is `server/src/env.ts`. `HERDR_SOCKET`, `HC_BIN`, `HC_SOCKET` and `BRAIN_DIR` were removed with the routing (Wave 21 S1). `/health` `degraded` lists
-only `otel` (no OTLP endpoint), `fakes`, `device-tokens` (empty map), `transcribe`, `act`, `calls`, `summarize`, `speech` and `factory` (a missing port); APNs falls back to the log notifier without being listed.
+only `otel` (no OTLP endpoint), `fakes`, `device-tokens` (empty map), `transcribe`, `act`, `calls`, `summarize`, `speech`, `factory-chat` and `factory` (a missing port); APNs falls back to the log notifier without being listed.
 
-**Iris is a Hermes client, with one factory read (Issue 403, amended).** Its only call to the software factory is the read of an artifact's content, and of a view's figures (`GET /v1/artifacts/<id>/view`), for an `iris-doc artifact=<id>` fence, with the factory's read token; it sends no factory push and writes nothing. A voice request reaches the factory through Hermes, and the factory's own surfaces (asks, answers, health) live in the Console. The earlier `/v1/factory` routes, the decision-ask watcher, the Decisions tab and `FACTORY_URL` / `FACTORY_TOKEN` (the old write token) are removed; migration 16 drops `factory_ask_pushes`.
+**Iris is a Hermes client, with one factory read (Issue 403, amended).** Its only call to the software factory is the read of an artifact's content, and of a view's figures (`GET /v1/artifacts/<id>/view`), for an `iris-doc artifact=<id>` fence, with the factory's read token; it sends no factory push. Its one write is the delivery of a memo to the factory chat the memo names (`POST /v1/threads/say`, the memo id and the receiver, `FACTORY_CALLER_TOKEN`; `docs/http-api.md`). A voice request reaches the factory through Hermes, and the factory's own surfaces (asks, answers, health) live in the Console. The earlier `/v1/factory` routes, the decision-ask watcher, the Decisions tab and `FACTORY_URL` / `FACTORY_TOKEN` (the old write token) are removed; migration 16 drops `factory_ask_pushes`.
 
 New refs go into `dotfiles-private/headless.refs`.
 

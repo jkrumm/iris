@@ -9,6 +9,7 @@ import { createMemoryPresence } from "./adapters/presence-memory.js";
 import { createFsSpeechCache } from "./adapters/speech-fs.js";
 import { createAgwClient } from "./adapters/agw-client.js";
 import { createFactoryArtifacts } from "./adapters/factory-artifacts.js";
+import { createFactoryChat } from "./adapters/factory-chat.js";
 import { createAgwSummarizer } from "./adapters/agw.js";
 import { createAudioDoorClient } from "./adapters/audio-door-client.js";
 import { createAudioDoorSpeaker } from "./adapters/audio-door-speaker.js";
@@ -27,6 +28,7 @@ import type { DeviceStore } from "./ports/devices.js";
 import type { Destination } from "./ports/destination.js";
 import type { LiveDoor } from "./ports/live.js";
 import type { FactoryArtifacts } from "./ports/factory-artifacts.js";
+import type { FactoryChat } from "./ports/factory-chat.js";
 import {
   FAKE_ARTIFACTS,
   FAKE_CALL_SCRIPT,
@@ -35,6 +37,7 @@ import {
   fakeDiagramRenderer,
   fakeDestination,
   fakeFactoryArtifacts,
+  fakeFactoryChat,
   fakeImageStore,
   fakeLiveDoor,
   fakeNotifier,
@@ -77,6 +80,7 @@ export type ComposeEnv = Partial<
     | "FACTORY_URL"
     | "FACTORY_READ_TOKEN"
     | "FACTORY_CONSOLE_URL"
+    | "FACTORY_CALLER_TOKEN"
     | "APNS_KEY_P8"
     | "APNS_KEY_ID"
     | "APNS_TEAM_ID"
@@ -107,6 +111,7 @@ const fakePorts = () => ({
     result: { summary: { headline: "Notiz", detail: "Details", spoken: "Gesprochen." } },
   }),
   factory: fakeFactoryArtifacts(),
+  factoryChat: fakeFactoryChat(),
   // A call that asks one question and delegates it, so `make e2e` runs a whole call.
   live: fakeLiveDoor({ script: FAKE_CALL_SCRIPT }),
   notifier: fakeNotifier(),
@@ -206,7 +211,13 @@ export function compose(deps: {
     speaker: choose<Speaker>("speech", fakes?.speaker, () =>
       audioDoor ? createAudioDoorSpeaker({ client: audioDoor }) : undefined,
     ),
-    // The one factory call: a read of an artifact for an `iris-doc artifact=<id>` fence. Without it such a fence stays a code block.
+    // Iris's one write to the factory: a memo of the owner into one of its chats. Without it a memo cannot name a chat.
+    factoryChat: choose<FactoryChat>("factory-chat", fakes?.factoryChat, () =>
+      env.FACTORY_URL && env.FACTORY_CALLER_TOKEN
+        ? createFactoryChat({ url: env.FACTORY_URL, token: env.FACTORY_CALLER_TOKEN })
+        : undefined,
+    ),
+    // A read of an artifact for an `iris-doc artifact=<id>` fence. Without it such a fence stays a code block.
     factory: choose<FactoryArtifacts>("factory", fakes?.factory, () =>
       env.FACTORY_URL && env.FACTORY_READ_TOKEN && env.FACTORY_CONSOLE_URL
         ? createFactoryArtifacts({

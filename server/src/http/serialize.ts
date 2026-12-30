@@ -36,7 +36,9 @@ export const memoJson = (memo: Memo) => ({
   replyText: memo.replyText,
   ...(memo.from !== null && { from: memo.from }),
   ...(memo.quiet && { quiet: true as const }),
-  ...(memo.chat !== null && { chat: memo.chat }),
+  ...(memo.to !== null && { to: memo.to }),
+  // A line without a `url` (a factory with no Console address) is not on the wire.
+  ...(memo.chat?.url !== undefined && { chat: { ...memo.chat, url: memo.chat.url } }),
   ...(memo.replyBlocks.length > 0 && { replyBlocks: memo.replyBlocks }),
   ...(memo.replyArtifacts.length > 0 && {
     replyArtifacts: memo.replyArtifacts.map((a) => ({
