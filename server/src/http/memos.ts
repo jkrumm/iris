@@ -69,7 +69,6 @@ export function memoRoutes(deps: {
           startedAt: body.startedAt,
           threadId: body.threadId,
           preset: body.preset,
-          topicId: body.topicId,
         });
         set.status = created ? 201 : 200;
         return memoJson(memo);
@@ -98,7 +97,6 @@ export function memoRoutes(deps: {
           text: body.text,
           threadId: body.threadId,
           preset: body.preset,
-          topicId: body.topicId,
           images: await attached(body.images),
           language: body.language,
         });
@@ -178,7 +176,6 @@ export function memoRoutes(deps: {
         kind: query.kind,
         thread: query.thread === "true" ? true : undefined,
         collapse: query.collapse === "thread" ? true : undefined,
-        topic: query.topic,
         transcripts: query.transcripts,
       });
       return {

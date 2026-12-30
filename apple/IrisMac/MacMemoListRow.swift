@@ -11,12 +11,6 @@ struct MacMemoListRow: View {
   @State private var hovering = false
   @State private var overCopy = false
 
-  /// The headline, behind the emoji of the topic the chat is filed in.
-  private var headline: String {
-    guard let topic = root.windowHistory.topics.topic(of: memo) else { return memo.listHeadline }
-    return "\(topic.emoji) \(memo.listHeadline)"
-  }
-
   var body: some View {
     HStack(alignment: .top, spacing: Theme.Spacing.cozy) {
       VStack(alignment: .leading, spacing: Theme.Spacing.macRowLineGap) {
@@ -27,7 +21,7 @@ struct MacMemoListRow: View {
               .frame(width: Theme.Spacing.macDot, height: Theme.Spacing.macDot)
               .accessibilityHidden(true)
           }
-          Text(verbatim: headline)
+          Text(verbatim: memo.listHeadline)
             .macFont(.body, weight: memo.hasUnreadPosts ? .bold : .semibold)
             .macRowInk(Theme.Ink.primary)
             .lineLimit(2)

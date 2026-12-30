@@ -12,8 +12,6 @@ struct HistoryView: View {
   let onConnect: () -> Void
   /// Opens the composer (the record buttons' Text).
   let onCompose: () -> Void
-  /// Opens the composer for a memo filed in this topic (the record buttons' Text on a topic's screen).
-  var onComposeInTopic: (String) -> Void = { _ in }
   /// Builds the detail model of a tapped row (the composition root owns the client and the media source).
   let makeDetail: (Memo) -> MemoDetailModel
   /// Builds the model of a conversation screen.
@@ -26,21 +24,6 @@ struct HistoryView: View {
   @State private var openedFiltersAtLaunch = false
   /// The search field has the keyboard.
   @State private var isSearchEditing = false
-  /// The topic sheet: files a chat, or starts a topic from the chips' plus.
-  @State private var topicSheet: TopicSheet?
-
-  private enum TopicSheet: Identifiable {
-    case file(Memo)
-    case new
-
-    var id: String {
-      switch self {
-      case .file(let memo): "file.\(memo.id)"
-      case .new: "new"
-      }
-    }
-  }
-
   var body: some View {
     NavigationStack(path: $path) {
       List {
@@ -51,7 +34,7 @@ struct HistoryView: View {
               cell(memo)
                 .listRowInsets(showsTranscriptRow(memo) ? HistoryListInsets.transcript : HistoryListInsets.standard)
                 .listRowBackground(HistoryRowBackground(needsAttention: false))
-                .modifier(MemoSwipeActions(memo: memo, model: model, onTopic: { topicSheet = .file($0) }))
+                .modifier(MemoSwipeActions(memo: memo, model: model))
                 .task { await model.loadMoreIfNeeded(current: memo) }
             }
           } header: {
@@ -99,24 +82,14 @@ struct HistoryView: View {
         .onDisappear { model.markSeen(model.row(for: memo)?.id ?? memo.id) }
       }
       .safeAreaInset(edge: .top, spacing: 0) {
-        VStack(spacing: 0) {
-          if let topic = model.openTopic {
-            TopicView(model: model, topic: topic)
-          } else {
-            HistoryTopBar(
-              scope: Binding(get: { model.filters.scope }, set: { model.select(scope: $0) }),
-              searchText: $model.filters.searchText, filterCount: model.filters.activeFilterCount,
-              onFilter: { showingFilters = true }, isEditing: $isSearchEditing
-            )
-            topicChips
-          }
-        }
+        HistoryTopBar(
+          scope: Binding(get: { model.filters.scope }, set: { model.select(scope: $0) }),
+          searchText: $model.filters.searchText, filterCount: model.filters.activeFilterCount,
+          onFilter: { showingFilters = true }, isEditing: $isSearchEditing
+        )
         .background(Theme.Surface.background)
       }
-      .recordBar(
-        isHidden: isSearchEditing, topicID: model.openTopic?.id,
-        onCompose: { model.openTopic.map { onComposeInTopic($0.id) } ?? onCompose() }
-      )
+      .recordBar(isHidden: isSearchEditing, onCompose: onCompose)
       .statusBarScrim()
       .scrollEdgeEffectStyle(.hard, for: .top)
       .sheet(isPresented: $showingFilters) {
@@ -128,17 +101,9 @@ struct HistoryView: View {
         )
         .presentationDragIndicator(.visible)
       }
-      .sheet(item: $topicSheet) { sheet in
-        switch sheet {
-        case .file(let memo): TopicPicker(model: model, memo: memo)
-        case .new: TopicPicker(model: model, memo: nil)
-        }
-      }
       .refreshable {
         await model.load(fromTop: true)
-        await model.loadTopics()
       }
-      .task { await model.loadTopics() }
       .task {
         guard opensFilters, !openedFiltersAtLaunch else { return }
         openedFiltersAtLaunch = true
@@ -191,9 +156,7 @@ struct HistoryView: View {
           duration: memo.audioSeconds.map(DurationText.string(seconds:)),
           // Where chats are listed too (All, a search), a glyph tells a transcript at a glance.
           showsGlyph: model.filters.effectiveScope == .all)
-        : .standard,
-      // Inside a topic every row has the same emoji: it says nothing there.
-      topicEmoji: model.filters.topic == nil ? model.topic(of: memo)?.emoji : nil)
+        : .standard)
   }
 
   private func threadView(_ memo: Memo) -> some View {
@@ -205,40 +168,10 @@ struct HistoryView: View {
         },
         counts: { model.revisions },
         makeDetail: makeDetail, memoRevision: { model.revision(of: $0) }, onSent: { model.insert($0) },
-        liveEvents: model.liveEvents, topicSuggestion: suggestionControls(for: memo),
+        liveEvents: model.liveEvents,
         onRead: { model.apply(unread: $1, toThread: $0) })
     }
     .id(memo.id)
-  }
-
-  /// The "Add to <topic>?" line of a conversation: only under its first answer, and only while the server suggests a topic.
-  private func suggestionControls(for memo: Memo) -> TopicSuggestionControls {
-    TopicSuggestionControls(
-      slot: { id in
-        guard let row = model.row(for: memo), id == (row.conversation?.id ?? row.id),
-          let topic = model.suggestion(for: row)
-        else { return nil }
-        return TopicSuggestionItem(emoji: topic.emoji, name: topic.name)
-      },
-      onAccept: { _ in
-        guard let row = model.row(for: memo) else { return }
-        Task { await model.acceptSuggestion(for: row) }
-      },
-      onDismiss: { _ in
-        guard let row = model.row(for: memo) else { return }
-        Task { await model.dismissSuggestion(for: row) }
-      })
-  }
-
-  /// The topics under the switch, by last activity: absent until the first topic exists, and while a search runs.
-  @ViewBuilder private var topicChips: some View {
-    if !model.topics.isEmpty, !model.filters.isSearching, !isSearchEditing {
-      TopicChipRow(
-        items: model.topics.byActivity.map { TopicChipItem(id: $0.id, emoji: $0.emoji, name: $0.name) },
-        onSelect: { model.open(topic: $0) }, onAdd: { topicSheet = .new }
-      )
-      .padding(.bottom, Theme.Spacing.sm)
-    }
   }
 
   /// How long the undo toast stays; UI tests stretch it (`-IrisUndoSeconds 60`) so a slow runner can still tap Undo.
@@ -267,12 +200,7 @@ struct HistoryView: View {
         String(localized: "Could not load memos", comment: "History error title"),
         systemImage: "exclamationmark.triangle")
     } else if model.hasLoaded && !model.isLoading && model.memos.isEmpty {
-      if model.filters.topic != nil, model.filters.searchText.isEmpty {
-        ContentUnavailableView(
-          String(localized: "Nothing here yet", comment: "Empty topic title"), systemImage: "folder",
-          description: Text(
-            "File a chat here, or record with the buttons below.", comment: "Empty topic description"))
-      } else if model.filters.searchText.isEmpty {
+      if model.filters.searchText.isEmpty {
         ContentUnavailableView(
           String(localized: "No memos", comment: "History empty title"), systemImage: "tray",
           description: model.filters.isFiltering

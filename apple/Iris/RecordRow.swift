@@ -7,8 +7,6 @@ import SwiftUI
 struct RecordRow: View {
   let model: TakeModel
   let onCompose: () -> Void
-  /// The topic a take started here is filed in (a topic's screen); `nil` files nothing.
-  var topicID: String?
   /// The call model behind the round button at the end of the row; `nil`, or a server that takes no calls, leaves three buttons.
   var call: CallModel?
 
@@ -20,7 +18,7 @@ struct RecordRow: View {
         accessibilityHint: String(
           localized: "Starts a voice memo for Hermes.", comment: "Accessibility hint of the Hermes record button"),
         identifier: "record.start",
-        action: { Task { await model.start(mode: .hermes, topicID: topicID) } }),
+        action: { Task { await model.start(mode: .hermes) } }),
       secondaries: [
         RecordButtonItem(
           title: MemoMode.transcribe.recordShortTitle, systemImage: MemoMode.transcribe.recordIcon,
@@ -29,7 +27,7 @@ struct RecordRow: View {
             localized: "Starts a voice memo that is only transcribed.",
             comment: "Accessibility hint of the Transcribe record button"),
           identifier: "record.transcribe",
-          action: { Task { await model.start(mode: .transcribe, topicID: topicID) } }),
+          action: { Task { await model.start(mode: .transcribe) } }),
         RecordButtonItem(
           title: String(localized: "Text", comment: "Title of the record row's button that opens the composer"),
           systemImage: "pencil",
@@ -62,9 +60,9 @@ extension View {
   /// `fadesContent`: the screen's background fades in behind the buttons and down behind the tab bar, so the content that scrolls
   /// under them does not show between the buttons and the tab bar (the Agents tab, whose cards hold text there).
   func recordBar(
-    isHidden: Bool = false, fadesContent: Bool = false, topicID: String? = nil, onCompose: @escaping () -> Void
+    isHidden: Bool = false, fadesContent: Bool = false, onCompose: @escaping () -> Void
   ) -> some View {
-    modifier(RecordBarModifier(isHidden: isHidden, fadesContent: fadesContent, topicID: topicID, onCompose: onCompose))
+    modifier(RecordBarModifier(isHidden: isHidden, fadesContent: fadesContent, onCompose: onCompose))
   }
 }
 
@@ -73,13 +71,12 @@ private struct RecordBarModifier: ViewModifier {
   @Environment(CallModel.self) private var call: CallModel?
   let isHidden: Bool
   let fadesContent: Bool
-  let topicID: String?
   let onCompose: () -> Void
 
   func body(content: Content) -> some View {
     content.safeAreaBar(edge: .bottom, spacing: 0) {
       if let take, !take.isActive, !isHidden {
-        RecordRow(model: take, onCompose: onCompose, topicID: topicID, call: call)
+        RecordRow(model: take, onCompose: onCompose, call: call)
           .padding(.horizontal, Theme.Spacing.barInset)
           // The capsules are 4 pt inside their tap areas, so this small a padding still separates them from the content and the tab bar.
           .padding(.vertical, Theme.Spacing.hair)

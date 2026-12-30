@@ -87,11 +87,6 @@ let fixtureTypes: [String: RoundTrip] = [
   "threads.list.query": roundTrip(ListThreadsQuery.self),
   "threads.list.response": roundTrip(ThreadPage.self),
   "threads.read.response": roundTrip(MemoThread.self),
-  "topics.create.request": roundTrip(CreateTopicRequest.self),
-  "topics.create.response": roundTrip(Topic.self),
-  "topics.list.response": roundTrip(TopicList.self),
-  "topics.update.request": roundTrip(UpdateTopicRequest.self),
-  "topics.update.response": roundTrip(Topic.self),
   "uploads.create.response": roundTrip(UploadedImage.self),
   "whoami.response": roundTrip(Whoami.self),
 ]

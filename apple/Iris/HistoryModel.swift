@@ -64,10 +64,6 @@ final class HistoryModel {
   private(set) var listSections: [HistoryListSection] = []
   /// The ids of ``listSections`` in the order they are drawn: a memo moving between sections animates on this.
   private(set) var rowOrder: [String] = []
-  /// The server's topics (`GET /v1/topics`), read by `loadTopics()` and kept by the topic actions of `HistoryModel+Topics`: the chips,
-  /// the picker, a row's emoji and the Mac sidebar read it. Empty on a server without topics.
-  var topics = TopicIndex()
-
   /// What the lists show, newest first: one row per conversation. The server collapses a thread to its newest memo (`collapse=thread`),
   /// so the rows are ``memos`` as they are; a search finds a conversation by any of its turns.
   var listedMemos: [Memo] { items }
@@ -99,8 +95,6 @@ final class HistoryModel {
   let serverKey: () -> String?
   /// The server the rows and `nextCursor` came from.
   private var loadedServer: String?
-  /// The server `topics` and the topic filter belong to.
-  private var topicsServer: String?
   let logger = Logger(subsystem: "com.jkrumm.iris", category: "history")
   @ObservationIgnored private var liveContinuations: [UUID: AsyncStream<ServerEvent>.Continuation] = [:]
   /// How many live streams are open.
@@ -220,8 +214,6 @@ final class HistoryModel {
     generation += 1
     let current = generation
     let server = serverKey()
-    // Before the filters are read: a topic of the server left must not narrow the new one's request.
-    adoptTopics(of: server)
     let requested = filters
     // Rows of the old server are not shown while the new one's first page is on its way.
     if loadedFilters != requested || loadedServer != server { reset() }
@@ -323,16 +315,6 @@ final class HistoryModel {
 
   private static var loadFailedMessage: String {
     String(localized: "Could not load memos", comment: "History error title")
-  }
-
-  /// A switch to another server drops the topics and the open topic, which name nothing there. The first server seen drops nothing.
-  func adoptTopics(of server: String?) {
-    guard let server, server != topicsServer else { return }
-    if topicsServer != nil {
-      topics = TopicIndex()
-      filters.setTopic(nil)
-    }
-    topicsServer = server
   }
 
   /// Drops the rows and the cursor of filters that no longer apply.
@@ -488,7 +470,6 @@ final class HistoryModel {
       publish(event)
       onStreamReady?()
       await load()
-      await loadTopics()
     case .memoUpdated(let update):
       onMemoUpdated?(update.id)
       revisions[update.id, default: 0] += 1
@@ -496,8 +477,6 @@ final class HistoryModel {
     case .memoDone(let done):
       // Always follows a `memo.updated` for the same state, which has already refreshed the list.
       onMemoDone?(done.id)
-      // No event announces a topic change: a finished turn moves its topic's count and last activity, so they are read again.
-      await loadTopics()
     case .askUpdated, .pinUpdated:
       // Asks and pins live on the Agents screens, which take them from the published stream.
       publish(event)

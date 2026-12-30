@@ -100,8 +100,8 @@ struct RootView: View {
       Tab(String(localized: "History", comment: "Tab title"), systemImage: "clock", value: Section.history) {
         HistoryView(
           model: history, path: $historyPath, isConfigured: isConfigured, onConnect: { selection = .settings },
-          onCompose: openComposer, onComposeInTopic: { composer = ComposerRequest(topicId: $0) },
-          makeDetail: makeDetail, makeThread: makeThread, opensFilters: launchScreen == .filters)
+          onCompose: openComposer, makeDetail: makeDetail, makeThread: makeThread,
+          opensFilters: launchScreen == .filters)
       }
       // The conversations with posts nobody has read; the Agents tab's badge stays the open questions.
       .badge(history.unreadChats)

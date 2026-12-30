@@ -3,12 +3,7 @@ import { MemoError } from "../memo/errors.js";
 import { rateLimited } from "../post/post.js";
 import type { PostRef, PostStore } from "../post/store.js";
 import type { Clock } from "../ports/clock.js";
-import {
-  inheritFavorite,
-  inheritTopic,
-  insertReplyArtifacts,
-  insertReplyAssets,
-} from "./sqlite.js";
+import { inheritFavorite, insertReplyArtifacts, insertReplyAssets } from "./sqlite.js";
 
 interface KeyRow {
   memo_id: string;
@@ -100,7 +95,6 @@ export function createSqlitePostStore({ db, clock }: { db: Database; clock: Cloc
       at,
     );
     inheritFavorite(db, { id, threadId });
-    inheritTopic(db, { id, threadId });
     db.query(
       `INSERT INTO posts (memo_id, caller, key, hash, sender, quiet, chat_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(id, caller, key, hash, from, quiet ? 1 : 0, chat && JSON.stringify(chat), at);

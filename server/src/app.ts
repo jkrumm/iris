@@ -12,7 +12,6 @@ import type { MemoMedia } from "./memo/media.js";
 import type { Presets } from "./memo/presets.js";
 import type { ReplyProgress } from "./memo/progress.js";
 import type { MemoService } from "./memo/service.js";
-import type { TopicService } from "./topic/service.js";
 import { artifactRoutes } from "./http/artifacts.js";
 import { askRoutes } from "./http/asks.js";
 import { callRoutes } from "./http/calls.js";
@@ -27,7 +26,6 @@ import { mediaRoutes } from "./http/media.js";
 import { memoRoutes } from "./http/memos.js";
 import { notifyRoutes } from "./http/notify.js";
 import { threadRoutes } from "./http/threads.js";
-import { topicRoutes } from "./http/topics.js";
 import { uploadRoutes } from "./http/uploads.js";
 import { Capabilities, HealthResponse, WhoamiResponse } from "./http/schemas.js";
 import { statsRoutes } from "./http/stats.js";
@@ -62,8 +60,6 @@ export interface AppDeps {
   callsOn?: boolean | undefined;
   /** The Console's address as an app reaches it (`GET /v1/capabilities`). */
   factoryConsoleUrl?: string | undefined;
-  /** Unset: `/v1/topics` answers 503. */
-  topics?: TopicService | undefined;
   /** Uploaded images: unset, `POST /v1/uploads` answers 503 and `iris-image:` references are served as they are. */
   images?: Images | undefined;
   /** The model presets (`IRIS_MODEL_PRESETS`); unset, `GET /v1/presets` lists none. */
@@ -88,8 +84,7 @@ export function createApp(deps: AppDeps) {
   const health = deps.health ?? createHealth(undefined);
   for (const name of degraded) health.setReason(name, name);
   const auth = deviceAuth(deps.deviceTokens);
-  const { memos, stats, devices, media, telemetry, notifier, asks, pins, images, presets, topics } =
-    deps;
+  const { memos, stats, devices, media, telemetry, notifier, asks, pins, images, presets } = deps;
   const { posts, calls } = deps;
   const callsOn = deps.callsOn === true;
   return new Elysia()
@@ -124,7 +119,6 @@ export function createApp(deps: AppDeps) {
         .use(statsRoutes({ stats, auth }))
         .use(askRoutes({ asks, images, auth, closing: deps.closing }))
         .use(pinRoutes({ pins, images, auth }))
-        .use(topicRoutes({ topics, auth }))
         .use(uploadRoutes({ images, auth }))
         .use(
           eventRoutes({

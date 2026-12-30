@@ -26,7 +26,6 @@ import type { CallTurns } from "../call/service.js";
 import { postsPreface, turnContext } from "../post/post.js";
 import type { Images } from "../media/images.js";
 import type { Summarizer } from "../ports/summarizer.js";
-import type { TopicService } from "../topic/service.js";
 import type { Transcriber } from "../ports/transcriber.js";
 import type { MemoStore } from "../memo/store.js";
 import { log } from "../telemetry/log.js";
@@ -81,8 +80,6 @@ export function createStepHandlers(deps: {
   presets?: Presets | undefined;
   /** The stored copies of a memo's pictures, which `act` sends along; absent, a memo with pictures fails at `act`. */
   images?: Pick<Images, "read"> | undefined;
-  /** The topics: the first turn's triage call is offered their names and may name one, which becomes a suggestion; absent, no names go out. */
-  topics?: Pick<TopicService, "choices" | "suggest"> | undefined;
   /** The turns a live call handed to Hermes: they run in mode `call` with the call's exchanges in front, and the voice reads their reply while the call is on. */
   calls?: CallTurns | undefined;
 }): Partial<Record<HandlerStep, StepHandler>> {
@@ -98,7 +95,6 @@ export function createStepHandlers(deps: {
     replyAsks,
     presets,
     images,
-    topics,
     calls,
   } = deps;
 
@@ -269,20 +265,13 @@ export function createStepHandlers(deps: {
   handlers.summarize = async ({ memo }) => {
     if (!summarizer) throw new Error("summarize: no summarizer configured");
     const transcript = required(memo.transcript, "transcript", "summarize");
-    // The topic names ride on the call a first turn's reply already makes: only a conversation's first turn that is in no topic, with none
-    // turned down, is offered them. A name the host returns that no topic has is dropped, so a suggestion is always an existing topic.
-    const offered = runsAct(memo.mode) ? (topics?.choices(memo.id) ?? []) : [];
     const triage = async (): Promise<LateResult> => {
       const result = await summarizer.summarize({
         memoId: memo.id,
         route: runsAct(memo.mode) ? "hermes" : TRANSCRIBE_ROUTE,
         transcript,
         replyText: memo.replyText,
-        ...(offered.length > 0 && { topics: offered.map((topic) => topic.name) }),
       });
-      if (offered.length > 0 && result.topic) {
-        topics?.suggest({ memoId: memo.id, name: result.topic });
-      }
       getActiveSpan().setAttributes({
         summary_chars: result.summary.headline.length + result.summary.detail.length,
         cost_usd: result.costUsd,

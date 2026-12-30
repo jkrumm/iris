@@ -2,13 +2,13 @@ import IrisUI
 import SwiftUI
 
 /// The top of the list column: the iPhone's switch between chats, transcripts and everything, and the filter button. As on the
-/// iPhone, a search covers every memo, so the switch is out while one runs; a topic lists both kinds too.
+/// iPhone, a search covers every memo, so the switch is out while one runs.
 struct MacListHeader: View {
   let root: MacCompositionRoot
   let model: HistoryModel
   @State private var isFilterOpen = false
 
-  private var showsSwitch: Bool { !model.filters.isSearching && model.filters.topic == nil }
+  private var showsSwitch: Bool { !model.filters.isSearching }
 
   /// The kind and the state: what the popover holds.
   private var filterCount: Int { (model.filters.kind == nil ? 0 : 1) + (model.filters.state == nil ? 0 : 1) }

@@ -13,7 +13,6 @@ import {
   seedPictures,
   seedPreviews,
   seedPosts,
-  seedTopics,
   STEP_INFO,
   type AppsManifest,
 } from "./demo/apps";
@@ -199,22 +198,6 @@ describe("what the demo server holds for the apps", () => {
       expect((await demo.clients.phone.get(`/memos/${id}/images/${index}`)).status).toBe(200);
     }
   }, 40_000);
-
-  test("the topics: two chats in Japan, one in Haus, the topic list counts them", async () => {
-    const topics = await seedTopics(demo.clients);
-    const list = (await demo.clients.phone.get("/topics")).json<{
-      items: { id: string; name: string; count: number }[];
-    }>();
-    expect(Object.fromEntries(list.items.map((topic) => [topic.name, topic.count]))).toEqual({
-      Japan: 2,
-      Haus: 1,
-      Garten: 0,
-    });
-    const filed = (await demo.clients.phone.get(`/memos?topic=${topics["Japan"]}`)).json<{
-      items: unknown[];
-    }>();
-    expect(filed.items).toHaveLength(2);
-  }, 60_000);
 
   test("the previews: one conversation of three posts, the table cut by rows, one post with three artifacts", async () => {
     const row = await seedPreviews(demo.clients);

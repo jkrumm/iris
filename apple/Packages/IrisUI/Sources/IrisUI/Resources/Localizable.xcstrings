@@ -61,17 +61,6 @@
         }
       }
     },
-    "Add to %@?" : {
-      "comment" : "Under the first answer: suggests filing the chat in a topic",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zu %@?"
-          }
-        }
-      }
-    },
     "Answer by voice" : {
       "comment" : "Notification action of a question: opens the app to answer by voice",
       "localizations" : {
@@ -189,34 +178,12 @@
         }
       }
     },
-    "New topic" : {
-      "comment" : "Starts a new topic from the topic chips",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neues Thema"
-          }
-        }
-      }
-    },
     "No product" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kein Produkt"
-          }
-        }
-      }
-    },
-    "No topic" : {
-      "comment" : "VoiceOver label of the cross that turns a suggested topic down",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kein Thema"
           }
         }
       }
@@ -1585,17 +1552,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Was soll Hermes damit tun?"
-          }
-        }
-      }
-    },
-    "Yes" : {
-      "comment" : "Accepts the suggested topic",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ja"
           }
         }
       }

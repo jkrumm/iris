@@ -2,19 +2,14 @@ import IrisCore
 
 /// What the main window's sidebar can select. Each scope maps onto ``HistoryFilters``, the same filters the iPhone's History
 /// uses, so the list, paging and event handling are the shared model's. Chats, transcripts or everything is not a sidebar entry:
-/// it is the switch above the list (``HistoryFilters/scope``), which every entry but a topic narrows by.
-enum MacLibraryScope: Hashable {
+/// it is the switch above the list (``HistoryFilters/scope``), which every entry narrows by.
+enum MacLibraryScope: Hashable, CaseIterable {
   /// The Agents view: the window shows the questions and pins instead of the memo list, so no filter is touched.
   case agents
   /// The main list; choosing it turns the switch back to chats.
   case chats
   case favorites
   case archive
-  /// A topic (its id): the chats and transcripts filed there, in the sidebar's Topics section.
-  case topic(String)
-
-  /// The scopes with no payload, in the sidebar's order (what `allCases` was before a topic carried an id).
-  static let plain: [MacLibraryScope] = [.agents, .chats, .favorites, .archive]
 
   /// Narrows `filters` to the scope and drops the previous scope's narrowing; the search text, the switch, the kind and the state
   /// stay (they belong to the list, not to the sidebar entry).
@@ -33,7 +28,6 @@ enum MacLibraryScope: Hashable {
     case .agents, .chats: break
     case .favorites: filters.toggle(.favorites)
     case .archive: filters.toggle(.archived)
-    case .topic(let id): filters.setTopic(id)
     }
   }
 }

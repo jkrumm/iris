@@ -14,19 +14,15 @@ public struct TakeRequest: Sendable, Equatable {
   /// The model preset the take asks for (a preset id of the server); `nil` leaves it to the server: the default for a new memo, the
   /// conversation's own for a continuation. It can change until the take is sent (`CaptureSession/setPreset(_:)`).
   public var preset: String?
-  /// Files the new memo's conversation in this topic (a topic id of the server) when it is created; `nil` files nothing.
-  public var topicID: String?
 
   public init(
-    mode: String, threadID: String? = nil, holdToTalk: Bool = false, title: String, preset: String? = nil,
-    topicID: String? = nil
+    mode: String, threadID: String? = nil, holdToTalk: Bool = false, title: String, preset: String? = nil
   ) {
     self.mode = mode
     self.threadID = threadID
     self.holdToTalk = holdToTalk
     self.title = title
     self.preset = preset
-    self.topicID = topicID
   }
 }
 
@@ -204,8 +200,7 @@ public actor CaptureSession {
       startPumps()
       let item = OutboxItem(
         memoID: memoID, kind: .voice, mode: request.mode, threadID: request.threadID, startedAt: startedAt,
-        queuedAt: startedAt, title: request.title, preset: state.request?.preset ?? request.preset,
-        topicID: request.topicID)
+        queuedAt: startedAt, title: request.title, preset: state.request?.preset ?? request.preset)
       try await outbox.enqueueItem(item)
       try await recorder.start(memoID: memoID)
     } catch {

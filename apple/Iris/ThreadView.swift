@@ -23,7 +23,6 @@ struct ThreadView: View {
   private let makeDetail: (Memo) -> MemoDetailModel
   private let memoRevision: (String) -> Int
   private let liveEvents: () -> AsyncStream<ServerEvent>
-  private let topicSuggestion: TopicSuggestionControls?
   private let onRead: (_ threadID: String, _ unread: Int) -> Void
   /// How long a conversation with unread posts is on screen before it counts as read.
   private let readDelay: Duration
@@ -62,7 +61,6 @@ struct ThreadView: View {
   ///   - memoRevision: History's revision of one memo, which the Details sheet reloads on.
   ///   - liveEvents: A stream of the live events (`ready`, `memo.delta`, `memo.activity`) while the screen is up; the default ends at once.
   ///   - onSent: Told of every memo this screen creates (History lists it at once).
-  ///   - topicSuggestion: The "Add to <topic>?" line under the first answer, while the server suggests a topic.
   ///   - onRead: Told the unread count the server answered with when the read mark was set, after `readDelay` on screen.
   init(
     model: ThreadModel, refreshToken: @escaping (ThreadModel) -> Int = { _ in 0 },
@@ -70,10 +68,8 @@ struct ThreadView: View {
     makeDetail: @escaping (Memo) -> MemoDetailModel, memoRevision: @escaping (String) -> Int = { _ in 0 },
     onSent: @escaping (Memo) -> Void = { _ in },
     liveEvents: @escaping () -> AsyncStream<ServerEvent> = { AsyncStream { $0.finish() } },
-    topicSuggestion: TopicSuggestionControls? = nil,
     onRead: @escaping (_ threadID: String, _ unread: Int) -> Void = { _, _ in }, readDelay: Duration = .seconds(1)
   ) {
-    self.topicSuggestion = topicSuggestion
     self.onRead = onRead
     self.readDelay = readDelay
     model.onSent = onSent
@@ -99,7 +95,7 @@ struct ThreadView: View {
               guard let memo = model.memo(id: id) else { return }
               Task { await model.retry(makeDetail(memo)) }
             },
-            reply: replyControls, asks: askControls, suggestion: topicSuggestion)
+            reply: replyControls, asks: askControls)
           Color.clear.frame(height: 1).id(Self.bottom)
         }
         .environment(\.artifactIslandBudget, artifactBudget)

@@ -252,7 +252,7 @@ struct APIOutboxUploaderTests {
       try await uploader.create(
         OutboxItem(
           memoID: id, kind: .voice, mode: "hermes", startedAt: MemoFactory.now, queuedAt: MemoFactory.now,
-          title: "Voice memo", topicID: "topic"))
+          title: "Voice memo"))
     }
     await #expect(throws: answer) {
       try await uploader.upload(ClosedSegment(memoID: id, index: 0, fileURL: file, byteCount: 5, duration: 1))
@@ -264,7 +264,7 @@ struct APIOutboxUploaderTests {
       try await uploader.complete(memoID: id, segmentCount: 1, preset: nil, images: [])
     }
     await #expect(throws: answer) { try await uploader.delete(memoID: id) }
-    #expect(await client.calls.count == 5, "no second attempt: a foreign 404 does not unfile the memo")
+    #expect(await client.calls.count == 5, "no second attempt after a foreign 404")
   }
 
   @Test("a classified failure keeps the HTTP status and the server's code")

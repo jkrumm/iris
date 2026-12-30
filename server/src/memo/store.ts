@@ -102,8 +102,6 @@ export interface MemoStore extends ThreadStore {
     archived?: boolean | undefined;
     thread?: boolean | undefined;
     collapse?: boolean | undefined;
-    /** Keeps the memos filed in this topic (a thread is filed whole, so a collapsed list sees the same conversations). */
-    topic?: string | undefined;
     /** `only` keeps the memos of mode `transcribe`, `exclude` all others (a collapsed list reads the newest memo of a conversation). */
     transcripts?: "only" | "exclude" | undefined;
   }): {
@@ -214,11 +212,9 @@ export interface MemoStore extends ThreadStore {
   listPurgeable(cutoff: string): string[];
   /**
    * Ids of the live memos past retention, oldest first: in a state `isDeletable` allows, not a favorite, with no live favorite in
-   * their thread, in no topic (nor any live memo of their thread), and whose conversation is old: the newest `created_at` of the thread's
-   * live memos (the memo's own without a thread) is at or before `cutoff` (ISO). A conversation that left a topic (its newest
-   * `topic_left_at`) stays until that is at or before `graceCutoff` (ISO) too.
-   */
-  listExpired(cutoff: string, graceCutoff: string): string[];
+   * their thread, and whose conversation is old: the newest `created_at` of the thread's
+   * live memos (the memo's own without a thread) is at or before `cutoff` (ISO).   */
+  listExpired(cutoff: string): string[];
   /**
    * Removes a soft-deleted memo with its steps, segments, old routing decisions, reply assets and tokens (the search index follows by trigger).
    * A thread whose `last_memo_id` was the memo points at its newest remaining memo; a thread left with no memos is

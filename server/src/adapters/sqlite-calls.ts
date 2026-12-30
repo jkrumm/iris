@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { CallLanguage, CallReason } from "../call/call.js";
 import type { CallMessage, CallRecord, CallStore } from "../call/store.js";
 import type { ThreadMessage } from "../memo/memo.js";
-import { inheritFavorite, inheritTopic } from "./sqlite.js";
+import { inheritFavorite } from "./sqlite.js";
 
 interface CallRow {
   memo_id: string;
@@ -59,7 +59,6 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
        VALUES (?, 'hermes', ?, ?, 'notified', 'call', ?, ?, ?, ?)`,
     ).run(id, device, at, JSON.stringify({ headline, detail: "", spoken: "" }), thread, at, at);
     inheritFavorite(db, { id, threadId: threadId ?? undefined });
-    inheritTopic(db, { id, threadId: threadId ?? undefined });
     db.query(
       `INSERT INTO calls (memo_id, device, language, state, door_session, started_at) VALUES (?, ?, ?, 'live', ?, ?)`,
     ).run(id, device, language, sessionId, at);

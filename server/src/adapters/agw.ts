@@ -17,8 +17,6 @@ const SummarySchema = z.object({
 /** The flat `POST /triage` answer: the summary plus the call's bookkeeping. `costUsd` is null when any attempt was unpriced. */
 const TriageResponse = SummarySchema.extend({
   usage: z.looseObject({ costUsd: z.number().nullish() }).nullish(),
-  // Only answered when the request offered `topics`; a host that does not know them leaves it out.
-  topic: z.string().nullish(),
 });
 
 const GistResponse = z.looseObject({ summary: z.string() });
@@ -32,25 +30,19 @@ const GIST_WORDS = 30;
  */
 export function createAgwSummarizer(opts: { client: AgwClient }): Summarizer {
   return {
-    async summarize({ memoId, route, transcript, replyText, topics }): Promise<Summarization> {
+    async summarize({ memoId, route, transcript, replyText }): Promise<Summarization> {
       const { data, runId } = await opts.client.call({
         memoId,
         path: "/triage",
-        body: {
-          destination: route,
-          transcript,
-          reply: replyText,
-          ...(topics && topics.length > 0 && { topics }),
-        },
+        body: { destination: route, transcript, reply: replyText },
         schema: TriageResponse,
       });
-      const { usage, topic, ...summary } = data;
+      const { usage, ...summary } = data;
       log("agw.triaged", { memo_id: memoId, [RUN_ID_ATTR]: runId });
       // A null cost is unpriced, not free: store none, never 0.
       const costUsd = usage?.costUsd ?? undefined;
       return {
         summary,
-        ...(topic ? { topic } : {}),
         ...(usage ? { usage } : {}),
         ...(costUsd !== undefined ? { costUsd } : {}),
       };

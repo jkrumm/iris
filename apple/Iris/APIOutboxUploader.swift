@@ -25,12 +25,7 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
 
   func create(_ item: OutboxItem) async throws {
     do {
-      do {
-        try await send(item, topicID: item.topicID)
-      } catch let APIError.server(status, _) where status == 404 && item.topicID != nil {
-        // The topic was deleted while the memo waited in the queue: it is sent unfiled rather than stalled for good.
-        try await send(item, topicID: nil)
-      }
+      try await send(item)
     } catch let APIError.unknownImages(message, unknown) {
       throw UnknownImagesError(refs: unknown, message: message)
     } catch {
@@ -38,8 +33,8 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
     }
   }
 
-  /// One `create` call of the item, filed in `topicID`; the memo goes to the created-memo log once the server has it.
-  private func send(_ item: OutboxItem, topicID: String?) async throws {
+  /// One `create` call of the item; the memo goes to the created-memo log once the server has it.
+  private func send(_ item: OutboxItem) async throws {
     let id = item.memoID.wireID
     let mode = MemoMode(rawValue: item.mode) ?? .hermes
     let memo =
@@ -47,14 +42,12 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
       case .voice:
         try await client.createMemo(
           CreateMemoRequest(
-            id: id, mode: mode, startedAt: item.startedAt, threadId: item.threadID, preset: item.preset,
-            topicId: topicID))
+            id: id, mode: mode, startedAt: item.startedAt, threadId: item.threadID, preset: item.preset))
       case .text(let text):
         try await client.createTextMemo(
           CreateTextMemoRequest(
             id: id, mode: mode, startedAt: item.startedAt, text: text, threadId: item.threadID, preset: item.preset,
-            images: item.imageRefs.isEmpty ? nil : item.imageRefs, language: item.imageRefs.isEmpty ? nil : language,
-            topicId: topicID))
+            images: item.imageRefs.isEmpty ? nil : item.imageRefs, language: item.imageRefs.isEmpty ? nil : language))
       }
     await created.record(memo, serverKey: item.serverKey)
   }

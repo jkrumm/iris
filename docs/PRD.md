@@ -115,7 +115,7 @@ the action was.
 **History and threads**
 - **R-HIS-1:** History lists each conversation with its kind, state, one line and
   time, newest first, with a switch for Chats, Transcripts and All. It is
-  searchable by transcript, filterable by kind and state, and a topic lists its own.
+  searchable by transcript, filterable by kind and state.
 - **R-HIS-2:** Memo detail shows the transcript, a scrubbable player with 10 s
   back, [Play reply] and errors with [Retry from step]. The step waterfall (each
   step starting where the previous ended, compared with that step's usual
@@ -148,7 +148,7 @@ the action was.
 | Start latency | Control press → recording in < 1.5 s |
 | Audio loss | ≤ 10 s on a crash, 0 when offline (an outbox) |
 | Result latency | A 2-min journal memo: done card < 20 s after [Stop]; Hermes: STT + Hermes time + < 5 s |
-| Privacy | Tailnet only; audio deleted once transcribed (a failed memo keeps it 7 days for a retry); a conversation (transcripts and replies) is deleted 30 days after its last memo, unless it is a favorite or in a topic |
+| Privacy | Tailnet only; audio deleted once transcribed (a failed memo keeps it 7 days for a retry); a conversation (transcripts and replies) is deleted 30 days after its last memo, unless it is a favorite |
 | Cost | Visible per memo; no hidden model calls |
 | Availability | Capture works with the server down (queued); results need the mini |
 

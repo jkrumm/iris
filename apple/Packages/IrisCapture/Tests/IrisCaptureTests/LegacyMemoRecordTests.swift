@@ -15,6 +15,24 @@ struct LegacyMemoRecordTests {
     return try JSONDecoder().decode(OutboxMemo.self, from: JSONSerialization.data(withJSONObject: object))
   }
 
+  /// A build with topics stored the topic of a queued take and of a typed memo beside the item.
+  @Test(arguments: [voiceItem(memo(1)), textItem(memo(2))])
+  func anItemQueuedWithATopicStillDecodesAndUploads(item: OutboxItem) async throws {
+    var object = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(item)) as? [String: Any])
+    object["topicID"] = "topic-japan"
+    let stored = try JSONDecoder().decode(OutboxItem.self, from: JSONSerialization.data(withJSONObject: object))
+    #expect(stored == item)
+    let harness = try await OutboxHarness(record: OutboxRecord(items: [stored]))
+
+    // A take is created once it has a first segment; a typed memo goes out alone.
+    if item.kind == .voice { await harness.outbox.enqueue(segment(item.memoID, 0)) }
+    await harness.outbox.resume()
+    await harness.outbox.settledInTime()
+
+    #expect(await harness.uploader.created.map(\.memoID) == [item.memoID])
+    await harness.outbox.shutdown()
+  }
+
   /// "Retry now" resets a memo's attempts to 0 and its completion to pending, so a pending completion with no attempts is
   /// also what a `complete` that went out and was refused leaves behind: no state of a legacy record proves it was not sent.
   @Test(arguments: [

@@ -4,7 +4,7 @@ import Foundation
 /// bearer token are injected; the token is only ever placed in the `Authorization` header.
 public struct URLSessionAPIClient: APIClient {
   private static let maxErrorBodyBytes = 64 * 1024
-  /// How long a read the server answers at once (memos, threads, topics, presets, asks, pins) may go without a byte. The session's
+  /// How long a read the server answers at once (memos, threads, presets, asks, pins) may go without a byte. The session's
   /// own 60 s left a screen blank for that long when the connection was dead.
   static let readTimeout: TimeInterval = 15
 
@@ -156,33 +156,6 @@ public struct URLSessionAPIClient: APIClient {
 
   public func artifacts(_ query: ListArtifactsQuery) async throws -> ArtifactList {
     try await decode(ArtifactList.self, from: makeRequest("GET", ["v1", "artifacts"], query: query.queryItems))
-  }
-
-  public func topics() async throws -> TopicList {
-    try await decode(TopicList.self, from: makeRead(["v1", "topics"]))
-  }
-
-  public func createTopic(_ body: CreateTopicRequest) async throws -> Topic {
-    try await decode(Topic.self, from: makeJSONRequest("POST", ["v1", "topics"], body: body))
-  }
-
-  public func updateTopic(id: String, request body: UpdateTopicRequest) async throws -> Topic {
-    try await decode(Topic.self, from: makeJSONRequest("PATCH", ["v1", "topics", id], body: body))
-  }
-
-  public func deleteTopic(id: String) async throws {
-    let request = try makeRequest("DELETE", ["v1", "topics", id])
-    _ = try await perform { try await session.data(for: request) }
-  }
-
-  public func fileMemo(id: String, inTopic topicID: String) async throws {
-    let request = try makeRequest("PUT", ["v1", "topics", topicID, "items", id])
-    _ = try await perform { try await session.data(for: request) }
-  }
-
-  public func unfileMemo(id: String, fromTopic topicID: String) async throws {
-    let request = try makeRequest("DELETE", ["v1", "topics", topicID, "items", id])
-    _ = try await perform { try await session.data(for: request) }
   }
 
   public func events() -> AsyncThrowingStream<ServerEvent, any Error> {

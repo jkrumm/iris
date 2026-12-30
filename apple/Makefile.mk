@@ -101,7 +101,7 @@ _check-apple:
 	$(XCB_RETRY) $(XCB) -scheme IrisMac -destination 'platform=macOS' $(XCB_TEST) test
 	$(if $(CI),bun scripts/mac-shot-check.ts $(DD)/Build/Products/Debug/IrisMac.app)
 
-# The references are English renders (a hosted runner's language); `String(localized:)` and `.formatted` follow the process language, so pin it: a mini whose simulator inherits a German host rendered the share sheet and the topic suggestion in German.
+# The references are English renders (a hosted runner's language); `String(localized:)` and `.formatted` follow the process language, so pin it: a mini whose simulator inherits a German host rendered the share sheet in German.
 SNAPSHOT_LOCALE := -testLanguage en -testRegion US
 
 .PHONY: snapshots

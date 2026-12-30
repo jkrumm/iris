@@ -8,8 +8,6 @@ import { createSqliteCallStore } from "../adapters/sqlite-calls.js";
 import { createCallService, type CallService, type CallTurns } from "../call/service.js";
 import { createPostService } from "../post/service.js";
 import { createReplyAssets } from "../memo/reply-assets.js";
-import { createSqliteTopicStore } from "../adapters/sqlite-topics.js";
-import { createTopicService, type TopicService } from "../topic/service.js";
 import { createMemoryPresence } from "../adapters/presence-memory.js";
 import { createSqliteDeviceStore } from "../adapters/sqlite-devices.js";
 import { createSqliteStatsStore } from "../adapters/sqlite-stats.js";
@@ -59,7 +57,6 @@ export function testApp(
           ctx: {
             asks: AskService;
             replyAsks: ReplyAsks;
-            topics: TopicService;
             /** The calls' turns, for `createStepHandlers({ calls })`: read through, the service is built after the handlers. */
             callTurns: CallTurns;
           },
@@ -131,13 +128,12 @@ export function testApp(
   const presence = createMemoryPresence({ clock });
   const asks = createAskService({ store: createSqliteAskStore({ db }), devices, clock });
   const replyAsks = createReplyAsks({ asks, store });
-  const topics = createTopicService({ store: createSqliteTopicStore({ db }), clock });
   const callStore = createSqliteCallStore({ db });
   let calls: CallService | undefined;
   const callTurns: CallTurns = { taskOf: (memoId) => calls?.turns.taskOf(memoId) ?? null };
   const handlers =
     typeof options.handlers === "function"
-      ? options.handlers(store, { asks, replyAsks, topics, callTurns })
+      ? options.handlers(store, { asks, replyAsks, callTurns })
       : (options.handlers ?? {});
   const runner = createRunner({ store, handlers, events, clock });
   const memos = createMemoService({
@@ -150,7 +146,6 @@ export function testApp(
     hermes: options.hermes ?? true,
     replyAsks,
     presets: options.presets,
-    topics,
     callMessages: (threadId) => callStore.threadMessages(threadId),
   });
   replyAsks.answerWith(memos);
@@ -224,7 +219,6 @@ export function testApp(
     calls,
     callsOn: options.callsOn !== false,
     factoryConsoleUrl: options.factoryConsoleUrl,
-    topics,
     media,
     images,
     presets: options.presets,
@@ -253,7 +247,6 @@ export function testApp(
     calls,
     live,
     notifier,
-    topics,
     combiner,
     speaker,
     speechCache,

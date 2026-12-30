@@ -15,14 +15,14 @@ export interface DemoClients {
   phone: Client;
 }
 
-/** One picture of one app in one configuration. `exhibit` is the plan page's exhibit it follows (A the Agents tab, B the cards, D a report, E the Mac window, F a memo with pictures, G Verlauf with topics). */
+/** One picture of one app in one configuration. `exhibit` is the plan page's exhibit it follows (A the Agents tab, B the cards, D a report, E the Mac window, F a memo with pictures). */
 export interface AppShot {
   device: "iPhone" | "Mac";
   /** `de-light`, `de-dark` or `de-large` (light at an accessibility text size). */
   config: string;
   step: string;
   title: string;
-  exhibit: "A" | "B" | "D" | "E" | "F" | "G" | "-";
+  exhibit: "A" | "B" | "D" | "E" | "F" | "-";
   /** Relative to the manifest. */
   file: string;
   /** The step where the run stopped: the picture of a broken run. */
@@ -161,16 +161,6 @@ export const STEP_INFO: Record<
     order: 8,
   },
   details: { title: "The memo's details: model, tools and timing", exhibit: "F", order: 8.1 },
-  "topics-chips": {
-    title: "Verlauf with topics: the chips under the switch, by last activity",
-    exhibit: "G",
-    order: 9,
-  },
-  "topic-open": {
-    title: "A topic opened: its name and the chats filed in it",
-    exhibit: "G",
-    order: 10,
-  },
   "previews-thread": {
     title: "A conversation of posts: every artifact is a preview, the short board whole",
     exhibit: "F",
@@ -515,7 +505,6 @@ async function sendTyped(
     mode: "hermes" | "transcribe";
     text: string;
     threadId?: string | undefined;
-    topicId?: string | undefined;
     images?: string[];
     language?: string;
   },
@@ -641,30 +630,6 @@ export async function seedPictures({ phone }: DemoClients): Promise<string> {
   const memo = (await phone.get(`/memos/${id}`)).json<{ images?: unknown[] }>();
   if (memo.images?.length !== 3) throw new Error("the demo memo does not list its three pictures");
   return id;
-}
-
-/**
- * The topics' content: three topics, two chats filed in "Japan" and one in "Haus" (each created into its topic, as the app's record buttons
- * do), notified by the fake Hermes. Resolves to the topics' ids by name.
- */
-export async function seedTopics({ phone }: DemoClients): Promise<Record<string, string>> {
-  const topics: Record<string, string> = {};
-  for (const [name, emoji] of [
-    ["Japan", "🗾"],
-    ["Haus", "🏠"],
-    ["Garten", "🌱"],
-  ] as const) {
-    const reply = await must(phone.post("/topics", { name, emoji }), 201, "POST /topics");
-    topics[name] = reply.json<{ id: string }>().id;
-  }
-  for (const [topic, text] of [
-    ["Japan", "Welche Route durch Japan passt für zwei Wochen im April?"],
-    ["Japan", "Wie weit im Voraus sollte ich Hotels in Kyoto buchen?"],
-    ["Haus", "Was kostet ein neues Dach für ein Haus mit hundert Quadratmetern?"],
-  ] as const) {
-    await sendTyped(phone, { mode: "hermes", text, topicId: topics[topic] });
-  }
-  return topics;
 }
 
 const fence = (info: string, body: string) => ["```" + info, body, "```"].join("\n");

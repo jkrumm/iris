@@ -37,7 +37,6 @@ import {
   seedPictures,
   seedPosts,
   seedPreviews,
-  seedTopics,
   type AppShot,
   type AppsManifest,
   type Responder,
@@ -72,14 +71,13 @@ interface IosRun {
     | "testWalk"
     | "testEmpty"
     | "testPictures"
-    | "testTopics"
     | "testPreviews"
     | "testPosts"
     | "testTake"
     | "testCall";
   config: "de-light" | "de-dark" | "de-large";
   /** What the server holds before the app starts. */
-  seed: "agents" | "pictures" | "topics" | "previews" | "posts" | "none";
+  seed: "agents" | "pictures" | "previews" | "posts" | "none";
   /** The part of its configuration this run is in: `a` (the walk and the empty tab) or `b` (the rest), one job each. */
   group: "a" | "b";
   /** The steps the test attaches when it passes. */
@@ -100,20 +98,6 @@ export const IOS_RUNS: IosRun[] = [
   { test: "testEmpty", config: "de-light", seed: "none", group: "a", steps: ["empty"] },
   { test: "testPictures", config: "de-light", seed: "pictures", group: "b", steps: PICTURE_STEPS },
   { test: "testPictures", config: "de-dark", seed: "pictures", group: "b", steps: PICTURE_STEPS },
-  {
-    test: "testTopics",
-    config: "de-light",
-    seed: "topics",
-    group: "b",
-    steps: ["topics-chips", "topic-open"],
-  },
-  {
-    test: "testTopics",
-    config: "de-dark",
-    seed: "topics",
-    group: "b",
-    steps: ["topics-chips", "topic-open"],
-  },
   { test: "testPreviews", config: "de-light", seed: "previews", group: "b", steps: PREVIEW_STEPS },
   { test: "testPreviews", config: "de-dark", seed: "previews", group: "b", steps: PREVIEW_STEPS },
   { test: "testPosts", config: "de-light", seed: "posts", group: "b", steps: POSTS_STEPS },
@@ -431,7 +415,6 @@ async function startScene(
         );
       }
       if (iosRun.seed === "pictures") await seedPictures(demo.clients);
-      if (iosRun.seed === "topics") await seedTopics(demo.clients);
       if (iosRun.seed === "previews") await seedPreviews(demo.clients);
       if (iosRun.seed === "posts") {
         // The read conversation first: the posted one is newer and sits above it.

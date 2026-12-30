@@ -157,7 +157,7 @@ final class MacShots {
     }
     let main = mainWindow()
     for (offset, window) in open.enumerated() {
-      let scope = window === main ? root.scope.map(Self.name(of:)) : nil
+      let scope = window === main ? root.scope.map { String(describing: $0) } : nil
       shoot(window, as: "open-\(offset + 1)", scope: scope, into: folder, &manifest)
     }
   }
@@ -177,13 +177,11 @@ final class MacShots {
     // A window behind others is not composited as it would be seen. The app is not activated: the keyboard stays where it is.
     window.orderFrontRegardless()
     await root.loadAgents()
-    await root.windowHistory.loadTopics()
-    let entries = MacLibraryScope.plain + root.windowHistory.topics.topics.map { .topic($0.id) }
-    for entry in entries {
+    for entry in MacLibraryScope.allCases {
       root.scope = entry
       // The pins are web pages: they take longer than a list.
       await settle(for: entry == .agents ? .seconds(6) : .seconds(2))
-      shoot(window, as: "main-\(Self.name(of: entry))", scope: Self.name(of: entry), into: folder, &manifest)
+      shoot(window, as: "main-\(String(describing: entry))", scope: String(describing: entry), into: folder, &manifest)
     }
     root.scope = scope
     root.windowHistory.filters = filters
@@ -273,13 +271,6 @@ final class MacShots {
 
   private func pause(_ duration: Duration) async {
     try? await Task.sleep(for: duration)
-  }
-
-  private static func name(of scope: MacLibraryScope) -> String {
-    switch scope {
-    case .topic(let id): "topic-\(id)"
-    default: String(describing: scope)
-    }
   }
 
   private static func info(_ key: String) -> String {

@@ -2,11 +2,10 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// The main window's sidebar: Agents, Chats, Favorites, Archive and the topics. A selection narrows the list column through the
+/// The main window's sidebar: Agents, Chats, Favorites and Archive. A selection narrows the list column through the
 /// root's scope; which kind of memo the list shows is the switch above the list (``MacListHeader``).
 struct MacSidebar: View {
   @Bindable var root: MacCompositionRoot
-  @State private var isAddingTopic = false
 
   var body: some View {
     List(selection: $root.scope) {
@@ -33,66 +32,11 @@ struct MacSidebar: View {
         String(localized: "sidebar.archive", defaultValue: "Archive", comment: "Sidebar item: the archived memos"),
         "archivebox",
         help: String(localized: "Show the memos you archived", comment: "Tooltip of the sidebar's Archive"))
-      if !topics.isEmpty { topicsSection }
     }
     .listStyle(.sidebar)
     .macShellList(Theme.Surface.panel)
     .safeAreaInset(edge: .bottom, spacing: 0) { footer }
     .accessibilityIdentifier("mac.sidebar")
-  }
-
-  /// The window list's topics, in the server's order (the sidebar selection drives that list).
-  private var topics: [Topic] { root.windowHistory.topics.topics }
-
-  /// The topics of the window's list: shown once one exists. A row is selectable, takes a dropped chat, renames in place and moves
-  /// by dragging; the header's plus adds one through an inline name field.
-  private var topicsSection: some View {
-    Section {
-      ForEach(topics) { topic in
-        MacTopicRow(root: root, topic: topic)
-      }
-      .onMove(perform: moveTopics)
-      if isAddingTopic {
-        Label {
-          MacInlineNameField(
-            placeholder: String(localized: "Name", comment: "Placeholder of a topic's name"),
-            onCommit: { name in
-              isAddingTopic = false
-              guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-              Task { await root.windowHistory.createTopic(name: name) }
-            },
-            onCancel: { isAddingTopic = false })
-        } icon: {
-          Image(systemName: "folder").macRowInk(Theme.Ink.secondary)
-        }
-        .accessibilityIdentifier("mac.sidebar.topic.new")
-      }
-    } header: {
-      HStack {
-        Text("Topics", comment: "Sidebar section")
-        Spacer(minLength: 0)
-        Button {
-          isAddingTopic = true
-        } label: {
-          Label(String(localized: "New topic", comment: "Sidebar: adds a topic"), systemImage: "plus")
-            .labelStyle(.iconOnly)
-        }
-        .buttonStyle(.plain)
-        .macTip(
-          MacTip(
-            String(localized: "New topic", comment: "Sidebar: adds a topic"),
-            String(localized: "Add a topic to file chats in", comment: "Tooltip of the sidebar's New topic button"))
-        )
-        .accessibilityIdentifier("mac.sidebar.topic.add")
-      }
-    }
-  }
-
-  /// A drag of a topic row: the server gets the new order.
-  private func moveTopics(from source: IndexSet, to destination: Int) {
-    var ids = topics.map(\.id)
-    ids.move(fromOffsets: source, toOffset: destination)
-    Task { await root.windowHistory.reorderTopics(ids) }
   }
 
   /// What Agents holds, and how many questions wait for an answer.

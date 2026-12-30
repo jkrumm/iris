@@ -23,8 +23,6 @@ struct TextSubmission: Sendable, Equatable {
   var startedAt: Date
   /// The model preset the memo asks for; `nil` leaves it to the server.
   var preset: String? = nil
-  /// The topic the memo's conversation is filed in at creation; `nil` files nothing.
-  var topicId: String? = nil
   /// The pictures that go with the text (at most six); the memo is created once every one is uploaded. The text may be empty then.
   var pictures: [PreparedPicture] = []
 }
@@ -118,8 +116,7 @@ nonisolated final class OutboxService: QueuedItemSource {
     let item = OutboxItem(
       memoID: submission.id, kind: .text(text), mode: submission.mode.rawValue, threadID: submission.threadId,
       startedAt: submission.startedAt, queuedAt: now(),
-      title: text.isEmpty ? Self.picturesTitle(images.count) : String(text.prefix(80)), preset: submission.preset,
-      topicID: submission.topicId)
+      title: text.isEmpty ? Self.picturesTitle(images.count) : String(text.prefix(80)), preset: submission.preset)
     do {
       try await outbox.enqueueItem(item, images: images)
     } catch {

@@ -72,21 +72,6 @@ extension ForwardingAPIClient {
   }
   public func pin(key: String) async throws -> Pin { try await forwardingTarget().pin(key: key) }
   public func presets() async throws -> PresetList { try await forwardingTarget().presets() }
-  public func topics() async throws -> TopicList { try await forwardingTarget().topics() }
-  public func createTopic(_ request: CreateTopicRequest) async throws -> Topic {
-    try await forwardingTarget().createTopic(request)
-  }
-  public func updateTopic(id: String, request: UpdateTopicRequest) async throws -> Topic {
-    try await forwardingTarget().updateTopic(id: id, request: request)
-  }
-  public func deleteTopic(id: String) async throws { try await forwardingTarget().deleteTopic(id: id) }
-  public func fileMemo(id: String, inTopic topicID: String) async throws {
-    try await forwardingTarget().fileMemo(id: id, inTopic: topicID)
-  }
-  public func unfileMemo(id: String, fromTopic topicID: String) async throws {
-    try await forwardingTarget().unfileMemo(id: id, fromTopic: topicID)
-  }
-
   public func events() -> AsyncThrowingStream<ServerEvent, any Error> {
     do {
       return try forwardingTarget().events()

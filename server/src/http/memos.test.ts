@@ -186,6 +186,26 @@ describe("POST /v1/memos", () => {
   });
 });
 
+describe("an app from before topics were removed", () => {
+  it("creates a memo with its topicId ignored, and finds no topic routes", async () => {
+    const { app } = testApp();
+    const startedAt = "2026-01-01T00:00:00.000Z";
+    const recorded = await call(app, {
+      method: "POST",
+      path: "/v1/memos",
+      json: { id: newId(), mode: "auto", startedAt, topicId: "gone" },
+    });
+    expect(recorded.status).toBe(201);
+    expect(await recorded.json()).not.toHaveProperty("topicId");
+
+    const typed = await createText(app, { topicId: "gone" });
+    expect(typed.status).toBe(202);
+    expect(await typed.json()).not.toHaveProperty("topicId");
+
+    expect((await call(app, { path: "/v1/topics" })).status).toBe(404);
+  });
+});
+
 describe("PUT /v1/memos/:id/segments/:n", () => {
   it("stores raw bytes with 200, repeats the same bytes with 200 and 409s different bytes", async () => {
     const { app, audio } = testApp();

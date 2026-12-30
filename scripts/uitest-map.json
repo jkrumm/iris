@@ -51,11 +51,6 @@
       "classes": ["ConversationStartUITests"]
     },
     {
-      "name": "topics: the picker, the topic's screen, filing",
-      "paths": ["apple/Iris/Topic*.swift", "apple/Iris/HistoryModel+Topics.swift"],
-      "classes": ["TopicsUITests"]
-    },
-    {
       "name": "memo detail, waterfall, playback",
       "paths": [
         "apple/Iris/MemoDetail*.swift",
@@ -229,11 +224,6 @@
       "name": "a UI test file runs its own classes",
       "paths": ["apple/Tests/UITests/ThreadUITests.swift"],
       "classes": ["ThreadUITests"]
-    },
-    {
-      "name": "a UI test file runs its own classes",
-      "paths": ["apple/Tests/UITests/TopicsUITests.swift"],
-      "classes": ["TopicsUITests"]
     },
     {
       "name": "a UI test file runs its own classes",

@@ -86,8 +86,6 @@ final class MacCompositionRoot {
   private(set) var deletingIDs: Set<String> = []
   /// A Delete the user has not answered yet: the dialog of the surface that asked is up (MacMemoActions.requestDelete).
   var deleteRequest: MacDeleteRequest?
-  /// The chat whose "New topic…" is waiting for a name: the window shows the name alert (`macNewTopicAlert`) and files the chat in the topic.
-  var newTopicRequest: Memo?
   /// Opens a scene window without activating the app; set by the menu-bar label, used by the live shots (`MacShots`).
   @ObservationIgnored var openScene: (@MainActor (MacShotScene) -> Void)?
   /// Bumped to open the Settings scene.
@@ -524,7 +522,6 @@ final class MacCompositionRoot {
       // `-IrisPresets`: the fake server offers the sample presets, so the chip shows (off otherwise).
       if ProcessInfo.processInfo.arguments.contains("-IrisPresets") { await fakeAPI.setPresets(SampleData.presets) }
       await SampleData.seed(fakeAPI, now: sampleNow)
-      await seedSampleTopics(fakeAPI)
     }
     guard isConfigured else { return }
     // Off to the side: the chip works on the cached presets meanwhile, and a failed fetch keeps them.
@@ -760,25 +757,6 @@ final class MacCompositionRoot {
         await loadAgents()
       }
     }
-  }
-
-  /// Fakes: two topics with a chat filed in each and one chat the server suggests a topic for (the sidebar's Topics, the filed
-  /// emoji and the suggestion line).
-  private func seedSampleTopics(_ fake: FakeAPIClient) async {
-    let japan = Topic(id: "topic-japan", name: "Japan", emoji: "🗾", order: 0)
-    let haus = Topic(id: "topic-haus", name: "Haus", emoji: "🏠", order: 1)
-    await fake.seed(japan)
-    await fake.seed(haus)
-    let filed = [
-      "d4a96c17-2b83-4e05-b7f1-9a3e6c0d5f82": japan.id,
-      "b7e41d92-3c05-4a86-9f2d-6e1a8b4c0d73": haus.id,
-    ]
-    for var detail in SampleData.details(now: sampleNow) {
-      guard let topicID = filed[detail.id] else { continue }
-      detail.memo.topicId = topicID
-      await fake.seed(detail)
-    }
-    await fake.suggest(topic: japan.id, forMemo: "2f8d5b06-9c1e-4a73-b4d8-0e6a3c7f1d95")
   }
 
   /// Fakes: the sample questions and pins (the snapshot run shows them).
@@ -1216,20 +1194,16 @@ final class MacCompositionRoot {
     baseAPI = base
     presets.use(client: base)
     let server = credentials.load()?.serverKey
-    let switched = server != serverBox.value
     serverBox.value = server
     history = Self.makeHistory(client: api, mode: mode, serverBox: serverBox)
     windowHistory = Self.makeHistory(client: base, mode: mode, serverBox: serverBox, view: .chats)
     agents = Self.makeAgents(client: base, answers: askAnswers, mode: mode, serverBox: serverBox)
     askNotifier.reset(connectionID: Self.connectionID(for: credentials.load()))
-    // A topic of the server left names nothing on the new one.
-    if switched, case .topic? = scope { scope = .chats }
     scope?.apply(to: &windowHistory.filters)
     notifier.reset(connectionID: Self.connectionID(for: credentials.load()))
     queues = [:]
     deletingIDs = []
     deleteRequest = nil
-    newTopicRequest = nil
     detailCache = nil
     dismissQuickAnswer()
     composers = [:]
