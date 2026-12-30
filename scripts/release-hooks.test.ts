@@ -55,11 +55,38 @@ function decide(sha: string, env: Record<string, string> = {}) {
       RELEASE_HOME: home,
       APP_DIR: app,
       FACTORY_BIN: join(dir, "factory-stub"),
+      APPLE_RUNS_BIN: join(dir, "runs-stub"),
       ...env,
     },
   });
   return r.stdout.toString() + r.stderr.toString();
 }
+
+type Run = [sha: string, event: "push" | "schedule" | "workflow_dispatch", conclusion: string];
+
+// A stand-in for the apple.yml runs request. Runs are given oldest first.
+async function writeRuns(...runs: Run[]) {
+  const workflow_runs = runs.map(([head_sha, event, conclusion], i) => ({
+    head_sha,
+    event,
+    conclusion,
+    created_at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+  }));
+  await writeFile(join(dir, "runs.json"), JSON.stringify({ workflow_runs }));
+  await writeRunsStub(`cat "${join(dir, "runs.json")}"`);
+}
+
+async function writeRunsStub(body: string) {
+  const file = join(dir, "runs-stub");
+  await writeFile(file, `#!/bin/sh\n${body}\n`);
+  await chmod(file, 0o755);
+}
+
+// The default: a green full run on the newest commit.
+const allGreen = () =>
+  writeRunsStub(
+    `printf '{"workflow_runs":[{"head_sha":"%s","event":"schedule","conclusion":"success","created_at":"x"}]}' "$(git -C "${app}" rev-parse HEAD)"`,
+  );
 
 // A stand-in for `factory slot run`: exits with <rc> (75 = no slot free) without running the command.
 async function writeStub(rc: number) {
@@ -82,6 +109,7 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     git("init", "-q");
     await writeFile(join(app, "Makefile"), "mac-release:\n\t@true\n");
     await writeStub(0);
+    await allGreen();
   });
   afterEach(() => rm(dir, { recursive: true, force: true }));
 
@@ -222,6 +250,126 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     expect(out).toContain("the Apple slot or the factory test slots are busy");
   });
 
+  const startsAt = (out: string, hook: string, sha: string) =>
+    out.includes(`${hook} DRY_RUN would start: make `) &&
+    out
+      .split("\n")
+      .some((l) => l.includes(`${hook} DRY_RUN`) && l.includes(`at ${sha.slice(0, 12)} `));
+
+  // A marker 13 h old, then a green commit with a release note, then a head with another apple/ change and note.
+  async function markerGreenHead() {
+    const base = await commit("apple/a.swift", "1");
+    await setMarker("testflight", base, 13 * HOUR);
+    await setMarker("mac-release", base, 13 * HOUR);
+    const parent = await commitWithNote("apple/a.swift", "2", "Changed-1.yaml");
+    const head = await commitWithNote("apple/a.swift", "3", "Changed-2.yaml");
+    return { base, parent, head };
+  }
+
+  it("releases the green parent of a red head, and of a head without a run", async () => {
+    const { base, parent, head } = await markerGreenHead();
+    for (const headRuns of [[[head, "push", "failure"] as Run], []]) {
+      await writeRuns([base, "schedule", "success"], [parent, "push", "success"], ...headRuns);
+      const out = decide(head);
+      expect(startsAt(out, "testflight", parent)).toBe(true);
+      expect(startsAt(out, "mac", parent)).toBe(true);
+    }
+  }, 30_000);
+
+  it("a green push does not clear a red one before it, a full run does", async () => {
+    const { base, parent, head } = await markerGreenHead();
+    const runs: Run[] = [
+      [base, "schedule", "success"],
+      [parent, "push", "failure"],
+      [head, "push", "success"],
+    ];
+    await writeRuns(...runs);
+    const out = decide(head);
+    expect(starts(out, "testflight") + starts(out, "mac")).toBe(0);
+    expect(out).toContain("testflight due but no green Apple run");
+    await writeRuns(...runs, [head, "workflow_dispatch", "success"]);
+    expect(startsAt(decide(head), "testflight", head)).toBe(true);
+  }, 30_000);
+
+  it("only the newest run of a sha counts", async () => {
+    const { base, parent, head } = await markerGreenHead();
+    await writeRuns(
+      [base, "schedule", "success"],
+      [parent, "push", "success"],
+      [head, "push", "success"],
+      [head, "schedule", "failure"],
+    );
+    expect(startsAt(decide(head), "testflight", parent)).toBe(true);
+  });
+
+  it("starts nothing while GitHub is silent or answers nonsense", async () => {
+    const { head } = await markerGreenHead();
+    for (const body of ["exit 22", 'echo \'{"message":"rate limited"}\'', "true"]) {
+      await writeRunsStub(body);
+      const out = decide(head);
+      expect(starts(out, "testflight") + starts(out, "mac")).toBe(0);
+      expect(out).toContain("testflight due but no green Apple run");
+      expect(out).toContain("no readable answer from GitHub");
+    }
+  }, 30_000);
+
+  it("starts nothing when every commit since the marker is red", async () => {
+    const { base, parent, head } = await markerGreenHead();
+    await writeRuns(
+      [base, "schedule", "success"],
+      [parent, "push", "failure"],
+      [head, "push", "failure"],
+    );
+    const out = decide(head);
+    expect(starts(out, "testflight") + starts(out, "mac")).toBe(0);
+    expect(out).toContain("testflight due but no green Apple run");
+  });
+
+  it("never releases a sha behind the marker", async () => {
+    const old = await commit("apple/a.swift", "0");
+    const { head } = await markerGreenHead();
+    await writeRuns([old, "schedule", "success"]);
+    const out = decide(head);
+    expect(starts(out, "testflight") + starts(out, "mac")).toBe(0);
+    expect(out).toContain("no commit since the last release has green Apple tests");
+  });
+
+  it("rebuilds the marker's own sha weekly while the head is red", async () => {
+    const base = await commit("apple/a.swift", "1");
+    await setMarker("testflight", base, 8 * 24 * HOUR);
+    const head = await commit("apple/a.swift", "2");
+    await writeRuns([base, "schedule", "success"], [head, "push", "failure"]);
+    // the head is due by the weekly fallback; the marker's own sha by the weekly rebuild
+    expect(startsAt(decide(head), "testflight", base)).toBe(true);
+  });
+
+  it("files one Issue after 48 hours without a green run", async () => {
+    const { base, head } = await markerGreenHead();
+    await writeFile(join(home, "release.env"), "TESTFLIGHT=1\n");
+    await writeRuns([base, "schedule", "failure"], [head, "push", "failure"]);
+    const calls = join(dir, "issue-calls");
+    await writeFile(
+      join(dir, "factory-stub"),
+      `#!/bin/sh\n[ "$1" = issue ] && echo "$@" >> "${calls}"\nexit 0\n`,
+    );
+    const live = { DRY_RUN: "0" };
+    const since = join(home, "testflight-no-green-since");
+    decide(head, live);
+    expect(await Bun.file(calls).exists()).toBe(false);
+    const past = new Date(Date.now() - 49 * HOUR * 1000);
+    await utimes(since, past, past);
+    decide(head); // DRY_RUN files nothing
+    expect(await Bun.file(calls).exists()).toBe(false);
+    decide(head, live);
+    decide(head, live);
+    const filed = (await readFile(calls, "utf8")).trim().split("\n");
+    expect(filed).toHaveLength(1);
+    expect(filed[0]).toContain(`--key iris-no-green-apple-testflight-${base.slice(0, 12)}`);
+    await setMarker("testflight", head, 13 * HOUR); // released by hand: nothing is due
+    decide(head, live);
+    expect(await Bun.file(since).exists()).toBe(false);
+  }, 30_000);
+
   it("asks for the apple class, so a running Apple job closes the gate", async () => {
     const head = await commit("apple/a.swift", "1");
     // busy only for a name ending -apple, as the factory's class is
@@ -254,6 +402,7 @@ describe.skipIf(!ready || !Bun.which("perl"))("release-hooks start", () => {
       `#!/bin/sh\nprintf '%s' "$PATH" > "${dir}/jobrun-path"\n`,
     );
     await chmod(join(dir, "jobrun-stub"), 0o755);
+    await allGreen();
   });
   afterEach(() => rm(dir, { recursive: true, force: true }));
 
@@ -288,6 +437,7 @@ describe.skipIf(!ready || !Bun.which("perl"))("release-hooks start", () => {
           APP_DIR: app,
           FACTORY_BIN: join(dir, "factory-stub"),
           JOBRUN_BIN: join(dir, "jobrun-stub"),
+          APPLE_RUNS_BIN: join(dir, "runs-stub"),
         },
       },
     );

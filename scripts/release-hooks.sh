@@ -14,11 +14,15 @@
 # not: a bump or a test change has nothing to tell and starts no build. Fallback for both hooks: apple/** changed without a new fragment and the marker is
 # older than 7 days, so a dependency or security fix still ships. TestFlight also rebuilds weekly without any change (builds expire after 90 days); a Mac
 # release with no apple/** change is never due. A tick that skips for lack of a fragment logs why once per SHA (<hook>-skip-logged in RELEASE_HOME).
+# A due hook releases only a SHA whose Apple tests are green (apple.yml, not the check.yml the poller gates the deploy on): the newest SHA up to
+# the deployed one, not behind the marker, whose newest completed run is a success and that a successful full run (schedule or workflow_dispatch) on it
+# or an ancestor covers with no red run in between (a push run tests only what its push touched, so a green push clears nothing). It may be older than
+# the deployed SHA, and the hook must still be due there. No answer from GitHub, or no such SHA: nothing starts; after 48 h of that, one factory Issue.
 # A due hook starts, at any hour, only when the automatic-release gate is open: the last release (the marker's mtime) is at least 12 h old, and a
 # factory slot of the apple class is free: no Apple job runs and a test slot is open, so a release never runs next to another release or a lead's
 # check. So a day of apple/** commits yields at most one automatic release per hook, and no commit starts one by itself. `make testflight` /
 # `make mac-release` by hand never come through here.
-# Overrides (tests): RELEASE_MIN_INTERVAL_SECS, FACTORY_BIN.
+# Overrides (tests): RELEASE_MIN_INTERVAL_SECS, FACTORY_BIN, APPLE_RUNS_BIN (prints the apple.yml runs JSON).
 # Each job caps xcodebuild at SWIFT_JOBS (default 2, the Makefile's and apple-proof's number).
 # The marker is written only after the make target succeeded; a failure writes `<hook>-failed` and holds the hook off for an hour.
 # Runs from the app clone, but every release builds in its own worktree (~/.iris/release-src/<hook>) at the exact SHA, so the poller's
@@ -32,6 +36,9 @@ WEEK_SECS=604800
 FAILED_HOLD_SECS=3600
 MIN_INTERVAL_SECS="${RELEASE_MIN_INTERVAL_SECS:-43200}"
 FACTORY_BIN="${FACTORY_BIN:-factory}"
+APPLE_RUNS_BIN="${APPLE_RUNS_BIN:-apple_runs_request}"
+CI_REPO="jkrumm/iris"
+NO_GREEN_ISSUE_SECS=172800
 JOBS_CAP="${SWIFT_JOBS:-2}"
 JOBS_STATE_DIR="${JOBS_STATE_DIR:-$HOME/.local/state/jobs}"
 # scripts/apple-slot waits up to 30 min for the factory's Apple slot (other repos and workers share it); the build itself gets 40 min; jobrun's deadline covers both.
@@ -138,6 +145,100 @@ apple_slot_busy() {
   (( $? == 75 ))
 }
 
+# The last 100 completed apple.yml runs on master. Same token and limits as mini-deploy.sh's check-run request.
+apple_runs_request() {
+  local token
+  token=$(secrets-run read op://mini/github/token 2>/dev/null)
+  [[ -n "$token" ]] || return 1
+  curl -fsS --max-time 10 \
+    -H "Authorization: Bearer $token" \
+    -H "Accept: application/vnd.github+json" \
+    "https://api.github.com/repos/$CI_REPO/actions/workflows/apple.yml/runs?branch=master&status=completed&per_page=100"
+}
+
+# Fills APPLE_RUNS with "<sha> <event> <conclusion>" lines, newest run first, once per tick. APPLE_RUNS_STATE is "ok" or "unreadable".
+# Called directly, never in $(...): the answer must outlive the call.
+APPLE_RUNS=''
+APPLE_RUNS_STATE=''
+fetch_apple_runs() {
+  [[ -z "$APPLE_RUNS_STATE" ]] || return 0
+  APPLE_RUNS_STATE=unreadable
+  local resp lines
+  resp=$("$APPLE_RUNS_BIN") || return 0
+  [[ -n "$resp" ]] || return 0  # jq reads an empty body as no error and no runs
+  lines=$(print -r -- "$resp" | jq -r '
+    if (.workflow_runs | type) != "array" then error("no workflow_runs") else . end
+    | .workflow_runs | sort_by(.created_at) | reverse[] | "\(.head_sha) \(.event) \(.conclusion)"
+  ') || return 0
+  APPLE_RUNS="$lines"
+  APPLE_RUNS_STATE=ok
+}
+
+is_ancestor() { # <ancestor> <sha>
+  git -C "$APP_DIR" merge-base --is-ancestor "$1" "$2" 2>/dev/null
+}
+
+# True when a successful full run is on <sha> or an ancestor, and every red run that <sha> contains is contained in that full run's SHA.
+# Reads green_sha's `full` and `red`.
+covered_by_full_run() { # <sha>
+  local base bad
+  for base in $full; do
+    is_ancestor "$base" "$1" || continue
+    for bad in $red; do
+      if is_ancestor "$bad" "$1" && ! is_ancestor "$bad" "$base"; then continue 2; fi
+    done
+    return 0
+  done
+  return 1
+}
+
+# The newest SHA up to <deployed> that may be released (the header's rule), or nothing. Needs fetch_apple_runs. <marker> empty: no lower bound.
+green_sha() { # <marker> <deployed>
+  local marker="$1" deployed="$2" run_sha event conclusion candidate
+  local -A newest
+  local -a full red
+  while read -r run_sha event conclusion; do
+    [[ -n "$run_sha" && -z "${newest[$run_sha]:-}" ]] || continue  # per SHA only the newest run counts
+    newest[$run_sha]="$conclusion"
+    if [[ "$conclusion" != success ]]; then
+      red+=("$run_sha")
+    elif [[ "$event" == (schedule|workflow_dispatch) ]]; then
+      full+=("$run_sha")
+    fi
+  done <<< "$APPLE_RUNS"
+  for candidate in $(git -C "$APP_DIR" rev-list --topo-order "$deployed"); do
+    [[ "${newest[$candidate]:-}" == success ]] || continue
+    [[ -z "$marker" ]] || is_ancestor "$marker" "$candidate" || continue
+    covered_by_full_run "$candidate" || continue
+    print "$candidate"
+    return
+  done
+}
+
+# A hook that is due but has had no green SHA for 48 h: one factory Issue per hook and marker. DRY_RUN writes and files nothing.
+no_green_apple_run() { # <hook> <sha> <marker sha> <why>
+  local hook="$1" sha="$2" last="$3" why="$4" since="$RELEASE_HOME/$1-no-green-since" filed="$RELEASE_HOME/$1-no-green-filed" age key facts
+  log_once "$hook" "$sha" no-green "$hook due but no green Apple run at ${sha[1,12]}: $why"
+  [[ "${DRY_RUN:-}" != 1 ]] || return 0
+  mkdir -p "$RELEASE_HOME"
+  [[ -f "$since" ]] || : > "$since"
+  age=$(file_age_secs "$since") && (( age >= NO_GREEN_ISSUE_SECS )) || return 0
+  key="iris-no-green-apple-$hook-${${last[1,12]}:-none}"
+  [[ "$(cat "$filed" 2>/dev/null)" != "$key" ]] || return 0
+  facts=$(jq -n --arg hook "$hook" --arg sha "${sha[1,12]}" --arg last "${${last[1,12]}:-none}" --arg why "$why" '{
+    why: "The \($hook) release has been due for 48 hours and no commit has green Apple tests, so nothing ships.",
+    what: "scripts/release-hooks.sh on the mini: deployed \($sha), last release \($last). Last reason: \($why).",
+    change: "Find why apple.yml is not green on master (gh run list --workflow apple.yml --branch master), fix it, then run it by hand (workflow_dispatch) on master.",
+    acceptance: "A full apple.yml run is green on master and the release hook starts."
+  }')
+  if print -r -- "$facts" | "$FACTORY_BIN" issue new --repo iris --title "The $hook release waits for green Apple tests" --facts - --key "$key" --alone; then
+    print -r -- "$key" > "$filed"
+    log "$hook: filed a factory Issue ($key)"
+  else
+    log "$hook: could not file the factory Issue ($key), retries next tick"
+  fi
+}
+
 # Starts the job in a session of its own and returns only once it is in that session. The poller's jobrun SIGKILLs the process group of the
 # script it ran as soon as the script exits; a child that had not yet called setsid (a bare `perl ... &` and an immediate exit loses that
 # race every time) died with it, which is why a due hook logged "starting detached" and nothing ever ran. Here perl forks, the child
@@ -174,9 +275,10 @@ job_confirmed() { # <hook> <token>
 }
 
 decide() { # <sha>
-  local sha="$1" hook sw reason failed_age target gated token
+  local sha="$1" hook sw reason failed_age target gated token since marker last release
   for hook in testflight mac; do
     sw=$(hook_field "$hook" switch)
+    since="$RELEASE_HOME/$hook-no-green-since"
     if ! switch_on "$sw"; then
       log "$hook skipped: $sw=1 not set in $RELEASE_ENV"
       continue
@@ -187,6 +289,9 @@ decide() { # <sha>
       continue
     fi
     reason=$(due_reason "$hook" "$sha")
+    if [[ -z "$reason" || "$reason" == skip:* ]]; then
+      [[ "${DRY_RUN:-}" == 1 ]] || rm -f "$since"  # nothing is due: the 48 h start over
+    fi
     [[ -n "$reason" ]] || continue
     if [[ "$reason" == skip:* ]]; then
       log_once "$hook" "$sha" skip "$hook not due at ${sha[1,12]}: ${reason#skip: }"
@@ -200,13 +305,32 @@ decide() { # <sha>
       log_once "$hook" "$sha" waiting "$hook due ($reason) but waiting: $gated"
       continue
     fi
-    if [[ "${DRY_RUN:-}" == 1 ]]; then
-      log "$hook DRY_RUN would start: make $target at ${sha[1,12]} ($reason); scripts/apple-slot, nice -n 10, detached jobrun com.jkrumm.iris-release-$hook"
+    marker=$(hook_field "$hook" marker)
+    last=$(cat "$marker" 2>/dev/null || print '')
+    [[ -n "$last" ]] && git -C "$APP_DIR" cat-file -e "${last}^{commit}" 2>/dev/null || last=''
+    fetch_apple_runs
+    if [[ "$APPLE_RUNS_STATE" != ok ]]; then
+      no_green_apple_run "$hook" "$sha" "$last" "no readable answer from GitHub about apple.yml"
       continue
     fi
+    release=$(green_sha "$last" "$sha")
+    if [[ -z "$release" ]]; then
+      no_green_apple_run "$hook" "$sha" "$last" "no commit since the last release has green Apple tests"
+      continue
+    fi
+    reason=$(due_reason "$hook" "$release")
+    if [[ -z "$reason" || "$reason" == skip:* ]]; then
+      no_green_apple_run "$hook" "$sha" "$last" "the newest green commit ${release[1,12]} has nothing to release"
+      continue
+    fi
+    if [[ "${DRY_RUN:-}" == 1 ]]; then
+      log "$hook DRY_RUN would start: make $target at ${release[1,12]} ($reason); scripts/apple-slot, nice -n 10, detached jobrun com.jkrumm.iris-release-$hook"
+      continue
+    fi
+    rm -f "$since"
     token="$(date +%s)-$$-$hook"
-    log "$hook starting: make $target at ${sha[1,12]} ($reason); output in ~/Library/Logs/iris-release-$hook.log"
-    if ! start_detached "$hook" "$sha" "$token"; then
+    log "$hook starting: make $target at ${release[1,12]} ($reason); output in ~/Library/Logs/iris-release-$hook.log"
+    if ! start_detached "$hook" "$release" "$token"; then
       log "$hook NOT started: the detached session could not be set up (see ~/Library/Logs/iris-release-$hook.log)"
     elif job_confirmed "$hook" "$token"; then
       log "$hook detached job started (confirmed in its log)"
