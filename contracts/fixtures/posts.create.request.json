@@ -3,6 +3,13 @@
   "title": "Verbrauch, Woche 11",
   "body": "Die Woche ist ausgewertet.\n\n| Projekt | Kosten |\n| --- | --- |\n| Server | 3,10 € |\n| App | 4,25 € |",
   "conversation": "usage-weekly",
+  "replyTo": "0f8fad5b-d9cb-469f-a165-70867728950e",
+  "chat": {
+    "number": 12,
+    "message": 340,
+    "title": "Verbrauch und Kosten",
+    "url": "https://example.com/chats/12?message=340"
+  },
   "notify": "push",
   "key": "usage-2026-11"
 }

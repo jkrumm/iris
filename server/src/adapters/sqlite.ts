@@ -11,6 +11,7 @@ import {
   stateBefore,
   stepsFrom,
   type Memo,
+  type ChatRef,
   type MemoColumnPatch,
   type MemoImage,
   type MemoMode,
@@ -95,6 +96,8 @@ interface MemoRow {
   /** The sender of the post the memo is (`POST_FROM`), NULL for a turn of the owner. */
   post_from: string | null;
   post_quiet: number;
+  /** The `chat` of the post the memo is (`POST_CHAT`), NULL when it has none. */
+  post_chat_json: string | null;
 }
 
 interface ReplyArtifactRow {
@@ -319,6 +322,7 @@ const toMemo = (row: MemoRow): Memo => ({
   replyText: row.reply_text,
   from: row.post_from,
   quiet: row.post_quiet === 1,
+  chat: row.post_chat_json === null ? null : (JSON.parse(row.post_chat_json) as ChatRef),
   replyBlocks: parseReplyBlocks(row),
   replyArtifacts: parseReplyArtifacts(row),
   replyAsk: row.reply_ask_id === null ? null : { askId: row.reply_ask_id, index: REPLY_ASK_INDEX },
@@ -352,11 +356,13 @@ const REPLY_ARTIFACTS_JSON = `(SELECT json_group_array(json_object(
 const REPLY_ASK_ID = `(SELECT a.id FROM asks a WHERE a.origin = 'reply' AND a.memo_id = memos.id LIMIT 1)`;
 
 const POST_FROM = `(SELECT p.sender FROM posts p WHERE p.memo_id = memos.id)`;
+const POST_CHAT = `(SELECT p.chat_json FROM posts p WHERE p.memo_id = memos.id)`;
 const POST_QUIET = `EXISTS (SELECT 1 FROM posts p WHERE p.memo_id = memos.id AND p.quiet = 1)`;
 
 /** `SELECT` list for a memo row: the columns, the reply's rendered blocks, its artifacts and its ask. */
 const MEMO_SELECT = `memos.*, ${REPLY_ASSETS_JSON} AS reply_assets_json, ${REPLY_ARTIFACTS_JSON} AS reply_artifacts_json,
-  ${REPLY_ASK_ID} AS reply_ask_id, ${POST_FROM} AS post_from, ${POST_QUIET} AS post_quiet`;
+  ${REPLY_ASK_ID} AS reply_ask_id, ${POST_FROM} AS post_from, ${POST_QUIET} AS post_quiet,
+  ${POST_CHAT} AS post_chat_json`;
 
 /** The memo is the newest live one of its thread, or has no thread. */
 const NEWEST_OF_THREAD = `(memos.thread_id IS NULL OR memos.seq = (SELECT max(newest.seq) FROM memos newest

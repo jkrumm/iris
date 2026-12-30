@@ -135,6 +135,14 @@ export interface ReplyAskRef {
   index: number;
 }
 
+/** A line of a chat elsewhere (`POST /v1/posts` `chat`). */
+export interface ChatRef {
+  number: number;
+  message: number;
+  title: string;
+  url: string;
+}
+
 export interface Memo {
   id: string;
   mode: MemoMode;
@@ -158,6 +166,8 @@ export interface Memo {
   from: string | null;
   /** A post sent with `notify: "quiet"`: no banner anywhere. False for every other memo. */
   quiet: boolean;
+  /** The chat line elsewhere a post came from; null for a post without one and every other memo. */
+  chat: ChatRef | null;
   /** The reply's Mermaid blocks that rendered, by block index; blocks that did not render stay code blocks and are absent. */
   replyBlocks: ReplyBlock[];
   /** The reply's valid artifacts, kind then index (`show` before `doc`); invalid fences stay code blocks and are absent. */

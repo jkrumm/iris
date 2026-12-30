@@ -25,7 +25,8 @@ export const AlertPayload = t.Object({
     alert: t.Object({ title: t.String(), body: t.String() }),
     "mutable-content": t.Literal(1),
     category: t.Literal("MEMO_DONE"),
-    "thread-id": t.Literal("memo"),
+    // What the banners stack under: `memo` for finished memos, the conversation for posts.
+    "thread-id": t.String(),
     sound: t.Literal("default"),
   }),
   memo: t.String(),

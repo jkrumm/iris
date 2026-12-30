@@ -427,6 +427,10 @@
           "mediaType": "application/json",
           "schema": "error"
         },
+        "404": {
+          "mediaType": "application/json",
+          "schema": "error"
+        },
         "409": {
           "mediaType": "application/json",
           "schema": "error"
@@ -1250,7 +1254,7 @@
     {
       "name": "push.alert",
       "schema": "push.alert",
-      "notes": "The whole alert body. The custom memo key is the memo id the app opens on tap. category is MEMO_DONE; the title is the memo's kind (omitted kind: \"Iris\"), the body its headline, never transcript or reply text. The alert's collapse id is the memo id, so a re-send replaces the banner. A post's alert (POST /v1/posts) has the post's title (else its sender's name) and its body's first sentence, memo is the post's id, thread its conversation, and the collapse id is the conversation."
+      "notes": "The whole alert body. The custom memo key is the memo id the app opens on tap. category is MEMO_DONE; the title is the memo's kind (omitted kind: \"Iris\"), the body its headline, never transcript or reply text. The alert's collapse id is the memo id, so a re-send replaces the banner. A post's alert (POST /v1/posts) has the post's title (else its sender's name) and its body's first sentence, memo is the post's id, thread its conversation, and the collapse id is the post's id, so each post keeps its own banner; thread-id is the conversation."
     },
     {
       "name": "push.ask",

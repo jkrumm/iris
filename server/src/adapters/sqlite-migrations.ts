@@ -453,4 +453,6 @@ export const MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL
   );
   `,
+  // The chat line elsewhere a post came from (`ChatRef` as JSON), NULL when it named none.
+  `ALTER TABLE posts ADD COLUMN chat_json TEXT;`,
 ];

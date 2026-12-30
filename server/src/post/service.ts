@@ -25,7 +25,8 @@ export interface ThreadChange {
 
 export interface PostService {
   /**
-   * Puts a post into a conversation: the standing one of the caller and `conversation`, else a new one. Idempotent per caller
+   * Puts a post into a conversation: that of the memo `replyTo` names, else the standing one of the caller and `conversation`, else
+   * a new one (`not_found` when `replyTo` names no usable memo and there is no `conversation`). Idempotent per caller
    * and `key` (another body under it is a `conflict`); `rate_limited` past the caller's posts per hour. A `push` post
    * alerts the owner's devices once; a failed push never fails the post.
    */
@@ -108,6 +109,8 @@ export function createPostService(deps: {
           from: input.from,
           quiet: input.notify === "quiet",
           conversation: input.conversation,
+          replyTo: input.replyTo,
+          chat: input.chat,
           body: input.body,
           headline,
           sentence,

@@ -82,11 +82,11 @@ describe("a reply to a memo recorded on the phone", () => {
 describe("a post", () => {
   const post = { postId: "m1", threadId: "t1", title: "Usage", body: "The week is in." };
 
-  it("reaches every device, collapsed per conversation, and names it", async () => {
+  it("reaches every device, one banner per post, and names it", async () => {
     const s = setup();
     expect(await s.notifier.post(post)).toEqual({ delivered: 2 });
     expect(s.tokens()).toEqual([PHONE_TOKEN, MAC_TOKEN]);
-    expect(s.transport.calls[0]?.headers.collapseId).toBe("t1");
+    expect(s.transport.calls[0]?.headers.collapseId).toBe("m1");
     expect(s.transport.calls[0]?.payload).toMatchObject({ memo: "m1", thread: "t1" });
   });
 

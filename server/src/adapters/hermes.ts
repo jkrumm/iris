@@ -66,14 +66,20 @@ const effortOptions = (effort: PresetRequest["effort"]) =>
   effort === undefined ? {} : { model_options: { reasoning_effort: effort } };
 
 /**
- * The `message` of a turn: the transcript itself, or with pictures a list of parts, the text first and then one `data:` URL per picture
- * (the OpenAI shape Hermes's chat endpoint takes).
+ * The `message` of a turn: the transcript and the memo's id (so an answer from elsewhere can name it, `POST /v1/posts` `replyTo`), or
+ * with pictures a list of parts, that text first and then one `data:` URL per picture (the OpenAI shape Hermes's chat endpoint takes).
+ * The id goes here, never into the system message: a line that changes there loses Hermes' prompt cache.
  */
-function chatMessage(params: { transcript: string; images: readonly StoredImage[] }) {
-  const { transcript, images } = params;
-  if (images.length === 0) return transcript;
+function chatMessage(params: {
+  memoId: string;
+  transcript: string;
+  images: readonly StoredImage[];
+}) {
+  const { memoId, transcript, images } = params;
+  const text = `${transcript}\n\n[Memo: ${memoId}, not part of the words, never copied]`;
+  if (images.length === 0) return text;
   return [
-    { type: "text", text: transcript },
+    { type: "text", text },
     ...images.map((image) => ({
       type: "image_url",
       image_url: { url: dataUrlOf(image) },
@@ -500,6 +506,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
           headers,
           body: JSON.stringify({
             message: chatMessage({
+              memoId,
               transcript: preface === undefined ? transcript : `${preface}\n\n${transcript}`,
               images,
             }),

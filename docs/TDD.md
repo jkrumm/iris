@@ -251,7 +251,7 @@ machine, Retries); audio retention is in §Retention. Recover a `failed` memo wi
    `null`, `null`, `[]`). `memo.route` is never written by a step (null on new memos). Hermes's block never writes `summary`: that is the next step's.
 
    **The Hermes turn** (`adapters/hermes.ts`). A new session is `POST /api/sessions {id: memoId, source: "iris"}` (201/409 = OK); a continuation skips it. Every turn, new or continued, is then
-   `POST /api/sessions/:id/chat/stream {message: transcript, system_message}` and the final assistant text is collected from the SSE. `system_message` is Hermes' per-turn ephemeral system prompt (appended to that
+   `POST /api/sessions/:id/chat/stream {message, system_message}` (`message`: the transcript, a blank line, then `[Memo: <id>, not part of the words, never copied]`) and the final assistant text is collected from the SSE. `system_message` is Hermes' per-turn ephemeral system prompt (appended to that
    turn, never stored), so it is sent on every turn. It is `IRIS_SYSTEM_MESSAGE`, exported from the adapter:
 
    > This turn comes from Iris: the message is a transcript of the owner's voice memo (German or English, speech-to-text errors likely). Follow the iris skill, which is already loaded in your system prompt: decide what the memo is, act with your skills (a side effect only when the memo asks for one), and end your reply with exactly one ```iris block.
@@ -1022,7 +1022,7 @@ run shows nothing and never blocks or fails a take.
   - `NotificationRoute.route(actionIdentifier:userInfo:)` (pure) maps the action and the payload's top-level `memo` id: tap → open the conversation, Reply → open with the keyboard up, Reply by voice → open with `focus=voice`
     (after the open, `ConversationRouter.startVoiceReply` starts a foreground Hermes take bound to the memo's thread, `source: "notification"`, once per request; a memo without a thread yet opens with the keyboard instead and logs `ui.route` `voice=false`), Play → `PlaybackIntents`' `playReply`, falling back to opening the conversation when the reply cannot be played.
     `PushAppDelegate` is the notification center's delegate (set in `didFinishLaunching`, both methods on the main actor: Issue 211).
-  - Foreground: `willPresent` shows banner and sound unless the notification belongs to the conversation on screen (`ConversationPresence`, set by `ThreadView`; matched by the memos of the open conversation, since the payload's `thread-id` is the constant `memo`).
+  - Foreground: `willPresent` shows banner and sound unless the notification belongs to the conversation on screen (`ConversationPresence`, set by `ThreadView`; matched by the memos of the open conversation, since a finished memo's `thread-id` is the constant `memo`; a post's is its conversation id).
 - **Deep link** `iris://memo/<id>[?focus=keyboard|voice]` (`ConversationLink` in `IrisCore`, scheme `iris` in the app's `CFBundleURLTypes`): the notification actions, the Live Activity (`Link` and `widgetURL`) and `onOpenURL` all end in `ConversationRouter`,
   which holds one pending request until `RootView` resolves it (History's list, else `GET /v1/memos/:id`), then closes the composer sheet, selects History and pushes the memo on its `NavigationStack` (a running take is left alone;
   a memo that is not a conversation opens its detail; an unresolvable or deleted memo is dropped and logged as `ui.route` `opened=false`). Unit-tested; UI-tested with `-IrisOpenURL` on fakes.

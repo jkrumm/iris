@@ -57,6 +57,35 @@
         }
       ]
     },
+    "chat": {
+      "properties": {
+        "message": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "number": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "url": {
+          "maxLength": 500,
+          "pattern": "^https?://\\S+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "message",
+        "title",
+        "url"
+      ],
+      "type": "object"
+    },
     "conversation": {
       "properties": {
         "id": {

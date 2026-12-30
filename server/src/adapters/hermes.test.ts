@@ -27,6 +27,10 @@ function frame(event: string, data: Record<string, unknown>): string {
   return `event: ${event}\ndata: ${JSON.stringify({ ...env, ...data })}\n\n`;
 }
 
+/** The `message` of a turn without pictures: the words, then the memo's id. */
+const withMemo = (text: string, id = MEMO_ID) =>
+  `${text}\n\n[Memo: ${id}, not part of the words, never copied]`;
+
 const completed = (content: string, extra: Record<string, unknown> = {}) =>
   frame("assistant.completed", {
     message_id: "m1",
@@ -145,7 +149,7 @@ describe("hermes destination", () => {
     expect(JSON.parse(String(create?.init.body))).toEqual({ id: MEMO_ID, source: "iris" });
     expect(chat?.url).toBe(`http://127.0.0.1:1234/api/sessions/${MEMO_ID}/chat/stream`);
     expect(JSON.parse(String(chat?.init.body))).toEqual({
-      message: "buy milk",
+      message: withMemo("buy milk"),
       system_message: IRIS_SYSTEM_MESSAGE,
     });
     for (const call of calls) {
@@ -153,6 +157,16 @@ describe("hermes destination", () => {
         "Bearer test-token",
       );
     }
+  });
+
+  it("ends the message with each memo's id and keeps the system message the same", async () => {
+    const hermes = fakeHermes({ chat: () => sseResponse([completed("ok"), done]) });
+    for (const memoId of ["m1", "m2"]) {
+      await hermes.destination.deliver({ memoId, transcript: "x", mode: "auto", threadId: "t1" });
+    }
+    const bodies = hermes.calls.map((c) => JSON.parse(String(c.init.body)));
+    expect(bodies.map((b) => b.message)).toEqual([withMemo("x", "m1"), withMemo("x", "m2")]);
+    expect(bodies[0].system_message).toBe(bodies[1].system_message);
   });
 
   it("sends the pictures after the text as data URLs, and a plain string without any", async () => {
@@ -170,7 +184,7 @@ describe("hermes destination", () => {
     });
     expect(JSON.parse(String(withPictures.calls[1]?.init.body))).toEqual({
       message: [
-        { type: "text", text: "what is this" },
+        { type: "text", text: withMemo("what is this") },
         {
           type: "image_url",
           image_url: { url: `data:image/jpeg;base64,${Buffer.from(jpeg).toString("base64")}` },
@@ -191,7 +205,7 @@ describe("hermes destination", () => {
       images: [],
     });
     expect(JSON.parse(String(without.calls[1]?.init.body))).toEqual({
-      message: "what is this",
+      message: withMemo("what is this"),
       system_message: IRIS_SYSTEM_MESSAGE,
     });
   });
@@ -465,7 +479,7 @@ describe("hermes destination, continuing a thread", () => {
       `http://127.0.0.1:1234/api/sessions/${THREAD}/chat/stream`,
     ]);
     expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
-      message: "and then?",
+      message: withMemo("and then?"),
       system_message: IRIS_SYSTEM_MESSAGE,
     });
     expect(delivery).toMatchObject({ ref: THREAD, thread: { id: THREAD, kind: "hermes" } });
@@ -481,7 +495,7 @@ describe("hermes destination, continuing a thread", () => {
     });
     expect(calls).toHaveLength(1);
     expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
-      message: "and then?",
+      message: withMemo("and then?"),
       system_message: systemMessage("chat"),
     });
   });
@@ -963,7 +977,10 @@ describe("hermes destination: model presets", () => {
   it("sends today's exact body when no model is asked for", async () => {
     const fresh = fakeHermes({ chat: ok });
     await fresh.destination.deliver({ memoId: MEMO_ID, transcript: "x", mode: "auto" });
-    expect(bodyOf(fresh.calls[1])).toEqual({ message: "x", system_message: IRIS_SYSTEM_MESSAGE });
+    expect(bodyOf(fresh.calls[1])).toEqual({
+      message: withMemo("x"),
+      system_message: IRIS_SYSTEM_MESSAGE,
+    });
 
     const follow = fakeHermes({ chat: ok });
     await follow.destination.deliver({
@@ -973,7 +990,10 @@ describe("hermes destination: model presets", () => {
       threadId: MEMO_ID,
     });
     expect(follow.calls).toHaveLength(1);
-    expect(bodyOf(follow.calls[0])).toEqual({ message: "x", system_message: IRIS_SYSTEM_MESSAGE });
+    expect(bodyOf(follow.calls[0])).toEqual({
+      message: withMemo("x", "m2"),
+      system_message: IRIS_SYSTEM_MESSAGE,
+    });
   });
 
   it.each([
@@ -1000,7 +1020,7 @@ describe("hermes destination: model presets", () => {
         model: requestOf_(id),
       });
       expect(bodyOf(calls[1])).toEqual({
-        message: "x",
+        message: withMemo("x"),
         system_message: IRIS_SYSTEM_MESSAGE,
         ...fields,
       });
@@ -1018,7 +1038,7 @@ describe("hermes destination: model presets", () => {
     });
     expect(calls).toHaveLength(1);
     expect(bodyOf(calls[0])).toEqual({
-      message: "x",
+      message: withMemo("x", "m2"),
       system_message: IRIS_SYSTEM_MESSAGE,
       model_options: { reasoning_effort: "high" },
     });
@@ -1033,7 +1053,7 @@ describe("hermes destination: model presets", () => {
       model: { model: "m" },
     });
     expect(bodyOf(calls[1])).toEqual({
-      message: "x",
+      message: withMemo("x"),
       system_message: IRIS_SYSTEM_MESSAGE,
       model: "m",
     });
@@ -1062,7 +1082,7 @@ describe("hermes destination: model presets", () => {
     });
     // The turn after the lock names no model: the lock holds it.
     expect(bodyOf(calls[1])).toEqual({
-      message: "x",
+      message: withMemo("x", "m2"),
       system_message: IRIS_SYSTEM_MESSAGE,
       model_options: { reasoning_effort: "medium" },
     });

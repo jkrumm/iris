@@ -37,6 +37,7 @@ export const memoJson = (memo: Memo) => ({
   replyText: memo.replyText,
   ...(memo.from !== null && { from: memo.from }),
   ...(memo.quiet && { quiet: true as const }),
+  ...(memo.chat !== null && { chat: memo.chat }),
   ...(memo.replyBlocks.length > 0 && { replyBlocks: memo.replyBlocks }),
   ...(memo.replyArtifacts.length > 0 && {
     replyArtifacts: memo.replyArtifacts.map((a) => ({

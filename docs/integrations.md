@@ -159,6 +159,8 @@ The answer is `{id, conversationId, createdAt}`: 201 when the post is new, 200 w
 - `from` (up to 40 characters) is the sender's name above the message. `title` titles a new conversation and the push; without it the first line of the body does.
 - `body` is Markdown of 64 KiB at most. A table or chart goes in an `iris-show` fence, a long document in an `iris-doc` fence, as in [artifact-authoring](artifact-authoring.md); a picture goes inside an `iris-doc` document.
 - `conversation` (up to 64 characters) collects the posts of a standing subject in one conversation of your token; without it every post opens its own.
+- `replyTo` is the id of the memo the post answers, read from the `[Memo: …]` line at the end of the message the assistant got. The post lands in that memo's conversation, which wins over `conversation`. If the memo is gone or has no usable conversation, `conversation` applies; without it, the answer is 404.
+- `chat` is `{number, message, title, url}`: the line of a chat elsewhere that the answer came from; `url` is http(s).
 - `notify` is `push` (the default) or `quiet`. While the owner is at his Mac, the Mac shows the post and the phone stays silent.
 - A token may send 60 posts an hour (429 beyond).
 

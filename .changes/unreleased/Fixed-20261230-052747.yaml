@@ -1,3 +1,0 @@
-kind: Fixed
-body: Answers and messages waiting on this device are no longer lost when a file cannot be read.
-time: 2026-12-30T05:27:47.798749+01:00

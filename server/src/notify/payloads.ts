@@ -181,7 +181,8 @@ export function buildAlert(params: { topic: string; memo: Memo; summary: Summary
 
 /**
  * A post: the sender's title and the body's first sentence. `memo` is the post's own id (a tap opens it like a finished memo),
- * `thread` the conversation; the collapse id is the conversation, so it holds one banner however many posts land.
+ * `thread` the conversation. The collapse id is the post, so a later post keeps the earlier banner, and `thread-id` stacks the
+ * banners of one conversation.
  */
 export function buildPostAlert(params: {
   topic: string;
@@ -196,7 +197,7 @@ export function buildPostAlert(params: {
       alert: { title: truncate(title, NOTICE_TITLE_MAX), body: truncate(body, ALERT_BODY_MAX) },
       "mutable-content": 1,
       category: "MEMO_DONE",
-      "thread-id": "memo",
+      "thread-id": threadId,
       sound: "default",
     },
     memo: postId,
@@ -207,7 +208,7 @@ export function buildPostAlert(params: {
       topic,
       pushType: "alert",
       priority: 10,
-      collapseId: clipBytes(threadId, COLLAPSE_ID_MAX_BYTES),
+      collapseId: clipBytes(postId, COLLAPSE_ID_MAX_BYTES),
     },
     payload,
   };

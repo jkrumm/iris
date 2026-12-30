@@ -1,3 +1,4 @@
+import type { ChatRef } from "../memo/memo.js";
 import type { StagedReplyAssets } from "../memo/store.js";
 
 /** A post as its sender gets it back: the message's id (a memo's) and the conversation it is in (a thread's id). */
@@ -18,7 +19,9 @@ export interface PostStore {
   countSince(params: { caller: string; since: string }): number;
   /**
    * One transaction, refused with `rate_limited` when the caller already has `limit.max` posts since `limit.since` (checked
-   * here too: rendering a body takes long enough for parallel creates to pass an earlier count): the thread (the standing one of `caller` and `conversation`, else a new one titled `headline`), the memo,
+   * here too: rendering a body takes long enough for parallel creates to pass an earlier count): the thread (that of the live memo
+   * `replyTo` unless it is a transcript thread; else the standing one of `caller` and `conversation`, else a new one titled
+   * `headline`; a `replyTo` that finds neither is `not_found`), the memo,
    * the post row and the reply assets of `staged`. A `key` already used writes nothing and answers that post.
    */
   create(params: {
@@ -29,6 +32,8 @@ export interface PostStore {
     from: string;
     quiet: boolean;
     conversation: string | null;
+    replyTo: string | null;
+    chat: ChatRef | null;
     body: string;
     headline: string;
     sentence: string;

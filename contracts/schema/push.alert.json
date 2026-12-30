@@ -31,7 +31,6 @@
           "type": "string"
         },
         "thread-id": {
-          "const": "memo",
           "type": "string"
         }
       },

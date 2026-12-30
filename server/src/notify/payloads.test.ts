@@ -3,6 +3,7 @@ import { seedMemo, testStore } from "../memo/test-support.js";
 import type { Memo, MemoState } from "../memo/memo.js";
 import {
   buildAlert,
+  buildPostAlert,
   buildLiveActivityDone,
   buildLiveActivityEnd,
   buildLiveActivityUpdate,
@@ -25,6 +26,18 @@ function memoWith(patch: Partial<Memo> = {}): Memo {
 }
 
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+
+describe("post alerts", () => {
+  it("keeps one banner per post and stacks a conversation's", () => {
+    const [one, two] = ["post-1", "post-2"].map((postId) =>
+      buildPostAlert({ topic: TOPIC, postId, threadId: "t1", title: "Usage", body: "In." }),
+    );
+    expect([one?.headers.collapseId, two?.headers.collapseId]).toEqual(["post-1", "post-2"]);
+    for (const alert of [one, two]) {
+      expect(alert?.payload).toMatchObject({ aps: { "thread-id": "t1" } });
+    }
+  });
+});
 
 describe("alert", () => {
   it("carries the kind chip, the headline and the rich-notification keys", () => {

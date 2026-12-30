@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { MemoError } from "../memo/errors.js";
-import { clipCodePoints, DETAIL_MAX, HEADLINE_MAX, type Memo } from "../memo/memo.js";
+import { clipCodePoints, DETAIL_MAX, HEADLINE_MAX, type ChatRef, type Memo } from "../memo/memo.js";
 import { detectLanguage, markdownToSpeech } from "../memo/speech-text.js";
 
 // The generic Post offering: a message an agent puts into a conversation with the owner. It knows a sender's shown name, a
@@ -22,6 +22,10 @@ export interface PostInput {
   /** The sender's key of a standing conversation; null opens a new one. */
   conversation: string | null;
   notify: PostNotify;
+  /** The memo this post answers: it lands in that memo's conversation. Null: no memo named. */
+  replyTo: string | null;
+  /** The chat line elsewhere the post came from; stored and shown on the memo. */
+  chat: ChatRef | null;
 }
 
 export function normalizePost(input: {
@@ -30,6 +34,8 @@ export function normalizePost(input: {
   body: string;
   conversation?: string | undefined;
   notify?: PostNotify | undefined;
+  replyTo?: string | undefined;
+  chat?: ChatRef | undefined;
 }): PostInput {
   const from = input.from.trim();
   if (from === "") throw new MemoError("bad_request", "from must not be blank");
@@ -47,13 +53,35 @@ export function normalizePost(input: {
     body: input.body,
     conversation: input.conversation ?? null,
     notify: input.notify ?? "push",
+    replyTo: input.replyTo ?? null,
+    chat: input.chat ? normalizeChat(input.chat) : null,
   };
 }
 
-/** What tells a replay of a key from another body under it. */
+/** The keys in one order, so a replay hashes the same however the sender wrote them. */
+function normalizeChat({ number, message, title, url }: ChatRef): ChatRef {
+  const clean = title.replace(/\s+/g, " ").trim();
+  if (clean === "") throw new MemoError("bad_request", "chat.title must not be blank");
+  return { number, message, title: clean, url };
+}
+
+/**
+ * What tells a replay of a key from another body under it. `replyTo` and `chat` count only when present, so a key stored before they
+ * existed still replays.
+ */
 export const postHash = (input: PostInput): string =>
   createHash("sha256")
-    .update(JSON.stringify([input.from, input.title, input.body, input.conversation, input.notify]))
+    .update(
+      JSON.stringify([
+        input.from,
+        input.title,
+        input.body,
+        input.conversation,
+        input.notify,
+        ...(input.replyTo === null ? [] : [{ replyTo: input.replyTo }]),
+        ...(input.chat === null ? [] : [{ chat: input.chat }]),
+      ]),
+    )
     .digest("hex");
 
 /** The refusal of a post past the hour's limit. */

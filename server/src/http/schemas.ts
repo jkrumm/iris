@@ -135,6 +135,14 @@ export const Conversation = t.Object({
   unread: t.Optional(Int),
 });
 
+/** A line of a chat elsewhere: the chat's number and title, the message's number in it and the address that opens it. */
+const ChatRef = t.Object({
+  number: t.Number({ multipleOf: 1, minimum: 1 }),
+  message: t.Number({ multipleOf: 1, minimum: 1 }),
+  title: t.String({ minLength: 1, maxLength: 200 }),
+  url: t.String({ maxLength: 500, pattern: "^https?://\\S+$" }),
+});
+
 const memoFields = {
   id: t.String(),
   mode: t.UnionEnum([...MEMO_MODES]),
@@ -154,6 +162,8 @@ const memoFields = {
   from: t.Optional(t.String()),
   // Only `true`, on a post sent quiet: a client that banners memos itself shows none for it.
   quiet: t.Optional(t.Literal(true)),
+  // The chat line elsewhere a post came from (`POST /posts` `chat`); omitted, never null, otherwise.
+  chat: t.Optional(ChatRef),
   // Present only when the reply has Mermaid blocks that rendered; omitted, never empty or null, otherwise.
   replyBlocks: t.Optional(t.Array(ReplyBlock)),
   // Present only when the reply has valid `iris-show` / `iris-doc` fences; omitted, never empty or null, otherwise.
@@ -836,6 +846,13 @@ export const CreatePostBody = t.Object({
   conversation: t.Optional(t.String({ minLength: 1, maxLength: 64 })),
   /** `push` (the default) alerts the owner's devices once; `quiet` sends nothing. */
   notify: t.Optional(t.UnionEnum([...POST_NOTIFY], { default: undefined })),
+  /**
+   * The id of the memo this post answers: it lands in that memo's conversation, over `conversation`. A memo that is unknown, deleted,
+   * without a conversation or part of a transcript falls back to `conversation`, and is 404 without one.
+   */
+  replyTo: t.Optional(t.String({ minLength: 1, maxLength: 64 })),
+  /** Where the answer came from; the post's memo carries it as `chat`. */
+  chat: t.Optional(ChatRef),
   /** Idempotent per token: the same key and body answer the stored post (200), another body 409. */
   key: t.Optional(t.String({ minLength: 1, maxLength: 128 })),
 });

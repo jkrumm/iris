@@ -210,6 +210,97 @@ describe("the hour's limit under parallel creates", () => {
   });
 });
 
+describe("replyTo and chat", () => {
+  const CHAT = {
+    number: 3,
+    message: 41,
+    title: "Usage review",
+    url: "https://example.com/chats/3?message=41",
+  };
+
+  async function spoken(ctx: Setup) {
+    const id = crypto.randomUUID();
+    const res = await call(ctx.app, {
+      method: "POST",
+      path: "/v1/memos/text",
+      json: { id, mode: "hermes", startedAt: START, text: "How is usage?" },
+    });
+    expect(res.status).toBe(202);
+    await ctx.runner.idle();
+    ctx.clock.advance(1000);
+    return id;
+  }
+
+  it("puts the post in the memo's conversation, over conversation, and the next turn carries it", async () => {
+    const ctx = setup();
+    const standing = await post(ctx, { conversation: "usage" });
+    const memoId = await spoken(ctx);
+    const sent = await post(ctx, { replyTo: memoId, conversation: "usage", body: "It is up." });
+    expect(sent.conversationId).toBe(memoId);
+    expect(sent.conversationId).not.toBe(standing.conversationId);
+
+    await answer(ctx, memoId, "Why?");
+    expect(ctx.hermes.calls.at(-1)?.preface).toContain("It is up.");
+  });
+
+  it("falls back to conversation for a memo without one, and is 404 without either", async () => {
+    const ctx = setup();
+    const { memo } = ctx.store.createTextMemo({
+      id: crypto.randomUUID(),
+      mode: "hermes",
+      device: "iphone",
+      startedAt: START,
+      text: "Not delivered yet.",
+    });
+    const standing = await post(ctx, { conversation: "usage" });
+    const sent = await post(ctx, { replyTo: memo.id, conversation: "usage" });
+    expect(sent.conversationId).toBe(standing.conversationId);
+    for (const replyTo of [memo.id, crypto.randomUUID()]) {
+      const res = await send(ctx, { replyTo });
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ error: "not_found" });
+    }
+  });
+
+  it("does not join a deleted memo's conversation", async () => {
+    const ctx = setup();
+    const memoId = await spoken(ctx);
+    await call(ctx.app, { method: "DELETE", path: `/v1/memos/${memoId}` });
+    expect((await send(ctx, { replyTo: memoId })).status).toBe(404);
+  });
+
+  it("shows chat on the post's memo and refuses a malformed one", async () => {
+    const ctx = setup();
+    const sent = await post(ctx, { chat: CHAT });
+    const plain = await post(ctx);
+    expect((await detail(ctx, sent.conversationId)).memos[0]).toMatchObject({ chat: CHAT });
+    expect((await detail(ctx, plain.conversationId)).memos[0]).not.toHaveProperty("chat");
+    for (const chat of [
+      { ...CHAT, number: 0 },
+      { ...CHAT, message: 1.5 },
+      { ...CHAT, title: "  " },
+      { ...CHAT, url: "ftp://example.com/3" },
+      { number: 3, message: 41, title: "No address" },
+    ]) {
+      expect((await send(ctx, { chat })).status).toBe(400);
+    }
+  });
+
+  it("replays a key, with or without the new fields, before the memo is read", async () => {
+    const ctx = setup();
+    const old = await post(ctx, { key: "plain" });
+    expect(await (await send(ctx, { key: "plain" })).json()).toEqual(old);
+    const memoId = await spoken(ctx);
+    const answered = await post(ctx, { key: "answered", replyTo: memoId, chat: CHAT });
+    await call(ctx.app, { method: "DELETE", path: `/v1/memos/${memoId}?scope=thread` });
+    const again = await send(ctx, { key: "answered", replyTo: memoId, chat: CHAT });
+    expect((await send(ctx, { key: "answered", replyTo: memoId })).status).toBe(409);
+    // The conversation is deleted with its posts, so the key's post is still there to answer with.
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual(answered);
+  });
+});
+
 describe("POST /v1/threads/:id/read", () => {
   it("sets the mark every device shares, and a later post is unread again", async () => {
     const ctx = setup();

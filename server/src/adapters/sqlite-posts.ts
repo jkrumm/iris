@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { MemoError } from "../memo/errors.js";
 import { rateLimited } from "../post/post.js";
 import type { PostRef, PostStore } from "../post/store.js";
 import type { Clock } from "../ports/clock.js";
@@ -41,21 +42,36 @@ export function createSqlitePostStore({ db, clock }: { db: Database; clock: Cloc
       )
       .get(caller, since)?.n ?? 0;
 
+  /** The conversation of a live memo, never a transcript's: its parts are one text. */
+  const threadOfMemo = (memoId: string) =>
+    db
+      .query<{ id: string }, [string]>(
+        `SELECT t.id FROM memos m JOIN threads t ON t.id = m.thread_id
+         WHERE m.id = ? AND m.deleted_at IS NULL AND t.kind <> 'transcript'`,
+      )
+      .get(memoId);
+
   const create = db.transaction((params: Parameters<PostStore["create"]>[0]) => {
-    const { id, caller, key, hash, from, quiet, conversation, body, headline, sentence, staged } =
+    const { id, caller, key, hash, from, quiet, conversation, replyTo, chat, body, staged } =
       params;
+    const { headline, sentence } = params;
     const existing = key === null ? null : findByKey({ caller, key });
     if (existing) return { ...existing, created: false };
     if (countSince({ caller, since: params.limit.since }) >= params.limit.max) throw rateLimited();
     const at = clock.now().toISOString();
+    const answered = replyTo === null ? null : threadOfMemo(replyTo);
+    if (replyTo !== null && !answered && conversation === null) {
+      throw new MemoError("not_found", `memo ${replyTo} has no conversation to answer in`);
+    }
     const standing =
-      conversation === null
+      answered ??
+      (conversation === null
         ? null
         : db
             .query<{ id: string }, [string, string]>(
               "SELECT id FROM threads WHERE sender = ? AND conversation = ?",
             )
-            .get(caller, conversation);
+            .get(caller, conversation));
     const threadId = standing?.id ?? id;
     // The thread row first: the search index reads its title when the memo lands.
     if (standing) {
@@ -86,8 +102,8 @@ export function createSqlitePostStore({ db, clock }: { db: Database; clock: Cloc
     inheritFavorite(db, { id, threadId });
     inheritTopic(db, { id, threadId });
     db.query(
-      `INSERT INTO posts (memo_id, caller, key, hash, sender, quiet, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(id, caller, key, hash, from, quiet ? 1 : 0, at);
+      `INSERT INTO posts (memo_id, caller, key, hash, sender, quiet, chat_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, caller, key, hash, from, quiet ? 1 : 0, chat && JSON.stringify(chat), at);
     insertReplyAssets(db, id, staged?.assets ?? []);
     insertReplyArtifacts(db, id, staged?.artifacts ?? []);
     return { post: { id, conversationId: threadId, createdAt: at }, hash, created: true };
