@@ -4,6 +4,7 @@ import Testing
 
 @testable import IrisMac
 
+// Every test drives the tester against an in-memory client: no server is contacted.
 @MainActor
 @Suite("Connection tester")
 struct ConnectionTesterTests {
