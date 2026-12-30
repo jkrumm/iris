@@ -177,6 +177,18 @@ final class RecordingPanelModel {
     }
   }
 
+  /// A link's voice reply: a take in `mode`, bound to `threadID`. Unlike ``toggle(mode:threadID:)`` it leaves a take that runs
+  /// alone, so a link never ends or sends one.
+  func start(mode: MemoMode, threadID: String?) {
+    onCommand?("link")
+    perform { model in
+      switch model.phase {
+      case .idle, .failed: await model.begin(mode: mode, threadID: threadID)
+      case .starting, .recording, .stopping: break
+      }
+    }
+  }
+
   private func run(mode: MemoMode, threadID: String?) {
     perform { model in
       switch model.phase {

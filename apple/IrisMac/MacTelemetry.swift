@@ -54,6 +54,11 @@ struct MacEvents {
       attributes)
   }
 
+  /// `ui.route`: a link or a clicked banner, and what became of it. Never the link itself.
+  func route(source: String, result: String) {
+    log.event("ui.route", ["source": .string(source), "result": .string(result)])
+  }
+
   /// `mac.hotkey`: the global key was pressed.
   func hotkey() {
     log.event("mac.hotkey", memoWireID: log.currentTake?.uuidString.lowercased(), [:])

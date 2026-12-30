@@ -62,13 +62,8 @@ struct IrisMacApp: App {
     activation.install()
     // `iris://debug/shot`: pictures of the app's own windows, only while the owner's default allows them.
     let shots = MacShots(root: root)
-    MacAppDelegate.onOpenURLs = { [root] urls in
-      if let record = urls.lazy.compactMap({ FactoryRecordLink(url: $0) }).first {
-        root.recording.record(for: record.target)
-      } else {
-        shots.open(urls)
-      }
-    }
+    root.router.openShot = { shots.open([$0]) }
+    MacAppDelegate.onOpenURLs = { [root] urls in root.router.open(urls) }
     MacAppDelegate.onReopen = { [root] in
       // The main window is asked for in every case: SwiftUI opens it, or raises it above Settings and the other windows.
       switch MacActivationPolicy.reopenAction(mainWindowOpen: root.isWindowOpen, needsOnboarding: root.needsOnboarding)
@@ -110,7 +105,7 @@ struct IrisMacApp: App {
     .defaultSize(width: Theme.Spacing.windowWidth, height: Theme.Spacing.windowHeight)
     .windowResizability(.contentMinSize)
     .defaultLaunchBehavior(.suppressed)
-    // A URL is the app delegate's (`MacShots`): it opens no window by itself. Every window scene declines, else SwiftUI hands the
+    // A URL is the app delegate's (`MacRouter`): it opens no window by itself. Every window scene declines, else SwiftUI hands the
     // event to the next one.
     .handlesExternalEvents(matching: [])
 
@@ -236,6 +231,8 @@ private struct MenuBarLabel: View {
           case .artifact(let request): openWindow(id: MacWindowID.artifact, value: request)
           }
         }
+        // A link that started the app waited for this view.
+        root.router.ready()
       }
       .task {
         guard root.needsOnboarding else { return }

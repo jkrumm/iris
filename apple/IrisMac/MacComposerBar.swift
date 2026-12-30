@@ -52,6 +52,8 @@ struct MacComposerBar: View {
     .task { focused = true }
     .onChange(of: conversationPreset, initial: true) { model.conversationPreset = conversationPreset }
     .onChange(of: focusRequest) { focused = true }
+    // A link with keyboard focus to the conversation already on screen (a newly shown bar focuses by itself).
+    .onChange(of: root.replyFocusRequest) { focused = true }
     .background {
       // Command-L: the keyboard goes to the field from anywhere in the window.
       Button(action: { focused = true }) { Color.clear }

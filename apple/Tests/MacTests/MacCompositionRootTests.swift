@@ -676,6 +676,7 @@ struct MacCompositionRootTests {
   @Test("a banner click opens the memo, unless the banner is of another connection")
   func clicksAreBoundToTheirConnection() {
     let root = fakeRoot()
+    root.router.ready()
     let banner = root.notifier.connectionID
     root.openFromNotification(Self.finished, connection: banner)
     #expect(root.selectedMemoID == Self.finished)
@@ -705,6 +706,7 @@ struct MacCompositionRootTests {
     let restarted = MacCompositionRoot(
       arguments: [], credentials: try savedConnection("https://iris.example.com", "t1"))
     #expect(restarted.notifier.connectionID == banner)
+    restarted.router.ready()
     restarted.openFromNotification(Self.finished, connection: banner)
     #expect(restarted.selectedMemoID == Self.finished)
 
@@ -713,6 +715,7 @@ struct MacCompositionRootTests {
     let otherServer = MacCompositionRoot(
       arguments: [], credentials: try savedConnection("https://other.example.com", "t1"))
     #expect(otherToken.notifier.connectionID != banner && otherServer.notifier.connectionID != banner)
+    otherServer.router.ready()
     otherServer.openFromNotification(Self.finished, connection: banner)
     #expect(otherServer.selectedMemoID == nil)
     #expect(!banner.contains("t1") && !banner.contains("iris"))

@@ -82,6 +82,12 @@ final class MacCompositionRoot {
   private(set) var launchWindowPending = false
   /// The main window is the key window. The global key continues the conversation open in it (``frontConversationThreadID``).
   var isMainWindowFront = false
+  /// Bumped to put the keyboard into the open conversation's reply field (a link with keyboard focus).
+  private(set) var replyFocusRequest = 0
+  /// Links and banner clicks (``MacRouter``).
+  @ObservationIgnored private(set) lazy var router = MacRouter(root: self) { [events] in
+    events.route(source: $0, result: $1)
+  }
   /// Bumped to open the onboarding window (the popover's connect prompt, and once at launch while nothing is saved).
   private(set) var onboardingRequest = 0
   /// Memos whose Delete is queued and has not run yet: the toolbar's Delete is off for them, and a second tap does nothing.
@@ -671,7 +677,16 @@ final class MacCompositionRoot {
   /// A clicked banner: opens the memo unless the banner is of another connection (posted before a server switch).
   func openFromNotification(_ id: String, connection: String) {
     guard connection == notifier.connectionID else { return }
-    show(id, source: "notification")
+    router.open(.conversation(ConversationLink(memoID: id)), source: "notification")
+  }
+
+  func focusReplyField() {
+    replyFocusRequest += 1
+  }
+
+  /// The server's copy of a memo.
+  func fetchMemo(id: String) async throws -> Memo {
+    try await baseAPI.memo(id: id).memo
   }
 
   /// Shows `id` in the main window (`source`: `menu` or `notification`, for the device log). Selects the memo and asks the menu-bar label
@@ -1215,6 +1230,7 @@ final class MacCompositionRoot {
     baseAPI = base
     presets.use(client: base)
     let server = credentials.load()?.serverKey
+    if let old = serverBox.value, old != server { router.serverReplaced() }
     serverBox.value = server
     Task { [historySnapshots] in await historySnapshots.use(server: server) }
     history = Self.makeHistory(client: api, mode: mode, serverBox: serverBox, snapshots: historySnapshots)
