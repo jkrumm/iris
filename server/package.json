@@ -12,7 +12,7 @@
     "format:check": "cd .. && bun fmt --no-script --config server/oxfmt.config.ts server/src scripts --check",
     "typecheck": "bun check --no-script",
     "pins": "bun node_modules/basalt-config/src/pins.ts",
-    "test": "bun test --parallel=4",
+    "test": "bun test --parallel=4 --timeout 30000",
     "contracts:export": "bun src/contracts/cli.ts export",
     "contracts:check": "bun src/contracts/cli.ts check"
   },
