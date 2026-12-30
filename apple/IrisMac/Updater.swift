@@ -13,6 +13,8 @@ protocol UpdateEngine: AnyObject {
   var status: UpdateStatus { get }
   /// Set by the owner; the engine calls it on the main actor whenever ``status`` changes.
   var onStatusChange: (() -> Void)? { get set }
+  /// Set by the owner; the engine calls it right before it relaunches the app into an update.
+  var onWillRelaunch: (() -> Void)? { get set }
   /// A user-initiated check: Sparkle shows its own window (no update, an update, an error).
   func checkForUpdates()
 }
@@ -61,6 +63,8 @@ final class Updater {
   /// Whether the last check found a newer version; the main window and the popover show a quiet badge only while it is one.
   private(set) var status: UpdateStatus
   @ObservationIgnored private let engine: any UpdateEngine
+  /// What the app does before an update relaunches it.
+  @ObservationIgnored var beforeRelaunch: (() -> Void)?
 
   init(engine: any UpdateEngine) {
     self.engine = engine
@@ -74,6 +78,7 @@ final class Updater {
       guard let self, let engine else { return }
       canCheckForUpdates = engine.canCheckForUpdates
     }
+    engine.onWillRelaunch = { [weak self] in self?.beforeRelaunch?() }
   }
 
   /// The version Sparkle offers, nil while the app is current or has not heard yet.
@@ -98,6 +103,7 @@ final class ScriptedUpdateEngine: UpdateEngine {
     didSet { onStatusChange?() }
   }
   var onStatusChange: (() -> Void)?
+  var onWillRelaunch: (() -> Void)?
   private(set) var checks = 0
 
   init(canCheckForUpdates: Bool = true, status: UpdateStatus = .unknown) {

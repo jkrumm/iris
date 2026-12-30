@@ -13,6 +13,7 @@ final class SparkleUpdateEngine: UpdateEngine {
   private var observation: NSKeyValueObservation?
   var onAvailabilityChange: (() -> Void)?
   var onStatusChange: (() -> Void)?
+  var onWillRelaunch: (() -> Void)?
   private(set) var status = UpdateStatus.unknown {
     didSet {
       guard status != oldValue else { return }
@@ -25,6 +26,7 @@ final class SparkleUpdateEngine: UpdateEngine {
   init() {
     controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: relay, userDriverDelegate: nil)
     relay.onStatus = { [weak self] status in self?.status = status }
+    relay.onWillRelaunch = { [weak self] in self?.onWillRelaunch?() }
     // KVO fires on the thread that changed the value; Sparkle changes it on the main thread, and the hop keeps it so either way.
     observation = controller.updater.observe(\.canCheckForUpdates) { [weak self] _, _ in
       Task { @MainActor in self?.onAvailabilityChange?() }
@@ -46,6 +48,11 @@ final class SparkleUpdateEngine: UpdateEngine {
 @MainActor
 private final class UpdateRelay: NSObject, SPUUpdaterDelegate {
   var onStatus: ((UpdateStatus) -> Void)?
+  var onWillRelaunch: (() -> Void)?
+
+  func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
+    onWillRelaunch?()
+  }
 
   func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
     onStatus?(.available(version: item.displayVersionString, build: item.versionString))

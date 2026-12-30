@@ -21,7 +21,7 @@ struct ComposerRequest: Identifiable, Equatable {
 @Observable
 final class ComposerModel {
   var text = "" {
-    didSet { if text != oldValue { keepTyped() } }
+    didSet { if text != oldValue, !isMoving { keepTyped() } }
   }
   /// The pictures that go with the text (at most six). Hermes memos only: Transcribe runs no model that could see them.
   let tray = AttachmentTray()
@@ -47,20 +47,28 @@ final class ComposerModel {
   /// Where the text is kept past the life of the sheet, and the server it is kept for (read as the sheet opens).
   private let drafts: DraftStore?
   private let draftServer: String?
+  private let draftPlace: DraftStore.Place
+  /// Text out of the field and not delivered yet, in front of what the field shows and behind it; the kept draft holds it too.
+  @ObservationIgnored private var outBefore = ""
+  @ObservationIgnored private var outAfter = ""
+  @ObservationIgnored private var isMoving = false
   private let outbox: OutboxService
   /// The presets of the connected server; `nil` leaves the composer without a chip.
   private let presets: PresetStore?
   private let now: () -> Date
   private let makeID: () -> MemoID
 
+  /// - Parameter place: where the draft is kept, when that is not the thread's (or the new memo's) own place.
   init(
     request: ComposerRequest, outbox: OutboxService, presets: PresetStore? = nil,
     now: @escaping () -> Date = { Date() },
-    makeID: @escaping () -> MemoID = { MemoID() }, drafts: DraftStore? = nil, serverKey: String? = nil
+    makeID: @escaping () -> MemoID = { MemoID() }, drafts: DraftStore? = nil, serverKey: String? = nil,
+    place: DraftStore.Place? = nil
   ) {
     self.drafts = drafts
     draftServer = serverKey
     threadId = request.threadId
+    draftPlace = place ?? request.threadId.map(DraftStore.Place.conversation) ?? .newMemo
     self.outbox = outbox
     self.presets = presets
     self.now = now
@@ -73,10 +81,25 @@ final class ComposerModel {
     }
   }
 
-  private var draftPlace: DraftStore.Place { threadId.map(DraftStore.Place.conversation) ?? .newMemo }
+  /// Shows `text` in the field while `before` and `after` are out of it (a send or a lookup holds them). The kept draft stays
+  /// the whole of it, so a quit meanwhile loses nothing; a call without them lets them go.
+  func show(_ text: String, before: String = "", after: String = "") {
+    outBefore = before
+    outAfter = after
+    isMoving = true
+    self.text = text
+    isMoving = false
+    keepTyped()
+    // The field no longer shows all of it: a kill from here on must find it in the file.
+    drafts?.flush()
+  }
+
+  /// A lookup holds what was in the field.
+  var isTextHeld: Bool { !outBefore.isEmpty }
 
   private func keepTyped() {
-    drafts?.save(.init(text: text, preset: chosenPreset), server: draftServer, place: draftPlace)
+    let whole = [outBefore, text, outAfter].filter { !$0.isEmpty }.joined(separator: "\n")
+    drafts?.save(.init(text: whole, preset: chosenPreset), server: draftServer, place: draftPlace)
   }
 
   /// The presets of the server, empty for one without presets (no chip).
@@ -160,6 +183,8 @@ final class ComposerModel {
         kept.text.trimmingCharacters(in: .whitespacesAndNewlines) == submission.text
       {
         drafts?.remove(server: draftServer, places: [draftPlace])
+        // A kill after the send must not bring the sent text back.
+        drafts?.flush()
       }
       if threadId == nil, mode == .hermes {
         if case .sent(let memo) = outcome {

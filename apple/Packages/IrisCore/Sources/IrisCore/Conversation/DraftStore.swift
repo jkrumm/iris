@@ -102,6 +102,14 @@ public final class DraftStore {
     if changed { scheduleWrite() }
   }
 
+  /// Drops the drafts of a deleted row and writes at once, so a kill cannot bring them back. A deleted conversation takes
+  /// its thread's and its first memo's place.
+  public func remove(deleted memo: Memo, scope: MemoScope, server: String?) {
+    let ids = scope == .thread ? [memo.threadId, memo.id].compactMap { $0 } : [memo.id]
+    remove(server: server, places: ids.map(Place.conversation))
+    flush()
+  }
+
   /// Writes what changed now (the app leaves the screen).
   public func flush() {
     pendingWrite?.cancel()

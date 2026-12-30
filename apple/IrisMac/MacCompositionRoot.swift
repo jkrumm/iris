@@ -158,8 +158,11 @@ final class MacCompositionRoot {
   /// The decoded Mermaid images of every reply on screen, shared by the conversation views.
   let replyImages: ReplyImageStore
   let artifacts: ArtifactStore
-  /// One composer per conversation (nil key: the New memo page), so a draft survives switching memos.
-  @ObservationIgnored private var composers: [String: ComposerModel] = [:]
+  /// One composer per server and conversation (empty key: the New memo page), so what was typed, and a send that is out, stay
+  /// with their server through a new token, a switch and the way back.
+  @ObservationIgnored private var composers: [ComposerKey: ComposerModel] = [:]
+  /// What was typed and not sent, over a restart and an update.
+  private let drafts: DraftStore
   /// The composer whose memo went to the outbox instead of the server: its bar says so for a few seconds.
   private(set) var queuedNote: ObjectIdentifier?
   @ObservationIgnored private var queuedTimer: Task<Void, Never>?
@@ -210,7 +213,8 @@ final class MacCompositionRoot {
     hotkey: (any TakeHotkey)? = nil,
     log deviceLog: DeviceLog? = nil,
     updateEngine: (any UpdateEngine)? = nil,
-    historySnapshots: HistorySnapshotStore? = nil
+    historySnapshots: HistorySnapshotStore? = nil,
+    drafts: DraftStore? = nil
   ) {
     updater = updateEngine.map(Updater.init(engine:))
     // A demo run (`-IrisDemoServer`, `DemoConnection`) is the production composition on a connection held in memory.
@@ -222,6 +226,7 @@ final class MacCompositionRoot {
     let store = credentials ?? demoStore ?? (isFakeLaunch ? InMemoryCredentialStore() : KeychainCredentialStore())
     log = deviceLog ?? MacTelemetry.makeDeviceLog(fake: isFakeLaunch, credentials: store)
     events = MacEvents(log: log)
+    self.drafts = drafts ?? Self.makeDrafts(fake: isFakeLaunch, log: log)
     // An island that is empty or never reported is a device event, so the next report of "nothing shows" has a record.
     ArtifactIslandLedger.onProblem = { [events] status, problem in events.artifactIsland(status, problem: problem) }
     let serverBox = ServerKeyBox(store.load()?.serverKey)
@@ -325,6 +330,35 @@ final class MacCompositionRoot {
     }
     wireCreatedMemos()
     wireTelemetry()
+    keepDraftsOverQuit()
+    dropDraftsOfDeleted()
+  }
+
+  private static func makeDrafts(fake: Bool, log: DeviceLog) -> DraftStore {
+    guard !fake else { return DraftStore() }
+    return DraftStore(
+      url: URL.applicationSupportDirectory.appending(path: "Iris/drafts.json", directoryHint: .notDirectory),
+      onProblem: { log.storeProblem($0, $1) })
+  }
+
+  /// A deleted conversation's draft goes with it, once the server confirms. Each connection's lists are wired anew.
+  private func dropDraftsOfDeleted() {
+    let server = serverBox.value
+    for model in [history, windowHistory] {
+      model.onDeleted = { [drafts] memo, scope in
+        drafts.remove(deleted: memo, scope: scope, server: server)
+      }
+    }
+  }
+
+  /// The store writes shortly after the last change: a quit, or the relaunch of an update, writes at once.
+  private func keepDraftsOverQuit() {
+    NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main)
+    {
+      [drafts] _ in
+      MainActor.assumeIsolated { drafts.flush() }
+    }
+    updater?.beforeRelaunch = { [drafts] in drafts.flush() }
   }
 
   /// The Mac's take, panel, banners and queue actions on the device log. Every record is an enum or a count: nothing a person
@@ -803,8 +837,8 @@ final class MacCompositionRoot {
 
   // MARK: Typed memos
 
-  /// The composer of a conversation (`threadId`) or of the New memo page (nil). One per key, kept until the connection changes,
-  /// so what was typed survives a look at another memo.
+  /// The composer of a conversation (`threadId`) or of the New memo page (nil), for the saved server. What was typed survives
+  /// a look at another memo, a restart and an update.
   func composer(for threadId: String?) -> ComposerModel {
     composer(key: threadId ?? "", threadId: threadId)
   }
@@ -814,13 +848,23 @@ final class MacCompositionRoot {
     composer(key: Self.quickAskKey, threadId: nil)
   }
 
-  /// Not a thread id (those are UUIDs), so it never meets a conversation's composer.
+  /// Not a thread id (those are UUIDs), so it never meets a conversation's composer or draft.
   private static let quickAskKey = "quick-ask"
 
+  private struct ComposerKey: Hashable {
+    var server: String?
+    var key: String
+  }
+
   private func composer(key: String, threadId: String?) -> ComposerModel {
-    if let cached = composers[key] { return cached }
-    let model = ComposerModel(request: ComposerRequest(threadId: threadId), outbox: textOutbox, presets: presets)
-    composers[key] = model
+    // A view that shows a composer asks again after a connection change.
+    _ = connectionRevision
+    let cacheKey = ComposerKey(server: serverBox.value, key: key)
+    if let cached = composers[cacheKey] { return cached }
+    let model = ComposerModel(
+      request: ComposerRequest(threadId: threadId), outbox: textOutbox, presets: presets, drafts: drafts,
+      serverKey: serverBox.value, place: key.isEmpty ? .newMemo : .conversation(key))
+    composers[cacheKey] = model
     return model
   }
 
@@ -832,14 +876,15 @@ final class MacCompositionRoot {
     let revision = connectionRevision
     let sent = model.text
     guard let outcome = await model.send(mode: mode) else { return false }
-    guard revision == connectionRevision else { return true }
+    // A connection saved during the send: the field still loses what went out (else it would be sent twice), and nothing of
+    // the old connection opens.
     switch outcome {
     case .sent(let memo):
       clear(sent, from: model)
-      didSend(memo, from: model)
+      if revision == connectionRevision { didSend(memo, from: model) }
     case .queued:
       clear(sent, from: model)
-      noteQueued(model)
+      if revision == connectionRevision { noteQueued(model) }
     case .refused, .stalled:
       return false
     }
@@ -849,18 +894,21 @@ final class MacCompositionRoot {
   /// The conversation's question first. The field empties at once, so a second Return sends nothing; text the question did
   /// not take comes back ahead of what was typed meanwhile, and text that is no answer goes out on its own.
   func send(_ model: ComposerModel, through conversation: MacMemoDetailModel) async {
+    // A second Return during the lookup or the send: what was typed stays in the field.
+    guard !model.isTextHeld, !model.isSending else { return }
     let text = model.text
-    model.text = ""
+    model.show("", before: text)
     switch await conversation.answer(text) {
-    case .answered: return
+    case .answered:
+      model.show(model.text)
     case .rejected, .waiting, .unreached:
-      model.text = Self.joined(text, model.text)
+      model.show(Self.joined(text, model.text))
     case .notAnAnswer:
       let typed = model.text
-      model.text = text
+      model.show(text, after: typed)
       // A memo that was taken left only what was typed during the send, which is newer than the lookup's.
       let taken = await sendTyped(model, mode: .hermes)
-      model.text = taken ? Self.joined(typed, model.text) : Self.joined(model.text, typed)
+      model.show(taken ? Self.joined(typed, model.text) : Self.joined(model.text, typed))
     }
   }
 
@@ -873,10 +921,12 @@ final class MacCompositionRoot {
   private func clear(_ sent: String, from model: ComposerModel) {
     guard model.text.hasPrefix(sent) else { return }
     model.text.removeFirst(sent.count)
+    // A kill must not bring the sent part back.
+    drafts.flush()
   }
 
   private func didSend(_ memo: Memo, from model: ComposerModel) {
-    if model === composers[Self.quickAskKey] {
+    if model === composers[ComposerKey(server: serverBox.value, key: Self.quickAskKey)] {
       showQuickAnswer(for: memo)
       return
     }
@@ -1238,6 +1288,7 @@ final class MacCompositionRoot {
       client: base, mode: mode, serverBox: serverBox, snapshots: historySnapshots, view: .chats)
     agents = Self.makeAgents(client: base, answers: askAnswers, mode: mode, serverBox: serverBox)
     askNotifier.reset(connectionID: Self.connectionID(for: credentials.load()))
+    dropDraftsOfDeleted()
     scope?.apply(to: &windowHistory.filters)
     notifier.reset(connectionID: Self.connectionID(for: credentials.load()))
     queues = [:]
@@ -1245,7 +1296,6 @@ final class MacCompositionRoot {
     deleteRequest = nil
     detailCache = nil
     dismissQuickAnswer()
-    composers = [:]
     queuedTimer?.cancel()
     queuedNote = nil
     copying?.cancel()

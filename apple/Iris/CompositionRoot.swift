@@ -297,8 +297,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     spokenReplies = reader
     history.onDeleted = { [weak self] memo, scope in
       guard let self else { return }
-      let ids = scope == .thread ? [memo.threadId, memo.id].compactMap { $0 } : [memo.id]
-      drafts.remove(server: draftServerKey, places: ids.map(DraftStore.Place.conversation))
+      drafts.remove(deleted: memo, scope: scope, server: draftServerKey)
     }
     // An answer kept while the server was away goes out on every connect, whether or not its conversation is open.
     history.onStreamReady = { [api, askAnswers, outbox] in
