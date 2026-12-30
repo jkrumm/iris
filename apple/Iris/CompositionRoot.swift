@@ -24,15 +24,15 @@ import notify
 /// Under `-IrisFakeCapture` the stack runs on fake audio and the fake API; `-IrisFakeOffline` makes the first create call
 /// of each kind fail, so a memo is queued and "retry now" sends it.
 /// What `CreatedMemoLog` tells History about a discarded memo, in the order it happened.
+private enum HiddenChange: Sendable {
+  case hide(String)
+  case unhide(String)
+}
+
 /// The id of a background task, filled after the closure that ends it is made.
 @MainActor
 private final class BackgroundTaskBox {
   var id = UIBackgroundTaskIdentifier.invalid
-}
-
-private enum HiddenChange: Sendable {
-  case hide(String)
-  case unhide(String)
 }
 
 @MainActor
