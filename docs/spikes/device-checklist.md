@@ -298,7 +298,7 @@ has no `capture.session.error`, and **no** record carries any transcript text (`
 
 ## Voice call with Hermes (ic-app-call, hands-on pending)
 
-Needs the build on the phone (`make device`), a server whose audio door reaches the voice provider (`make smoke-call` is green there), a headset or the car's Bluetooth for step 6. What the app cannot prove alone: the system call screen, the Bluetooth route, a telephone call interrupting the call and the real voice. 
+Needs the build on the phone (`make device`), a server whose audio door reaches the voice provider (`make smoke-call LIVE=1` is green there), a headset or the car's Bluetooth for step 6. What the app cannot prove alone: the system call screen, the Bluetooth route, a telephone call interrupting the call and the real voice. 
 
 1. Iris öffnen. Unten rechts neben „Text“ steht ein runder Telefon-Knopf. Antippen: Der Anruf-Bildschirm öffnet sich, oben „Verbinde …“, nach ein bis zwei Sekunden läuft die Zeit.
 2. Das iPhone sperren. Auf dem Sperrbildschirm steht der Anruf „Hermes“ (Dynamic Island: grüner Hörer mit Zeit). „Wie sieht mein Tag aus?“ sagen: Hermes antwortet, im Anruf-Bildschirm steht die Zeile, was Hermes gerade tut, und der letzte Satz.

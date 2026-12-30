@@ -351,7 +351,7 @@ describe("a delegation", () => {
     expect(ctx.pushes.calls).toHaveLength(0);
   });
 
-  it("forwards Hermes's steps as progress: the first said aloud, the later ones silent", async () => {
+  it("forwards Hermes's steps as silent progress, never as something to say", async () => {
     const ctx = setup({ steps: ["Looking at the calendar", "Reading mail"] });
     await started(ctx);
     hear(ctx, "Was steht an?");
@@ -361,7 +361,7 @@ describe("a delegation", () => {
 
     expect(ctx.fake?.sent).toEqual([
       {
-        type: "session.commentary.append",
+        type: "session.thinking.append",
         delegation_id: "d1",
         content: "Looking at the calendar",
       },
@@ -378,9 +378,9 @@ describe("a delegation", () => {
     ctx.hermes.gates[0]?.release(
       'Die Fabrik läuft.\n\n```iris-show\n{"type":"stat","items":[{"label":"Offen","value":3}]}\n```',
     );
-    await until(() => commentaries(ctx, "d1").length === 2, "the result");
+    await until(() => commentaries(ctx, "d1").length === 1, "the result");
 
-    const [, result] = contents(commentaries(ctx, "d1"));
+    const [result] = contents(commentaries(ctx, "d1"));
     expect(result).toContain("Die Fabrik läuft.");
     expect(result).toContain("im Gespräch");
     expect(result).not.toContain("iris-show");
@@ -463,11 +463,28 @@ describe("a delegation", () => {
 
     expect(ctx.fake?.sent).toEqual([
       {
-        type: "session.commentary.append",
+        type: "session.thinking.append",
         delegation_id: "d1",
         content: "Looking at the calendar",
       },
     ]);
+  });
+
+  it("puts the last words of a question in the task when they arrive after the delegation", async () => {
+    const ctx = setup({ settleMs: 80 });
+    await started(ctx);
+    hear(ctx, "Was steht morgen ");
+    delegate(ctx, "d1");
+    // Each part comes within the settle time of the one before it, the last one well past it after the event.
+    for (const part of ["in meinem Kalender, ", "und wann beginnt ", "der erste Termin?"]) {
+      await Bun.sleep(50);
+      hear(ctx, part);
+    }
+    await until(() => ctx.hermes.gates.length === 1, "the Hermes turn");
+
+    expect(ctx.hermes.calls()[0]?.transcript).toBe(
+      "Was steht morgen in meinem Kalender, und wann beginnt der erste Termin?",
+    );
   });
 
   it("takes the caller's words that arrive after the delegation, within the settle window", async () => {
@@ -498,7 +515,7 @@ describe("a delegation", () => {
     delegate(ctx, "d1");
     await until(() => ctx.hermes.gates.length === 1, "the turn");
     ctx.hermes.gates[0]?.fail(new Error("hermes down"));
-    await until(() => commentaries(ctx, "d1").length === 2, "the failure");
+    await until(() => commentaries(ctx, "d1").length === 1, "the failure");
 
     expect(contents(commentaries(ctx, "d1")).at(-1)).toContain("nicht erledigen");
   });
@@ -652,7 +669,7 @@ describe("the end of a call", () => {
     await ctx.runner.idle();
 
     // Nothing is said to the voice model once the call is over, and the reply is announced like any turn.
-    expect(contents(commentaries(ctx, "d1"))).toEqual(["Looking at the calendar"]);
+    expect(commentaries(ctx, "d1")).toEqual([]);
     const entry = await thread(ctx, body.conversationId);
     expect(entry.messages.at(-1)).toMatchObject({ role: "assistant", content: "Zwei Termine." });
     expect(ctx.pushes.calls).toHaveLength(1);

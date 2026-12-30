@@ -89,6 +89,8 @@ export interface CallService {
 /** The states in which a memo's reply is stored: the voice does not wait for summarize or notify. */
 const REPLIED: ReadonlySet<MemoState> = new Set(["acted", "summarized", "notified"]);
 const DEFAULT_SETTLE_MS = 800;
+/** A task is taken at the latest this many settle times after its delegation. */
+const SETTLE_CAP = 4;
 const DEFAULT_PROGRESS_GAP_MS = 3_000;
 const DEFAULT_FLUSH_MS = 1_500;
 
@@ -97,8 +99,6 @@ interface Task {
   text: string;
   /** The task waited behind another and was announced. */
   queued: boolean;
-  /** The voice model was already told something (said aloud) about this task's progress. */
-  spoke: boolean;
 }
 
 interface Active {
@@ -113,6 +113,8 @@ interface Active {
   run: string;
   /** What the caller said since a delegation last took it: the next task's text. */
   heard: string;
+  /** `performance.now()` of the caller's last words. */
+  heardAt: number;
   /** Stores the run after a pause in the speech. */
   flushTimer: ReturnType<typeof setTimeout> | undefined;
   queue: Task[];
@@ -151,7 +153,7 @@ export function createCallService(deps: {
   progress?: Pick<ReplyProgress, "subscribe"> | undefined;
   clock: Clock;
   newId?: () => string;
-  /** How long after a delegation the caller's transcript is read, since it can lag the event; tests set 0. */
+  /** How long the caller's transcript must be quiet after a delegation before it is read, since it can lag the event; tests set 0. */
   settleMs?: number;
   /** The least time between two progress lines to the voice model. */
   progressGapMs?: number;
@@ -242,7 +244,10 @@ export function createCallService(deps: {
       call.side = side;
     }
     call.run += delta;
-    if (side === "owner") call.heard += delta;
+    if (side === "owner") {
+      call.heard += delta;
+      call.heardAt = performance.now();
+    }
     cancelFlush(call);
     const timer = setTimeout(() => flushRun(call), flushMs);
     call.flushTimer = timer;
@@ -281,7 +286,7 @@ export function createCallService(deps: {
     };
   };
 
-  /** What Hermes is doing, in plain words: the first line of a task is said, later ones only inform; at most one every `progressGapMs`. */
+  /** What Hermes is doing: it informs the voice model, never to be said (a line said as commentary made it invent the result); at most one every `progressGapMs`. */
   const relay = (call: Active, task: Task, title: string) => {
     call.activity = title;
     announce(call);
@@ -294,9 +299,7 @@ export function createCallService(deps: {
     }
     call.lastProgressAt = at;
     call.lastProgress = title;
-    if (task.spoke) think(call, task.delegationId, title);
-    else say(call, task.delegationId, title);
-    task.spoke = true;
+    think(call, task.delegationId, title);
   };
 
   const runTask = async (call: Active, task: Task) => {
@@ -379,16 +382,24 @@ export function createCallService(deps: {
         return;
       }
       const queued = call.running || call.queue.length > 0;
-      call.queue.push({ delegationId, text, queued, spoke: false });
+      call.queue.push({ delegationId, text, queued });
       if (queued) say(call, delegationId, queuedCommentary(call.language));
       track(call, drain(call));
     };
     if (settleMs <= 0) return take();
-    const timer = setTimeout(() => {
-      call.timers.delete(timer);
-      take();
-    }, settleMs);
-    call.timers.add(timer);
+    // The transcript lags the event: take the task once the caller's words stop coming, but never wait on someone who talks on.
+    const latest = performance.now() + settleMs * SETTLE_CAP;
+    const wait = (ms: number) => {
+      const timer = setTimeout(() => {
+        call.timers.delete(timer);
+        const now = performance.now();
+        const due = Math.min(call.heardAt + settleMs, latest);
+        if (due > now) wait(due - now);
+        else take();
+      }, ms);
+      call.timers.add(timer);
+    };
+    wait(settleMs);
   };
 
   // ── The call's life ────────────────────────────────────────────────────────
@@ -517,6 +528,7 @@ export function createCallService(deps: {
         side: null,
         run: "",
         heard: "",
+        heardAt: 0,
         flushTimer: undefined,
         queue: [],
         running: false,

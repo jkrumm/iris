@@ -18,6 +18,8 @@ const CREATE_TIMEOUT_MS = 30_000;
 const CLOSE_TIMEOUT_MS = 15_000;
 const OPEN_TIMEOUT_MS = 10_000;
 const BODY_MAX = 300;
+/** The one voice of a call; it spoke German without fault in the test of 30 December 2026. */
+const VOICE = "juni";
 
 /** The header that makes the door replay recorded events instead of calling the provider (no spend, no provider). */
 const LOOPBACK_HEADER = "x-agw-live-loopback";
@@ -85,6 +87,7 @@ export function createAudioDoorLive(opts: {
             transport,
             instructions,
             delegation: { type: "client" },
+            voice: VOICE,
           });
           const { res, runId } = await client
             .post({

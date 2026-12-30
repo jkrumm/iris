@@ -99,6 +99,7 @@ describe("create", () => {
       transport: { type: "webrtc", sdp: "offer" },
       instructions: "Sei kurz.",
       delegation: { type: "client" },
+      voice: "juni",
     });
   });
 

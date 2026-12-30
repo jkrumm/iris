@@ -6,14 +6,29 @@
  * voice model, hangs up and prints the transcript, the Hermes reply and the length.
  *
  *   make smoke-call        (runs under `secrets-run` with the repo's templates, like launch.sh)
+ *   make smoke-call LIVE=1
  *
- * The real provider hop is out of reach while the door's status says so (agent-workflows docs/audio-door.md, "Status"): this proves the
- * door's create, attach, close and the whole path behind the sideband, not a model hearing speech. Exit 0 only when the voice model got a
- * Hermes result and the conversation holds the call, the turn and the reply.
+ * The replay proves the door's create, attach, close and the whole path behind the sideband, not a model hearing speech. Exit 0 only when
+ * the voice model got a Hermes result and the conversation holds the call, the turn and the reply.
+ *
+ * `--live` opens a real session instead (it costs money) over a websocket, through `call-tap.ts`: two generated German questions go in as
+ * audio, one about tomorrow's calendar and one of small talk, and the seconds to the first word and to Hermes' spoken answer are printed.
+ * Exit 0 only when the calendar question became one Hermes turn holding the whole question, its answer was spoken, the small talk made
+ * no turn and the call ended with reason `client`.
  */
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { resultCommentary } from "../server/src/call/call.js";
+import { createCallTap, type CallTap } from "./call-tap.js";
+
+const LIVE = process.argv.includes("--live");
+const CALENDAR_QUESTION = "Was steht morgen in meinem Kalender, und wann beginnt der erste Termin?";
+/** The words the turn's text must hold, the last one the question's last. */
+const CALENDAR_WORDS = ["morgen", "kalender", "erste", "termin"];
+const SMALL_TALK = "Sag mal, wie viele Beine hat eigentlich eine Spinne?";
+/** The voice is done when it has been quiet this long. */
+const QUIET_MS = 6_000;
 
 const ROOT = dirname(import.meta.dir);
 const WAIT_MS = Number(process.env["SMOKE_WAIT"] ?? 300) * 1000;
@@ -24,6 +39,7 @@ const TOKEN = `smoke-${crypto.randomUUID()}`;
 const out = (line: string) => process.stdout.write(`${line}\n`);
 const output: string[] = [];
 let server: Bun.Subprocess | undefined;
+let tap: CallTap | undefined;
 let dataDir: string | undefined;
 
 function fail(message: string): never {
@@ -58,6 +74,9 @@ async function main() {
       : fail(
           "HERMES_URL (or HERMES_HOST and HERMES_PORT) is not set: run it through make smoke-call",
         ));
+  const door = process.env["AUDIO_DOOR_URL"] || "http://127.0.0.1:7792/v1";
+  const token = await doorToken();
+  if (LIVE) tap = createCallTap({ door, token });
   dataDir = await mkdtemp(join(tmpdir(), "iris-call-smoke-"));
   const port = freePort();
   const base = `http://127.0.0.1:${port}`;
@@ -71,9 +90,9 @@ async function main() {
       HOST: "127.0.0.1",
       IRIS_DATA: dataDir,
       IRIS_DEVICE_TOKENS: `${TOKEN}=smoke-call`,
-      AUDIO_DOOR_URL: process.env["AUDIO_DOOR_URL"] || "http://127.0.0.1:7792/v1",
-      AUDIO_DOOR_TOKEN: await doorToken(),
-      AUDIO_DOOR_LIVE_LOOPBACK: "1",
+      AUDIO_DOOR_URL: tap?.url ?? door,
+      AUDIO_DOOR_TOKEN: token,
+      AUDIO_DOOR_LIVE_LOOPBACK: LIVE ? "" : "1",
       HERMES_URL: hermes,
       // A smoke sends no push and exports no telemetry.
       APNS_KEY_P8: "",
@@ -111,26 +130,42 @@ async function main() {
     await Bun.sleep(200);
   }
 
-  const startedAt = Date.now();
+  if (tap) await liveCall(api, tap);
+  else await replayCall(api);
+}
+
+type Api = (path: string, init?: RequestInit) => Promise<Response>;
+interface Call {
+  id: string;
+  conversationId: string;
+  limits: unknown;
+}
+interface Detail {
+  call: { state: string; seconds: number | null; reason: string | null };
+  messages: { role: string; content: string }[];
+}
+interface Thread {
+  memos: { kind?: string; state: string; summary: { headline: string } | null; mode: string }[];
+  messages: { role: string; content: string; memoId: string }[];
+}
+const read = async <T>(api: Api, path: string) => (await (await api(path)).json()) as T;
+
+async function startCall(api: Api): Promise<Call> {
   const res = await api("/calls", {
     method: "POST",
     body: JSON.stringify({ transport: { type: "websocket" }, language: "de" }),
   });
   if (res.status !== 201) fail(`POST /calls answered ${res.status}: ${await res.text()}`);
-  const call = (await res.json()) as { id: string; conversationId: string; limits: unknown };
+  const call = (await res.json()) as Call;
   out(`call ${call.id} started (door caps ${JSON.stringify(call.limits)})`);
+  return call;
+}
 
-  type Detail = {
-    call: { state: string; seconds: number | null; reason: string | null };
-    messages: { role: string; content: string }[];
-  };
-  type Thread = {
-    memos: { kind?: string; state: string; summary: { headline: string } | null; mode: string }[];
-    messages: { role: string; content: string; memoId: string }[];
-  };
-  const readDetail = async () => (await (await api(`/calls/${call.id}`)).json()) as Detail;
-  const readThread = async () =>
-    (await (await api(`/threads/${call.conversationId}`)).json()) as Thread;
+async function replayCall(api: Api) {
+  const startedAt = Date.now();
+  const call = await startCall(api);
+  const readDetail = () => read<Detail>(api, `/calls/${call.id}`);
+  const readThread = () => read<Thread>(api, `/threads/${call.conversationId}`);
 
   // Done when Hermes's turn has its reply in the conversation and the voice model was handed its spoken part (everything before the
   // first fence): a progress line the voice model says aloud is not the result.
@@ -188,6 +223,107 @@ async function main() {
   out("call smoke ok");
 }
 
+// ── The real session ─────────────────────────────────────────────────────────
+
+async function until<T>(what: string, probe: () => T | undefined | Promise<T | undefined>) {
+  const deadline = Date.now() + WAIT_MS;
+  for (;;) {
+    const found = await probe();
+    if (found !== undefined) return found;
+    if (Date.now() > deadline) fail(`no ${what} within ${WAIT_MS / 1000} s`);
+    await Bun.sleep(200);
+  }
+}
+
+async function liveCall(api: Api, line: CallTap) {
+  const [calendar, smallTalk] = await Promise.all([
+    line.synthesize(CALENDAR_QUESTION),
+    line.synthesize(SMALL_TALK),
+  ]);
+  const call = await startCall(api);
+  const readThread = () => read<Thread>(api, `/threads/${call.conversationId}`);
+  const turns = async () => (await readThread()).messages.filter((m) => m.memoId !== call.id);
+
+  const spokenSince = (at: number) =>
+    line.events.filter((e) => e.type === "session.output_transcript.delta" && e.at > at);
+  const firstWordSince = (at: number) => until("word of the voice", () => spokenSince(at)[0]?.at);
+  const quiet = () =>
+    until("pause of the voice", () => {
+      const last = spokenSince(0).at(-1);
+      return last && Date.now() - last.at > QUIET_MS ? true : undefined;
+    });
+  const seconds = (from: number, to: number) => ((to - from) / 1000).toFixed(1);
+  const said = (from: number) =>
+    spokenSince(from)
+      .map((e) => e.delta)
+      .join("")
+      .trim();
+
+  // The calendar question.
+  await Bun.sleep(1_000);
+  const askedFrom = Date.now();
+  const asked = await line.say(calendar);
+  const firstWord = await firstWordSince(askedFrom);
+  const reply = await until("Hermes reply", async () => {
+    const found = (await turns()).find((m) => m.role === "assistant");
+    return found?.content;
+  });
+  const result = resultCommentary(reply, "de");
+  const handedAt = await until(
+    "result handed to the voice",
+    () =>
+      line.events.find((e) => e.type === "session.commentary.append" && e.content === result)?.at,
+  );
+  const answeredAt = await firstWordSince(handedAt);
+  await quiet();
+  const question = (await turns()).find((m) => m.role === "user")?.content ?? "";
+  out(`--- calendar question ---`);
+  out(`sent:  ${CALENDAR_QUESTION}`);
+  out(`task:  ${question}`);
+  for (const e of line.events.filter((e) => e.type === "session.commentary.append"))
+    out(`told:  ${e.content.slice(0, 600)}`);
+  out(`voice: ${said(askedFrom)}`);
+  const delegatedAt = line.events.find((e) => e.type === "session.delegation.created")?.at;
+  const words = line.events.filter((e) => e.type === "session.input_transcript.delta");
+  if (delegatedAt !== undefined) {
+    const late = words.filter((e) => e.at > delegatedAt);
+    const last = late.at(-1);
+    out(
+      `delegated ${seconds(asked, delegatedAt)} s after the question; ${late.length} transcript parts after it${last ? `, the last ${seconds(delegatedAt, last.at)} s later` : ""}`,
+    );
+  }
+  out(`first word after ${seconds(asked, firstWord)} s`);
+  out(`Hermes' answer spoken after ${seconds(asked, answeredAt)} s`);
+
+  // Small talk.
+  const talkFrom = Date.now();
+  const talked = await line.say(smallTalk);
+  const talkWord = await firstWordSince(talkFrom);
+  await quiet();
+  out(`--- small talk ---`);
+  out(`sent:  ${SMALL_TALK}`);
+  out(`voice: ${said(talkFrom)}`);
+  out(`first word after ${seconds(talked, talkWord)} s`);
+  const delegations = line.events.filter((e) => e.type === "session.delegation.created");
+  out(
+    `delegations: ${delegations.length} (${delegations.filter((e) => e.at > talkFrom).length} for the small talk)`,
+  );
+
+  const after = await turns();
+  const ended = await api(`/calls/${call.id}/end`, { method: "POST" });
+  const record = (await ended.json()) as Detail["call"];
+  out(`call ${record.state}, reason ${record.reason}, ${record.seconds} s`);
+
+  const userTurns = after.filter((m) => m.role === "user");
+  if (userTurns.length !== 1)
+    fail(`${userTurns.length} Hermes turns, expected the calendar one only`);
+  const lower = question.toLowerCase();
+  const missing = CALENDAR_WORDS.filter((word) => !lower.includes(word));
+  if (missing.length > 0) fail(`the task lacks: ${missing.join(", ")}`);
+  if (record.reason !== "client") fail(`the call ended with reason ${record.reason}`);
+  out("call smoke ok");
+}
+
 let failure: unknown;
 try {
   await main();
@@ -196,6 +332,7 @@ try {
 } finally {
   server?.kill();
   await server?.exited;
+  tap?.stop();
   if (dataDir) await rm(dataDir, { recursive: true, force: true });
 }
 if (failure) {
