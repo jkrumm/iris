@@ -653,7 +653,9 @@ struct ThreadModelTests {
 
   @Test("Stop with nothing left to stop reads the conversation again, without a toast")
   func stopWhenNotRunning() async {
-    let thread = await openedOn([memo("a", age: 10, reply: "x")])
+    let done = memo("a", age: 10, reply: "x")
+    let thread = await openedOn([done])
+    await client.seed(MemoDetail(memo: done, steps: []))
     await thread.load()
 
     await thread.stop(memoID: "a")

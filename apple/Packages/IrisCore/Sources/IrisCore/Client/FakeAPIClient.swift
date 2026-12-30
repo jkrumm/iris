@@ -368,6 +368,7 @@ public actor FakeAPIClient: APIClient {
     detail.memo.updatedAt = now()
     detail.partialReply = nil
     memos[id] = detail
+    follow(detail.memo, transcript: nil, replyText: nil)
     return detail.memo
   }
 
