@@ -7,7 +7,7 @@ final class ThreadUITests: IrisUITestCase {
     // A slower fake server, so the pending turn can be seen before the answer replaces it: the running turn lasts 85 % of a
     // step (the answer streams in then). At 3 s it was gone 2.55 s after Send, before a test that first finds the sent text
     // (about 2.7 s on the mini) looked for it.
-    app.launchArguments = SampleClock.arguments + ["-IrisFakeStepMs", "6000"]
+    app.launchArguments = SampleClock.arguments + ["-IrisFakeStepMs", "6000", "-IrisUndoSeconds", "600"]
     start(app)
     XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["history.list"], timeout: 10))
     return app
@@ -184,6 +184,54 @@ final class ThreadUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(answer, timeout: 30))
     XCTAssertTrue(waitForPresence(thread, timeout: 2))
     XCTAssertTrue(waitForAbsence(element(app, "memo.detail"), timeout: 1))
+  }
+
+  /// Home and back: the running voice reply is still there, locked, with its timer, the cross and the send button.
+  @MainActor
+  func testAVoiceReplyKeepsRunningThroughHome() {
+    let app = launch()
+    openVoiceReply(in: app)
+
+    XCUIDevice.shared.press(.home)
+    XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+    app.activate()
+
+    XCTAssertTrue(waitForPresence(element(app, "thread.reply.lock.timer"), timeout: 10), "the take goes on")
+    XCTAssertTrue(waitForPresence(app.buttons["thread.reply.lock.cancel"], timeout: 5))
+    XCTAssertTrue(waitForPresence(app.buttons["thread.reply.lock.send"], timeout: 5))
+    let cancel = app.buttons["thread.reply.lock.cancel"]
+    gesture { cancel.tap() }
+    XCTAssertTrue(waitForAbsence(cancel, timeout: 10))
+  }
+
+  /// Going back sends the running voice reply: a line says so, and the reply is in the conversation.
+  @MainActor
+  func testLeavingTheConversationSendsTheVoiceReply() {
+    let app = launch()
+    openVoiceReply(in: app)
+    // A take shorter than a second is a touch, not a reply.
+    RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+
+    let back = app.navigationBars.buttons.element(boundBy: 0)
+    gesture { back.tap() }
+    XCTAssertTrue(waitForPresence(element(app, "announcement.toast"), timeout: 20), "the screen he lands on says so")
+
+    let row = revealRow(containing: "Wochenplan abgestimmt", in: app)
+    gesture { row.tap() }
+    let answer = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS %@", "fake answer to your voice memo")).firstMatch
+    XCTAssertTrue(waitForPresence(answer, timeout: 30), "the reply is in the thread")
+  }
+
+  /// Opens a conversation and taps the microphone: a recording that runs without a finger on it.
+  @MainActor
+  private func openVoiceReply(in app: XCUIApplication) {
+    let row = revealRow(containing: "Wochenplan abgestimmt", in: app)
+    gesture { row.tap() }
+    let pill = element(app, "thread.reply.voice")
+    XCTAssertTrue(waitForPresence(pill, timeout: 10))
+    gesture { pill.tap() }
+    XCTAssertTrue(waitForPresence(element(app, "thread.reply.lock.timer"), timeout: 10), "the tap locked the take")
   }
 
   /// A Hermes memo that failed at act is a conversation too: its failure and its Retry sit under the failed turn, without

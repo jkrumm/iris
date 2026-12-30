@@ -126,9 +126,10 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
     if let failure = result.failure {
       logger.error("voice take cut short, the recorder failed: \(failure, privacy: .public)")
     }
+    let cutShort = result.failure != nil
     switch await service.awaitCreated(result.memoID) {
-    case .sent(let memo): return .sent(memo)
-    case .queued, .refused, .stalled: return .queued
+    case .sent(let memo): return cutShort ? .cutShort(memo) : .sent(memo)
+    case .queued, .refused, .stalled: return cutShort ? .cutShort(nil) : .queued
     }
   }
 }

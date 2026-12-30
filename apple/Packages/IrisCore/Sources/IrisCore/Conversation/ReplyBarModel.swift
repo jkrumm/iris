@@ -16,6 +16,8 @@ public final class ReplyBarModel {
     case tooShort
     /// The recorder failed mid-take and the take is lost.
     case recordingFailed
+    /// The recorder gave up mid-take and what it had went out.
+    case cutShort
     case voiceFailed
     /// The reply went to the outbox instead of the server.
     case queued
@@ -165,6 +167,9 @@ public final class ReplyBarModel {
         // Nothing was recorded and the user did not cancel: say so. A too-short hold was told already.
         if !cancelled && !tooShort { onNotice(.tooShort) }
         return nil
+      case .cutShort(let memo):
+        onNotice(.cutShort)
+        return memo
       case .recordingFailed:
         tray.restore(staged)
         onNotice(.recordingFailed)

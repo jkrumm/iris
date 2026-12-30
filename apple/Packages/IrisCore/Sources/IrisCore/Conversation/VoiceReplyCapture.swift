@@ -27,6 +27,8 @@ public enum VoiceReplyOutcome: Equatable, Sendable {
   case queued
   /// The recorder failed before anything was kept: the take is lost, and the user is told so.
   case recordingFailed
+  /// The recorder gave up mid-take: what it had is sent, or queued when the memo is `nil`, and the user is told so.
+  case cutShort(Memo?)
 }
 
 /// The capture port of a conversation screen: one take bound to a thread. Production is the app's outbox-backed capture (the

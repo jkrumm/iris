@@ -125,11 +125,27 @@ struct TakeBannerView: View {
 private struct TakeBannerInset: ViewModifier {
   @Environment(TakeModel.self) private var take: TakeModel?
   @Environment(CallModel.self) private var call: CallModel?
+  @Environment(ConversationRouter.self) private var router: ConversationRouter?
   @Environment(\.scenePhase) private var scenePhase
+
+  /// How long the router's line stays; UI tests stretch it with the undo toast's (`-IrisUndoSeconds 600`).
+  private var announcementSeconds: Double {
+    let override = UserDefaults.standard.double(forKey: "IrisUndoSeconds")
+    return override > 0 ? override : 5
+  }
 
   func body(content: Content) -> some View {
     content
       .safeAreaBar(edge: .top, spacing: 0) {
+        if let announcement = router?.announcement {
+          ToastBanner(message: announcement.message)
+            .padding(.horizontal, Theme.Spacing.barInset)
+            .accessibilityIdentifier("announcement.toast")
+            .task(id: announcement.id) {
+              guard (try? await Task.sleep(for: .seconds(announcementSeconds))) != nil else { return }
+              router?.dismissAnnouncement(id: announcement.id)
+            }
+        }
         // A take and a call never run together, so at most one of the two bars shows.
         if let call, call.isActive, !call.showsFull {
           CallBarView(model: call)

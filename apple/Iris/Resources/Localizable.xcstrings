@@ -3651,6 +3651,28 @@
         }
       }
     },
+    "Voice reply sent" : {
+      "comment" : "Toast after leaving a conversation sent the running voice reply",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprachantwort gesendet"
+          }
+        }
+      }
+    },
+    "Your recording ended early on its own, and the recorded part is sent." : {
+      "comment" : "Toast when the recorder gave up mid-take and the part it had went out",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Aufnahme endete von selbst vorzeitig. Der aufgenommene Teil wird gesendet."
+          }
+        }
+      }
+    },
     "Voice reply" : {
       "localizations" : {
         "de" : {

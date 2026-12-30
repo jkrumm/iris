@@ -743,7 +743,10 @@ public actor CaptureSession {
   private func interruptionEnded(shouldResume: Bool) async {
     await enter()
     defer { leave() }
-    guard state.phase == .paused, shouldResume, userPausedTake != state.memoID else {
+    // A conversation's voice reply has no resume control, so it resumes without the recommendation too; a session that will
+    // not come back fails it, and what it recorded is sent.
+    let resumes = shouldResume || state.request?.holdToTalk == true
+    guard state.phase == .paused, resumes, userPausedTake != state.memoID else {
       deviceEvents.event(
         "audio.interruption", memoID: state.memoID,
         ["type": "resume_skipped", "should_resume": .bool(shouldResume), "phase": .string(state.phase.eventName)])

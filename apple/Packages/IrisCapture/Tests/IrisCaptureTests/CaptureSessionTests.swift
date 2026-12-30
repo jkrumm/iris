@@ -371,6 +371,19 @@ struct CaptureSessionTests {
     await finish(rig)
   }
 
+  @Test func aVoiceReplyResumesAfterAnInterruptionThatDoesNotRecommendIt() async throws {
+    let rig = try await makeRig()
+    try await rig.session.start(
+      TakeRequest(mode: "hermes", threadID: "thread-1", holdToTalk: true, title: "Voice reply"))
+    await rig.fake.record(seconds: 2)
+    await rig.fake.interrupt()
+    try await waitForPhase(.paused, in: rig.session)
+    await rig.fake.endInterruption(shouldResume: false)
+    try await waitForPhase(.recording, in: rig.session)
+    await rig.session.cancel()
+    await finish(rig)
+  }
+
   @Test func switchingTheMicrophoneRollsTheSegmentAndUpdatesTheInputName() async throws {
     let rig = try await makeRig()
     try await rig.session.start(request)

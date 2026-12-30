@@ -33,6 +33,25 @@ final class ConversationRouter {
     let memo: Memo
   }
 
+  /// A line the screen the user landed on shows for a moment (`takeBanner()`): how a voice reply went that leaving a
+  /// conversation sent.
+  struct Announcement: Equatable {
+    let id: Int
+    let message: String
+  }
+
+  private(set) var announcement: Announcement?
+
+  func announce(_ message: String) {
+    counter += 1
+    announcement = Announcement(id: counter, message: message)
+  }
+
+  /// Takes the line down, unless a newer one replaced it.
+  func dismissAnnouncement(id: Int) {
+    if announcement?.id == id { announcement = nil }
+  }
+
   /// The newest conversation started here; the root takes it with `takeStarted()`.
   private(set) var started: Started?
   /// The request waiting to be resolved.

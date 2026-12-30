@@ -74,6 +74,17 @@ struct ReplyBarModelTests {
     #expect(bar.tray.count == 1 && bar.draft == "again")
   }
 
+  @Test("a take the recorder cut short is sent, and the user is told")
+  func cutShortTakeIsSent() async throws {
+    let sent = ConversationFixtures.memo("v", state: .receiving, threadId: "t")
+    let clock = Clock(start)
+    let bar = model(voice: ScriptedVoice(outcome: .cutShort(sent)), clock: clock)
+    await startVoice(bar)
+    clock.now = start.addingTimeInterval(3)
+    #expect(try #require(await bar.endVoice(cancelled: false)) == sent)
+    #expect(notices.list == [.cutShort])
+  }
+
   // MARK: Pictures
 
   @Test("pictures alone make a sendable reply, and the send takes both")

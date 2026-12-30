@@ -537,6 +537,11 @@ final class ThreadModel {
     case .recordingFailed:
       showFailure(
         String(localized: "The recording failed and was not saved", comment: "Toast when the recorder failed mid-take"))
+    case .cutShort:
+      showFailure(
+        String(
+          localized: "Your recording ended early on its own, and the recorded part is sent.",
+          comment: "Toast when the recorder gave up mid-take and the part it had went out"))
     case .voiceFailed:
       showFailure(String(localized: "Could not send the voice reply", comment: "Toast when a voice reply failed"))
     case .queued:

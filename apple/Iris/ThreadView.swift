@@ -28,10 +28,10 @@ struct ThreadView: View {
   /// How long a conversation with unread posts is on screen before it counts as read.
   private let readDelay: Duration
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.scenePhase) private var scenePhase
   @Environment(ConversationRouter.self) private var router: ConversationRouter?
   @Environment(ConversationPresence.self) private var presence: ConversationPresence?
   @Environment(CallModel.self) private var call: CallModel?
+  @Environment(TakeModel.self) private var take: TakeModel?
   @Environment(FactorySends.self) private var factory: FactorySends?
   @State private var choosesChat = false
   /// Counts the keyboard requests of a link or notification (the reply bar focuses its field on each).
@@ -202,12 +202,17 @@ struct ThreadView: View {
     .onDisappear {
       stopReplyStartedHere()
       presence?.hide(anchorID: model.anchor.id)
-      cancelVoice()
+      // A picture viewer or the camera over the conversation is not leaving it.
+      if !ScreenCover.isPresented { sendVoiceOnLeaving() }
       model.handOver()
     }
-    .onChange(of: scenePhase) {
-      // `.inactive` too (Control Center, a call, a system alert): the finger is gone either way.
-      if scenePhase != .active { cancelVoice() }
+    // A link or a notification takes the screen while a cover hides this one, so no `onDisappear` follows.
+    .onChange(of: router?.pending?.id) { if ScreenCover.isPresented { sendVoiceOnLeaving() } }
+    .onChange(of: router?.pendingAsk?.id) { if ScreenCover.isPresented { sendVoiceOnLeaving() } }
+    // The recorder gave up for good: what it recorded is sent now, not when the user next looks at the timer.
+    .onChange(of: voiceTakeFailed, initial: true) {
+      guard voiceTakeFailed, model.replyBar.voiceStartedAt != nil else { return }
+      Task { await model.endVoice(cancelled: false) }
     }
     .sheet(item: $details) { target in
       MemoDetailsSheet(
@@ -337,9 +342,22 @@ struct ThreadView: View {
     if let id = speech.memoID, model.memoIDs.contains(id) { speech.stop(memoID: id) }
   }
 
-  /// A hold that loses its finger (the screen goes away, the app backgrounds) never gets an `onEnded`: stop it here.
-  private func cancelVoice() {
+  private var voiceTakeFailed: Bool {
+    take?.state.phase == .failed && take?.state.request?.holdToTalk == true
+  }
+
+  /// Only the cross and the upward slide throw a voice reply away: leaving the conversation sends it, and the screen the user
+  /// lands on says how it went.
+  private func sendVoiceOnLeaving() {
     guard model.replyBar.voiceStartedAt != nil else { return }
-    Task { await model.endVoice(cancelled: true) }
+    model.dismissFailure()
+    let router = router
+    Task {
+      await model.endVoice(cancelled: false)
+      router?.announce(
+        model.failure?.message
+          ?? String(
+            localized: "Voice reply sent", comment: "Toast after leaving a conversation sent the running voice reply"))
+    }
   }
 }

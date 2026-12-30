@@ -27,6 +27,7 @@ public struct ThreadReplyBar: View {
   @State private var pressStart: Date?
   @State private var lock = VoiceTakeLock()
   @FocusState private var fieldFocused: Bool
+  @Environment(\.scenePhase) private var scenePhase
   /// A focus request the field could not take yet (the thread has not loaded, so the field is disabled).
   @State private var wantsFocus = false
 
@@ -126,7 +127,14 @@ public struct ThreadReplyBar: View {
     .padding(.vertical, Theme.Spacing.sm)
     .animation(.snappy, value: isRecording)
     .animation(.snappy, value: showsSend)
-    // A take the app ended on its own (a cancel on disappear) never reaches the gesture's `onEnded`.
+    // The scene leaves the foreground (Home, the lock button, Control Center): the take goes on, a held one locked. `began` stays
+    // set, so a late drag event cannot start a second take.
+    .onChange(of: scenePhase) {
+      guard scenePhase != .active, began || isRecording else { return }
+      lock.detachHold(isRunning: isRecording)
+      isCancelling = false
+    }
+    // A take the screen ended on its own (leaving the conversation) never reaches the gesture's `onEnded`.
     .onChange(of: focusRequest, initial: true) { if focusRequest > 0 { wantsFocus = true } }
     .task(id: wantsFocus && isTextEnabled) {
       guard wantsFocus, isTextEnabled else { return }
@@ -327,10 +335,7 @@ public struct ThreadReplyBar: View {
         isCancelling = false
         pressStart = nil
         // A tap: the take the touch started goes on, locked, until the send button or the cross ends it.
-        if isTap {
-          lock.lockRunning(isRunning: isRecording)
-          return
-        }
+        guard lock.release(isTap: isTap, isRunning: isRecording) else { return }
         onHoldEnded(cancelled)
       }
   }
