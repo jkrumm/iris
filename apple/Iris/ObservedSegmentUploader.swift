@@ -1,5 +1,6 @@
 import Foundation
 import IrisCapture
+import IrisCore
 import IrisTelemetry
 import Synchronization
 
