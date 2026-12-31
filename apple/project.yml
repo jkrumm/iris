@@ -343,7 +343,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jkrumm.iris.uitests
         TEST_TARGET_NAME: Iris
-        # XCUITest stays XCTest (swift.md); no MainActor-default friction for the test bundle.
+        # XCUITest stays XCTest (apple/AGENTS.md); no MainActor-default friction for the test bundle.
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
     dependencies:
       - target: Iris

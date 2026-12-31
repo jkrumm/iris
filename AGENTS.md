@@ -48,7 +48,7 @@ Traps live in the directory they bite, so a trap you meet while working goes int
 
 ## Where to look
 
-Skills in `.claude/skills/` load by their descriptions; `.claude/rules/swift.md` is the generic Swift rule. Nested files:
+Skills in `.claude/skills/` load by their descriptions; generic Swift is the shared Swift rule and the skill `swift`. Nested files:
 
 - `server/AGENTS.md`: changing server code, the pipeline, an adapter, a route or push. It points at `docs/server-design.md` (pipeline behaviour, module map), `docs/server-replies-push.md` (Mermaid and artifact replies, APNs, relay) and `docs/http-api.md` (every route with its codes).
 - `server/src/call/AGENTS.md`: changing a live call (the sideband, a task handed to Hermes, the voice model's instructions).

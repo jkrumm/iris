@@ -1461,13 +1461,10 @@ Packages never depend on each other except through `IrisCore`: `IrisUI` depends 
   `scripts/mbm` → `npx -y mobilebuildmcp@<pinned> <workflow> <tool>`, with
   `--style minimal` and its Sentry telemetry disabled through the environment
   (`MOBILEBUILDMCP_SENTRY_DISABLED=true`, verified on 2.7.1).
-- **Swift layer, repo-local** (Iris is the only Swift project; other apps will
-  use Tauri / React Native):
-  - `.claude/rules/swift.md`;
-  - vendored MIT skills `swiftui-pro`, `swift-concurrency-pro`,
-    `swift-testing-pro` and `swiftdata-pro` (from `twostraws/*`, pinned in
-    `.claude/skills/VENDORED.md`);
-  - `.claude/skills/apple-dev` (toolchain + recipes).
+- **Swift layer:** generic Swift is the shared Swift rule and the skill `swift`,
+  which the machine provides and a clone of this repo does not carry. The repo
+  holds what only Iris needs: `apple/AGENTS.md` and
+  `.claude/skills/apple-dev` (toolchain + recipes).
 
   Only the machine toolchain (XcodeGen, `xcodes`, `pymobiledevice3`) lands in
   dotfiles.

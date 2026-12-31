@@ -1,6 +1,6 @@
 # apple/ (iOS app, Mac app, Swift packages)
 
-Design is `docs/TDD.md` §4 (iPhone) and §5 (Mac). Generic Swift is `.claude/rules/swift.md`. Capture and outbox rules: `apple/Packages/IrisCapture/AGENTS.md`; the shared UI, spacing and artifacts: `apple/Packages/IrisUI/AGENTS.md`; the Mac app: `apple/IrisMac/AGENTS.md`. Feature design behind the iPhone screens (composition, thread view, take UI, live preview, kinds and modes, strings, UI tests): `docs/apple-app.md`; read it before changing those screens. The paired phone and its signing: `docs/device.md`.
+Design is `docs/TDD.md` §4 (iPhone) and §5 (Mac). Generic Swift is the shared Swift rule and the skill `swift`. Capture and outbox rules: `apple/Packages/IrisCapture/AGENTS.md`; the shared UI, spacing and artifacts: `apple/Packages/IrisUI/AGENTS.md`; the Mac app: `apple/IrisMac/AGENTS.md`. Feature design behind the iPhone screens (composition, thread view, take UI, live preview, kinds and modes, strings, UI tests): `docs/apple-app.md`; read it before changing those screens. The paired phone and its signing: `docs/device.md`.
 
 ## Build and verify
 
@@ -14,9 +14,13 @@ Design is `docs/TDD.md` §4 (iPhone) and §5 (Mac). Generic Swift is `.claude/ru
 ## Rules for every Apple target
 
 - Wire shapes come from `contracts/fixtures/*.json` and decode into `IrisCore` types; never hand-write a request or response shape that a fixture defines. Change the server first (`make contracts`), then Swift.
-- Packages depend on each other only through `IrisCore`. Ports (`SegmentRecorder`, `OutboxStore`, `APIClient`, …) are protocols with in-memory fakes shipped in the package; no mocking frameworks.
+- Packages depend on each other only through `IrisCore`. Ports (`SegmentRecorder`, `OutboxStore`, `APIClient`, …) are protocols owned by the module that uses them, with in-memory fakes shipped in the package; no mocking frameworks, no singletons reached from views.
+- Approachable concurrency is on for the app targets (`apple/project.yml`), not the packages: a plain `nonisolated async` function stays on its caller's actor in the app and leaves it in a package.
+- `IrisUI` may default to `MainActor`, the other packages do not. An `@unchecked Sendable` states why it is safe.
+- Swift Testing for everything but UI tests (XCUITest).
+- Colors come from `IrisUI` `Theme`. No third-party kit for glass or layout; a new dependency needs a reason in the PR and a pinned version.
 - The memo id is minted on the client (UUID v4 at record start) and is the trace id with the dashes stripped.
-- Device events go through `DeviceLog.shared.event(...)` (Mac: `MacEvents`) or an `IrisCapture` `CaptureEvents` call, never a bare `Logger`; one event is one local log line and one relayed record. Never put a token, transcript, reply, banner text, URL or device id in one.
+- Device events go through `DeviceLog.shared.event(...)` (Mac: `MacEvents`) or an `IrisCapture` `CaptureEvents` call, never a bare `Logger`; one event is one local log line and one relayed record. Never put a token, transcript, reply, banner text, URL or device id in one; a plain `os.Logger` line never gets a token, a transcript or a URL with credentials.
 - No real hosts, tokens or emails in fixtures, sample data, previews or tests (`example.com`, `<domain>`, fake tokens). The server URL and device token live in the Keychain via Settings, never in a tracked file.
 - Every user-facing string has a `de` entry and `make check-strings` enforces it. A SwiftUI literal is a `LocalizedStringKey`, a `String` is `String(localized:comment:)`, and in a package every literal passes `bundle: #bundle`; use `Text(verbatim:)` for data and `// l10n:ignore <why>` for real data. A step name shown to the user is `MemoStep.title`, never `rawValue`. Run in German with `-AppleLanguages "(de)" -AppleLocale de_DE`.
 - Snapshots compare only on the pinned simulator (`SIM_NAME` / `SIM_OS` in `apple/Makefile.mk`): a diff on a clean tree means a different runtime, and they do not render the glass layer. `make snapshots` pins the process language to English (`-testLanguage en`), as a hosted runner has it: on a German host a `String(localized:)` or `.formatted` renders German and a diff of only text is that. Re-record with `RECORD=1 make snapshots` and review the PNG diff (a record rewrites every PNG: commit only the ones whose render changed); never re-record to silence a failure you cannot explain.
