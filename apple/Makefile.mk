@@ -20,7 +20,10 @@ XCB_CAP    := $(if $(CI),,IDEBuildOperationMaxNumberOfConcurrentCompileTasks=$(S
 DD         := $(CURDIR)/$(APPLE_DIR)/.dd.noindex
 # Every package here is public: netrc, so package resolution never waits on a Keychain prompt nobody answers (headless, holding the Apple slot).
 XCB_AUTH   := -packageAuthorizationProvider netrc
-XCB        := $(XCB_NICE) xcodebuild -project $(APPLE_DIR)/Iris.xcodeproj -derivedDataPath $(DD) CODE_SIGNING_ALLOWED=NO -jobs $(SWIFT_JOBS) $(XCB_CAP) $(XCB_AUTH)
+# Unsigned, except `uitest`: AppIntentsTesting (IntentsUITests) refuses a test runner Xcode did not sign again (error 803, "Customer build").
+# Ad-hoc needs no certificate and no team, so a hosted runner can do it. XCB stays recursive: `uitest` sets XCB_SIGN for itself.
+XCB_SIGN   := CODE_SIGNING_ALLOWED=NO
+XCB         = $(XCB_NICE) xcodebuild -project $(APPLE_DIR)/Iris.xcodeproj -derivedDataPath $(DD) $(XCB_SIGN) -jobs $(SWIFT_JOBS) $(XCB_CAP) $(XCB_AUTH)
 # Machine budget (reset row 7b): every heavy Apple job runs through scripts/apple-slot (the factory's apple class slot on the mini,
 # bare in CI); `APPLE_SIM` also shuts every simulator down when the job ends. Test runners are capped: one worker, one destination, 2 build jobs.
 # The slot is named after the step (the target, or the APPLE_STEP it sets), so these stay recursive: `$@` is known only in a recipe.
@@ -112,6 +115,7 @@ snapshots: ## IrisUI snapshot tests on the pinned simulator, in the app build's 
 	@$(APPLE_SIM) sh -c 'cd $(APPLE_DIR)/Packages/IrisUI && TEST_RUNNER_RECORD=$(RECORD) $(XCB_RETRY) $(XCB_NICE) xcodebuild test -scheme IrisUI -destination "$(SIM_DEST)" -derivedDataPath $(DD) -jobs $(SWIFT_JOBS) $(XCB_CAP) $(XCB_AUTH) $(XCB_TEST) $(SNAPSHOT_LOCALE)'
 
 .PHONY: uitest
+uitest: XCB_SIGN := CODE_SIGN_IDENTITY=-
 uitest: generate ## XCUITest flows on the pinned simulator (-IrisFakeCapture); ONLY="<Class>[/<test>] ..." runs those (UNIT=1 adds IrisTests); the full suite is CI's: refused locally
 	@if [ -z "$(ONLY)" ] && [ -z "$$CI" ] && [ -z "$$IRIS_FULL_UITEST" ]; then \
 		echo "  make uitest without ONLY=<Class>[/<test>] is CI's job (.github/workflows/apple.yml runs the full suite); locally run one class."; \

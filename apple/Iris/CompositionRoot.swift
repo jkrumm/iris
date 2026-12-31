@@ -704,9 +704,24 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     try await startTake(mode: .hermes, fromShortcut: true, activityFirst: false)
   }
 
+  /// The Shortcuts / Siri start of a transcript (`StartTranscribeIntent`), otherwise like ``startMemoFromShortcut()``.
+  func startTranscribeMemoFromShortcut() async throws {
+    try await startTake(mode: .transcribe, fromShortcut: true)
+  }
+
+  func startTranscribeMemoFromShortcutInForeground() async throws {
+    try await startTake(mode: .transcribe, fromShortcut: true, activityFirst: false)
+  }
+
   private func startTake(mode: MemoMode, fromShortcut: Bool = false, activityFirst: Bool? = nil) async throws {
     let activityFirst = activityFirst ?? (fromShortcut && !isAppActive())
     do {
+      // The controller would join the running take, whose memo may take the other road. A call holds the claim too; the
+      // controller refuses that one itself.
+      if fromShortcut, takeController.captureActive, !takeController.callRunning() {
+        let running = await takeController.runningMode()
+        if mode == .transcribe || running == .transcribe { throw StartMemoError.takeRunning }
+      }
       // A conversation on top continues that thread; anywhere else this is a new memo.
       let threadID = TakeThreadBinding.threadID(for: mode, presence: presence.current)
       try await takeController.start(mode: mode, threadID: threadID, source: "intent", activityFirst: activityFirst)

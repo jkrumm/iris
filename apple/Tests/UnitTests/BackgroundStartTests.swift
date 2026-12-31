@@ -280,6 +280,27 @@ extension CaptureHandlerSuites {
       _ = try await root.stopMemo()
     }
 
+    @Test("a refused background start of Transcribe continues in the foreground as a transcribe take")
+    func transcribeRefusedThenForeground() async throws {
+      let (root, activity) = try root()
+      let capture = try #require(root.fakeCapture)
+      await capture.session.failActivations(1)
+      var roads: [StartRoad] = []
+
+      try await StartMemoFallback.run(
+        canContinueInForeground: { true },
+        background: { try await root.startTranscribeMemoFromShortcut() },
+        continueInForeground: {},
+        foreground: { try await root.startTranscribeMemoFromShortcutInForeground() },
+        road: { roads.append($0) })
+
+      #expect(roads == [.foregroundFallback])
+      #expect(activity.starts.map(\.mode) == [.transcribe, .transcribe], "the refused attempt, then the take")
+      #expect(activity.endedIDs == [activity.starts[0].memoID])
+      #expect(root.take.failure == nil)
+      _ = try await root.stopMemo()
+    }
+
     @Test("a background start that works never asks for the foreground")
     func backgroundWorks() async throws {
       let (root, activity) = try root()

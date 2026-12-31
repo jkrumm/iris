@@ -411,6 +411,16 @@
         }
       }
     },
+    "A recording is already running. Stop it before you start another one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es läuft schon eine Aufnahme. Stoppe sie, bevor du eine neue startest."
+          }
+        }
+      }
+    },
     "You are on a call with Hermes. End it before you record." : {
       "localizations" : {
         "de" : {
@@ -2476,6 +2486,16 @@
         }
       }
     },
+    "Record" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnehmen"
+          }
+        }
+      }
+    },
     "Record with Iris" : {
       "localizations" : {
         "de" : {
@@ -2886,6 +2906,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gesprochene Antworten"
+          }
+        }
+      }
+    },
+    "Start a voice memo that is only transcribed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Sprachmemo starten, das nur transkribiert wird."
           }
         }
       }

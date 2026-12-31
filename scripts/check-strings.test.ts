@@ -38,6 +38,12 @@ describe("scanSwift", () => {
       "keyed:Start a memo.",
       "keyed:Destination",
     ]);
+    // The phrases live in AppShortcuts.xcstrings, not in Localizable.xcstrings.
+    expect(
+      keys(
+        `AppShortcut(intent: X(), phrases: ["Go with it"], shortTitle: "Go", systemImageName: "mic")`,
+      ),
+    ).toEqual(["keyed:Go"]);
   });
 
   test("data is not a key: verbatim, systemImage, identifiers, no letters, comments, previews", () => {

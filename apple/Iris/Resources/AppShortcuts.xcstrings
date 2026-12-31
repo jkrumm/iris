@@ -2,6 +2,46 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Record with ${applicationName}": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufnahme mit ${applicationName}"
+          }
+        }
+      }
+    },
+    "Start a recording with ${applicationName}": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit ${applicationName} aufnehmen"
+          }
+        }
+      }
+    },
+    "Start a transcript with ${applicationName}": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transkription mit ${applicationName}"
+          }
+        }
+      }
+    },
+    "Transcribe with ${applicationName}": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit ${applicationName} transkribieren"
+          }
+        }
+      }
+    },
     "Call Hermes with ${applicationName}": {
       "localizations": {
         "de": {

@@ -133,6 +133,100 @@ extension CaptureHandlerSuites {
       await #expect(throws: StartMemoError.backgroundStartRefused) { _ = try await StartMemoIntent().perform() }
       #expect(handler.calls == ["startShortcut"])
     }
+
+    @Test("performing the Transcribe intent records a transcribe take and requests its Live Activity")
+    func transcribeIntentStartsATranscribeTake() async throws {
+      let root = CompositionRoot(arguments: ["-IrisFakeCapture"], credentials: InMemoryCredentialStore())
+      let activity = try #require(root.fakeLiveActivity)
+
+      _ = try await StartTranscribeIntent().perform()
+
+      #expect(activity.starts.map(\.mode) == [.transcribe])
+      #expect(StartTranscribeIntent.authenticationPolicy == StartMemoIntent.authenticationPolicy)
+      #expect(StartTranscribeIntent.supportedModes == StartMemoIntent.supportedModes)
+      _ = try await root.stopMemo()
+    }
+
+    @Test("Transcribe during a take is refused in words, and the take goes on as it was")
+    func transcribeDuringATake() async throws {
+      let root = CompositionRoot(arguments: ["-IrisFakeCapture"], credentials: InMemoryCredentialStore())
+      let activity = try #require(root.fakeLiveActivity)
+      _ = try await StartMemoIntent().perform()
+
+      await #expect(throws: StartMemoError.takeRunning) { _ = try await StartTranscribeIntent().perform() }
+
+      #expect(activity.starts.map(\.mode) == [.hermes])
+      #expect(activity.ends.isEmpty)
+      #expect(root.take.failure == String(localized: StartMemoError.takeRunning.localizedStringResource))
+      #expect(try await root.stopMemo() != nil, "the first take was still recording")
+    }
+
+    @Test("Record during a transcript is refused, and during a Hermes take it joins that one")
+    func recordDuringATake() async throws {
+      let root = CompositionRoot(arguments: ["-IrisFakeCapture"], credentials: InMemoryCredentialStore())
+      let activity = try #require(root.fakeLiveActivity)
+      _ = try await StartTranscribeIntent().perform()
+
+      await #expect(throws: StartMemoError.takeRunning) { _ = try await StartMemoIntent().perform() }
+      #expect(activity.starts.map(\.mode) == [.transcribe])
+      #expect(try await root.stopMemo() != nil, "the transcript was still recording")
+
+      _ = try await StartMemoIntent().perform()
+      _ = try await StartMemoIntent().perform()
+      #expect(activity.starts.map(\.mode) == [.transcribe, .hermes])
+      _ = try await root.stopMemo()
+    }
+
+    @Test("Transcribe during a call is refused with the call's line")
+    func transcribeDuringACall() async throws {
+      let root = CompositionRoot(arguments: ["-IrisFakeCapture"], credentials: InMemoryCredentialStore())
+      await root.call.start()
+      #expect(root.call.isActive)
+
+      await #expect(throws: StartMemoError.callRunning) { _ = try await StartTranscribeIntent().perform() }
+
+      await root.call.end()
+      #expect(await waitForCondition { !root.call.isActive })
+    }
+  }
+}
+
+/// What Siri, Spotlight and the Shortcuts app read from the built app. `AppShortcut` does not expose its phrases, so the test
+/// reads the metadata the build extracted and the compiled German phrases.
+@Suite("App Shortcuts")
+struct AppShortcutsTests {
+  private struct Metadata: Decodable {
+    struct Shortcut: Decodable {
+      struct Phrase: Decodable { let key: String }
+      let actionIdentifier: String
+      let phraseTemplates: [Phrase]
+    }
+    let autoShortcuts: [Shortcut]
+  }
+
+  @Test("Record, Transcribe and Call Hermes are registered, each phrase with the app's name and in German")
+  @MainActor
+  func phrases() throws {
+    #expect(IrisShortcuts.appShortcuts.count == 3)
+
+    let metadata = try #require(
+      Bundle.main.url(forResource: "extract", withExtension: "actionsdata", subdirectory: "Metadata.appintents"))
+    let shortcuts = try JSONDecoder().decode(Metadata.self, from: Data(contentsOf: metadata)).autoShortcuts
+    #expect(
+      Set(shortcuts.map(\.actionIdentifier)) == ["StartMemoIntent", "StartTranscribeIntent", "CallHermesIntent"])
+
+    let strings = try #require(
+      Bundle.main.url(forResource: "AppShortcuts", withExtension: "strings", subdirectory: nil, localization: "de"))
+    let german = try #require(
+      try PropertyListSerialization.propertyList(from: Data(contentsOf: strings), format: nil) as? [String: String])
+    for shortcut in shortcuts {
+      #expect(!shortcut.phraseTemplates.isEmpty, "\(shortcut.actionIdentifier) has an English phrase")
+      for phrase in shortcut.phraseTemplates {
+        #expect(phrase.key.contains("${applicationName}"), "\(phrase.key) names the app")
+        let translated = try #require(german[phrase.key], "\(phrase.key) has a German phrase")
+        #expect(translated.contains("${applicationName}") && translated != phrase.key)
+      }
+    }
   }
 }
 
@@ -160,6 +254,11 @@ private final class CountingHandler: CaptureIntentHandler {
   }
   func startMemoFromShortcutInForeground() async throws { calls.append("startShortcutForeground") }
   func startTranscribeMemo() async throws { calls.append("startTranscribe") }
+  func startTranscribeMemoFromShortcut() async throws {
+    calls.append("startTranscribeShortcut")
+    if let shortcutFailure { throw shortcutFailure }
+  }
+  func startTranscribeMemoFromShortcutInForeground() async throws { calls.append("startTranscribeShortcutForeground") }
   func endTake(memoID: String?) async throws { calls.append("end") }
   func toggleTakePause(memoID: String?) async { calls.append("pause") }
   func switchTakeInput() async throws { calls.append("switch") }
@@ -172,6 +271,7 @@ extension CaptureHandlerSuites {
   struct IntentReadyTests {
     private let intents: [(name: String, run: @MainActor () async throws -> Void, call: String)] = [
       ("StartMemoIntent", { _ = try await StartMemoIntent().perform() }, "startShortcut"),
+      ("StartTranscribeIntent", { _ = try await StartTranscribeIntent().perform() }, "startTranscribeShortcut"),
       ("StopMemoIntent", { _ = try await StopMemoIntent().perform() }, "end"),
       ("PauseMemoIntent", { _ = try await PauseMemoIntent().perform() }, "pause"),
       ("SwitchInputIntent", { _ = try await SwitchInputIntent().perform() }, "switch"),

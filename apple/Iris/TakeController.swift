@@ -137,6 +137,14 @@ final class TakeController {
     }
   }
 
+  /// The mode of the take that runs or is starting; nil when none does.
+  func runningMode() async -> MemoMode? {
+    guard captureActive else { return nil }
+    _ = try? await starting?.value
+    guard let session = try? await stack.session(), await runningMemoID(of: session) != nil else { return nil }
+    return await session.current.request.flatMap { MemoMode(rawValue: $0.mode) }
+  }
+
   private func runningMemoID(of session: CaptureSession) async -> MemoID? {
     let state = await session.current
     // A thread's hold-to-talk is not the take a start was asking for.

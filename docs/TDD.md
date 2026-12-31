@@ -907,8 +907,12 @@ names of the Record control, the Live Activity text and the Siri/Shortcuts phras
   root's handler (`CaptureIntents.readyHandler`). `StartMemoIntent` (`AudioRecordingIntent, LiveActivityIntent`, background start) stays for Siri and the Shortcuts app and is
   not what the control runs. Not documented by Apple and so device-only: the state the person lands in after the unlock prompt, and whether a background
   `AudioRecordingIntent` start may open the microphone from a locked device at all (a forum report shows `setActive` failing with `561015905` (`!pla`) there).
-- **Callers:** the `ControlWidget` button runs `OpenRecorderIntent`. Siri ("Record
-  with Iris") and the Shortcuts app run `StartMemoIntent`.
+- **Callers:** the `ControlWidget` buttons run `OpenRecorderIntent` and `OpenTranscribeRecorderIntent`. Siri, Spotlight and the Shortcuts app run what
+  `IrisShortcuts` registers: `StartMemoIntent` ("Record with Iris"), `StartTranscribeIntent` ("Transcribe with Iris") and `CallHermesIntent`, with the German
+  phrases in `AppShortcuts.xcstrings`. `StartTranscribeIntent` starts like `StartMemoIntent`. During a take it fails with
+  `StartMemoError.takeRunning`, and so does `StartMemoIntent` during a transcript; during a Hermes take that one joins it.
+  `IntentsUITests` runs both intents in the simulator; whether Siri understands a phrase, and a start on a locked phone, can only
+  be proven on a device and are not yet.
 
 - **`StopMemoIntent`, `SwitchInputIntent`, `PauseMemoIntent` (`LiveActivityIntent`s), `PlayReplyIntent` (an `AudioPlaybackIntent`), all built:**
   used by the Live Activity buttons. The first three call the app's `TakeController` through `CaptureIntentHandler`; pressing them from the island is device-only. `PlayReplyIntent`

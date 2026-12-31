@@ -91,6 +91,15 @@
       "classes": ["TakeUITests", "CaptureUITests", "ModesUITests"]
     },
     {
+      "name": "the App Intents behind the Siri phrases",
+      "paths": [
+        "apple/Iris/Intents/**",
+        "apple/Iris/IrisShortcuts.swift",
+        "apple/Tests/UITests/IntentsUITests.swift"
+      ],
+      "classes": ["IntentsUITests"]
+    },
+    {
       "name": "composer and typed memos",
       "paths": ["apple/Iris/Composer*.swift"],
       "classes": ["TypedMemoUITests", "CaptureUITests"]

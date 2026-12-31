@@ -23,6 +23,16 @@
         }
       }
     },
+    "A recording is already running. Stop it before you start another one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es läuft schon eine Aufnahme. Stoppe sie, bevor du eine neue startest."
+          }
+        }
+      }
+    },
     "You are on a call with Hermes. End it before you record." : {
       "localizations" : {
         "de" : {

@@ -8,13 +8,18 @@ protocol CaptureIntentHandler: AnyObject {
   func startMemo() async throws
   /// The Shortcuts / Siri start. With the app in the background the Live Activity is requested before the audio session is
   /// activated, and a refusal throws ``StartMemoError/backgroundStartRefused`` with nothing left behind; with the app active it is
-  /// ``startMemo()``.
+  /// ``startMemo()``. A running Hermes take is joined, a running transcript is refused (``StartMemoError/takeRunning``).
   func startMemoFromShortcut() async throws
   /// The Shortcuts start once the intent has continued in the foreground after a refusal: ``startMemo()`` with the Shortcut's
   /// localized recorder errors.
   func startMemoFromShortcutInForeground() async throws
   /// Starts a take in `transcribe` mode (only the transcript comes back) with its Live Activity: the Transcribe control.
   func startTranscribeMemo() async throws
+  /// ``startMemoFromShortcut()`` for a `transcribe` take. A take that already runs is refused (``StartMemoError/takeRunning``) and
+  /// never joined: it may be one that goes to Hermes, and the phrase asked for a transcript only.
+  func startTranscribeMemoFromShortcut() async throws
+  /// ``startMemoFromShortcutInForeground()`` for a `transcribe` take.
+  func startTranscribeMemoFromShortcutInForeground() async throws
   /// Ends the running take and sends it (the Live Activity's Stop). Nothing running is not an error; a `memoID` that is not the
   /// running take's (a stale button) changes nothing.
   func endTake(memoID: String?) async throws
@@ -68,6 +73,8 @@ enum StartMemoError: Error, CustomLocalizedStringResourceConvertible {
   case recordingFailed
   /// A call with Hermes runs: a take and a call never run together.
   case callRunning
+  /// A take already runs that the start cannot join, as its memo would take the other road (Hermes or only a transcript).
+  case takeRunning
 
   var localizedStringResource: LocalizedStringResource {
     switch self {
@@ -79,6 +86,7 @@ enum StartMemoError: Error, CustomLocalizedStringResourceConvertible {
     case .backgroundStartRefused: "iOS did not let Iris start recording in the background. Open Iris and try again."
     case .recordingFailed: "Iris could not start the microphone."
     case .callRunning: "You are on a call with Hermes. End it before you record."
+    case .takeRunning: "A recording is already running. Stop it before you start another one."
     }
   }
 }
@@ -108,7 +116,29 @@ enum StartMemoFallback {
   }
 }
 
-/// Starts a voice memo from the Control, Siri or the Shortcuts app. A control's intent runs in the widget extension unless
+extension AppIntent {
+  /// The start of an intent that Siri or the Shortcuts app runs: `background` first and, when the system refused it, `foreground`
+  /// once the intent has continued there.
+  @MainActor
+  fileprivate func startTake(
+    named name: String,
+    background: @MainActor (any CaptureIntentHandler) async throws -> Void,
+    foreground: @MainActor (any CaptureIntentHandler) async throws -> Void
+  ) async throws {
+    try await CaptureIntents.run(self, named: name) { handler in
+      try await StartMemoFallback.run(
+        canContinueInForeground: { systemContext.currentMode.canContinueInForeground },
+        background: { try await background(handler) },
+        continueInForeground: {
+          try await continueInForeground(IntentDialog(StartMemoFallback.foregroundDialog), alwaysConfirm: false)
+        },
+        foreground: { try await foreground(handler) },
+        road: { IntentEvents.road($0, intent: name) })
+    }
+  }
+}
+
+/// Starts a voice memo from Siri, Spotlight or the Shortcuts app. A control's intent runs in the widget extension unless
 /// it conforms to `LiveActivityIntent` (or `AudioPlaybackIntent`, `openAppWhenRun`, ...): then the system launches the app
 /// process in the background and performs it there, where the handler exists and a Live Activity may be requested without
 /// the app being in the foreground. `AudioRecordingIntent` alone does neither (it only shows the recording indicator and
@@ -125,16 +155,26 @@ struct StartMemoIntent: AudioRecordingIntent, LiveActivityIntent {
 
   @MainActor
   func perform() async throws -> some IntentResult {
-    try await CaptureIntents.run(self, named: "StartMemoIntent") { handler in
-      try await StartMemoFallback.run(
-        canContinueInForeground: { systemContext.currentMode.canContinueInForeground },
-        background: { try await handler.startMemoFromShortcut() },
-        continueInForeground: {
-          try await continueInForeground(IntentDialog(StartMemoFallback.foregroundDialog), alwaysConfirm: false)
-        },
-        foreground: { try await handler.startMemoFromShortcutInForeground() },
-        road: { IntentEvents.road($0, intent: "StartMemoIntent") })
-    }
+    try await startTake(
+      named: "StartMemoIntent",
+      background: { try await $0.startMemoFromShortcut() },
+      foreground: { try await $0.startMemoFromShortcutInForeground() })
+    return .result()
+  }
+}
+
+/// ``StartMemoIntent`` for a take whose memo is only transcribed. Its own intent, not a parameter, so the phrase asks nothing back.
+struct StartTranscribeIntent: AudioRecordingIntent, LiveActivityIntent {
+  static let title: LocalizedStringResource = "Transcribe with Iris"
+  static let description = IntentDescription("Start a voice memo that is only transcribed.")
+  static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
+
+  @MainActor
+  func perform() async throws -> some IntentResult {
+    try await startTake(
+      named: "StartTranscribeIntent",
+      background: { try await $0.startTranscribeMemoFromShortcut() },
+      foreground: { try await $0.startTranscribeMemoFromShortcutInForeground() })
     return .result()
   }
 }

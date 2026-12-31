@@ -82,9 +82,11 @@ the action was.
 ## Requirements
 
 **Capture (iOS)**
-- **R-CAP-1:** Start from a Lock Screen control in the system slots; Control
-  Center and Siri ("Record with Iris") also start it. Briefly foregrounding the
-  app at start is acceptable.
+- **R-CAP-1:** A recording starts from a Lock Screen control in the system slots,
+  and also from Control Center, Siri and Spotlight ("Record with Iris",
+  "Transcribe with Iris"). Briefly bringing the app to the foreground at the
+  start is acceptable. The phrases are registered; only a device can prove that
+  Siri understands them and that a start works on a locked phone.
 - **R-CAP-2:** The recording continues while the phone is locked, in other apps
   and during calls (paused, then resumed). There is no duration cap below 2 h.
 - **R-CAP-3:** The mic can be switched mid-take from the Live Activity and from

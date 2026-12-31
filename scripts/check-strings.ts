@@ -102,6 +102,7 @@ const KEYED_CALLS = new Set(["LocalizedStringResource", "LocalizedStringKey", "I
 /** `callee(label: "x")` forms whose argument is a `LocalizedStringResource` (App Intents). */
 const KEYED_LABELS: Record<string, string[]> = {
   Parameter: ["title"],
+  AppShortcut: ["shortTitle"],
   TypeDisplayRepresentation: ["name"],
   DisplayRepresentation: ["title", "subtitle"],
 };

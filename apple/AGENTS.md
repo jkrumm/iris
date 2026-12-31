@@ -29,4 +29,5 @@ Design is `docs/TDD.md` §4 (iPhone) and §5 (Mac). Generic Swift is the shared 
 - A new screen or UI-test class goes into `scripts/uitest-map.json`; `bun test ./scripts/` fails on a class the map does not name.
 - App icons: `apple/branding/logo.svg` is the one logo source; never redraw it. A changed logo is `make icons` and a commit (the PNGs are committed).
 - `-IrisDemoServer <url> -IrisDemoToken <token>` (Debug only, `DemoConnection.swift`, `-IrisDemoAppearance light|dark` forces the scheme, the Mac adds `-IrisDemoMemo`/`-IrisMacDemo`) runs the production composition on an in-memory connection against the demo server of `make demo-apple` (CI only); Release builds ignore both.
-- The Keychain round-trip unit test cancels on the unsigned simulator build (`-34018`); it is device-verified only.
+- `make uitest` signs ad-hoc (`XCB_SIGN` in `apple/Makefile.mk`), every other simulator build is unsigned: under `CODE_SIGNING_ALLOWED=NO` AppIntentsTesting (`IntentsUITests`) fails with error 803, "Customer build".
+- A build without a Keychain (`-34018`) cancels the Keychain round-trip unit test; the Keychain is verified on the device.
