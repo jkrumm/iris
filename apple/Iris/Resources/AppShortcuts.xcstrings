@@ -61,6 +61,46 @@
           }
         }
       }
+    },
+    "Ask ${applicationName}": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "${applicationName} fragen"
+          }
+        }
+      }
+    },
+    "Ask ${applicationName} a question": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stell ${applicationName} eine Frage"
+          }
+        }
+      }
+    },
+    "Open a conversation in ${applicationName}": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne eine Unterhaltung in ${applicationName}"
+          }
+        }
+      }
+    },
+    "Show a conversation in ${applicationName}": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeig eine Unterhaltung in ${applicationName}"
+          }
+        }
+      }
     }
   }
 }

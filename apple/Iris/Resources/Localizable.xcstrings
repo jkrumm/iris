@@ -3867,6 +3867,158 @@
           }
         }
       }
+    },
+    "Iris is working on it. You get a notification." : {
+      "comment" : "Siri and Shortcuts: the answer takes longer than the shortcut waits",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris arbeitet daran. Du bekommst eine Mitteilung."
+          }
+        }
+      }
+    },
+    "Saved. Iris sends it when you are online." : {
+      "comment" : "Siri and Shortcuts: the question waits in the outbox",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeichert. Iris sendet es, sobald du online bist."
+          }
+        }
+      }
+    },
+    "Iris is not ready yet. Try again in a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris ist noch nicht bereit. Versuch es gleich noch einmal."
+          }
+        }
+      }
+    },
+    "There is no question to send." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es gibt keine Frage zum Senden."
+          }
+        }
+      }
+    },
+    "The question is too long. Iris takes up to 20,000 characters." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Frage ist zu lang. Iris nimmt bis zu 20.000 Zeichen."
+          }
+        }
+      }
+    },
+    "Iris could not send the question." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris konnte die Frage nicht senden."
+          }
+        }
+      }
+    },
+    "Iris has no answer to that. The app shows what happened." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris hat darauf keine Antwort. Die App zeigt, was passiert ist."
+          }
+        }
+      }
+    },
+    "Ask Iris" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris fragen"
+          }
+        }
+      }
+    },
+    "Ask Iris a question and get the short answer as text." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stell Iris eine Frage und bekomm die kurze Antwort als Text."
+          }
+        }
+      }
+    },
+    "Question" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frage"
+          }
+        }
+      }
+    },
+    "What do you want to ask?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was möchtest du fragen?"
+          }
+        }
+      }
+    },
+    "Conversation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterhaltung"
+          }
+        }
+      }
+    },
+    "Open conversation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterhaltung öffnen"
+          }
+        }
+      }
+    },
+    "Open a conversation in Iris." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet eine Unterhaltung in Iris."
+          }
+        }
+      }
+    },
+    "Which conversation?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welche Unterhaltung?"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -36,6 +36,7 @@ final class SpokenReplies {
   /// Memos that were read out or skipped because something was busy, and those being fetched or downloaded right now (a second `memo.done` waits for the first).
   private var spoken: Set<String> = []
   private var inFlight: Set<String> = []
+  private var leftToSiri: Set<String> = []
   /// The take activity when each memo's latest update arrived (``memoUpdated(id:)``), consumed by its `memo.done`.
   private var noted: [String: TakeActivity] = [:]
   private let logger = Logger(subsystem: "com.jkrumm.iris", category: "spoken-replies")
@@ -58,6 +59,14 @@ final class SpokenReplies {
     isOn = store.load()
   }
 
+  /// Siri waits for the answer of `id` and speaks it: its `memo.done` is not read out here meanwhile.
+  func leave(_ id: String, toSiri: Bool) {
+    if toSiri { leftToSiri.insert(id) } else { leftToSiri.remove(id) }
+  }
+
+  /// The answer of `id` was spoken elsewhere.
+  func markSpoken(_ id: String) { spoken.insert(id) }
+
   /// `memo.updated` for `id` reached the app: remembers what the microphone was doing. `memo.done` always follows the
   /// update of the same state, but waits behind its list refresh, so a take that opens and closes in that gap is only
   /// visible in this sample.
@@ -77,7 +86,9 @@ final class SpokenReplies {
   /// `memo.done` for `id`: speaks the reply when everything allows it. `takes` is the sample from when the event arrived
   /// (``consumeSample(id:)``); without one the sample is taken here.
   func memoDone(id: String, takes sampled: TakeActivity? = nil) async {
-    guard isOn, isForeground, !spoken.contains(id), inFlight.insert(id).inserted else { return }
+    guard isOn, isForeground, !spoken.contains(id), !leftToSiri.contains(id), inFlight.insert(id).inserted else {
+      return
+    }
     defer { inFlight.remove(id) }
     let sample = sampled ?? takes()
     let takesBefore = sample.started

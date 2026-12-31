@@ -101,6 +101,10 @@ the action was.
 - **R-CAP-7:** A typed memo is the fallback when speaking isn't possible. It
   takes the same modes and the same pipeline, without STT.
 
+- **R-CAP-8:** A question can be asked in words from Siri and Shortcuts ("Ask
+  Iris"). A short answer comes back as text within 20 s, a later one as the usual
+  notification. A conversation opens by its title. Both need an unlocked phone.
+
 **Results**
 - **R-RES-1:** The Live Activity progresses recording → uploading → processing →
   done, with a result line, and updates remotely after the app is suspended.

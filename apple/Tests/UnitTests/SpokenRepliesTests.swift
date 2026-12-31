@@ -80,6 +80,20 @@ struct SpokenRepliesTests {
     speech.stop()
   }
 
+  @Test("an answer Siri waits for is left to Siri; one it gave up on is spoken")
+  func leftToSiri() async {
+    await seed()
+    let replies = replies()
+    replies.leave("m", toSiri: true)
+    await replies.memoDone(id: "m")
+    #expect(speech.memoID == nil)
+
+    replies.leave("m", toSiri: false)
+    await replies.memoDone(id: "m")
+    #expect(speech.isPlaying("m"))
+    speech.stop()
+  }
+
   @Test("it stays silent when the setting is off")
   func off() async {
     await seed()

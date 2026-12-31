@@ -908,11 +908,17 @@ names of the Record control, the Live Activity text and the Siri/Shortcuts phras
   not what the control runs. Not documented by Apple and so device-only: the state the person lands in after the unlock prompt, and whether a background
   `AudioRecordingIntent` start may open the microphone from a locked device at all (a forum report shows `setActive` failing with `561015905` (`!pla`) there).
 - **Callers:** the `ControlWidget` buttons run `OpenRecorderIntent` and `OpenTranscribeRecorderIntent`. Siri, Spotlight and the Shortcuts app run what
-  `IrisShortcuts` registers: `StartMemoIntent` ("Record with Iris"), `StartTranscribeIntent` ("Transcribe with Iris") and `CallHermesIntent`, with the German
+  `IrisShortcuts` registers: `StartMemoIntent` ("Record with Iris"), `StartTranscribeIntent` ("Transcribe with Iris"), `CallHermesIntent`, `AskIrisIntent` and `OpenConversationIntent`, with the German
   phrases in `AppShortcuts.xcstrings`. `StartTranscribeIntent` starts like `StartMemoIntent`. During a take it fails with
   `StartMemoError.takeRunning`, and so does `StartMemoIntent` during a transcript; during a Hermes take that one joins it.
-  `IntentsUITests` runs both intents in the simulator; whether Siri understands a phrase, and a start on a locked phone, can only
+  `IntentsUITests` runs these intents in the simulator; whether Siri understands a phrase, and a start on a locked phone, can only
   be proven on a device and are not yet.
+- **In words (`AskIrisIntent`, `OpenConversationIntent`):** "Ask Iris" sends its text as one Hermes memo through the outbox (`IntentQuestion`, a composer of its own) and waits
+  at most 20 s for `GET /memos/:id/result`, not for the event stream, which runs only while the root view does. The result is text and a spoken line: `summary.spoken`, else the first
+  600 characters of the plain reply; when time is up "Iris is working on it", offline "Saved". Cancelling ends the waiting, never the memo. While it waits the app's spoken replies
+  leave that memo to Siri. "Open a conversation" is an `OpenIntent` on `ConversationEntity` (id: the row's `rowID`, title: `listHeadline`): 20 suggestions, a search by the words of the title over the
+  loaded list, one page after a fresh start. Both need the device unlocked (`.requiresAuthentication`; the default would read an answer aloud on a locked phone). Titles stay out of
+  Spotlight: no `IndexedEntity`, and no title parameter in a phrase.
 
 - **`StopMemoIntent`, `SwitchInputIntent`, `PauseMemoIntent` (`LiveActivityIntent`s), `PlayReplyIntent` (an `AudioPlaybackIntent`), all built:**
   used by the Live Activity buttons. The first three call the app's `TakeController` through `CaptureIntentHandler`; pressing them from the island is device-only. `PlayReplyIntent`

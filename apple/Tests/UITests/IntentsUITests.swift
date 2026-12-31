@@ -2,7 +2,7 @@ import AppIntentsTesting
 import XCTest
 
 /// The App Intents behind the Siri phrases, found by identifier in the app's own definitions and run by the system in the
-/// running app, on the fake capture. That Siri hears a phrase, and a start on a locked phone, are proven on a device only.
+/// running app, on the fake capture. That Siri hears a phrase, and what a locked phone does, are proven on a device only.
 @available(iOS 27.0, *)
 final class IntentsUITests: IrisUITestCase {
   @MainActor
@@ -16,14 +16,41 @@ final class IntentsUITests: IrisUITestCase {
   }
 
   @MainActor
-  private func run(_ identifier: String, records mode: String) async throws {
+  func testAskReturnsTheAnswer() async throws {
+    launch()
+    let ask = definitions.intents["AskIrisIntent"].makeIntent(text: "Anything new?")
+    let answer: String = try await ask.run().value
+    XCTAssertEqual(answer, "This is the fake answer to your message.")
+  }
+
+  @MainActor
+  func testOpenShowsTheChosenConversation() async throws {
+    let app = launch()
+    let found = try await definitions.entities["ConversationEntity"].entities(matching: "step runner")
+    let conversation = try XCTUnwrap(found.first, "no conversation has that title")
+
+    try await definitions.intents["OpenConversationIntent"].makeIntent(target: conversation).run()
+
+    XCTAssertTrue(waitForPresence(element(app, "thread.view"), timeout: 15), "no conversation opened")
+    XCTAssertTrue(waitForPresence(app.staticTexts["And a hang guard, is that retried too?"], timeout: 10))
+  }
+
+  private var definitions: IntentDefinitions { IntentDefinitions(bundleIdentifier: "com.jkrumm.iris") }
+
+  @MainActor
+  @discardableResult
+  private func launch() -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = SampleClock.arguments
     start(app)
     XCTAssertTrue(waitForPresence(element(app, "history.list"), timeout: 10))
+    return app
+  }
 
-    let intents = IntentDefinitions(bundleIdentifier: "com.jkrumm.iris").intents
-    try await intents[identifier].makeIntent().run()
+  @MainActor
+  private func run(_ identifier: String, records mode: String) async throws {
+    let app = launch()
+    try await definitions.intents[identifier].makeIntent().run()
 
     XCTAssertTrue(waitForPresence(element(app, "take.screen"), timeout: 15), "\(identifier) opened no take")
     XCTAssertTrue(waitForPresence(app.staticTexts[mode], timeout: 5), "\(identifier) records a \(mode) take")

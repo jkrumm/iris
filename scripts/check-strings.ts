@@ -101,7 +101,7 @@ const MODIFIERS = new Set([
 const KEYED_CALLS = new Set(["LocalizedStringResource", "LocalizedStringKey", "IntentDescription"]);
 /** `callee(label: "x")` forms whose argument is a `LocalizedStringResource` (App Intents). */
 const KEYED_LABELS: Record<string, string[]> = {
-  Parameter: ["title"],
+  Parameter: ["title", "requestValueDialog"],
   AppShortcut: ["shortTitle"],
   TypeDisplayRepresentation: ["name"],
   DisplayRepresentation: ["title", "subtitle"],

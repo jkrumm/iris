@@ -15,5 +15,14 @@ struct IrisShortcuts: AppShortcutsProvider {
       intent: CallHermesIntent(),
       phrases: ["Call Hermes with \(.applicationName)", "Call \(.applicationName)"],
       shortTitle: "Call Hermes", systemImageName: "phone.fill")
+    AppShortcut(
+      intent: AskIrisIntent(),
+      phrases: ["Ask \(.applicationName)", "Ask \(.applicationName) a question"],
+      shortTitle: "Ask Iris", systemImageName: "questionmark.bubble")
+    // No title in the phrase: a phrase with a parameter would put the titles into Spotlight. Siri asks for it.
+    AppShortcut(
+      intent: OpenConversationIntent(),
+      phrases: ["Open a conversation in \(.applicationName)", "Show a conversation in \(.applicationName)"],
+      shortTitle: "Open conversation", systemImageName: "bubble.left.and.bubble.right")
   }
 }

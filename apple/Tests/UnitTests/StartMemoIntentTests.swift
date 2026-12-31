@@ -204,16 +204,18 @@ struct AppShortcutsTests {
     let autoShortcuts: [Shortcut]
   }
 
-  @Test("Record, Transcribe and Call Hermes are registered, each phrase with the app's name and in German")
+  @Test("all five are registered, each phrase with the app's name and in German")
   @MainActor
   func phrases() throws {
-    #expect(IrisShortcuts.appShortcuts.count == 3)
+    #expect(IrisShortcuts.appShortcuts.count == 5)
 
     let metadata = try #require(
       Bundle.main.url(forResource: "extract", withExtension: "actionsdata", subdirectory: "Metadata.appintents"))
     let shortcuts = try JSONDecoder().decode(Metadata.self, from: Data(contentsOf: metadata)).autoShortcuts
     #expect(
-      Set(shortcuts.map(\.actionIdentifier)) == ["StartMemoIntent", "StartTranscribeIntent", "CallHermesIntent"])
+      Set(shortcuts.map(\.actionIdentifier)) == [
+        "StartMemoIntent", "StartTranscribeIntent", "CallHermesIntent", "AskIrisIntent", "OpenConversationIntent",
+      ])
 
     let strings = try #require(
       Bundle.main.url(forResource: "AppShortcuts", withExtension: "strings", subdirectory: nil, localization: "de"))

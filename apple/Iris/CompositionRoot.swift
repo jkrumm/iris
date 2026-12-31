@@ -37,7 +37,9 @@ private final class BackgroundTaskBox {
 /// of each kind fail, so a memo is queued and "retry now" sends it.
 @MainActor
 @Observable
-final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIntentHandler {
+final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIntentHandler, AskIntentHandler,
+  ConversationIntentHandler
+{
   enum Mode: Equatable {
     case fake
     case production
@@ -343,6 +345,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       connectionForm = ConnectionModel(connection: connection) { [unowned self] in connectionChanged() }
     }
     CallIntents.handler = self
+    AskIntents.handler = self
+    ConversationIntents.handler = self
     let history = history
     queue.onSent = { history.insert($0) }
     let router = router
@@ -819,6 +823,82 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       requestPermission: { await AVAudioApplication.requestRecordPermission() }, isRecording: isRecording,
       claimAudio: claim, releaseAudio: release, openConversation: openConversation,
       serverKey: { production?.serverKey }, offers: UserDefaultsCallOfferStore())
+  }
+
+  // MARK: AskIntentHandler
+
+  func ask(_ text: String) async throws -> IntentAnswer {
+    retryConnection()
+    guard !isKeychainUnreadable else { throw AskIntentError.keychainUnreadable }
+    guard isConfigured else { throw AskIntentError.notConfigured }
+    let id = MemoID()
+    // Siri speaks this answer: the app in the foreground does not read it out as well.
+    spokenReplies.leave(id.wireID, toSiri: true)
+    defer { spokenReplies.leave(id.wireID, toSiri: false) }
+    let answer = try await IntentQuestion(api: api, outbox: outbox).ask(text, id: id)
+    if case .answer = answer { spokenReplies.markSpoken(id.wireID) }
+    return answer
+  }
+
+  // MARK: ConversationIntentHandler
+
+  /// History's list as it is loaded; one page of its own when there is none, or a filter or the Transcripts scope narrows it.
+  func conversations() async throws -> [ConversationEntity] {
+    try await conversationRows().map { ConversationEntity(id: $0.rowID, title: $0.listHeadline) }
+  }
+
+  func conversations(ids: [String]) async throws -> [ConversationEntity] {
+    let listed = try await conversations()
+    var found: [ConversationEntity] = []
+    for id in ids {
+      if let known = listed.first(where: { $0.id == id }) {
+        found.append(known)
+      } else if let memo = try await conversationMemo(id: id) {
+        found.append(ConversationEntity(id: id, title: memo.listHeadline))
+      }
+    }
+    return found
+  }
+
+  /// Asks the server first: the router drops a link it cannot resolve without a word, and the shortcut has to say so.
+  func openConversation(id: String) async throws {
+    try requireConnection()
+    let row = history.items.first { $0.rowID == id }
+    guard let memo = try await conversationMemo(id: row?.id ?? id) else { throw ConversationIntentError.gone }
+    router.open(ConversationLink(memoID: memo.id))
+  }
+
+  private func requireConnection() throws {
+    retryConnection()
+    guard !isKeychainUnreadable else { throw ConversationIntentError.keychainUnreadable }
+    guard isConfigured else { throw ConversationIntentError.notConfigured }
+  }
+
+  private func conversationRows() async throws -> [Memo] {
+    try requireConnection()
+    let loaded = history.loadedFilters?.plainScope
+    if history.savedAt == nil, loaded == .chats || loaded == .all { return history.items.filter(\.isConversation) }
+    var filters = HistoryFilters()
+    filters.scope = .chats
+    do {
+      return try await api.listMemos(filters.query()).items
+        .filter { $0.isConversation && !history.hidden.contains($0.id) }
+    } catch is CancellationError {
+      throw CancellationError()
+    } catch {
+      throw ConversationIntentError.notLoaded
+    }
+  }
+
+  /// The memo a conversation is opened by; `nil` when it was deleted.
+  private func conversationMemo(id: String) async throws -> Memo? {
+    do {
+      let memo = try await fetchMemo(id: id)
+      return memo.isDeleted ? nil : memo
+    } catch let error as APIError {
+      if error.isNotFound { return nil }
+      throw ConversationIntentError.notLoaded
+    }
   }
 
   // MARK: PlaybackIntentHandler

@@ -15,13 +15,7 @@ enum CallIntents {
   /// The handler, waiting a moment for it: an intent that launches the app cold is performed while the composition root is still
   /// being built.
   static func readyHandler(timeout: Duration = .seconds(3)) async throws -> (any CallIntentHandler)? {
-    try Task.checkCancellation()
-    let deadline = ContinuousClock.now + timeout
-    while handler == nil, ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(50))
-    }
-    try Task.checkCancellation()
-    return handler
+    try await IntentHandlerWait.ready(timeout: timeout) { Self.handler }
   }
 }
 

@@ -37,13 +37,7 @@ enum CaptureIntents {
   /// still being built. `nil` when it never shows up (the extension, which has none), so the caller can say so. Throws
   /// `CancellationError` as soon as the intent is cancelled, so a cancelled press can never go on to start a recording.
   static func readyHandler(timeout: Duration = .seconds(3)) async throws -> (any CaptureIntentHandler)? {
-    try Task.checkCancellation()
-    let deadline = ContinuousClock.now + timeout
-    while handler == nil, ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(50))
-    }
-    try Task.checkCancellation()
-    return handler
+    try await IntentHandlerWait.ready(timeout: timeout) { Self.handler }
   }
 
   /// Runs `body` as the named intent against the handler, waiting for it first. The wait is inside ``IntentEvents/run``, so a
