@@ -42,7 +42,7 @@ struct MacMemoList: View {
     )
     .searchFocused($searchFocused)
     .onChange(of: searchFocused) { if !searchFocused { root.focus.returnToList() } }
-    .task(id: root.focus.revision) { if root.focus.take(.list) { focused = true } }
+    .takesKeyboard(.list, from: root.focus, focused: $focused)
     .onDeleteCommand { if let memo = selected ?? root.openRow(in: model) { actions.requestDelete(memo) } }
     .onKeyPress(.space) {
       guard let memo = selected, let request = root.mediaSource.audio(for: memo) else { return .ignored }

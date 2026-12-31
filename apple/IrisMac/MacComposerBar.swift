@@ -47,9 +47,7 @@ struct MacComposerBar: View {
     .frame(maxWidth: .infinity)
     .background(Theme.Surface.background)
     .overlay(alignment: .top) { Divider().overlay(Theme.Surface.hairline) }
-    .task(id: root.focus.revision) {
-      if root.focus.take(.composer, memoID: conversation?.memoID) { focused = true }
-    }
+    .takesKeyboard(.composer, memoID: conversation?.memoID, from: root.focus, focused: $focused)
     .onChange(of: conversationPreset, initial: true) { model.conversationPreset = conversationPreset }
     .background {
       // Command-L: the keyboard goes to the field from anywhere in the window.

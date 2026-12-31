@@ -1,11 +1,12 @@
 import AppKit
 import Observation
+import SwiftUI
 
 /// The two places of the main window that take the keyboard on request.
 enum MacFocusTarget { case list, composer }
 
 /// Who gets the main window's keyboard next. A request can come before its view exists (New memo, a banner that opens the window), so
-/// it waits here until that view takes it, once. Selecting a chat makes none: the list keeps the keyboard while the arrows move.
+/// it waits here until that view has the keyboard, and is then done. Selecting a chat makes none: the list keeps the keyboard while the arrows move.
 @MainActor
 @Observable
 final class MacFocus {
@@ -21,9 +22,16 @@ final class MacFocus {
     revision += 1
   }
 
-  /// True once for the view the pending request means.
+  /// The pending request means this view.
+  func isAsked(_ target: MacFocusTarget, memoID: String? = nil) -> Bool {
+    guard let pending else { return false }
+    return pending.target == target && pending.memoID == memoID
+  }
+
+  /// Ends the request that means this view; false when there is none.
+  @discardableResult
   func take(_ target: MacFocusTarget, memoID: String? = nil) -> Bool {
-    guard let pending, pending.target == target, pending.memoID == memoID else { return false }
+    guard isAsked(target, memoID: memoID) else { return false }
     self.pending = nil
     return true
   }
@@ -46,5 +54,19 @@ final class MacFocus {
   private var isHeld: Bool {
     guard let responder = window?.firstResponder, !(responder is NSWindow) else { return false }
     return !MacTextSelection.shouldResign(responder)
+  }
+}
+
+extension View {
+  /// Gives this view the keyboard when a request means it. The request ends only when the view has the keyboard: SwiftUI can mount a
+  /// new detail pane twice and drop the first one, which must not use the request up.
+  func takesKeyboard(
+    _ target: MacFocusTarget, memoID: String? = nil, from focus: MacFocus, focused: FocusState<Bool>.Binding
+  ) -> some View {
+    task(id: focus.revision) {
+      guard focus.isAsked(target, memoID: memoID) else { return }
+      if focused.wrappedValue { focus.take(target, memoID: memoID) } else { focused.wrappedValue = true }
+    }
+    .onChange(of: focused.wrappedValue) { if focused.wrappedValue { focus.take(target, memoID: memoID) } }
   }
 }
