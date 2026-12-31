@@ -13,7 +13,10 @@ struct CaptureNoticeTests {
   private let memo = MemoID()
 
   private func take(_ phase: TakePhase, _ pause: TakePause? = nil) -> TakeState {
-    var state = TakeState(phase: phase, memoID: memo, startedAt: MemoFactory.now, inputName: nil, request: nil)
+    var state = TakeState.idle
+    state.phase = phase
+    state.memoID = memo
+    state.startedAt = MemoFactory.now
     state.pause = pause
     return state
   }
@@ -139,6 +142,9 @@ struct CaptureNoticeTests {
     let center = CaptureNoticeCenter(poster: poster)
     center.follow(queueOf: rig.stack, rig.service)
     let controller = controller(rig, center)
+    // The first look counts what it finds as told, so it has to be over before the memo stalls.
+    _ = try await rig.stack.outbox()
+    await waitForCondition(seconds: 10) { center.told != nil }
     await client.enqueueFailure(.tooLarge(message: "no", maxBytes: 1), for: .createMemo)
     let id = try await controller.start(mode: .hermes)
     await rig.capture.recordWithoutClock(seconds: 3)

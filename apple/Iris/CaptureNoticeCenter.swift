@@ -17,7 +17,7 @@ final class CaptureNoticeCenter {
   private let poster: any CaptureNoticePoster
   private var take = TakeState.idle
   /// The items stalled at the last look at the queue; `nil` until it was read once.
-  private var told: Set<String>?
+  private(set) var told: Set<String>?
   /// Both run as long as this object, which they hold weakly.
   private var takeFollower: Task<Void, Never>?
   private var queueFollower: Task<Void, Never>?
