@@ -161,6 +161,12 @@ final class AgentsModel {
     }
   }
 
+  /// The server is `server` and was not known before (the Keychain could not be read): the saved snapshot stays, and a load
+  /// shows it only if it is that server's. A model that already has a server keeps it.
+  func adopt(server: String) {
+    if self.server == nil { self.server = server }
+  }
+
   /// The saved connection changed. Another server: nothing shown of the last one stays (the answers that wait for it are kept,
   /// bound to it, by the store).
   func use(server: String?) async {

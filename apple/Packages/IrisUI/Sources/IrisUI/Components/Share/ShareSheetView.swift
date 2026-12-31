@@ -27,7 +27,9 @@ public struct ShareSheetView: View {
   public var body: some View {
     VStack(spacing: 0) {
       header
-      if !model.hasConnection {
+      if model.isKeychainUnreadable {
+        unreadable
+      } else if !model.hasConnection {
         notConnected
       } else if model.phase == .sent {
         confirmation
@@ -287,6 +289,20 @@ public struct ShareSheetView: View {
     .frame(maxWidth: .infinity)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("share.sent")
+  }
+
+  private var unreadable: some View {
+    VStack(spacing: Theme.Spacing.md) {
+      Spacer(minLength: 0)
+      Image(systemName: "lock.trianglebadge.exclamationmark")
+        .font(.system(size: 40))
+        .foregroundStyle(Theme.Ink.muted)
+        .accessibilityHidden(true)
+      KeychainUnreadableLine()
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, Theme.Spacing.xl)
+    .frame(maxWidth: .infinity)
   }
 
   private var notConnected: some View {

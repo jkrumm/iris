@@ -61,6 +61,7 @@ final class CallModel: CallSystemHandler {
   @ObservationIgnored private let makeMedia: @MainActor () -> any CallMedia
   @ObservationIgnored private let isConfigured: () -> Bool
   @ObservationIgnored private let serverKey: () -> String?
+  @ObservationIgnored private let isUnreadable: () -> Bool
   @ObservationIgnored private let offers: any CallOfferStore
   @ObservationIgnored private let requestPermission: @Sendable () async -> Bool
   @ObservationIgnored private let isRecording: () -> Bool
@@ -93,7 +94,8 @@ final class CallModel: CallSystemHandler {
 
   init(
     api: any CallAPI, system: any CallSystem, makeMedia: @escaping @MainActor () -> any CallMedia,
-    isConfigured: @escaping () -> Bool, requestPermission: @escaping @Sendable () async -> Bool,
+    isConfigured: @escaping () -> Bool, isUnreadable: @escaping () -> Bool = { false },
+    requestPermission: @escaping @Sendable () async -> Bool,
     isRecording: @escaping () -> Bool, claimAudio: @escaping () -> Int = { 0 },
     releaseAudio: @escaping (Int) async -> Void = { _ in },
     openConversation: @escaping OpenConversation = { _, _ in },
@@ -108,6 +110,7 @@ final class CallModel: CallSystemHandler {
     self.system = system
     self.makeMedia = makeMedia
     self.isConfigured = isConfigured
+    self.isUnreadable = isUnreadable
     self.requestPermission = requestPermission
     self.isRecording = isRecording
     self.claimAudio = claimAudio
@@ -177,7 +180,7 @@ final class CallModel: CallSystemHandler {
       return
     }
     guard isConfigured() else {
-      failure = CallWords.notConfigured
+      failure = isUnreadable() ? CallWords.keychainUnreadable : CallWords.notConfigured
       return
     }
     guard !isRecording() else {
@@ -508,6 +511,10 @@ enum CallWords {
 
   static var notConfigured: String {
     String(localized: "Connect Iris to your server in Settings first.", comment: "Call refused: no server saved")
+  }
+
+  static var keychainUnreadable: String {
+    String(localized: "The Keychain cannot be read.", comment: "Connection: the saved token could not be read")
   }
 
   static var notAvailable: String {

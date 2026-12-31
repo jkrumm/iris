@@ -53,7 +53,7 @@ struct MacCompositionRootTests {
     let credentials = InMemoryCredentialStore()
     // Rows are saved per server: without a saved connection there is no server to keep them for.
     try credentials.save(#require(ConnectionCredentials(urlText: "https://iris.example.com", token: "token")))
-    let server = credentials.load()?.serverKey
+    let server = try credentials.read()?.serverKey
     let makeRoot = { (store: HistorySnapshotStore) in
       MacCompositionRoot(
         arguments: [MacCompositionRoot.fakeDataArgument], credentials: credentials,
@@ -647,7 +647,8 @@ struct MacCompositionRootTests {
     root.connectionForm.urlText = "https://iris.example.com"
     root.connectionForm.tokenText = "token"
     root.connectionForm.save()
-    #expect(store.load()?.token == "token" && !root.needsOnboarding)
+    #expect(try store.read()?.token == "token")
+    #expect(!root.needsOnboarding)
     root.showMainWindow(source: "onboarding")
     #expect(root.windowRequest == 1)
   }
@@ -673,7 +674,8 @@ struct MacCompositionRootTests {
     root.connectionForm.urlText = "https://iris.example.com"
     root.connectionForm.tokenText = "token"
     root.connectionForm.save()
-    #expect(store.load()?.token == "token" && root.connectionRevision == 1)
+    #expect(try store.read()?.token == "token")
+    #expect(root.connectionRevision == 1)
     #expect(root.isConfigured)
     root.connectionForm.urlText = "http://iris.example.com"
     root.connectionForm.save()
@@ -852,7 +854,7 @@ struct MacCompositionRootTests {
     defer { try? FileManager.default.removeItem(at: folder) }
     let credentials = InMemoryCredentialStore()
     try credentials.save(#require(ConnectionCredentials(urlText: "https://iris.example.com", token: "token")))
-    let server = credentials.load()?.serverKey
+    let server = try credentials.read()?.serverKey
     let makeRoot = {
       MacCompositionRoot(
         arguments: [MacCompositionRoot.fakeDataArgument], credentials: credentials,

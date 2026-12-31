@@ -22,6 +22,8 @@ struct ConnectionStatusLine: Equatable {
     let probeIsNewer = (probedAt ?? .distantPast) > (linkObservedAt ?? .distantPast)
     let link = probeIsNewer && observed == .live ? ServerLink.unknown : observed
     switch (connection, link) {
+    case (.unreadable, _):
+      self.init(CallWords.keychainUnreadable, tone: .bad)
     case (.notConfigured, _):
       self.init(
         String(localized: "Not configured", comment: "Server connection"), tone: .warn)

@@ -36,7 +36,9 @@ struct IrisApp: App {
 
   private var rootView: some View {
     RootView(
-      history: root.history, isConfigured: root.isConfigured, take: root.take, call: root.call, stats: root.stats,
+      history: root.history, isConfigured: root.isConfigured,
+      retryKeychain: root.isKeychainUnreadable ? { root.retryConnection() } : nil, take: root.take, call: root.call,
+      stats: root.stats,
       agents: root.agents, makeGallery: root.makeGallery, makeViewer: root.viewerRequest(for:),
       artifacts: root.artifacts,
       settings: root.settings,
@@ -67,6 +69,11 @@ struct IrisApp: App {
     .environment(root.factory)
     .environment(root.heldReplies)
     .replyLinks()
+    .onReceive(
+      NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)
+    ) { _ in
+      root.retryConnection()
+    }
     .task { DeviceLog.shared.sceneChanged(to: scenePhase.telemetryName) }
     .task(id: root.connectionRevision) { await root.start() }
     .task(id: root.connectionRevision) { await PushRegistrar.shared.connectionChanged() }

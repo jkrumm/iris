@@ -15,6 +15,8 @@ nonisolated enum AskNotice: Equatable {
   case notAccepted
   /// No server is set up on this device.
   case notConnected
+  /// The saved connection could not be read from the Keychain.
+  case unreadable
   /// The answer was neither sent nor kept.
   case notSaved
 
@@ -29,7 +31,7 @@ nonisolated enum AskNotice: Equatable {
     case .notAccepted:
       String(
         localized: "Answer not accepted", comment: "Notice after an answer from a notification: the server refused it")
-    case .notConnected:
+    case .notConnected, .unreadable:
       String(localized: "Answer not sent", comment: "Notice after an answer from a notification: no server is set up")
     case .notSaved:
       String(
@@ -48,7 +50,7 @@ nonisolated enum AskNotice: Equatable {
       String(
         localized: "Another device or a deadline was first. Tap to see it.",
         comment: "Body of the notice: the question was closed first")
-    case .notAccepted, .notSaved:
+    case .notAccepted, .notSaved, .unreadable:
       String(localized: "Tap to answer in the app.", comment: "Body of the notice: the server refused the answer")
     case .notConnected:
       String(
@@ -75,12 +77,14 @@ struct AskNotificationAnswerer {
     case needsUnlock
     /// No server is set up.
     case notConnected
+    /// The Keychain cannot be read, so the answer's server is unknown: it is not stored.
+    case unreadable
     /// Neither the server nor this device has the answer, and a notice says so.
     case notSaved
   }
 
-  /// The API of the saved connection; `nil` without one.
-  let client: () -> (any APIClient)?
+  /// The API of the saved connection; `nil` without one, and it throws while the Keychain cannot be read.
+  let client: () throws -> (any APIClient)?
   let store: any PendingAskAnswerStore
   /// Whether the phone is unlocked: a destructive option is never posted from a locked one, whatever the button asked.
   let isUnlocked: () -> Bool
@@ -88,7 +92,14 @@ struct AskNotificationAnswerer {
 
   func answer(askID: String, choice: AskChoice, destructive: Bool) async -> Result {
     if destructive, !isUnlocked() { return .needsUnlock }
-    guard let api = client() else {
+    let connected: (any APIClient)?
+    do {
+      connected = try client()
+    } catch {
+      await notify(.unreadable, askID)
+      return .unreadable
+    }
+    guard let api = connected else {
       await notify(.notConnected, askID)
       return .notConnected
     }
@@ -118,7 +129,7 @@ extension AskNotificationAnswerer {
   static func live() -> AskNotificationAnswerer {
     AskNotificationAnswerer(
       client: {
-        guard !FakeCapture.isRequested(), let credentials = KeychainCredentialStore().load() else { return nil }
+        guard !FakeCapture.isRequested(), let credentials = try KeychainCredentialStore().read() else { return nil }
         return URLSessionAPIClient(baseURL: credentials.serverURL, bearerToken: credentials.token)
       },
       store: AskAnswerStorage.store(), isUnlocked: { UIApplication.shared.isProtectedDataAvailable },
@@ -136,7 +147,7 @@ nonisolated enum AskAnswerStorage {
   /// The saved connection's answers; none stored while no server is set up.
   static func store(serverKey: (@Sendable () -> String?)? = nil) -> any PendingAskAnswerStore {
     ServerBoundAskAnswerStore(
-      file, serverKey: serverKey ?? { KeychainCredentialStore().load()?.serverKey })
+      file, serverKey: serverKey ?? { SavedConnection.read(KeychainCredentialStore()).credentials?.serverKey })
   }
 }
 

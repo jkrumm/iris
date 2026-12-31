@@ -1,13 +1,53 @@
 import Foundation
 import IrisCore
 import Security
+import Synchronization
 import Testing
 
 @testable import Iris
 
+/// A saved connection behind a Keychain that refuses every read until it is unlocked.
+nonisolated final class LockedStorage: ConnectionStorage {
+  private let locked = Mutex(true)
+
+  func unlock() { locked.withLock { $0 = false } }
+  func readToken() throws -> String? { try read("token") }
+  func readURL() throws -> String? { try read("https://iris.example.com") }
+  func write(token: String, url: String) throws {}
+  func clear() {}
+
+  private func read(_ value: String) throws -> String {
+    if locked.withLock({ $0 }) { throw KeychainError(status: errSecInteractionNotAllowed) }
+    return value
+  }
+}
+
 @MainActor
 @Suite("Connection")
 struct ConnectionTests {
+  @Test("an unreadable Keychain is its own state in Settings and asks the server nothing")
+  func unreadableSettings() async {
+    let client = FakeAPIClient()
+    let model = SettingsModel(
+      client: client,
+      connection: ConnectionState(store: KeychainCredentialStore(storage: LockedStorage())))
+    await model.load()
+    #expect(model.connection == .unreadable)
+    #expect(await client.calls.isEmpty)
+  }
+
+  @Test("the first server after an unreadable start keeps the Agents snapshot, another one after it clears it")
+  func adoptedServer() async {
+    let snapshots = AgentsSnapshotStore()
+    await snapshots.save(AgentsSnapshot(asks: [], pins: [], at: Date(), server: "a"))
+    let agents = AgentsModel(client: FakeAPIClient(), snapshots: snapshots)
+    agents.adopt(server: "a")
+    await agents.use(server: "a")
+    #expect(await snapshots.load() != nil)
+    await agents.use(server: "b")
+    #expect(await snapshots.load() == nil)
+  }
+
   @Test("the server key ignores host and scheme case but tells paths apart")
   func serverKey() throws {
     func key(_ url: String) throws -> String {
@@ -44,22 +84,22 @@ struct ConnectionTests {
   }
 
   @Test("saving an http address to another host stores nothing and says why")
-  func insecureSave() {
+  func insecureSave() throws {
     let store = InMemoryCredentialStore()
     var changes = 0
     let model = ConnectionModel(store: store) { changes += 1 }
     model.urlText = "http://iris.example.com"
     model.tokenText = "t"
     model.save()
-    #expect(model.failure == .insecure && store.load() == nil && changes == 0)
+    #expect(model.failure == .insecure && store.saved == nil && changes == 0)
 
     model.urlText = "http://localhost:3000"
     model.save()
-    #expect(model.failure == nil && changes == 1 && store.load() != nil)
+    #expect(model.failure == nil && changes == 1 && store.saved != nil)
   }
 
   @Test("saving stores the connection and reports the change; a bad URL stores nothing")
-  func saving() {
+  func saving() throws {
     let store = InMemoryCredentialStore()
     var changes = 0
     let model = ConnectionModel(store: store) { changes += 1 }
@@ -68,12 +108,12 @@ struct ConnectionTests {
     model.urlText = "not a url"
     model.tokenText = "t"
     model.save()
-    #expect(model.failure == .invalid && store.load() == nil && changes == 0)
+    #expect(model.failure == .invalid && store.saved == nil && changes == 0)
 
     model.urlText = " https://iris.example.com "
     model.save()
     #expect(model.failure == nil && changes == 1)
-    #expect(store.load()?.serverURL.absoluteString == "https://iris.example.com")
+    #expect(try store.read()?.serverURL.absoluteString == "https://iris.example.com")
     #expect(model.urlText == "https://iris.example.com")
   }
 
@@ -88,7 +128,7 @@ struct ConnectionTests {
   func keychainRoundTrip() throws {
     let store = KeychainCredentialStore(service: "com.jkrumm.iris.tests.\(UUID().uuidString)")
     defer { store.clear() }
-    #expect(store.load() == nil)
+    #expect(try store.read() == nil)
     let first = try #require(ConnectionCredentials(urlText: "https://iris.example.com", token: "one"))
     do {
       try store.save(first)
@@ -96,12 +136,12 @@ struct ConnectionTests {
       // The unsigned simulator build (CODE_SIGNING_ALLOWED=NO) carries no entitlements; only a signed build has a Keychain.
       try Test.cancel("Keychain unavailable in an unsigned build (errSecMissingEntitlement)")
     }
-    #expect(store.load() == first)
+    #expect(try store.read() == first)
     let second = try #require(ConnectionCredentials(urlText: "https://other.example.com", token: "two"))
     try store.save(second)
-    #expect(store.load() == second)
+    #expect(try store.read() == second)
     store.clear()
-    #expect(store.load() == nil)
+    #expect(try store.read() == nil)
   }
 
   @Test("the shared client has no connection until one is saved, then follows it")
@@ -145,6 +185,30 @@ extension CaptureHandlerSuites {
       #expect(root.settings.connection == .notConfigured)
       await root.start()
       #expect(!root.history.hasLoaded && !root.history.loadFailed)
+    }
+
+    @Test("an unreadable Keychain opens no setup and keeps the Agents snapshot; a retry restores the connection")
+    func unreadable() async throws {
+      let url = URL.applicationSupportDirectory.appending(path: "Iris/agents.json", directoryHint: .notDirectory)
+      let snapshots = AgentsSnapshotStore(url: url)
+      await snapshots.save(AgentsSnapshot(asks: [], pins: [], at: Date(), server: "https://iris.example.com"))
+      defer { try? FileManager.default.removeItem(at: url) }
+
+      let storage = LockedStorage()
+      let root = CompositionRoot(arguments: [], credentials: KeychainCredentialStore(storage: storage))
+      #expect(!root.opensOnSettings && !root.isConfigured && root.isKeychainUnreadable)
+      #expect(root.settings.connection == .unreadable)
+      await root.start()
+      #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+
+      root.retryConnection()
+      #expect(root.connectionRevision == 0 && root.isKeychainUnreadable)
+
+      storage.unlock()
+      root.retryConnection()
+      #expect(root.isConfigured && !root.isKeychainUnreadable && root.connectionRevision == 1)
+      #expect(root.connectionForm?.tokenText == "token")
+      #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
     }
 
     @Test("a saved connection starts configured; saving one later reconfigures and bumps the revision")

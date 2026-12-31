@@ -58,6 +58,8 @@ enum CaptureIntents {
 enum StartMemoError: Error, CustomLocalizedStringResourceConvertible {
   case appNotReady
   case notConfigured
+  /// The saved connection could not be read from the Keychain.
+  case keychainUnreadable
   case microphoneDenied
   case queueUnavailable
   /// A start from the background was refused (the Live Activity, the audio session or the engine); the foreground can still do it.
@@ -71,6 +73,7 @@ enum StartMemoError: Error, CustomLocalizedStringResourceConvertible {
     switch self {
     case .appNotReady: "Iris is not ready to record yet."
     case .notConfigured: "Connect Iris to your server in Settings first."
+    case .keychainUnreadable: "The Keychain cannot be read."
     case .microphoneDenied: "Iris needs microphone access to record."
     case .queueUnavailable: "Iris cannot open its outbox right now, so it cannot record."
     case .backgroundStartRefused: "iOS did not let Iris start recording in the background. Open Iris and try again."

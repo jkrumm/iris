@@ -129,7 +129,7 @@ struct ServerBindingTests {
       Task.detached { () -> Int in
         var bad = 0
         while !finished.withLock({ $0 }) {
-          guard let seen = store.load() else { continue }
+          guard let seen = try? store.read() else { continue }
           if seen != one && seen != two { bad += 1 }
         }
         return bad

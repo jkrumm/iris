@@ -39,9 +39,10 @@ final class ShareViewController: UIViewController {
     loading?.cancel()
   }
 
-  /// The saved connection (`nil` when there is none: the sheet says so), the presets (cached in the extension's own defaults, so the chip appears once the first fetch has answered), and the memo record.
+  /// The saved connection (`nil` when there is none or the Keychain cannot be read: the sheet says which), the presets (cached in the extension's own defaults, so the chip appears once the first fetch has answered), and the memo record.
   private static func makeModel() -> ShareModel {
-    let client = KeychainCredentialStore(readsAppGroupDefaults: false).load().map {
+    let saved = SavedConnection.read(KeychainCredentialStore(readsAppGroupDefaults: false))
+    let client = saved.credentials.map {
       URLSessionAPIClient(baseURL: $0.serverURL, bearerToken: $0.token)
     }
     let presets = client.map { PresetStore(client: $0, cache: UserDefaultsPresetCache()) }
@@ -49,7 +50,7 @@ final class ShareViewController: UIViewController {
       FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
       ?? FileManager.default.temporaryDirectory
     return ShareModel(
-      client: client, presets: presets,
+      client: client, isKeychainUnreadable: saved.isUnreadable, presets: presets,
       store: FilePendingShareStore(fileURL: caches.appending(path: "pending-share.json")),
       language: Locale.current.language.languageCode?.identifier,
       factory: client.map { client in

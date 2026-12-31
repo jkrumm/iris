@@ -19,6 +19,7 @@ final class TakeController {
   private let notices: CaptureNoticeCenter?
   private let microphone: FakeMicrophone?
   private let isConfigured: () -> Bool
+  private let isUnreadable: () -> Bool
   private let requestPermission: @Sendable () async -> Bool
   private let speech: SpeechPlayer?
   /// The live preview's tap and recognizer; `nil` leaves the take screen without one.
@@ -40,7 +41,8 @@ final class TakeController {
 
   init(
     stack: CaptureStack, liveActivity: TakeLiveActivityCoordinator, outbox: OutboxService, microphone: FakeMicrophone?,
-    canRecord: Bool, isConfigured: @escaping () -> Bool, requestPermission: @escaping @Sendable () async -> Bool,
+    canRecord: Bool, isConfigured: @escaping () -> Bool, isUnreadable: @escaping () -> Bool = { false },
+    requestPermission: @escaping @Sendable () async -> Bool,
     speech: SpeechPlayer? = nil, preview: LivePreviewSource?, notices: CaptureNoticeCenter? = nil
   ) {
     self.stack = stack
@@ -49,6 +51,7 @@ final class TakeController {
     self.microphone = microphone
     self.canRecord = canRecord
     self.isConfigured = isConfigured
+    self.isUnreadable = isUnreadable
     self.requestPermission = requestPermission
     self.speech = speech
     self.preview = preview
@@ -145,7 +148,9 @@ final class TakeController {
   }
 
   private func begin(mode: MemoMode, threadID: String?, activityFirst: Bool) async throws -> MemoID {
-    guard isConfigured() else { throw StartMemoError.notConfigured }
+    guard isConfigured() else {
+      throw isUnreadable() ? StartMemoError.keychainUnreadable : StartMemoError.notConfigured
+    }
     guard canRecord else { throw StartMemoError.queueUnavailable }
     guard await requestPermission() else { throw StartMemoError.microphoneDenied }
     guard let session = try? await stack.session() else { throw StartMemoError.queueUnavailable }

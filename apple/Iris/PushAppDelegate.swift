@@ -75,7 +75,9 @@ extension PushRegistrar {
   static let shared = PushRegistrar(
     system: UIKitPushSystem(), environment: PushEnvironment.current,
     target: {
-      guard !FakeCapture.isRequested(), let credentials = KeychainCredentialStore().load() else { return nil }
+      // Unreadable is no target like none: nothing is sent and the registration the server has stays as it is.
+      guard !FakeCapture.isRequested(), let credentials = SavedConnection.read(KeychainCredentialStore()).credentials
+      else { return nil }
       return PushTarget(
         serverKey: credentials.serverKey, tokenKey: credentials.tokenKey,
         client: URLSessionAPIClient(baseURL: credentials.serverURL, bearerToken: credentials.token))

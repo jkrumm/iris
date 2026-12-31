@@ -12,6 +12,7 @@ final class NotificationCardModel {
   var kind = ""
   var headline = ""
   var ask: AskNotificationContent?
+  var isKeychainUnreadable = false
 }
 
 final class NotificationViewController: UIViewController, UNNotificationContentExtension {
@@ -45,12 +46,14 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       model.headline = content.body
       return
     }
+    let saved = SavedConnection.read(KeychainCredentialStore())
+    model.isKeychainUnreadable = saved.isUnreadable
     show(ask)
     // The push has the question and the options; the context, the details and the fallback come from the server. The card is
     // complete without them, so a slow or failed fetch only leaves them out.
     fetch?.cancel()
     fetch = Task { [weak self] in
-      guard let fresh = await Self.fetched(ask) else { return }
+      guard let credentials = saved.credentials, let fresh = await Self.fetched(ask, with: credentials) else { return }
       self?.show(fresh)
     }
   }
@@ -73,9 +76,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     resize()
   }
 
-  /// The ask as the server has it, read with the saved connection; `nil` without one, offline or when the ask is gone.
-  private static func fetched(_ ask: AskNotificationContent) async -> AskNotificationContent? {
-    guard let credentials = KeychainCredentialStore().load() else { return nil }
+  /// The ask as the server has it; `nil` offline or when the ask is gone.
+  private static func fetched(
+    _ ask: AskNotificationContent, with credentials: ConnectionCredentials
+  ) async -> AskNotificationContent? {
     let client = URLSessionAPIClient(baseURL: credentials.serverURL, bearerToken: credentials.token)
     guard let fresh = try? await client.ask(id: ask.askID) else { return nil }
     var enriched = ask
@@ -110,7 +114,12 @@ private struct NotificationCard: View {
 
   var body: some View {
     if let ask = model.ask {
-      AskNotificationCard(content: ask)
+      VStack(alignment: .leading, spacing: 0) {
+        AskNotificationCard(content: ask)
+        if model.isKeychainUnreadable {
+          KeychainUnreadableLine().padding([.horizontal, .bottom], Theme.Spacing.lg)
+        }
+      }
     } else {
       VStack(alignment: .leading, spacing: Theme.Spacing.md) {
         Text(model.headline)

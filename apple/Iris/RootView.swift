@@ -7,6 +7,8 @@ struct RootView: View {
   let history: HistoryModel
   /// A server URL and token are saved; without them History shows a prompt that opens Settings → Connection.
   let isConfigured: Bool
+  /// Reads an unreadable Keychain again; nil while it can be read.
+  var retryKeychain: (() -> Void)?
   @Bindable var take: TakeModel
   /// The voice call with Hermes: its screen, its bar and the entry points read it.
   @Bindable var call: CallModel
@@ -55,7 +57,8 @@ struct RootView: View {
   @State private var historyPath: [Memo] = []
 
   init(
-    history: HistoryModel, isConfigured: Bool = true, take: TakeModel, call: CallModel, stats: StatsModel,
+    history: HistoryModel, isConfigured: Bool = true, retryKeychain: (() -> Void)? = nil, take: TakeModel,
+    call: CallModel, stats: StatsModel,
     agents: AgentsModel,
     makeGallery: @escaping () -> ArtifactGalleryModel,
     makeViewer: @escaping (ArtifactItem) async -> ArtifactViewerRequest?, artifacts: ArtifactStore,
@@ -70,6 +73,7 @@ struct RootView: View {
   ) {
     self.history = history
     self.isConfigured = isConfigured
+    self.retryKeychain = retryKeychain
     self.take = take
     self.call = call
     self.stats = stats
@@ -99,7 +103,8 @@ struct RootView: View {
     TabView(selection: $selection) {
       Tab(String(localized: "History", comment: "Tab title"), systemImage: "clock", value: Section.history) {
         HistoryView(
-          model: history, path: $historyPath, isConfigured: isConfigured, onConnect: { selection = .settings },
+          model: history, path: $historyPath, isConfigured: isConfigured, retryKeychain: retryKeychain,
+          onConnect: { selection = .settings },
           onCompose: openComposer, makeDetail: makeDetail, makeThread: makeThread,
           opensFilters: launchScreen == .filters)
       }

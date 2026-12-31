@@ -59,15 +59,18 @@ public final class ShareModel {
 
   /// - Parameters:
   ///   - client: `nil` when no connection is saved: the sheet says so and sends nothing.
+  ///   - isKeychainUnreadable: There is no client because the saved connection could not be read.
   ///   - language: The app's language (a BCP 47 tag), which words the line Hermes gets for a memo of pictures alone.
   public init(
-    client: (any APIClient)?, presets: PresetStore? = nil, store: any PendingShareStore = InMemoryPendingShareStore(),
+    client: (any APIClient)?, isKeychainUnreadable: Bool = false, presets: PresetStore? = nil,
+    store: any PendingShareStore = InMemoryPendingShareStore(),
     language: String? = nil, now: @escaping @Sendable () -> Date = { Date() },
     makeID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
     factory: (@Sendable () async -> (any FactoryAPI)?)? = nil
   ) {
     self.makeFactory = factory
     self.client = client
+    self.isKeychainUnreadable = isKeychainUnreadable
     self.presets = presets
     self.store = store
     self.language = language
@@ -76,6 +79,7 @@ public final class ShareModel {
   }
 
   public var hasConnection: Bool { client != nil }
+  public let isKeychainUnreadable: Bool
 
   public var offersFactory: Bool { factoryChats != nil && tray.count == 0 && tray.preparing == 0 }
 

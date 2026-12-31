@@ -79,11 +79,6 @@ nonisolated protocol CredentialStore: Sendable {
   func clear()
 }
 
-extension CredentialStore {
-  /// For callers that treat an unreadable Keychain like no connection (the iPhone and its extensions).
-  nonisolated func load() -> ConnectionCredentials? { try? read() }
-}
-
 nonisolated struct KeychainError: Error, Equatable {
   let status: OSStatus
 }
@@ -97,6 +92,18 @@ nonisolated enum SavedConnection: Equatable, Sendable {
   var credentials: ConnectionCredentials? {
     guard case .saved(let credentials) = self else { return nil }
     return credentials
+  }
+
+  var isUnreadable: Bool {
+    if case .unreadable = self { true } else { false }
+  }
+
+  static func read(_ store: any CredentialStore) -> SavedConnection {
+    do {
+      return try store.read().map(SavedConnection.saved) ?? SavedConnection.none
+    } catch {
+      return .unreadable((error as? KeychainError)?.status ?? errSecInternalError)
+    }
   }
 }
 
@@ -120,36 +127,26 @@ final class ConnectionState {
 
   init(store: any CredentialStore) {
     self.store = store
-    saved = Self.read(store)
+    saved = SavedConnection.read(store)
     latest.set(saved.credentials)
   }
 
   var credentials: ConnectionCredentials? { saved.credentials }
 
-  var isUnreadable: Bool {
-    if case .unreadable = saved { true } else { false }
-  }
+  var isUnreadable: Bool { saved.isUnreadable }
 
   func save(_ credentials: ConnectionCredentials) throws {
     try store.save(credentials)
-    saved = Self.read(store)
+    saved = SavedConnection.read(store)
   }
 
   func clear() {
     store.clear()
-    saved = Self.read(store)
+    saved = SavedConnection.read(store)
   }
 
   func retry() {
-    saved = Self.read(store)
-  }
-
-  private static func read(_ store: any CredentialStore) -> SavedConnection {
-    do {
-      return try store.read().map(SavedConnection.saved) ?? SavedConnection.none
-    } catch {
-      return .unreadable((error as? KeychainError)?.status ?? errSecInternalError)
-    }
+    saved = SavedConnection.read(store)
   }
 }
 

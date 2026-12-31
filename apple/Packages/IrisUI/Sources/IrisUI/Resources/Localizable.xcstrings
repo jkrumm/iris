@@ -1507,6 +1507,17 @@
         }
       }
     },
+    "The Keychain cannot be read." : {
+      "comment" : "Connection: the saved token could not be read",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Schlüsselbund kann nicht gelesen werden."
+          }
+        }
+      }
+    },
     "The server does not accept this device's token. Check the connection in Iris. Your text is still here." : {
       "comment" : "Share sheet error when the token is rejected",
       "localizations" : {

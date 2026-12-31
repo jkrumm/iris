@@ -1,5 +1,6 @@
 import Foundation
 import IrisCore
+import Security
 import Testing
 
 @testable import Iris
@@ -24,6 +25,19 @@ struct AskNotificationAnswererTests {
       client: { () -> (any APIClient)? in connected ? fake : nil }, store: store, isUnlocked: { unlocked },
       notify: { notice, _ in notices.posted.append(notice) })
     return (answerer, fake, store, notices)
+  }
+
+  @Test("an unreadable Keychain is not a missing server: its own notice, and the answer is not stored")
+  func unreadable() async {
+    let store = InMemoryPendingAskAnswerStore()
+    let notices = Notices()
+    let answerer = AskNotificationAnswerer(
+      client: { throw KeychainError(status: errSecInteractionNotAllowed) }, store: store, isUnlocked: { true },
+      notify: { notice, _ in notices.posted.append(notice) })
+    let result = await answerer.answer(askID: "ask-two", choice: AskChoice(option: "deploy"), destructive: false)
+    #expect(result == .unreadable)
+    #expect(notices.posted == [.unreadable])
+    #expect(await store.all().isEmpty)
   }
 
   @Test("an option is posted, settles the store and says nothing")

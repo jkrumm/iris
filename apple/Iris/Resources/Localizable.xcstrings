@@ -87,6 +87,17 @@
         }
       }
     },
+    "The Keychain cannot be read." : {
+      "comment" : "Connection: the saved token could not be read",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Schlüsselbund kann nicht gelesen werden."
+          }
+        }
+      }
+    },
     "The phone did not start the call. Another call may be running." : {
       "comment" : "Call failure: CallKit refused the outgoing call",
       "localizations" : {
@@ -308,6 +319,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beende …"
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "comment" : "Reads the saved connection from the Keychain again",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut versuchen"
           }
         }
       }

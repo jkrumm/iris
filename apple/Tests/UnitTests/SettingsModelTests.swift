@@ -97,15 +97,16 @@ struct SettingsModelTests {
   }
 
   @Test("with no saved connection it says so and asks the server nothing")
-  func notConfigured() async {
+  func notConfigured() async throws {
     let store = InMemoryCredentialStore()
-    let model = SettingsModel(client: client, credentials: store)
+    let connection = ConnectionState(store: store)
+    let model = SettingsModel(client: client, connection: connection)
     #expect(model.connection == .notConfigured)
     await model.load()
     #expect(model.connection == .notConfigured)
     #expect(await client.calls.isEmpty)
 
-    store.set(ConnectionCredentials(urlText: "https://iris.example.com", token: "t"))
+    try connection.save(#require(ConnectionCredentials(urlText: "https://iris.example.com", token: "t")))
     await model.load()
     #expect(model.connection == .connected)
   }

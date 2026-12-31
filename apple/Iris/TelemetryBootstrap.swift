@@ -24,7 +24,8 @@ nonisolated struct CredentialedTelemetryTransport: TelemetryTransport {
   }
 
   func send(_ batch: TelemetryBatch) async throws {
-    guard let saved = credentials.load() else { throw TelemetryRelayError.notConnected }
+    // A failed read throws too: the records stay in the file until the connection is known.
+    guard let saved = try credentials.read() else { throw TelemetryRelayError.notConnected }
     let current = TelemetryBootstrap.serverID(saved.serverURL)
     var mine = batch
     mine.logs = batch.logs.filter { Self.isFor(current, $0.attributes) }
@@ -87,7 +88,9 @@ nonisolated enum TelemetryBootstrap {
       serviceName: .ios, deviceName: fake ? "Simulator" : deviceName(), appVersion: buildSHA(bundle))
     let exporter = RelayExporter(buffer: buffer, transport: transport, resource: resource)
     let events = DeviceEventLog(buffer: buffer, console: DeviceConsole.write)
-    if !fake, let server = credentials.load()?.serverURL { events.setAmbient("server.id", .string(serverID(server))) }
+    if !fake, let server = SavedConnection.read(credentials).credentials?.serverURL {
+      events.setAmbient("server.id", .string(serverID(server)))
+    }
     // A simulator run must not read or write the real install's last-phase marker.
     return DeviceLog(
       events: events, exporter: exporter, suiteName: fake ? "com.jkrumm.iris.telemetry.fake" : nil)

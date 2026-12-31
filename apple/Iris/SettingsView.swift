@@ -119,7 +119,17 @@ struct SettingsView: View {
         connectionLabel
       }
       .settingsRow()
-      if let connectionForm { ConnectionForm(model: connectionForm) }
+      if let connectionForm {
+        if model.connection == .unreadable {
+          Button(String(localized: "Try Again", comment: "Reads the saved connection from the Keychain again")) {
+            connectionForm.retry()
+          }
+          .themeFont(.subheadline, weight: .semibold)
+          .settingsRow()
+          .accessibilityIdentifier("settings.connection.retry")
+        }
+        ConnectionForm(model: connectionForm)
+      }
     } footer: {
       if model.connection == .notConfigured {
         Text("Enter the server URL and this device's token to connect.", comment: "Settings connection hint")

@@ -14,6 +14,8 @@ final class InMemoryCredentialStore: CredentialStore {
     self.credentials.withLock { $0 = credentials }
   }
 
+  /// What is saved, for an expectation that cannot `try`.
+  var saved: ConnectionCredentials? { credentials.withLock { $0 } }
   func set(_ value: ConnectionCredentials?) { credentials.withLock { $0 = value } }
   func read() throws -> ConnectionCredentials? { credentials.withLock { $0 } }
   func save(_ value: ConnectionCredentials) throws { set(value) }

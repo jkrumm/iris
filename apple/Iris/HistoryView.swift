@@ -8,6 +8,8 @@ struct HistoryView: View {
   @Binding var path: [Memo]
   /// A server URL and token are saved. Without them there is nothing to load, and the list says how to connect.
   let isConfigured: Bool
+  /// Reads an unreadable Keychain again; nil while it can be read.
+  var retryKeychain: (() -> Void)?
   /// Opens Settings → Connection (the prompt's button).
   let onConnect: () -> Void
   /// Opens the composer (the record buttons' Text).
@@ -200,7 +202,18 @@ struct HistoryView: View {
   }
 
   @ViewBuilder private var emptyState: some View {
-    if !isConfigured {
+    if let retryKeychain {
+      ContentUnavailableView {
+        Label(CallWords.keychainUnreadable, systemImage: "lock.trianglebadge.exclamationmark")
+      } actions: {
+        Button(
+          String(localized: "Try Again", comment: "Reads the saved connection from the Keychain again"),
+          action: retryKeychain
+        )
+        .buttonStyle(.primary)
+        .accessibilityIdentifier("history.keychain.retry")
+      }
+    } else if !isConfigured {
       ContentUnavailableView {
         Label(
           String(localized: "Not connected", comment: "History title without a server connection"),

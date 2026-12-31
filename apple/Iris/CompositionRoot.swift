@@ -100,7 +100,10 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   /// Answers to a reply's question the server has not confirmed; on disk in production, so a relaunch keeps them.
   private let askAnswers: any PendingAskAnswerStore
   let fakeAPI: FakeAPIClient?
-  private let credentials: (any CredentialStore)?
+  /// The saved connection, read at start, after a save and on a retry; nil on fakes.
+  private let connection: ConnectionState?
+  /// The Keychain could not be read at start, so the snapshots were made without knowing their server.
+  private var isServerUnknown = false
   private let reconfigurable: ReconfigurableAPIClient?
   private let voiceReply: any VoiceReplyCapture
   private let liveActivity: TakeLiveActivityCoordinator
@@ -149,7 +152,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       askAnswers = InMemoryPendingAskAnswerStore()
       drafts = DraftStore()
       fakeAPI = fake
-      self.credentials = nil
+      connection = nil
       reconfigurable = nil
       let capture = FakeCapture(directory: FileManager.default.temporaryDirectory.appending(path: "iris-fake-capture"))
       fakeCapture = capture
@@ -210,19 +213,22 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         notices: notices)
       take = TakeModel(controller: takeController, presets: presetStore)
     } else {
-      let saved = credentials.load()
+      let connection = ConnectionState(store: credentials)
+      let latest = connection.latest
+      let saved = connection.credentials
+      isServerUnknown = connection.isUnreadable
       let client = ReconfigurableAPIClient(credentials: saved)
       mode = .production
-      opensOnSettings = saved == nil
+      opensOnSettings = connection.saved == SavedConnection.none
       launchSection = nil
       launchScreen = nil
       api = client
       let presetStore = PresetStore(client: client, cache: UserDefaultsPresetCache())
       presets = presetStore
       // The file a notification button writes too (`AskNotificationAnswerer`), through the same store instance.
-      askAnswers = AskAnswerStorage.store(serverKey: { credentials.load()?.serverKey })
+      askAnswers = AskAnswerStorage.store(serverKey: { latest.credentials?.serverKey })
       fakeAPI = nil
-      self.credentials = credentials
+      self.connection = connection
       reconfigurable = client
       let created = CreatedMemoLog()
       let production = Self.productionStack(client: client, created: created)
@@ -233,7 +239,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       fakeLiveActivity = nil
       let coordinator = TakeLiveActivityCoordinator(
         activity: ActivityKitTakeLiveActivity(
-          client: client, serverKey: { credentials.load()?.serverKey },
+          client: client, serverKey: { latest.credentials?.serverKey },
           isForeground: { UIApplication.shared.applicationState == .active }),
         stack: production.stack, created: created)
       liveActivity = coordinator
@@ -241,7 +247,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       notices.follow(queueOf: production.stack, service)
       takeController = TakeController(
         stack: production.stack, liveActivity: coordinator, outbox: service, microphone: nil,
-        canRecord: production.canRecord, isConfigured: { credentials.load() != nil },
+        canRecord: production.canRecord, isConfigured: { latest.credentials != nil },
+        isUnreadable: { connection.isUnreadable },
         requestPermission: { await AVAudioApplication.requestRecordPermission() }, speech: speech,
         preview: production.preview, notices: notices)
       let support = URL.applicationSupportDirectory.appending(path: "Iris", directoryHint: .isDirectory)
@@ -260,7 +267,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         client: client, answers: askAnswers,
         snapshots: AgentsSnapshotStore(url: support.appending(path: "agents.json")),
         hiddenStore: UserDefaultsHiddenMemoStore(key: UserDefaultsHiddenMemoStore.pinsKey), server: saved?.serverKey)
-      settings = SettingsModel(client: client, queue: service, credentials: credentials)
+      settings = SettingsModel(client: client, queue: service, connection: connection)
       fakeCapture = nil
       voiceReply = OutboxVoiceReplyCapture(
         stack: production.stack, service: service, isAvailable: production.canRecord,
@@ -270,10 +277,10 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         isBlocked: { [takeController] in takeController.callRunning() }, notices: notices)
       replyImages = ReplyImageStore(
         loader: MediaAssetLoader(
-          source: { Self.mediaSource(for: credentials.load()) }, downloader: .shared))
+          source: { Self.mediaSource(for: latest.credentials) }, downloader: .shared))
       artifacts = ArtifactStore(
         loader: MediaAssetLoader(
-          source: { Self.mediaSource(for: credentials.load()) }, downloader: .shared))
+          source: { Self.mediaSource(for: latest.credentials) }, downloader: .shared))
       take = TakeModel(controller: takeController, presets: presetStore)
     }
     factory = Self.makeFactory(api: api, isFake: mode == .fake)
@@ -281,6 +288,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     let outbox = outbox
     call = Self.makeCall(
       arguments: arguments, fake: fakeAPI, production: reconfigurable, take: take, controller: takeController,
+      isUnreadable: { [connection] in connection?.isUnreadable ?? false },
       openConversation: { [api, router] id, isCurrent in
         // The call is one entry of its conversation: the newest memo of the thread is where the screen opens.
         guard let detail = try? await api.thread(id: id), let memo = detail.memos.last, isCurrent() else { return }
@@ -288,7 +296,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       })
     takeController.callRunning = { [call] in call.isActive }
     let fake = mode == .fake
-    let saved = self.credentials
+    let latest = self.connection?.latest
     let sendHeld = Self.heldReplySender(outbox: outbox)
     let queue = HeldReplyQueue(
       client: api,
@@ -296,7 +304,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         ? nil
         : URL.applicationSupportDirectory.appending(path: "Iris", directoryHint: .isDirectory)
           .appending(path: "held-replies.json"),
-      serverKey: { fake ? "fake" : saved?.load()?.serverKey }, sendReply: sendHeld)
+      serverKey: { fake ? "fake" : latest?.credentials?.serverKey }, sendReply: sendHeld)
     heldReplies = queue
     // Every playback start reads the take controller's capture flag at the moment it starts. Weak: the controller owns the
     // player, not the other way round.
@@ -304,7 +312,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     speech.player.captureActive = speech.captureActive
     let reader = SpokenReplies(
       store: fake ? InMemorySpokenRepliesStore() : UserDefaultsSpokenRepliesStore(), speech: speech, client: api,
-      media: { fake ? FakeMediaSource() : Self.mediaSource(for: saved?.load()) },
+      media: { fake ? FakeMediaSource() : Self.mediaSource(for: latest?.credentials) },
       createdHere: { await outbox.created.memo(id: $0) != nil },
       takes: { [take] in TakeActivity(isOpen: take.isCapturing, started: take.takesStarted) })
     spokenReplies = reader
@@ -331,8 +339,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     }
     CaptureIntents.handler = self
     PlaybackIntents.handler = self
-    if mode == .production, let store = self.credentials {
-      connectionForm = ConnectionModel(store: store) { [unowned self] in connectionChanged() }
+    if let connection = self.connection {
+      connectionForm = ConnectionModel(connection: connection) { [unowned self] in connectionChanged() }
     }
     CallIntents.handler = self
     let history = history
@@ -410,9 +418,16 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
 
   /// A server URL and token are saved (always true on fakes). Reads `connectionRevision`, so a view that shows this
   /// follows the connection form's saves.
-  var isConfigured: Bool {
-    _ = connectionRevision
-    return credentials?.load() != nil || mode == .fake
+  var isConfigured: Bool { mode == .fake || connection?.credentials != nil }
+
+  /// The saved connection could not be read: neither set up nor not set up, shown as an error with Try Again.
+  var isKeychainUnreadable: Bool { connection?.isUnreadable ?? false }
+
+  /// Reads an unreadable Keychain again (Try Again, the app active, protected data available). The first read that works
+  /// connects, once.
+  func retryConnection() {
+    guard isKeychainUnreadable else { return }
+    connectionForm?.retry()
   }
 
   /// The model behind one open memo detail.
@@ -430,7 +445,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   }
 
   /// The server a draft typed now belongs to.
-  private var draftServerKey: String? { mode == .fake ? "fake" : credentials?.load()?.serverKey }
+  private var draftServerKey: String? { mode == .fake ? "fake" : connection?.credentials?.serverKey }
 
   /// The model behind one open conversation, anchored at the memo History opened. A typed reply goes through the composer's
   /// path (the outbox), so there is no second way to create a memo.
@@ -557,8 +572,17 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     }
     // Cached media that outlived its memo (deleted elsewhere, or while the app was gone) does not pile up.
     MediaDownloader.shared.sweepStale()
+    // An unreadable Keychain says nothing about the server: what is saved on this device stays as it is.
+    guard !isKeychainUnreadable else {
+      await logLaunchOnce()
+      return
+    }
     // Before the guard: a removed connection leaves nothing of the old server either.
-    let server = credentials?.load()?.serverKey
+    let server = connection?.credentials?.serverKey
+    if isServerUnknown, let server {
+      isServerUnknown = false
+      await historySnapshots.adopt(server: server)
+    }
     await historySnapshots.use(server: server)
     await agents.use(server: server)
     guard isConfigured else {
@@ -750,7 +774,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   /// `-IrisFakeCallSpeaker you|hermes` sets who the fake meter hears, `-IrisFakeCallMicDenied` refuses the microphone.
   private static func makeCall(
     arguments: [String], fake: FakeAPIClient?, production: ReconfigurableAPIClient?, take: TakeModel,
-    controller: TakeController, openConversation: @escaping CallModel.OpenConversation
+    controller: TakeController, isUnreadable: @escaping () -> Bool,
+    openConversation: @escaping CallModel.OpenConversation
   ) -> CallModel {
     // The claim too: it is set the moment a take starts, before the session's first snapshot says it is capturing.
     let isRecording: () -> Bool = { [take, controller] in take.isCapturing || controller.captureActive }
@@ -773,7 +798,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     }
     return CallModel(
       api: production ?? ReconfigurableAPIClient(credentials: nil), system: CallKitSystem(),
-      makeMedia: { WebRTCCallMedia() }, isConfigured: { production?.serverKey != nil },
+      makeMedia: { WebRTCCallMedia() }, isConfigured: { production?.serverKey != nil }, isUnreadable: isUnreadable,
       requestPermission: { await AVAudioApplication.requestRecordPermission() }, isRecording: isRecording,
       claimAudio: claim, releaseAudio: release, openConversation: openConversation,
       serverKey: { production?.serverKey }, offers: UserDefaultsCallOfferStore())
@@ -806,7 +831,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   private func mediaSource() -> any MemoMediaSource {
     switch mode {
     case .fake: FakeMediaSource()
-    case .production: Self.mediaSource(for: credentials?.load())
+    case .production: Self.mediaSource(for: connection?.credentials)
     }
   }
 
@@ -817,6 +842,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   /// The app came to the foreground: what waited out a backoff while it was away is tried now. Fakes keep their queue as
   /// it is (a UI test reads a queued item).
   func foregrounded() async {
+    retryConnection()
     liveActivity.snapshot(reason: "foreground")
     guard mode == .production, isConfigured else { return }
     Task { await call.refreshOffer() }
@@ -850,11 +876,14 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   }
 
   private func connectionChanged() {
-    reconfigurable?.reconfigure(credentials?.load())
+    let saved = connection?.credentials
+    reconfigurable?.reconfigure(saved)
+    // Before any load: the first server after an unreadable start is not another server (the history store: `start`).
+    if isServerUnknown, let server = saved?.serverKey { agents.adopt(server: server) }
     // The same client, but a request still out went to the connection just left: its answer is not this one's.
     presets.use(client: api)
-    if credentials?.load() != nil { Task { [outbox] in await outbox.connectionSaved() } }
-    DeviceLog.shared.serverChanged(credentials?.load()?.serverURL)
+    if saved != nil { Task { [outbox] in await outbox.connectionSaved() } }
+    DeviceLog.shared.serverChanged(saved?.serverURL)
     connectionRevision += 1
   }
 
