@@ -9,10 +9,15 @@ import Testing
 /// A saved connection behind a Keychain that refuses every read until it is unlocked.
 nonisolated final class LockedStorage: ConnectionStorage {
   private let locked = Mutex(true)
+  private let url: String
+
+  init(url: String = "https://iris.example.com") {
+    self.url = url
+  }
 
   func unlock() { locked.withLock { $0 = false } }
   func readToken() throws -> String? { try read("token") }
-  func readURL() throws -> String? { try read("https://iris.example.com") }
+  func readURL() throws -> String? { try read(url) }
   func write(token: String, url: String) throws {}
   func clear() {}
 
@@ -187,19 +192,29 @@ extension CaptureHandlerSuites {
       #expect(!root.history.hasLoaded && !root.history.loadFailed)
     }
 
-    @Test("an unreadable Keychain opens no setup and keeps the Agents snapshot; a retry restores the connection")
+    @Test("an unreadable Keychain opens no setup and keeps what is saved; a retry restores the connection")
     func unreadable() async throws {
-      let url = URL.applicationSupportDirectory.appending(path: "Iris/agents.json", directoryHint: .notDirectory)
-      let snapshots = AgentsSnapshotStore(url: url)
-      await snapshots.save(AgentsSnapshot(asks: [], pins: [], at: Date(), server: "https://iris.example.com"))
-      defer { try? FileManager.default.removeItem(at: url) }
+      // The discard port of this machine: what the restored app asks for is refused at once.
+      let storage = LockedStorage(url: "http://127.0.0.1:9")
+      let server = try #require(ConnectionCredentials(urlText: "http://127.0.0.1:9", token: "token")).serverKey
+      let folder = URL.applicationSupportDirectory.appending(path: "Iris", directoryHint: .isDirectory)
+      let agentsFile = folder.appending(path: "agents.json", directoryHint: .notDirectory)
+      let historyFile = folder.appending(path: "history-chats.json", directoryHint: .notDirectory)
+      await AgentsSnapshotStore(url: agentsFile).save(AgentsSnapshot(asks: [], pins: [], at: Date(), server: server))
+      let history = HistorySnapshotStore(folder: folder, server: server)
+      await history.save(HistorySnapshot(rows: [], server: server, at: Date()), scope: .chats)
+      await history.flush()
+      defer {
+        try? FileManager.default.removeItem(at: agentsFile)
+        try? FileManager.default.removeItem(at: historyFile)
+      }
 
-      let storage = LockedStorage()
       let root = CompositionRoot(arguments: [], credentials: KeychainCredentialStore(storage: storage))
       #expect(!root.opensOnSettings && !root.isConfigured && root.isKeychainUnreadable)
       #expect(root.settings.connection == .unreadable)
       await root.start()
-      #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+      #expect(FileManager.default.fileExists(atPath: agentsFile.path(percentEncoded: false)))
+      #expect(FileManager.default.fileExists(atPath: historyFile.path(percentEncoded: false)))
 
       root.retryConnection()
       #expect(root.connectionRevision == 0 && root.isKeychainUnreadable)
@@ -208,7 +223,12 @@ extension CaptureHandlerSuites {
       root.retryConnection()
       #expect(root.isConfigured && !root.isKeychainUnreadable && root.connectionRevision == 1)
       #expect(root.connectionForm?.tokenText == "token")
-      #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+      // As `IrisApp` does on a new revision: the server is adopted, so nothing saved for it is cleared.
+      let following = Task { await root.start() }
+      defer { following.cancel() }
+      #expect(await waitForCondition { root.agents.loadedAt != nil })
+      #expect(FileManager.default.fileExists(atPath: agentsFile.path(percentEncoded: false)))
+      #expect(await root.historySnapshots.load(.chats, server: server) != nil)
     }
 
     @Test("a saved connection starts configured; saving one later reconfigures and bumps the revision")
