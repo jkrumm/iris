@@ -47,7 +47,7 @@ final class MacCompositionRoot {
   /// The last rows of both lists, for the next start; on disk in production.
   private let historySnapshots: HistorySnapshotStore
   /// The editable connection (server URL + token).
-  @ObservationIgnored private(set) lazy var connectionForm = ConnectionModel(store: credentials) {
+  @ObservationIgnored private(set) lazy var connectionForm = ConnectionModel(connection: connection) {
     [unowned self] in connectionChanged()
   }
   /// Probes a server with the values typed in Settings, before or after saving them.
@@ -186,7 +186,10 @@ final class MacCompositionRoot {
   private var api: any APIClient
   /// Answers to a reply's question the server has not confirmed; on disk in production, so a relaunch keeps them.
   private let askAnswers: any PendingAskAnswerStore
-  private let credentials: any CredentialStore
+  /// The saved connection, read at start and held: nothing here reads the Keychain per access.
+  let connection: ConnectionState
+  /// The Keychain could not be read at start, so the history snapshots were made without knowing their server.
+  private var isSnapshotServerUnknown = false
   /// The fake server behind ``Mode/fake``; tests push events through it.
   let fakeAPI: FakeAPIClient?
   private let sampleNow: Date
@@ -227,12 +230,17 @@ final class MacCompositionRoot {
     let client: any APIClient
     let isFakeLaunch = arguments.contains(Self.fakeDataArgument)
     let store = credentials ?? demoStore ?? (isFakeLaunch ? InMemoryCredentialStore() : KeychainCredentialStore())
-    log = deviceLog ?? MacTelemetry.makeDeviceLog(fake: isFakeLaunch, credentials: store)
+    let connection = ConnectionState(store: store)
+    self.connection = connection
+    let saved = connection.credentials
+    log =
+      deviceLog
+      ?? MacTelemetry.makeDeviceLog(fake: isFakeLaunch, credentials: store, server: saved?.serverURL)
     events = MacEvents(log: log)
     self.drafts = drafts ?? Self.makeDrafts(fake: isFakeLaunch, log: log)
     // An island that is empty or never reported is a device event, so the next report of "nothing shows" has a record.
     ArtifactIslandLedger.onProblem = { [events] status, problem in events.artifactIsland(status, problem: problem) }
-    let serverBox = ServerKeyBox(store.load()?.serverKey)
+    let serverBox = ServerKeyBox(saved?.serverKey)
     self.serverBox = serverBox
     if isFakeLaunch {
       let launched = Date()
@@ -242,7 +250,6 @@ final class MacCompositionRoot {
       client = fake
       fakeAPI = fake
       askAnswers = InMemoryPendingAskAnswerStore()
-      self.credentials = store
       capture = nil
       // A typed memo goes create -> acted -> notified with the fake reply, through an outbox of its own (no microphone, no disk).
       let fakeCreated = CreatedMemoLog()
@@ -254,7 +261,6 @@ final class MacCompositionRoot {
       artifacts = ArtifactStore(
         loader: MediaAssetLoader(source: { FakeMediaSource() }, downloader: .shared))
     } else {
-      let saved = store.load()
       let reconfigurable = ReconfigurableAPIClient(credentials: saved)
       mode = .production
       client = reconfigurable
@@ -263,8 +269,7 @@ final class MacCompositionRoot {
         FilePendingAskAnswerStore(
           url: URL.applicationSupportDirectory.appending(path: "Iris/ask-answers.json", directoryHint: .notDirectory),
           onProblem: { [log] in log.storeProblem($0, $1) }),
-        serverKey: { store.load()?.serverKey })
-      self.credentials = store
+        serverKey: { [latest = connection.latest] in latest.credentials?.serverKey })
       let stack = MacCaptureStack.production(credentials: saved, log: log)
       capture = stack
       createdLog = stack.created
@@ -272,13 +277,13 @@ final class MacCompositionRoot {
       replyImages = ReplyImageStore(
         loader: MediaAssetLoader(
           source: {
-            guard let saved = store.load() else { return UnavailableMediaSource() }
+            guard let saved = connection.credentials else { return UnavailableMediaSource() }
             return AuthenticatedMediaSource(baseURL: saved.serverURL, bearerToken: saved.token)
           }, downloader: .shared))
       artifacts = ArtifactStore(
         loader: MediaAssetLoader(
           source: {
-            guard let saved = store.load() else { return UnavailableMediaSource() }
+            guard let saved = connection.credentials else { return UnavailableMediaSource() }
             return AuthenticatedMediaSource(baseURL: saved.serverURL, bearerToken: saved.token)
           }, downloader: .shared))
     }
@@ -296,6 +301,7 @@ final class MacCompositionRoot {
       historySnapshots
       ?? HistorySnapshotStore(folder: mode == .production ? support : nil, server: serverBox.value)
     self.historySnapshots = snapshots
+    isSnapshotServerUnknown = connection.isUnreadable
     history = Self.makeHistory(client: tapped, mode: mode, serverBox: serverBox, snapshots: snapshots)
     windowHistory = Self.makeHistory(
       client: registering, mode: mode, serverBox: serverBox, snapshots: snapshots, view: .chats)
@@ -303,16 +309,17 @@ final class MacCompositionRoot {
     let isFake = mode == .fake
     notifier = MemoNotifier(
       poster: poster ?? (isFake ? RecordingNotificationPoster() : UserNotificationPoster()),
-      connectionID: Self.connectionID(for: isFake ? nil : self.credentials.load()), lookup: { _ in nil })
+      connectionID: Self.connectionID(for: isFake ? nil : saved), lookup: { _ in nil })
     askNotifier = MacAskNotifier(
       poster: askPoster ?? (isFake ? RecordingAskNotificationPoster() : UserAskNotificationPoster()),
-      connectionID: Self.connectionID(for: isFake ? nil : self.credentials.load()))
+      connectionID: Self.connectionID(for: isFake ? nil : saved))
     let engine: any TakeEngine = takeEngine ?? capture?.engine ?? FakeTakeEngine()
     fakeTake = engine as? FakeTakeEngine
-    factory = Self.makeFactory(store: store, fake: fakeAPI, log: log)
+    factory = Self.makeFactory(connection: connection.latest, fake: fakeAPI, log: log)
     recording = RecordingPanelModel(
       engine: engine, permission: permission ?? (isFake ? FakeMicrophonePermission() : SystemMicrophonePermission()),
-      isConfigured: { isFake || store.load() != nil }, presets: presets)
+      isConfigured: { isFake || connection.credentials != nil }, isUnreadable: { connection.isUnreadable },
+      presets: presets)
     let takeHotkey: any TakeHotkey = hotkey ?? (isFake ? FakeTakeHotkey() : KeyboardShortcutsHotkey())
     recordingPanel = RecordingPanelController(model: recording, shortcut: { takeHotkey.shortcutDescription })
     let queue: any QueuedItemSource
@@ -519,22 +526,27 @@ final class MacCompositionRoot {
   /// (screenshots).
   static let panelWindowArgument = "-IrisMacPanelWindow"
 
-  /// A server URL and token are saved (always true on fakes). Reads `connectionRevision`, so a view that shows this follows
-  /// the connection form's saves.
-  var isConfigured: Bool {
-    _ = connectionRevision
-    return mode == .fake || credentials.load() != nil
+  /// A server URL and token are saved (always true on fakes).
+  var isConfigured: Bool { mode == .fake || connection.credentials != nil }
+
+  /// The saved connection could not be read: neither set up nor not set up, shown as an error with Try Again.
+  var isKeychainUnreadable: Bool { connection.isUnreadable }
+
+  /// Reads an unreadable Keychain again (Try Again, app activation, wake). The first read that works connects, once.
+  func retryConnection() {
+    guard connection.isUnreadable else { return }
+    connectionForm.retry()
   }
 
   /// Starts following the server: the list and its event stream. Called once at launch
   /// and again on each connection change.
-  /// Each call reads the saved connection, so a changed server is asked at once.
+  /// Each call takes the latest read of the saved connection, so a changed server is asked at once.
   private static func makeFactory(
-    store: any CredentialStore, fake: FakeAPIClient?, log: DeviceLog
+    connection: LatestConnection, fake: FakeAPIClient?, log: DeviceLog
   ) -> FactorySends {
     let address = FactoryAddress()
     let client: @Sendable () -> URLSessionAPIClient? = {
-      store.load().map { URLSessionAPIClient(baseURL: $0.serverURL, bearerToken: $0.token) }
+      connection.credentials.map { URLSessionAPIClient(baseURL: $0.serverURL, bearerToken: $0.token) }
     }
     return FactorySends(
       store: fake == nil
@@ -643,7 +655,8 @@ final class MacCompositionRoot {
     reporter.start()
   }
 
-  /// Production: wake from sleep, a network change and the app coming to the front reconnect the stream at once.
+  /// Production: wake from sleep, a network change and the app coming to the front reconnect the stream at once, and read
+  /// an unreadable Keychain again.
   func installReconnectTriggers() {
     guard mode == .production, reconnecting == nil else { return }
     let triggers = ReconnectTriggers.stream(
@@ -653,7 +666,10 @@ final class MacCompositionRoot {
       ], paths: ReconnectTriggers.systemPaths())
     // Owned by the root, which lives as long as the app. Reads `history` per trigger: the model of the current connection.
     reconnecting = Task { [weak self] in
-      for await _ in triggers { self?.history.feed.reconnect() }
+      for await _ in triggers {
+        self?.retryConnection()
+        self?.history.feed.reconnect()
+      }
     }
   }
 
@@ -1139,7 +1155,7 @@ final class MacCompositionRoot {
   }
 
   /// Nothing is saved on a real install: the app has nothing to show until the onboarding window has taken a connection.
-  var needsOnboarding: Bool { mode == .production && !isConfigured }
+  var needsOnboarding: Bool { mode == .production && connection.saved == SavedConnection.none }
 
   /// The main window is on screen: its list follows the mirrored events until ``windowDidDisappear()``. The window's own
   /// `.task(id: filters)` loads the first page; the stream's `ready` reloads it.
@@ -1166,7 +1182,7 @@ final class MacCompositionRoot {
   var mediaSource: any MemoMediaSource {
     _ = connectionRevision
     if mode == .fake { return FakeMediaSource() }
-    guard let saved = credentials.load() else { return UnavailableMediaSource() }
+    guard let saved = connection.credentials else { return UnavailableMediaSource() }
     return AuthenticatedMediaSource(baseURL: saved.serverURL, bearerToken: saved.token)
   }
 
@@ -1291,7 +1307,8 @@ final class MacCompositionRoot {
   /// what was announced), the client points at the new one, and following starts over.
   private func connectionChanged() {
     following?.cancel()
-    let direct: any APIClient = fakeAPI ?? ReconfigurableAPIClient(credentials: credentials.load())
+    let saved = connection.credentials
+    let direct: any APIClient = fakeAPI ?? ReconfigurableAPIClient(credentials: saved)
     let base: any APIClient = MacRegisteringClient(base: direct)
     let tap = TappedConnection(base: base)
     streamReady = tap.ready
@@ -1300,18 +1317,26 @@ final class MacCompositionRoot {
     api = tap.client
     baseAPI = base
     presets.use(client: base)
-    let server = credentials.load()?.serverKey
+    let server = saved?.serverKey
     if let old = serverBox.value, old != server { router.serverReplaced() }
     serverBox.value = server
-    Task { [historySnapshots] in await historySnapshots.use(server: server) }
+    let adopts = isSnapshotServerUnknown
+    isSnapshotServerUnknown = false
+    Task { [historySnapshots] in
+      if adopts, let server {
+        await historySnapshots.adopt(server: server)
+      } else {
+        await historySnapshots.use(server: server)
+      }
+    }
     history = Self.makeHistory(client: api, mode: mode, serverBox: serverBox, snapshots: historySnapshots)
     windowHistory = Self.makeHistory(
       client: base, mode: mode, serverBox: serverBox, snapshots: historySnapshots, view: .chats)
     agents = Self.makeAgents(client: base, answers: askAnswers, mode: mode, serverBox: serverBox)
-    askNotifier.reset(connectionID: Self.connectionID(for: credentials.load()))
+    askNotifier.reset(connectionID: Self.connectionID(for: saved))
     dropDraftsOfDeleted()
     scope?.apply(to: &windowHistory.filters)
-    notifier.reset(connectionID: Self.connectionID(for: credentials.load()))
+    notifier.reset(connectionID: Self.connectionID(for: saved))
     queues = [:]
     deletingIDs = []
     deleteRequest = nil
@@ -1320,10 +1345,10 @@ final class MacCompositionRoot {
     queuedTimer?.cancel()
     queuedNote = nil
     copying?.cancel()
-    capture?.reconnect(credentials.load())
+    capture?.reconnect(saved)
     if server != nil, let service = capture?.service { Task { await service.connectionSaved() } }
     presence?.connectionChanged()
-    log.serverChanged(credentials.load()?.serverURL)
+    log.serverChanged(saved?.serverURL)
     selectedMemoID = nil
     reconnects = 0
     connectionRevision += 1
@@ -1354,8 +1379,16 @@ private struct TappedConnection {
 /// The fake composition's credential store: nothing touches the Keychain (an unsigned build gets `-34018` from it).
 nonisolated final class InMemoryCredentialStore: CredentialStore {
   private let state = Mutex<ConnectionCredentials?>(nil)
+  private let failure = Mutex<KeychainError?>(nil)
 
-  func load() -> ConnectionCredentials? { state.withLock { $0 } }
+  func read() throws -> ConnectionCredentials? {
+    if let failure = failure.withLock({ $0 }) { throw failure }
+    return state.withLock { $0 }
+  }
+
+  /// Makes every read fail like a locked Keychain, or work again with nil (snapshots).
+  func fail(_ error: KeychainError?) { failure.withLock { $0 = error } }
+
   func save(_ credentials: ConnectionCredentials) throws { state.withLock { $0 = credentials } }
   func clear() { state.withLock { $0 = nil } }
 }

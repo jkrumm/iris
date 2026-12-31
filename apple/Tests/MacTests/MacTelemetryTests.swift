@@ -177,11 +177,14 @@ struct MacTelemetryTests {
       [QueuedItem.Kind.voiceMemo, .voiceReply, .typedMemo, .textReply, .removal].map(\.telemetryName)
         == ["voiceMemo", "voiceReply", "typedMemo", "textReply", "removal"])
     let failures: [RecordingPanelModel.Failure] = [
-      .notConfigured, .microphoneDenied, .couldNotStart, .nothingRecorded, .stoppedEarly, .lost,
+      .notConfigured, .microphoneDenied, .couldNotStart, .nothingRecorded, .stoppedEarly, .lost, .keychainUnreadable,
     ]
     #expect(
       failures.map(\.telemetryName)
-        == ["notConfigured", "microphoneDenied", "couldNotStart", "nothingRecorded", "stoppedEarly", "lost"])
+        == [
+          "notConfigured", "microphoneDenied", "couldNotStart", "nothingRecorded", "stoppedEarly", "lost",
+          "keychainUnreadable",
+        ])
     #expect(
       [RecoveringRouteManager.Recovery.none, .dropped, .restored, .failed, .pending].map(\.telemetryName)
         == ["none", "dropped", "restored", "failed", "pending"])

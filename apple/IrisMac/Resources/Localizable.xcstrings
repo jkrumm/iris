@@ -3192,6 +3192,28 @@
         }
       }
     },
+    "The Keychain cannot be read." : {
+      "comment" : "Connection: the saved token could not be read",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Schlüsselbund kann nicht gelesen werden."
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "comment" : "Reads the saved connection from the Keychain again",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut versuchen"
+          }
+        }
+      }
+    },
     "Try again" : {
       "comment" : "Retries the stats load",
       "localizations" : {

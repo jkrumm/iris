@@ -363,7 +363,7 @@ struct RecordingPanelModelTests {
   @Test("every failure has a sentence")
   func failureTexts() {
     let failures: [RecordingPanelModel.Failure] = [
-      .notConfigured, .microphoneDenied, .couldNotStart, .nothingRecorded, .stoppedEarly, .lost,
+      .notConfigured, .microphoneDenied, .couldNotStart, .nothingRecorded, .stoppedEarly, .lost, .keychainUnreadable,
     ]
     #expect(Set(failures.map(RecordingPanelView.text(for:))).count == failures.count)
   }

@@ -11,7 +11,8 @@ import IrisUI
 /// Under `-IrisFakeData` nothing leaves the process: the records stay in memory, and `dump` (tests) appends every batch to a file.
 nonisolated enum MacTelemetry {
   static func makeDeviceLog(
-    fake: Bool, credentials: any CredentialStore, bundle: Bundle = .main, dump: URL? = nil, directory: URL? = nil
+    fake: Bool, credentials: any CredentialStore, server: URL? = nil, bundle: Bundle = .main, dump: URL? = nil,
+    directory: URL? = nil
   ) -> DeviceLog {
     let store: any TelemetryStore =
       fake
@@ -26,7 +27,7 @@ nonisolated enum MacTelemetry {
       serviceName: .macos, deviceName: fake ? "Mac" : deviceName(), appVersion: TelemetryBootstrap.buildSHA(bundle))
     let exporter = RelayExporter(buffer: buffer, transport: transport, resource: resource)
     let events = DeviceEventLog(buffer: buffer, console: DeviceConsole.write)
-    if !fake, let server = credentials.load()?.serverURL {
+    if !fake, let server {
       events.setAmbient("server.id", .string(TelemetryBootstrap.serverID(server)))
     }
     // A fake run must not read or write the real install's last-phase marker.
@@ -162,6 +163,7 @@ extension RecordingPanelModel.Failure {
   var telemetryName: String {
     switch self {
     case .notConfigured: "notConfigured"
+    case .keychainUnreadable: "keychainUnreadable"
     case .microphoneDenied: "microphoneDenied"
     case .couldNotStart: "couldNotStart"
     case .nothingRecorded: "nothingRecorded"

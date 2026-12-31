@@ -29,16 +29,32 @@ final class ConnectionModel {
     }
   }
 
-  private let store: any CredentialStore
+  private let connection: ConnectionState
   private let onChange: @MainActor () -> Void
   private let logger = Logger(subsystem: "com.jkrumm.iris", category: "connection")
 
-  init(store: any CredentialStore, onChange: @escaping @MainActor () -> Void) {
-    self.store = store
+  convenience init(store: any CredentialStore, onChange: @escaping @MainActor () -> Void) {
+    self.init(connection: ConnectionState(store: store), onChange: onChange)
+  }
+
+  init(connection: ConnectionState, onChange: @escaping @MainActor () -> Void) {
+    self.connection = connection
     self.onChange = onChange
-    let saved = store.load()
-    urlText = saved?.serverURL.absoluteString ?? ""
-    tokenText = saved?.token ?? ""
+    urlText = connection.credentials?.serverURL.absoluteString ?? ""
+    tokenText = connection.credentials?.token ?? ""
+  }
+
+  /// Reads an unreadable Keychain again. A read that works fills the fields, unless something was typed meanwhile, and tells
+  /// the composition once.
+  func retry() {
+    guard connection.isUnreadable else { return }
+    connection.retry()
+    guard !connection.isUnreadable else { return }
+    if urlText.isEmpty, tokenText.isEmpty, let saved = connection.credentials {
+      urlText = saved.serverURL.absoluteString
+      tokenText = saved.token
+    }
+    onChange()
   }
 
   var canSave: Bool { !urlText.isEmpty && !tokenText.isEmpty }
@@ -55,7 +71,7 @@ final class ConnectionModel {
       return
     }
     do {
-      try store.save(credentials)
+      try connection.save(credentials)
     } catch {
       logger.error("credentials not stored: \(String(describing: error), privacy: .public)")
       failure = .notStored

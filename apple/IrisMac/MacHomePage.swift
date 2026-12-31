@@ -178,7 +178,10 @@ struct MacHomePage: View {
   }
 
   @ViewBuilder private var recent: some View {
-    if !root.isConfigured {
+    if root.isKeychainUnreadable {
+      MacKeychainNotice(root: root)
+        .padding(Theme.Spacing.menuInset)
+    } else if !root.isConfigured {
       VStack(spacing: Theme.Spacing.sm) {
         Text("Add your server URL and device token to see your memos.", comment: "History prompt without a connection")
           .themeFont(.footnote)

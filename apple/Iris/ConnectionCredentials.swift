@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Observation
 import Security
 import Synchronization
 
@@ -72,19 +73,91 @@ nonisolated struct ConnectionCredentials: Equatable, Sendable {
 
 /// Persistence for the connection. The token is a secret and lives in the Keychain; the URL is not.
 nonisolated protocol CredentialStore: Sendable {
-  func load() -> ConnectionCredentials?
+  /// The saved connection; nil only when none is saved, a `KeychainError` when that cannot be told.
+  func read() throws -> ConnectionCredentials?
   func save(_ credentials: ConnectionCredentials) throws
   func clear()
+}
+
+extension CredentialStore {
+  /// For callers that treat an unreadable Keychain like no connection (the iPhone and its extensions).
+  nonisolated func load() -> ConnectionCredentials? { try? read() }
 }
 
 nonisolated struct KeychainError: Error, Equatable {
   let status: OSStatus
 }
 
+/// What a read of the saved connection found. "Could not read" is its own state, never "not set up".
+nonisolated enum SavedConnection: Equatable, Sendable {
+  case none
+  case saved(ConnectionCredentials)
+  case unreadable(OSStatus)
+
+  var credentials: ConnectionCredentials? {
+    guard case .saved(let credentials) = self else { return nil }
+    return credentials
+  }
+}
+
+/// The last read of `ConnectionState`, for code off the main actor.
+nonisolated final class LatestConnection: Sendable {
+  private let state = Mutex<ConnectionCredentials?>(nil)
+
+  var credentials: ConnectionCredentials? { state.withLock { $0 } }
+  func set(_ credentials: ConnectionCredentials?) { state.withLock { $0 = credentials } }
+}
+
+/// The saved connection, read once and held: at start, after a save or a clear, and on `retry()`. Only this app writes it.
+@MainActor
+@Observable
+final class ConnectionState {
+  private(set) var saved: SavedConnection {
+    didSet { latest.set(saved.credentials) }
+  }
+  nonisolated let latest = LatestConnection()
+  let store: any CredentialStore
+
+  init(store: any CredentialStore) {
+    self.store = store
+    saved = Self.read(store)
+    latest.set(saved.credentials)
+  }
+
+  var credentials: ConnectionCredentials? { saved.credentials }
+
+  var isUnreadable: Bool {
+    if case .unreadable = saved { true } else { false }
+  }
+
+  func save(_ credentials: ConnectionCredentials) throws {
+    try store.save(credentials)
+    saved = Self.read(store)
+  }
+
+  func clear() {
+    store.clear()
+    saved = Self.read(store)
+  }
+
+  func retry() {
+    saved = Self.read(store)
+  }
+
+  private static func read(_ store: any CredentialStore) -> SavedConnection {
+    do {
+      return try store.read().map(SavedConnection.saved) ?? SavedConnection.none
+    } catch {
+      return .unreadable((error as? KeychainError)?.status ?? errSecInternalError)
+    }
+  }
+}
+
 /// The two halves of a saved connection, stored apart: the token is a secret (Keychain), the URL is not (`UserDefaults`).
 nonisolated protocol ConnectionStorage: Sendable {
-  func readToken() -> String?
-  func readURL() -> String?
+  /// Nil only when there is no item; a `KeychainError` when the read failed.
+  func readToken() throws -> String?
+  func readURL() throws -> String?
   func write(token: String, url: String) throws
   func clear()
 }
@@ -112,8 +185,11 @@ nonisolated struct KeychainCredentialStore: CredentialStore {
     self.storage = storage
   }
 
-  func load() -> ConnectionCredentials? {
-    let (token, url) = Self.gate.withLock { _ in (storage.readToken(), storage.readURL()) }
+  func read() throws -> ConnectionCredentials? {
+    let (token, url) = try Self.gate.withLock { _ -> (String?, String?) in
+      guard let token = try storage.readToken() else { return (nil, nil) }
+      return (token, try storage.readURL())
+    }
     guard let token, let url else { return nil }
     return ConnectionCredentials(urlText: url, token: token)
   }
@@ -140,15 +216,22 @@ nonisolated struct KeychainDefaultsStorage: ConnectionStorage {
     urlKey = "\(service).server-url"
   }
 
-  func readToken() -> String? {
-    var query = tokenQuery
+  func readToken() throws -> String? {
+    try readItem(tokenQuery)
+  }
+
+  private func readItem(_ base: [String: Any]) throws -> String? {
+    var query = base
     query[kSecReturnData as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne
     var item: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else {
-      return nil
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    if status == errSecItemNotFound { return nil }
+    guard status == errSecSuccess else { throw KeychainError(status: status) }
+    guard let data = item as? Data, let value = String(data: data, encoding: .utf8) else {
+      throw KeychainError(status: errSecDecode)
     }
-    return String(data: data, encoding: .utf8)
+    return value
   }
 
   /// The App Group's defaults, shared with the extensions; `.standard` where the group is unavailable. The Mac app has no App Group
@@ -164,28 +247,27 @@ nonisolated struct KeychainDefaultsStorage: ConnectionStorage {
 
   /// The Keychain copy first (the one every target can read). A connection saved before the copy existed has its URL in the group's
   /// defaults, or before that in the app's own: it is read from there and the copy is made.
-  func readURL() -> String? {
-    if let url = keychainURL() { return url }
-    guard readsAppGroupDefaults else { return nil }
-    if let url = shared.string(forKey: urlKey) {
-      storeKeychainURL(url)
-      return url
+  /// A Keychain copy that cannot be read still falls back to the defaults, and throws only when they have no URL either.
+  func readURL() throws -> String? {
+    var failure: (any Error)?
+    do {
+      if let url = try readItem(urlQuery) { return url }
+    } catch {
+      failure = error
     }
-    guard let legacy = UserDefaults.standard.string(forKey: urlKey) else { return nil }
-    shared.set(legacy, forKey: urlKey)
-    storeKeychainURL(legacy)
-    return legacy
-  }
-
-  private func keychainURL() -> String? {
-    var query = urlQuery
-    query[kSecReturnData as String] = true
-    query[kSecMatchLimit as String] = kSecMatchLimitOne
-    var item: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else {
-      return nil
+    if readsAppGroupDefaults {
+      if let url = shared.string(forKey: urlKey) {
+        storeKeychainURL(url)
+        return url
+      }
+      if let legacy = UserDefaults.standard.string(forKey: urlKey) {
+        shared.set(legacy, forKey: urlKey)
+        storeKeychainURL(legacy)
+        return legacy
+      }
     }
-    return String(data: data, encoding: .utf8)
+    if let failure { throw failure }
+    return nil
   }
 
   /// Best effort: without the copy only the share extension finds no connection, and the next save or read of the app makes it.

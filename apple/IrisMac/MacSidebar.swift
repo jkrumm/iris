@@ -70,8 +70,15 @@ struct MacSidebar: View {
 
   /// The link to the server, as in the popover's foot (absent while the link is fine).
   @ViewBuilder private var footer: some View {
-    let status = MacConnectionStatus(isConfigured: root.isConfigured, link: root.history.link)
-    if status.isShown { statusLine(status) }
+    if root.isKeychainUnreadable {
+      MacKeychainNotice(root: root)
+        .padding(.horizontal, Theme.Spacing.cozy)
+        .padding(.vertical, Theme.Spacing.sm)
+        .accessibilityIdentifier("mac.sidebar.status")
+    } else {
+      let status = MacConnectionStatus(isConfigured: root.isConfigured, link: root.history.link)
+      if status.isShown { statusLine(status) }
+    }
   }
 
   private func statusLine(_ status: MacConnectionStatus) -> some View {
@@ -89,6 +96,38 @@ struct MacSidebar: View {
     .padding(.horizontal, Theme.Spacing.cozy)
     .padding(.vertical, Theme.Spacing.sm)
     .accessibilityIdentifier("mac.sidebar.status")
+  }
+}
+
+/// An unreadable Keychain in one place: the red line and Try Again.
+struct MacKeychainNotice: View {
+  let root: MacCompositionRoot
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+      HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.snug) {
+        Circle()
+          .fill(Theme.Status.bad)
+          .frame(width: Theme.Spacing.macDot, height: Theme.Spacing.macDot)
+          .accessibilityHidden(true)
+        Text(verbatim: MacConnectionStatus.unreadableTitle)
+          .macFont(.caption)
+          .foregroundStyle(Theme.Status.bad)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      MacKeychainRetryButton(root: root)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+struct MacKeychainRetryButton: View {
+  let root: MacCompositionRoot
+
+  var body: some View {
+    Button(String(localized: "Try Again", comment: "Reads the saved connection from the Keychain again")) {
+      root.retryConnection()
+    }.accessibilityIdentifier("mac.keychain.retry")
   }
 }
 

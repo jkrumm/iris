@@ -38,8 +38,9 @@ struct MacConnectionLine: View {
   let root: MacCompositionRoot
 
   var body: some View {
+    // An unreadable Keychain says so above, where the memos would be (`MacHomePage`).
     let status = MacConnectionStatus(isConfigured: root.isConfigured, link: root.history.link)
-    if status.isShown { line(status) }
+    if status.isShown, !root.isKeychainUnreadable { line(status) }
   }
 
   private func line(_ status: MacConnectionStatus) -> some View {

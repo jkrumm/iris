@@ -4,6 +4,7 @@
   import IrisCapture
   import IrisCore
   import IrisUI
+  import Security
   import SwiftUI
   import WebKit
   import os
@@ -886,6 +887,7 @@
       try? await Task.sleep(for: .seconds(1))
       await writeSettingsWindow(as: "settings-connection")
       await writeSettingsWindowDark(as: "settings-connection-dark")
+      await writeKeychainUnreadable()
       root.settingsTab = .recording
       try? await Task.sleep(for: .seconds(1))
       await writeSettingsWindow(as: "settings-recording")
@@ -896,6 +898,18 @@
       updateEngine?.status = .available(version: "0.3.2", build: "820")
       try? await Task.sleep(for: .seconds(1))
       await writeSettingsWindow(as: "settings-general-update")
+    }
+
+    /// A locked Keychain: the connection tab and the sidebar say so, with Try Again.
+    private func writeKeychainUnreadable() async {
+      guard let store = root.connection.store as? InMemoryCredentialStore else { return }
+      store.fail(KeychainError(status: errSecInteractionNotAllowed))
+      root.connection.retry()
+      try? await Task.sleep(for: .seconds(1))
+      await writeSettingsWindow(as: "settings-connection-unreadable")
+      await writeSidebar(as: "sidebar-unreadable")
+      store.fail(nil)
+      root.connection.retry()
     }
 
     private func writeOnboarding() async {

@@ -16,6 +16,11 @@ struct MacConnectionStatus: Equatable {
   /// configured). A healthy link says nothing.
   var isShown: Bool { tone != .good }
 
+  /// The line of a Keychain that could not be read: never shown as a connection that was not set up.
+  static var unreadableTitle: String {
+    String(localized: "The Keychain cannot be read.", comment: "Connection: the saved token could not be read")
+  }
+
   init(isConfigured: Bool, link: ServerLink) {
     switch (isConfigured, link) {
     case (false, _):

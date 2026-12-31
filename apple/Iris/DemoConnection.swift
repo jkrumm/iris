@@ -67,7 +67,7 @@ nonisolated final class DemoCredentialStore: CredentialStore {
 
   init(_ credentials: ConnectionCredentials) { state = Mutex(credentials) }
 
-  func load() -> ConnectionCredentials? { state.withLock { $0 } }
+  func read() throws -> ConnectionCredentials? { state.withLock { $0 } }
   func save(_ credentials: ConnectionCredentials) throws { state.withLock { $0 = credentials } }
   func clear() { state.withLock { $0 = nil } }
 }

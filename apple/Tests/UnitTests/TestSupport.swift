@@ -15,7 +15,7 @@ final class InMemoryCredentialStore: CredentialStore {
   }
 
   func set(_ value: ConnectionCredentials?) { credentials.withLock { $0 = value } }
-  func load() -> ConnectionCredentials? { credentials.withLock { $0 } }
+  func read() throws -> ConnectionCredentials? { credentials.withLock { $0 } }
   func save(_ value: ConnectionCredentials) throws { set(value) }
   func clear() { set(nil) }
 }

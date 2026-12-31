@@ -219,6 +219,8 @@ struct RecordingPanelView: View {
       String(
         localized: "Add the server address and token in Iris Settings first.",
         comment: "Recording panel: no connection saved")
+    case .keychainUnreadable:
+      MacConnectionStatus.unreadableTitle
     case .microphoneDenied:
       String(
         localized: "Iris may not use the microphone. Allow it in System Settings › Privacy & Security › Microphone.",

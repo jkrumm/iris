@@ -35,6 +35,8 @@ final class RecordingPanelModel {
   enum Failure: Equatable {
     /// No server URL and token saved: a memo could not be sent.
     case notConfigured
+    /// The saved connection could not be read from the Keychain.
+    case keychainUnreadable
     /// The system refused the microphone (System Settings › Privacy & Security › Microphone).
     case microphoneDenied
     case couldNotStart
@@ -75,6 +77,7 @@ final class RecordingPanelModel {
   @ObservationIgnored private let engine: any TakeEngine
   @ObservationIgnored private let permission: any MicrophonePermission
   @ObservationIgnored private let isConfigured: () -> Bool
+  @ObservationIgnored private let isUnreadable: () -> Bool
   /// The presets of the connected server; `nil` leaves the panel without a chip.
   @ObservationIgnored private let presets: PresetStore?
   @ObservationIgnored private var work: Task<Void, Never>?
@@ -99,11 +102,13 @@ final class RecordingPanelModel {
   ///   - permissionDeadline: the same for the permission prompt, longer: a first-run user reads the dialog.
   init(
     engine: any TakeEngine, permission: any MicrophonePermission, isConfigured: @escaping () -> Bool,
+    isUnreadable: @escaping () -> Bool = { false },
     startDeadline: Duration = .seconds(15), permissionDeadline: Duration = .seconds(60), presets: PresetStore? = nil
   ) {
     self.engine = engine
     self.permission = permission
     self.isConfigured = isConfigured
+    self.isUnreadable = isUnreadable
     self.presets = presets
     self.startDeadline = startDeadline
     self.permissionDeadline = permissionDeadline
@@ -273,7 +278,7 @@ final class RecordingPanelModel {
 
   private func begin(mode: MemoMode, threadID: String?) async {
     guard isConfigured() else {
-      phase = .failed(.notConfigured)
+      phase = .failed(isUnreadable() ? .keychainUnreadable : .notConfigured)
       return
     }
     cancelRequested = false

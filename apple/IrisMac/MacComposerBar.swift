@@ -80,10 +80,15 @@ struct MacComposerBar: View {
 
   // MARK: Field
 
+  /// Why there is no connection to send over; nil when there is one.
+  private var connectionReason: String? {
+    if root.isKeychainUnreadable { return MacConnectionStatus.unreadableTitle }
+    guard !root.isConfigured else { return nil }
+    return String(localized: "Connect Iris in Settings first.", comment: "Composer placeholder without a connection")
+  }
+
   private var placeholder: String {
-    guard root.isConfigured else {
-      return String(localized: "Connect Iris in Settings first.", comment: "Composer placeholder without a connection")
-    }
+    if let reason = connectionReason { return reason }
     return model.threadId == nil
       ? String(localized: "What should Iris do?", comment: "Composer placeholder")
       : String(localized: "Reply to Hermes…", comment: "Composer placeholder when continuing a conversation")
@@ -117,9 +122,7 @@ struct MacComposerBar: View {
 
   /// Why the composer's buttons are off: the connection is missing, or a memo is on its way.
   private var unavailableReason: String? {
-    guard root.isConfigured else {
-      return String(localized: "Connect Iris in Settings first.", comment: "Composer placeholder without a connection")
-    }
+    if let connectionReason { return connectionReason }
     guard !model.isSending else {
       return String(localized: "The memo is being sent.", comment: "Tooltip of the composer's buttons while it sends")
     }
@@ -148,9 +151,7 @@ struct MacComposerBar: View {
             localized: "Record your reply to this conversation by voice",
             comment: "Tooltip of the composer's microphone in a conversation"),
         shortcut: root.hotkey.shortcutDescription,
-        disabledBecause: root.isConfigured
-          ? nil
-          : String(localized: "Connect Iris in Settings first.", comment: "Composer placeholder without a connection"))
+        disabledBecause: connectionReason)
     )
     .accessibilityLabel(
       model.threadId == nil

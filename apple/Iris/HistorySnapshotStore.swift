@@ -41,6 +41,12 @@ actor HistorySnapshotStore {
     for scope in HistoryScope.allCases { removeFile(of: scope) }
   }
 
+  /// The server is `server` and was not known before (the Keychain could not be read): the files stay, and `load` never shows
+  /// the rows of another one. A store that already has a server keeps it.
+  func adopt(server: String) {
+    if self.server == nil { self.server = server }
+  }
+
   /// The last rows of `scope` on `server`; nil when there are none, they are another server's or the file cannot be read.
   func load(_ scope: HistoryScope, server: String) -> HistorySnapshot? {
     guard server == self.server else { return nil }

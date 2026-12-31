@@ -90,7 +90,13 @@ struct MacMemoList: View {
   }
 
   @ViewBuilder private var emptyState: some View {
-    if !root.isConfigured {
+    if root.isKeychainUnreadable {
+      ContentUnavailableView {
+        Label(MacConnectionStatus.unreadableTitle, systemImage: "lock.trianglebadge.exclamationmark")
+      } actions: {
+        MacKeychainRetryButton(root: root)
+      }
+    } else if !root.isConfigured {
       ContentUnavailableView {
         Label(
           String(localized: "Not connected", comment: "Empty list without a connection"), systemImage: "bolt.horizontal"

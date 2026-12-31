@@ -57,14 +57,20 @@ struct MacConnectionForm: View {
       .macSettingsRow()
       Section {
         // One row: what a test or save since the last edit found, else what the link says (the two would read "Connected" twice).
-        LabeledContent(String(localized: "Status", comment: "Settings: the connection status row")) {
-          if tester.outcome != nil {
-            MacTestResultLine(outcome: tester.outcome)
-          } else {
-            status
-          }
+        if root.isKeychainUnreadable {
+          MacKeychainNotice(root: root)
         }
-        .accessibilityIdentifier("mac.settings.status")
+        // While unreadable there is no connection to report; what a test of the typed values found still shows.
+        if !root.isKeychainUnreadable || tester.outcome != nil {
+          LabeledContent(String(localized: "Status", comment: "Settings: the connection status row")) {
+            if tester.outcome != nil {
+              MacTestResultLine(outcome: tester.outcome)
+            } else {
+              status
+            }
+          }
+          .accessibilityIdentifier("mac.settings.status")
+        }
       }
       .macSettingsRow()
       Section {

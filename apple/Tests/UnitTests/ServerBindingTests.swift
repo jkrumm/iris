@@ -152,7 +152,7 @@ struct ServerBindingTests {
         self.first = first
         self.later = later
       }
-      func load() -> ConnectionCredentials? {
+      func read() throws -> ConnectionCredentials? {
         reads.withLock { n in
           defer { n += 1 }; return n == 0 ? first : later
         }
