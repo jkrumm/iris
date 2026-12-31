@@ -77,6 +77,19 @@ struct ThreadModelTests {
     return model(anchor: memos[0], sends: sends)
   }
 
+  @Test("Copy on a bubble puts the text on the pasteboard and counts for the haptic")
+  func copyPutsTheTextOnThePasteboard() {
+    let pasteboard = FakePasteboard()
+    let model = ThreadModel(
+      memo: memo("a", age: 60), client: client, voice: UnavailableVoiceReplyCapture(),
+      sendText: { _, _, _ in .queued }, pasteboard: pasteboard)
+
+    model.copy("plain words")
+
+    #expect(pasteboard.copied == ["plain words"])
+    #expect(model.copyCount == 1)
+  }
+
   // MARK: Posts
 
   @Test("a conversation with unread posts sets the read mark once, for every device, and holds nothing unread after")

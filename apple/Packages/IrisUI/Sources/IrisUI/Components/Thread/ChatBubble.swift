@@ -33,12 +33,13 @@ struct BubbleWidth: Layout {
 
 /// One message of the conversation: a rounded bubble (the user's in the accent tint on the right, Iris's on the panel surface on
 /// the left) with a small time caption under it. The `footer` sits inside the bubble under the content, behind a hairline; with
-/// `onCopy` a long press on the bubble offers Copy, with `onDetails` Details.
+/// `onCopy` a long press on the bubble offers Copy, with `shareText` Share…, with `onDetails` Details.
 struct ChatBubble<Content: View, Footer: View>: View {
   let side: BubbleSide
   let time: String
   let onCopy: (() -> Void)?
   let onDetails: (() -> Void)?
+  let shareText: String?
   /// Whether the footer row (and the hairline above it) is drawn. A footer built from an `if` is never an `EmptyView`, so the
   /// caller says when there is nothing to show.
   let hasFooter: Bool
@@ -46,13 +47,15 @@ struct ChatBubble<Content: View, Footer: View>: View {
   let footer: Footer
 
   init(
-    side: BubbleSide, time: String, onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, hasFooter: Bool = true,
-    @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer
+    side: BubbleSide, time: String, onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil,
+    shareText: String? = nil, hasFooter: Bool = true, @ViewBuilder content: () -> Content,
+    @ViewBuilder footer: () -> Footer
   ) {
     self.side = side
     self.time = time
     self.onCopy = onCopy
     self.onDetails = onDetails
+    self.shareText = shareText
     self.hasFooter = hasFooter
     self.content = content()
     self.footer = footer()
@@ -111,6 +114,15 @@ struct ChatBubble<Content: View, Footer: View>: View {
           }
         }
       }
+      if let shareText {
+        ShareLink(item: shareText) {
+          Label {
+            Text("Share…", bundle: #bundle, comment: "Context menu of a chat bubble: shares its text")
+          } icon: {
+            Image(systemName: "square.and.arrow.up")
+          }
+        }
+      }
       if let onDetails {
         Button(action: onDetails) {
           Label {
@@ -128,10 +140,11 @@ struct ChatBubble<Content: View, Footer: View>: View {
 extension ChatBubble where Footer == EmptyView {
   init(
     side: BubbleSide, time: String, onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil,
-    @ViewBuilder content: () -> Content
+    shareText: String? = nil, @ViewBuilder content: () -> Content
   ) {
     self.init(
-      side: side, time: time, onCopy: onCopy, onDetails: onDetails, hasFooter: false, content: content,
+      side: side, time: time, onCopy: onCopy, onDetails: onDetails, shareText: shareText, hasFooter: false,
+      content: content,
       footer: { EmptyView() })
   }
 }

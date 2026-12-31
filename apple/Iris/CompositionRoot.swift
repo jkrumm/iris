@@ -438,7 +438,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     ThreadModel(
       memo: memo, client: api, voice: voiceReply, sendText: Self.typedReplySender(outbox: outbox), presets: presets,
       heldReplies: heldReplies, askAnswers: askAnswers, sendPictures: Self.pictureReplySender(outbox: outbox),
-      factory: factory, drafts: drafts, serverKey: draftServerKey)
+      factory: factory, drafts: drafts, serverKey: draftServerKey, pasteboard: SystemPasteboard())
   }
 
   /// The typed path of a reply into a thread: the composer's, so the outbox stays the one way to create a memo.

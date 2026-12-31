@@ -19,6 +19,30 @@ struct ConversationTurnListTests {
     #expect(list.userCopy(.failed("x")) == nil)
   }
 
+  @Test("a finished answer copies and shares the same plain text, a streaming one offers neither")
+  func answerCopyAndShare() {
+    var copied: [String] = []
+    let list = ConversationTurnList(
+      turns: [], style: .phone, dayTitle: { _ in "" },
+      plainText: { $0.replacingOccurrences(of: "**", with: "") }, onCopy: { copied.append($0) }, canShare: true)
+
+    list.answerCopy("**Done.**", isStreaming: false)?()
+    #expect(copied == ["Done."])
+    #expect(list.answerShare("**Done.**", isStreaming: false) == "Done.")
+    #expect(list.userShare(.user("hi", gist: "g")) == "hi")
+    #expect(list.answerCopy("**Do", isStreaming: true) == nil)
+    #expect(list.answerShare("**Do", isStreaming: true) == nil)
+  }
+
+  @Test("the Mac's list offers no Share and keeps Copy on a streaming answer")
+  func macMenuIsUnchanged() {
+    let list = ConversationTurnList(turns: [], style: .mac, dayTitle: { _ in "" }, onCopy: { _ in })
+
+    #expect(list.answerCopy("Do", isStreaming: true) != nil)
+    #expect(list.answerShare("Done.", isStreaming: false) == nil)
+    #expect(list.userShare(.user("hi")) == nil)
+  }
+
   @Test("a day is named once: later exchanges of the same calendar day get a plain line")
   func oneDayLinePerDay() {
     var calendar = Calendar(identifier: .gregorian)

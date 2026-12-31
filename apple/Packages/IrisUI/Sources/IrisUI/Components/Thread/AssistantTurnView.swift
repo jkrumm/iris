@@ -3,7 +3,7 @@ import IrisCore
 import SwiftUI
 
 /// Iris's answer as a turn of the conversation: a bubble on the panel surface on the left holding the reply as a rendered
-/// document, the time under it. A `footer` (the detail's Play reply) sits inside the bubble under the reply; `onCopy` adds Copy and `onDetails` Details
+/// document, the time under it. A `footer` (the detail's Play reply) sits inside the bubble under the reply; `onCopy` adds Copy, `shareText` Share… and `onDetails` Details
 /// to its long press.
 public struct AssistantTurnView<Footer: View>: View {
   private let markdown: String
@@ -15,6 +15,7 @@ public struct AssistantTurnView<Footer: View>: View {
   private let onOpenImage: (CGImage) -> Void
   private let onCopy: (() -> Void)?
   private let onDetails: (() -> Void)?
+  private let shareText: String?
   private let hasFooter: Bool
   private let isStreaming: Bool
   private let live: ActivityLive?
@@ -47,7 +48,8 @@ public struct AssistantTurnView<Footer: View>: View {
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
     live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false,
     announcer: StepAnnouncement? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil,
-    sender: String? = nil, chat: MemoChat? = nil, isStopped: Bool = false, hasFooter: Bool = true,
+    sender: String? = nil, chat: MemoChat? = nil, isStopped: Bool = false, shareText: String? = nil,
+    hasFooter: Bool = true,
     @ViewBuilder footer: () -> Footer
   ) {
     self.chat = chat
@@ -62,6 +64,7 @@ public struct AssistantTurnView<Footer: View>: View {
     self.onOpenImage = onOpenImage
     self.onCopy = onCopy
     self.onDetails = onDetails
+    self.shareText = shareText
     self.isStreaming = isStreaming
     self.live = live
     self.recap = recap
@@ -78,7 +81,8 @@ public struct AssistantTurnView<Footer: View>: View {
       if let sender { senderLine(sender) }
       if let chat, let url = URL(string: chat.url) { chatLine(chat.title, url: url) }
       ChatBubble(
-        side: .assistant, time: sender == nil ? time : "", onCopy: onCopy, onDetails: onDetails, hasFooter: hasFooter
+        side: .assistant, time: sender == nil ? time : "", onCopy: onCopy, onDetails: onDetails, shareText: shareText,
+        hasFooter: hasFooter
       ) {
         VStack(alignment: .leading, spacing: Theme.Spacing.cozy) {
           if let live { LiveStepsView(live: live, compact: compactSteps, announcer: announcer) }
@@ -136,14 +140,14 @@ extension AssistantTurnView where Footer == EmptyView {
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, isStreaming: Bool = false,
     live: ActivityLive? = nil, recap: ActivityRecap? = nil, compactSteps: Bool = false,
     announcer: StepAnnouncement? = nil, ask: ReplyAskSlot? = nil, onOwnAnswer: (() -> Void)? = nil,
-    sender: String? = nil, chat: MemoChat? = nil, isStopped: Bool = false
+    sender: String? = nil, chat: MemoChat? = nil, isStopped: Bool = false, shareText: String? = nil
   ) {
     self.init(
       markdown: markdown, time: time, mermaid: mermaid, artifacts: artifacts, identifier: identifier,
       textRole: textRole,
       onOpenImage: onOpenImage, onCopy: onCopy, onDetails: onDetails, isStreaming: isStreaming, live: live,
       recap: recap, compactSteps: compactSteps, announcer: announcer, ask: ask, onOwnAnswer: onOwnAnswer,
-      sender: sender, chat: chat, isStopped: isStopped, hasFooter: false,
+      sender: sender, chat: chat, isStopped: isStopped, shareText: shareText, hasFooter: false,
       footer: { EmptyView() })
   }
 }

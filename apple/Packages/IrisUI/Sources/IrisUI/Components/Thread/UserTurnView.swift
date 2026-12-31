@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the user said (spoken or typed) as a turn of the conversation: a bubble in the accent tint on the right with the time under
-/// it. `onCopy` adds Copy and `onDetails` Details to its long press.
+/// it. `onCopy` adds Copy, `shareText` Share… and `onDetails` Details to its long press.
 public struct UserTurnView: View {
   private let text: String
   private let time: String
@@ -9,6 +9,7 @@ public struct UserTurnView: View {
   private let textRole: Theme.TextRole
   private let onCopy: (() -> Void)?
   private let onDetails: (() -> Void)?
+  private let shareText: String?
   private let gist: String?
   private let collapsedLineLimit: Int?
   private let startsExpanded: Bool
@@ -24,8 +25,9 @@ public struct UserTurnView: View {
   public init(
     text: String, time: String, identifier: String = "thread.turn.user", textRole: Theme.TextRole = .subheadline,
     onCopy: (() -> Void)? = nil, onDetails: (() -> Void)? = nil, gist: String? = nil, collapsedLineLimit: Int? = nil,
-    startsExpanded: Bool = false, pictures: MemoPictures? = nil
+    startsExpanded: Bool = false, pictures: MemoPictures? = nil, shareText: String? = nil
   ) {
+    self.shareText = shareText
     self.pictures = pictures
     self.text = text
     self.time = time
@@ -39,7 +41,7 @@ public struct UserTurnView: View {
   }
 
   public var body: some View {
-    ChatBubble(side: .user, time: time, onCopy: onCopy, onDetails: onDetails) {
+    ChatBubble(side: .user, time: time, onCopy: onCopy, onDetails: onDetails, shareText: shareText) {
       VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
         if let pictures { MemoPicturesView(pictures) }
         if let collapsedLineLimit {

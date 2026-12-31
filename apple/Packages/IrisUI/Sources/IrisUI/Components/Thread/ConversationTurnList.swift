@@ -75,11 +75,15 @@ public struct ConversationTurnList: View {
     public var failedIdentifier: String
     /// The steps of a turn in the Mac's smaller text.
     public var compactSteps: Bool
+    /// The Mac offers Copy while an answer still streams; the iPhone only once it is finished.
+    public var copiesWhileStreaming: Bool
 
     public init(
       textRole: Theme.TextRole?, rowSpacing: CGFloat, failedText: FailedText, userIdentifier: String?,
-      assistantIdentifier: String?, failedIdentifier: String, compactSteps: Bool = false
+      assistantIdentifier: String?, failedIdentifier: String, compactSteps: Bool = false,
+      copiesWhileStreaming: Bool = false
     ) {
+      self.copiesWhileStreaming = copiesWhileStreaming
       self.textRole = textRole
       self.rowSpacing = rowSpacing
       self.failedText = failedText
@@ -96,7 +100,8 @@ public struct ConversationTurnList: View {
     public static let mac = Style(
       textRole: .footnote, rowSpacing: Theme.Spacing.turnGap, failedText: .macBody,
       userIdentifier: "mac.detail.turn.user", assistantIdentifier: "mac.detail.turn.assistant",
-      failedIdentifier: "mac.detail.turn.failed", compactSteps: true)
+      failedIdentifier: "mac.detail.turn.failed", compactSteps: true,
+      copiesWhileStreaming: true)
   }
 
   /// A turn of the user's longer than this many lines is folded to its gist (else its first lines).
@@ -107,6 +112,7 @@ public struct ConversationTurnList: View {
   private let dayTitle: (Date) -> String
   private let plainText: (String) -> String
   private let onCopy: ((String) -> Void)?
+  private let canShare: Bool
   private let onOpenImage: (CGImage) -> Void
   private let onDetails: ((String) -> Void)?
   private let onRetry: ((String) -> Void)?
@@ -121,6 +127,7 @@ public struct ConversationTurnList: View {
   ///   - dayTitle: The title of the line that opens an exchange (the app owns the day formatter).
   ///   - plainText: What Copy puts on the pasteboard for an answer, given its markdown; the app owns the markdown stripping.
   ///   - onCopy: Adds Copy to a bubble's long press with the text to copy; `nil` leaves the bubbles without it.
+  ///   - canShare: Adds Share… to a bubble's long press with the same text Copy takes. A streaming answer never has it.
   ///   - onDetails: Called with a memo's id; non-nil adds Details to the long press of the memo's bubbles.
   ///   - onRetry: Called with a memo's id; non-nil shows Retry under a failed turn.
   ///   - onStop: Called with a memo's id; non-nil shows Stop under an answer that works or streams.
@@ -130,7 +137,7 @@ public struct ConversationTurnList: View {
   public init(
     turns: [ConversationTurn], style: Style, dayTitle: @escaping (Date) -> String,
     plainText: @escaping (String) -> String = { $0 }, onCopy: ((String) -> Void)? = nil,
-    onOpenImage: @escaping (CGImage) -> Void = { _ in }, onDetails: ((String) -> Void)? = nil,
+    canShare: Bool = false, onOpenImage: @escaping (CGImage) -> Void = { _ in }, onDetails: ((String) -> Void)? = nil,
     onRetry: ((String) -> Void)? = nil, onStop: ((String) -> Void)? = nil, stopping: Set<String> = [],
     reply: ReplyControls? = nil, asks: AskControls? = nil
   ) {
@@ -142,6 +149,7 @@ public struct ConversationTurnList: View {
     self.dayTitle = dayTitle
     self.plainText = plainText
     self.onCopy = onCopy
+    self.canShare = canShare
     self.onOpenImage = onOpenImage
     self.onDetails = onDetails
     self.onRetry = onRetry
@@ -193,7 +201,7 @@ public struct ConversationTurnList: View {
         text: text, time: time(turn.date), identifier: style.userIdentifier ?? "thread.turn.user",
         textRole: style.textRole ?? .subheadline, onCopy: userCopy(turn.content), onDetails: details(of: turn),
         gist: gist,
-        collapsedLineLimit: Self.userLineLimit, pictures: turn.pictures)
+        collapsedLineLimit: Self.userLineLimit, pictures: turn.pictures, shareText: userShare(turn.content))
     case .assistant(let markdown, let mermaid, let artifacts, let recap):
       assistant(
         turn, markdown: markdown, mermaid: mermaid, artifacts: artifacts, isStreaming: false, live: nil, recap: recap)
@@ -229,13 +237,14 @@ public struct ConversationTurnList: View {
       markdown: markdown, time: time(turn.date), mermaid: mermaid, artifacts: artifacts,
       identifier: isStreaming ? "thread.turn.streaming" : style.assistantIdentifier ?? "thread.turn.assistant",
       textRole: style.textRole ?? .callout,
-      onOpenImage: onOpenImage, onCopy: markdown.isEmpty ? nil : copy(plainText(markdown)),
+      onOpenImage: onOpenImage, onCopy: answerCopy(markdown, isStreaming: isStreaming),
       onDetails: details(of: turn),
       isStreaming: isStreaming, live: live, recap: recap, compactSteps: style.compactSteps,
       announcer: announcer.scoped(to: turn.memoID),
       ask: turn.memoID.flatMap { asks?.slot($0) },
       onOwnAnswer: asks?.onOwnAnswer, sender: isStreaming ? nil : turn.sender,
-      chat: isStreaming ? nil : turn.chat, isStopped: turn.isStopped, hasFooter: speaking != nil
+      chat: isStreaming ? nil : turn.chat, isStopped: turn.isStopped,
+      shareText: answerShare(markdown, isStreaming: isStreaming), hasFooter: speaking != nil
     ) {
       if let reply, let speaking { ReplyFooter(controls: reply, memoID: speaking) }
     }
@@ -267,6 +276,24 @@ public struct ConversationTurnList: View {
   func userCopy(_ content: ConversationTurn.Content) -> (() -> Void)? {
     guard case .user(let text, _) = content else { return nil }
     return copy(text)
+  }
+
+  /// Share… on the user's bubble: the same full text Copy takes.
+  func userShare(_ content: ConversationTurn.Content) -> String? {
+    guard canShare, case .user(let text, _) = content, !text.isEmpty else { return nil }
+    return text
+  }
+
+  /// Copy on an answer: its plain text.
+  func answerCopy(_ markdown: String, isStreaming: Bool) -> (() -> Void)? {
+    guard !markdown.isEmpty, !isStreaming || style.copiesWhileStreaming else { return nil }
+    return copy(plainText(markdown))
+  }
+
+  /// Share… on an answer: the same plain text as Copy, once the answer is finished.
+  func answerShare(_ markdown: String, isStreaming: Bool) -> String? {
+    guard canShare, !markdown.isEmpty, !isStreaming else { return nil }
+    return plainText(markdown)
   }
 
   private func copy(_ text: String) -> (() -> Void)? {

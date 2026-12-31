@@ -1342,6 +1342,17 @@
         }
       }
     },
+    "Share…" : {
+      "comment" : "Context menu of a chat bubble: shares its text",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teilen …"
+          }
+        }
+      }
+    },
     "Show full message" : {
       "comment" : "Expands a long transcript that is folded to its gist or its first lines",
       "localizations" : {

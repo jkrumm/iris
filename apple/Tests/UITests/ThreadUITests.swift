@@ -254,6 +254,32 @@ final class ThreadUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(element(app, "thread.reply.lock.timer"), timeout: 10), "the tap locked the take")
   }
 
+  /// A long press on an answer offers Copy and Share; what Copy took is pasted into the reply field (the test process itself
+  /// cannot read the pasteboard of the app).
+  @MainActor
+  func testALongPressOnAnAnswerCopiesItsPlainText() {
+    let app = launch()
+    revealRow(containing: "Wochenplan abgestimmt", in: app).tap()
+    let answer = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Alles notiert")).firstMatch
+    XCTAssertTrue(waitForPresence(answer, timeout: 10))
+    gesture { answer.press(forDuration: 1.2) }
+
+    let copy = app.buttons["Copy"]
+    XCTAssertTrue(waitForPresence(copy, timeout: 10))
+    XCTAssertTrue(waitForPresence(app.buttons["Share…"], timeout: 5))
+    gesture { copy.tap() }
+    XCTAssertTrue(waitForAbsence(copy, timeout: 10))
+
+    let field = element(app, "thread.reply.field")
+    gesture { field.tap() }
+    gesture { field.press(forDuration: 1.2) }
+    let paste = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Paste'")).firstMatch
+    XCTAssertTrue(waitForPresence(paste, timeout: 10))
+    gesture { paste.tap() }
+    let pasted = "Alles notiert. Montag: Pull Requests prüfen. Mittwoch: Feature-Freeze. Donnerstag: Release."
+    XCTAssertTrue(waitFor(field, where: "value == %@", pasted))
+  }
+
   /// A Hermes memo that failed at act is a conversation too: its failure and its Retry sit under the failed turn, without
   /// opening anything; the toolbar's Details open the steps and the retry bar.
   @MainActor

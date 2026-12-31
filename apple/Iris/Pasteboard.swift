@@ -4,7 +4,7 @@ import Foundation
   import UIKit
 #endif
 
-/// The system pasteboard behind Diagnostics' copy. A port, so the model is tested without touching the device's.
+/// The system pasteboard behind the app's Copy actions. A port, so the model is tested without touching the device's.
 protocol Pasteboard {
   func copy(_ text: String)
 }

@@ -94,6 +94,7 @@ struct ThreadView: View {
           header
           ConversationTurnList(
             turns: model.turns, style: .phone, dayTitle: { HistoryDaySection.title(of: $0) },
+            plainText: { PlainMarkdown.text(from: $0) }, onCopy: { model.copy($0) }, canShare: true,
             onOpenImage: { zoomed = ZoomedImage(image: $0) },
             onDetails: { details = DetailsTarget(memoID: $0) },
             onRetry: { id in
@@ -119,6 +120,7 @@ struct ThreadView: View {
       }
     }
     .accessibilityIdentifier("thread.view")
+    .sensoryFeedback(.success, trigger: model.copyCount)
     .takeBanner()
     .background(Theme.Surface.background)
     .scrollEdgeEffectStyle(.soft, for: .bottom)

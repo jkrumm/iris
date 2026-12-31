@@ -37,6 +37,8 @@ final class ThreadModel {
   private(set) var loadFailed = false
   /// The memos whose Stop was tapped and whose turn has not ended yet.
   private(set) var stopping: Set<String> = []
+  /// Counts the copies of a bubble: what the screen's haptic confirms.
+  private(set) var copyCount = 0
   /// The bottom bar: the draft and the voice take.
   let replyBar: ReplyBarModel
   /// A toast for the last failed action. The id tells two toasts with the same words apart.
@@ -64,6 +66,7 @@ final class ThreadModel {
   @ObservationIgnored private var live = LiveTurns()
 
   private let client: any APIClient
+  private let pasteboard: any Pasteboard
   private let sendText: (_ text: String, _ threadID: String, _ preset: String?) async -> TypedReplyResult
   /// The send of a reply with pictures (the text may be empty); `nil` where the screen takes none.
   private let sendPictures:
@@ -93,8 +96,10 @@ final class ThreadModel {
       (
         (_ text: String, _ threadID: String, _ preset: String?, _ pictures: [PreparedPicture]) async -> TypedReplyResult
       )? =
-      nil, factory: FactorySends? = nil, drafts: DraftStore? = nil, serverKey: String? = nil
+      nil, factory: FactorySends? = nil, drafts: DraftStore? = nil, serverKey: String? = nil,
+    pasteboard: any Pasteboard = SystemPasteboard()
   ) {
+    self.pasteboard = pasteboard
     self.drafts = drafts
     draftServer = serverKey
     self.factory = factory
@@ -118,6 +123,12 @@ final class ThreadModel {
     keepDraft()
     reclaimHeld()
     rebuild()
+  }
+
+  /// Copy on a bubble.
+  func copy(_ text: String) {
+    pasteboard.copy(text)
+    copyCount += 1
   }
 
   /// The draft is the conversation's: its thread's once it has one, before that its first memo's.
