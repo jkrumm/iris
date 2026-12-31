@@ -181,9 +181,12 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       let coordinator = TakeLiveActivityCoordinator(
         activity: ObservedTakeLiveActivity(recording), stack: stack, created: created)
       liveActivity = coordinator
+      let notices = CaptureNoticeCenter(poster: RecordingCaptureNoticePoster())
+      notices.follow(queueOf: stack, service)
       takeController = TakeController(
         stack: stack, liveActivity: coordinator, outbox: service, microphone: mic, canRecord: true,
-        isConfigured: { true }, requestPermission: { true }, speech: speech, preview: .fake(tap: capture.recorder))
+        isConfigured: { true }, requestPermission: { true }, speech: speech, preview: .fake(tap: capture.recorder),
+        notices: notices)
       historySnapshots = HistorySnapshotStore()
       history = HistoryModel(
         client: fake, evictMedia: { MediaDownloader.shared.evict(memoID: $0) }, pasteboard: SystemPasteboard(),
@@ -203,7 +206,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       voiceReply = OutboxVoiceReplyCapture(
         stack: stack, service: service, claim: { [takeController] in takeController.claimCapture() },
         release: { [takeController] in await takeController.releaseCapture($0) }, onBegan: { mic.start() },
-        willEnd: { await mic.stop() }, isBlocked: { [takeController] in takeController.callRunning() })
+        willEnd: { await mic.stop() }, isBlocked: { [takeController] in takeController.callRunning() },
+        notices: notices)
       take = TakeModel(controller: takeController, presets: presetStore)
     } else {
       let saved = credentials.load()
@@ -233,11 +237,13 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
           isForeground: { UIApplication.shared.applicationState == .active }),
         stack: production.stack, created: created)
       liveActivity = coordinator
+      let notices = CaptureNoticeCenter(poster: SystemCaptureNoticePoster())
+      notices.follow(queueOf: production.stack, service)
       takeController = TakeController(
         stack: production.stack, liveActivity: coordinator, outbox: service, microphone: nil,
         canRecord: production.canRecord, isConfigured: { credentials.load() != nil },
         requestPermission: { await AVAudioApplication.requestRecordPermission() }, speech: speech,
-        preview: production.preview)
+        preview: production.preview, notices: notices)
       let support = URL.applicationSupportDirectory.appending(path: "Iris", directoryHint: .isDirectory)
       historySnapshots = HistorySnapshotStore(folder: support, server: saved?.serverKey)
       history = HistoryModel(
@@ -261,7 +267,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         requestPermission: { await AVAudioApplication.requestRecordPermission() },
         claim: { [takeController] in takeController.claimCapture() },
         release: { [takeController] in await takeController.releaseCapture($0) },
-        isBlocked: { [takeController] in takeController.callRunning() })
+        isBlocked: { [takeController] in takeController.callRunning() }, notices: notices)
       replyImages = ReplyImageStore(
         loader: MediaAssetLoader(
           source: { Self.mediaSource(for: credentials.load()) }, downloader: .shared))

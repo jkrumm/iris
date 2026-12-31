@@ -15,6 +15,8 @@ final class TakeController {
   private let stack: CaptureStack
   private let liveActivity: TakeLiveActivityCoordinator
   private let outbox: OutboxService
+  /// Tells the user when the take stands still.
+  private let notices: CaptureNoticeCenter?
   private let microphone: FakeMicrophone?
   private let isConfigured: () -> Bool
   private let requestPermission: @Sendable () async -> Bool
@@ -39,7 +41,7 @@ final class TakeController {
   init(
     stack: CaptureStack, liveActivity: TakeLiveActivityCoordinator, outbox: OutboxService, microphone: FakeMicrophone?,
     canRecord: Bool, isConfigured: @escaping () -> Bool, requestPermission: @escaping @Sendable () async -> Bool,
-    speech: SpeechPlayer? = nil, preview: LivePreviewSource?
+    speech: SpeechPlayer? = nil, preview: LivePreviewSource?, notices: CaptureNoticeCenter? = nil
   ) {
     self.stack = stack
     self.liveActivity = liveActivity
@@ -50,6 +52,7 @@ final class TakeController {
     self.requestPermission = requestPermission
     self.speech = speech
     self.preview = preview
+    self.notices = notices
   }
 
   /// Whether a take can be started right now (a server is saved and a recorder exists).
@@ -153,6 +156,7 @@ final class TakeController {
         : String(localized: "Voice reply", comment: "Outbox row of a recorded reply"))
     if activityFirst { return try await beginActivityFirst(request, mode: mode, session: session) }
     let id = try await session.start(request)
+    notices?.follow(session)
     microphone?.start()
     let startedAt = await session.current.startedAt ?? Date()
     await liveActivity.begin(memoID: id, mode: mode, startedAt: startedAt)
@@ -179,6 +183,7 @@ final class TakeController {
       await liveActivity.abandon(memoID: id, endActivity: true)
       throw BackgroundStartRefusal.isRefusal(error) ? StartMemoError.backgroundStartRefused : error
     }
+    notices?.follow(session)
     microphone?.start()
     await liveActivity.attach(memoID: id)
     return id

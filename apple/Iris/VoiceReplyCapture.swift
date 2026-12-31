@@ -19,6 +19,8 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
   private let willEnd: () async -> Void
   /// A call with Hermes runs: a take and a call never run together, so a hold refuses before it claims anything.
   private let isBlocked: () -> Bool
+  /// Tells the user when the take stands still.
+  private let notices: CaptureNoticeCenter?
   private var held = 0
   /// The memo of the take in progress and the queue keys of the pictures given to it, by picture, for taking one back.
   private var takeMemo: MemoID?
@@ -30,7 +32,8 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
     stack: CaptureStack, service: OutboxService, isAvailable: Bool = true,
     requestPermission: @escaping @Sendable () async -> Bool = { true }, claim: @escaping () -> Int = { 0 },
     release: @escaping (_ claim: Int) async -> Void = { _ in }, onBegan: @escaping () -> Void = {},
-    willEnd: @escaping () async -> Void = {}, isBlocked: @escaping () -> Bool = { false }
+    willEnd: @escaping () async -> Void = {}, isBlocked: @escaping () -> Bool = { false },
+    notices: CaptureNoticeCenter? = nil
   ) {
     self.stack = stack
     self.service = service
@@ -41,6 +44,7 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
     self.onBegan = onBegan
     self.willEnd = willEnd
     self.isBlocked = isBlocked
+    self.notices = notices
   }
 
   var isAvailable: Bool { isRecorderAvailable }
@@ -75,6 +79,7 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
           mode: request.mode.rawValue, threadID: request.threadId, holdToTalk: true,
           title: String(localized: "Voice reply", comment: "Outbox row of a recorded reply"), preset: request.preset))
       takeMemo = memoID
+      notices?.follow(session)
       pictureKeys = [:]
       for picture in request.pictures {
         if let key = await service.attach(picture, toTake: memoID) {

@@ -40,6 +40,14 @@ public enum TakePhase: Sendable, Equatable {
   case failed
 }
 
+/// Why a take is `paused`, for whoever tells the user that it stands still.
+public enum TakePause: Sendable, Equatable {
+  /// The user paused it.
+  case user
+  /// The system did (a call, Siri, a restart of the audio daemon), or it refused the user's resume. `since` is when.
+  case system(since: Date)
+}
+
 /// One snapshot of the take for the UI and the Live Activity.
 public struct TakeState: Sendable, Equatable {
   public var phase: TakePhase
@@ -53,6 +61,8 @@ public struct TakeState: Sendable, Equatable {
   /// A failed take's recorder has been stopped and returned: the microphone is released, though the take waits for the user.
   /// Set by the snapshot that follows the stop (`false` while it is running, or when it never answered).
   public var recorderReleased = false
+  /// Set exactly while the phase is `paused`.
+  public var pause: TakePause?
 
   public static let idle = TakeState(phase: .idle, memoID: nil, startedAt: nil, inputName: nil, request: nil)
 }
@@ -250,6 +260,7 @@ public actor CaptureSession {
     // A failed take's recorder was stopped when the failure came in.
     let recorderStopped = state.phase == .failed
     state.phase = .stopping
+    state.pause = nil
     clearResumeWait()
     publish()
     var recorderAnswered = true
@@ -326,6 +337,7 @@ public actor CaptureSession {
     defer { leave() }
     guard let memoID = state.memoID, state.phase != .idle else { return nil }
     state.phase = .stopping
+    state.pause = nil
     clearResumeWait()
     publish()
     // Discarded first so a segment that closes while the recorder stops is deleted, not queued.
@@ -367,13 +379,18 @@ public actor CaptureSession {
     defer { leave() }
     guard state.phase == .recording else {
       // An interruption may have paused the take while this waited for the gate: the user's pause still stands.
-      if state.phase == .paused { userPausedTake = state.memoID }
+      if state.phase == .paused {
+        userPausedTake = state.memoID
+        state.pause = .user
+        publish()
+      }
       return
     }
     await recorder.pause()
     // The recorder may have failed while the pause was in flight (the event pump does not wait for the gate).
     guard state.phase == .recording else { return }
     state.phase = .paused
+    state.pause = .user
     userPausedTake = state.memoID
     publish()
     await beginGap("pause")
@@ -387,14 +404,27 @@ public actor CaptureSession {
     // The session is normally still active (a pause keeps the engine running); activating again is a no-op then, and it is
     // what brings back a session the system deactivated meanwhile. One that stays inactive fails the take with its reason:
     // never "recording" over a session that cannot record.
-    guard await restoreSession(type: "user_resume") else { return }
+    guard await restoreSession(type: "user_resume") else {
+      await resumeRefused()
+      return
+    }
     guard state.phase == .paused else { return }
     await recorder.resume()
     guard state.phase == .paused else { return }
     clearResumeWait()
     state.phase = .recording
+    state.pause = nil
     publish()
     await endGap()
+  }
+
+  /// The user asked for the take and the system said no: from now on it is the system that holds it. A take that failed instead
+  /// is no longer paused.
+  private func resumeRefused() async {
+    let now = await clock.now()
+    guard state.phase == .paused else { return }
+    state.pause = .system(since: now)
+    publish()
   }
 
   /// The user picks another microphone: the segment rolls over so each file has one input.
@@ -535,6 +565,7 @@ public actor CaptureSession {
   private func failTake(_ memoID: MemoID, _ reason: String) async {
     clearResumeWait()
     state.phase = .failed
+    state.pause = nil
     state.failure = reason
     publish()
     let answered: Bool
@@ -729,8 +760,10 @@ public actor CaptureSession {
     defer { leave() }
     guard state.phase == .recording else { return }
     await recorder.pause()
+    let since = await clock.now()
     guard state.phase == .recording else { return }
     state.phase = .paused
+    state.pause = .system(since: since)
     publish()
     await beginGap("interruption")
   }
@@ -761,8 +794,10 @@ public actor CaptureSession {
     let wasRecording = state.phase == .recording
     if wasRecording {
       await recorder.pause()
+      let since = await clock.now()
       guard state.phase == .recording else { return }
       state.phase = .paused
+      state.pause = .system(since: since)
       publish()
       await beginGap("media_services_reset")
     }
@@ -788,6 +823,7 @@ public actor CaptureSession {
     guard state.phase == .paused else { return }
     clearResumeWait()
     state.phase = .recording
+    state.pause = nil
     publish()
     deviceEvents.event("audio.interruption", memoID: state.memoID, ["type": "resume", "resume.result": "ok"])
     await endGap()

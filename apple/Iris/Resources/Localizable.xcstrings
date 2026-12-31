@@ -879,6 +879,46 @@
         }
       }
     },
+    "%lld stuck" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld stuck"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld stuck"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hängt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hängen"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "+%lld %% slower" : {
       "localizations" : {
         "de" : {
@@ -895,6 +935,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 früheres Memo wird noch gesendet"
+          }
+        }
+      }
+    },
+    "A memo could not be sent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Memo konnte nicht gesendet werden"
           }
         }
       }
@@ -2414,6 +2464,16 @@
         }
       }
     },
+    "Recording paused" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme pausiert"
+          }
+        }
+      }
+    },
     "Recording starts with the microphone you pick for this route." : {
       "localizations" : {
         "de" : {
@@ -2838,6 +2898,16 @@
         }
       }
     },
+    "Still paused" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immer noch pausiert"
+          }
+        }
+      }
+    },
     "Stop and send" : {
       "localizations" : {
         "de" : {
@@ -3048,6 +3118,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Aufnahme ist fehlgeschlagen und wurde nicht gesichert"
+          }
+        }
+      }
+    },
+    "The recording stopped. Open Iris to send it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Aufnahme wurde beendet. Öffne Iris, um sie zu senden."
           }
         }
       }

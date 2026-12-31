@@ -53,6 +53,69 @@ struct CaptureSessionTests {
     await finish(rig)
   }
 
+  private func paused(_ session: CaptureSession, where matches: (TakePause) -> Bool) async throws -> Bool {
+    for _ in 0..<300 {
+      if let pause = await session.current.pause, matches(pause) { return true }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    return false
+  }
+
+  @Test func anInterruptedTakeIsPausedByTheSystemUntilItRecordsAgain() async throws {
+    let rig = try await makeRig()
+    try await rig.session.start(request)
+    #expect(await rig.session.current.pause == nil)
+    let since = await rig.harness.clock.now()
+    await rig.fake.session.deliver(.began)
+    try #require(try await paused(rig.session) { $0 == .system(since: since) })
+
+    await rig.session.resume()
+    #expect(await rig.session.current.phase == .recording)
+    #expect(await rig.session.current.pause == nil)
+    await rig.session.cancel()
+    await finish(rig)
+  }
+
+  @Test func aPauseOfTheUserIsTheUsersAlsoOverOneOfTheSystem() async throws {
+    let rig = try await makeRig()
+    try await rig.session.start(request)
+    await rig.session.pause()
+    #expect(await rig.session.current.pause == .user)
+    await rig.session.resume()
+    #expect(await rig.session.current.pause == nil)
+
+    await rig.fake.session.deliver(.began)
+    try #require(try await paused(rig.session) { $0 != .user })
+    await rig.session.pause()
+    #expect(await rig.session.current.pause == .user)
+    await rig.session.cancel()
+    #expect(await rig.session.current == .idle)
+    await finish(rig)
+  }
+
+  @Test func aResumeTheSystemRefusesTurnsTheUsersPauseIntoTheSystems() async throws {
+    let directory = try temporaryDirectory()
+    let harness = try await OutboxHarness()
+    let fake = FakeCapture(directory: directory, clock: harness.clock)
+    let session = CaptureSession(
+      session: fake.session, routes: fake.routes, recorder: fake.recorder, outbox: harness.outbox,
+      clock: harness.clock, reactivationDelay: 0, appActivity: fake.appActivity)
+    let rig = Rig(session: session, fake: fake, harness: harness, directory: directory)
+    try await session.start(request)
+    await fake.record(seconds: 5)
+    await session.pause()
+    await fake.appActivity.setActive(false)
+    await fake.session.failActivations(100, refused: true)
+
+    await session.resume()
+    #expect(await session.current.phase == .paused)
+    #expect(await session.current.pause == .system(since: harness.clock.now()))
+
+    try await session.stop()
+    #expect(await session.current.pause == nil)
+    await finish(rig)
+  }
+
   @Test func aFailedCreateWhileRecordingShowsInTheQueueAndIsRetriedAfterTheStop() async throws {
     let rig = try await makeRig()
     await rig.harness.uploader.failNextCreates(1)

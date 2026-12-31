@@ -16,6 +16,12 @@ The long form of the rules in `apple/Packages/IrisCapture/AGENTS.md`, with the f
   queues a `DELETE /v1/memos/:id` (`OutboxDeletion`, persisted, retried with backoff, done only on a 200 / 404 / 409; a stall stays in the queue as a "Discarded memo" row with Retry now / Stop trying and is never dropped; it waits for a `create` still on the wire; queued whenever `OutboxItem.createMayHaveLanded` (the create was handed out and not refused), also after a lost answer or a kill, never for a refused create): the take leaves the queue at once, `CreatedMemoLog.forget` makes History hide it (only once the outbox opened)
   (`HistoryModel.hide`, kept out of loads and late inserts), and a late segment or `complete` (409 `bad_state`) finds nothing queued, so it is dropped, never a stall.
 
+- **Capture notices** (Issue 13034): `TakeState.pause` says why a take is paused: `.user`, or `.system(since:)` for an interruption, a media services reset, or a user's resume that iOS refused. A user's pause made
+  over a system one is the user's. `CaptureNoticeCenter` (app) follows the session and the queue from the composition root and the places a take starts, never from a screen, and carries out what the pure `CaptureNoticeChange` decides: a system pause
+  schedules "Recording paused" (20 s, so a Siri request raises none) and "Still paused" (10 minutes) with iOS **at once**, because the suspended app runs no timer; the user's own pause gets the second only; a resume, a stop and a discard take
+  both back, pending and delivered; a paused take that fails posts "The recording stopped". A stalled queue item is told once (stalled at launch counts as told) and its notice goes with the item or its retry. The texts name no memo, and the
+  open app shows no banner (`NotificationRoute.presentationOptions`). Delivery while the app is suspended is device-unverified.
+
 - **`scripts/mbm ui-automation tap --simulator-id <udid>`** needs `--element-ref` from the latest `snapshot-ui` and `--post-delay 2`; `snapshot-ui` straight after a launch times out
   (`make ui-snapshot` waits first). The Live Activity was rendered on the iPhone (`docs/spikes/device-checklist.md` D1-6); the notification card compiles but has no recorded render; the Mac panel renders on the mini
   (`IrisMac -IrisFakeData -IrisMacPanelWindow -IrisMacSnapshot <dir>` writes PNGs of its own windows; `screencapture` has no Screen Recording grant there); the

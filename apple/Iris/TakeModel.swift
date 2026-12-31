@@ -21,6 +21,8 @@ final class TakeModel {
   private(set) var inputs: [InputPort] = []
   /// Memos still on their way up (typed, voiced or replies), not counting the take being recorded.
   private(set) var sending = 0
+  /// Memos that wait for the user's retry.
+  private(set) var stuck = 0
   /// A start, stop or cancel that did not go through, in words for the user.
   var failure: String?
   /// The full take screen is up (otherwise a running take shows as the banner).
@@ -124,7 +126,14 @@ final class TakeModel {
 
   /// The banner's second line: what else is on its way.
   var sendingText: String? {
-    sending > 0 ? String(localized: "\(sending) sending", comment: "Take banner: memos still being sent") : nil
+    var parts: [String] = []
+    if sending > 0 {
+      parts.append(String(localized: "\(sending) sending", comment: "Take banner: memos still being sent"))
+    }
+    if stuck > 0 {
+      parts.append(String(localized: "\(stuck) stuck", comment: "Take banner: memos that could not be sent"))
+    }
+    return parts.isEmpty ? nil : parts.joined(separator: ", ")
   }
 
   var screenNotice: String? {
@@ -179,7 +188,9 @@ final class TakeModel {
   }
 
   private func refreshQueue() async {
-    sending = await controller.queuedItems().count { item in
+    let items = await controller.queuedItems()
+    stuck = items.count(where: \.isStuck)
+    sending = items.count { item in
       switch item.state {
       case .waiting, .sending: item.kind != .removal
       case .recording, .failed: false

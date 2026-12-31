@@ -63,10 +63,11 @@ nonisolated enum NotificationRoute: Equatable {
 
   /// The banner of a notification that arrives while the app is open: shown, unless the conversation it belongs to is the
   /// one on screen. The server's `thread-id` is the constant `memo` (it only groups banners), so the memo id is compared with
-  /// the memos of the on-screen conversation as well.
+  /// the memos of the on-screen conversation as well. A ``CaptureNotice`` never shows: the open app says it itself.
   static func presentationOptions(
     for userInfo: [AnyHashable: Any], onScreenThreadID: String?, onScreenMemoIDs: Set<String> = []
   ) -> UNNotificationPresentationOptions {
+    if userInfo[CaptureNotice.userInfoKey] != nil { return [] }
     let threadID = (userInfo["aps"] as? [AnyHashable: Any])?["thread-id"] as? String
     if let threadID, threadID == onScreenThreadID { return [] }
     // A post's alert names its conversation in `thread` (its `thread-id` is the constant that groups banners).

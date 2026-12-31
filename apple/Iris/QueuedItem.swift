@@ -29,6 +29,12 @@ nonisolated struct QueuedItem: Identifiable, Equatable, Sendable {
   var queuedAt: Date
   var state: State
 
+  /// A memo that is not sent until the user retries it. A queued server delete that stalled is no memo waiting to be sent.
+  var isStuck: Bool {
+    guard case .failed(nil, _) = state else { return false }
+    return kind != .removal
+  }
+
   /// Whether the row offers Discard (Settings and the Mac panel use this one rule, and the outbox refuses what it does not offer).
   /// A take that is still being recorded is ended by its own controls: dropping its row would leave the recorder running. A queued
   /// server delete that is waiting or running is already discarded; only one whose attempt failed has something to stop.

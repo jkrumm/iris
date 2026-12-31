@@ -233,8 +233,8 @@ struct TakeTimerTests {
     return take
   }
 
-  private func model(clock: Clock) -> TakeModel {
-    let rig = OutboxRig(client: client)
+  private func model(clock: Clock, rig: OutboxRig? = nil) -> TakeModel {
+    let rig = rig ?? OutboxRig(client: client)
     let controller = TakeController(
       stack: rig.stack,
       liveActivity: TakeLiveActivityCoordinator(
@@ -279,6 +279,21 @@ struct TakeTimerTests {
     clock.now = started.addingTimeInterval(40)
     take.apply(snapshot(.failed, memo: memo))
     #expect(take.timerFrozenAt == started.addingTimeInterval(20))
+  }
+
+  @Test("a memo that is stuck is named beside the ones on their way")
+  func stuckIsNamed() async throws {
+    let rig = OutboxRig(client: client)
+    let take = model(clock: Clock(started), rig: rig)
+    let follower = Task { await take.run() }
+    defer { follower.cancel() }
+    await client.enqueueFailure(.tooLarge(message: "no", maxBytes: 1), for: .createMemo)
+    let session = try await rig.stack.session()
+    try await session.start(TakeRequest(mode: "hermes", title: "Voice memo"))
+    await rig.capture.recordWithoutClock(seconds: 3)
+    try await session.stop()
+
+    await waitForCondition(seconds: 10) { take.sendingText == "1 stuck" }
   }
 
   @Test("the time spent paused moves the timer's start forward")
