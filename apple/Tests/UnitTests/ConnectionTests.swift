@@ -133,9 +133,9 @@ struct ConnectionTests {
   func keychainRoundTrip() throws {
     let store = KeychainCredentialStore(service: "com.jkrumm.iris.tests.\(UUID().uuidString)")
     defer { store.clear() }
-    #expect(try store.read() == nil)
     let first = try #require(ConnectionCredentials(urlText: "https://iris.example.com", token: "one"))
     do {
+      #expect(try store.read() == nil)
       try store.save(first)
     } catch let error as KeychainError where error.status == errSecMissingEntitlement {
       // The unsigned simulator build (CODE_SIGNING_ALLOWED=NO) carries no entitlements; only a signed build has a Keychain.

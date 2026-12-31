@@ -640,7 +640,7 @@ struct MacCompositionRootTests {
   }
 
   @Test("saving from onboarding stores the connection, then the main window can open")
-  func onboardingSaves() {
+  func onboardingSaves() throws {
     let store = InMemoryCredentialStore()
     let root = MacCompositionRoot(arguments: [], credentials: store)
     #expect(root.needsOnboarding)
@@ -668,7 +668,7 @@ struct MacCompositionRootTests {
   }
 
   @Test("saving the connection stores it and bumps the revision")
-  func saving() {
+  func saving() throws {
     let store = InMemoryCredentialStore()
     let root = fakeRoot(credentials: store)
     root.connectionForm.urlText = "https://iris.example.com"
