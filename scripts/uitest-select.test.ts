@@ -210,6 +210,7 @@ describe("the base after a dropped run", () => {
       runs: [run(2, "dropped"), run(1, "green")],
       jobsOf: async (id) => jobs[id] ?? [],
       isAncestor: () => true,
+      ancestorWithTree: () => undefined,
     });
     expect(proof).toEqual({ sha: "green", sameTree: false });
   });
