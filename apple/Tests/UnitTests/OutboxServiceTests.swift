@@ -93,6 +93,11 @@ struct OutboxServiceTests {
     await rig.clock.advance(by: 600)
     #expect(await client.calls.count == 1)
 
+    await client.seed(
+      ThreadDetail(
+        thread: MemoThread(
+          id: "thread-1", kind: "hermes", title: "T", createdAt: MemoFactory.now, updatedAt: MemoFactory.now),
+        memos: [], messages: []))
     await client.enqueueFailure(.unreadableMemo("any"), for: .completeMemo)
     let voice = rig.voice()
     try await voice.begin(VoiceReplyRequest(threadId: "thread-1", mode: .hermes))

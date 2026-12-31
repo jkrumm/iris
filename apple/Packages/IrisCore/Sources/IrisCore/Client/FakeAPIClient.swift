@@ -140,7 +140,7 @@ public actor FakeAPIClient: APIClient {
   /// Holds back the answer of the next call to `endpoint` (its result or its scripted failure) until the returned
   /// gate is released; the call's effect on the fake's state happens at once, as on a server whose response is slow.
   /// Queued gates are consumed one per call, in order. Gated endpoints: `health`, `listMemos`, `memo`, `setFlags`,
-  /// `deleteMemo`, `restoreMemo`, `createTextMemo`, `setActivityToken` and `stats`.
+  /// `deleteMemo`, `restoreMemo`, `createTextMemo`, `completeMemo`, `setActivityToken` and `stats`.
   public func hold(_ endpoint: Endpoint) -> Gate {
     let gate = Gate()
     gates[endpoint, default: []].append(gate)
@@ -344,22 +344,25 @@ public actor FakeAPIClient: APIClient {
 
   public func completeMemo(id: String, request: CompleteMemoRequest) async throws -> Memo {
     calls.append(.completeMemo(id: id, request: request))
-    try failIfScripted(.completeMemo)
-    guard var detail = memos[id] else { throw notFound("memo not found") }
-    guard !detail.memo.isDeleted else { throw badState("memo \(id) is deleted") }
-    let received = Set(segments[id, default: [:]].keys)
-    let missing = (0..<request.segmentCount).filter { !received.contains($0) }
-    guard missing.isEmpty else {
-      throw APIError.missingSegments(
-        message: "segments missing: \(missing.map(String.init).joined(separator: ", "))", missing: missing)
+    return try await respond(.completeMemo) {
+      guard var detail = memos[id] else { throw notFound("memo not found") }
+      guard !detail.memo.isDeleted else { throw badState("memo \(id) is deleted") }
+      let received = Set(segments[id, default: [:]].keys)
+      let missing = (0..<request.segmentCount).filter { !received.contains($0) }
+      guard missing.isEmpty else {
+        throw APIError.missingSegments(
+          message: "segments missing: \(missing.map(String.init).joined(separator: ", "))", missing: missing)
+      }
+      if detail.memo.state == .receiving {
+        detail.memo.images = try storedImages(request.images, mode: detail.memo.mode)
+      }
+      detail.memo.state = .received
+      detail.memo.segmentCount = request.segmentCount
+      if let preset = request.preset { detail.memo.preset = preset }
+      detail.memo.updatedAt = now()
+      memos[id] = detail
+      return detail.memo
     }
-    if detail.memo.state == .receiving { detail.memo.images = try storedImages(request.images, mode: detail.memo.mode) }
-    detail.memo.state = .received
-    detail.memo.segmentCount = request.segmentCount
-    if let preset = request.preset { detail.memo.preset = preset }
-    detail.memo.updatedAt = now()
-    memos[id] = detail
-    return detail.memo
   }
 
   /// Ends a running memo at once as the server would later: `notified` and `stopped`, with the reply it has.

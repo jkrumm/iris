@@ -195,6 +195,11 @@ struct StopHoldsTimeTests {
     let voice = OutboxVoiceReplyCapture(
       stack: rig.stack, service: rig.service,
       willEnd: { [capture = rig.capture] in await capture.recordWithoutClock(seconds: 3) }, holds: holds)
+    await client.seed(
+      ThreadDetail(
+        thread: MemoThread(
+          id: "thread-1", kind: "hermes", title: "T", createdAt: MemoFactory.now, updatedAt: MemoFactory.now),
+        memos: [], messages: []))
     let gate = await client.hold(.completeMemo)
     try await voice.begin(VoiceReplyRequest(threadId: "thread-1", mode: .hermes))
 
