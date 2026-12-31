@@ -39,7 +39,11 @@ struct MacMemoActions {
   /// the row's conversation (a banner may have opened an older one): the whole thread is deleted.
   func delete(_ memo: Memo) {
     guard memo.state.isDeletable, root.beginDelete(memo.id) else { return }
-    if root.selection(isPartOf: memo) { root.selectedMemoID = nil }
+    if root.selection(isPartOf: memo) {
+      root.selectedMemoID = nil
+      // The field that may have had the keyboard goes with its conversation.
+      if model === root.windowHistory { root.focus.ask(.list) }
+    }
     act(memo) { [root] model, current in
       defer { root.endDelete(memo.id) }
       await model.delete(current)

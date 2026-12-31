@@ -97,7 +97,7 @@ private struct MacClearsTextSelection: ViewModifier {
 }
 
 /// Reports the window its view is in (nil while it is in none).
-private struct MacWindowReader: NSViewRepresentable {
+struct MacWindowReader: NSViewRepresentable {
   let onWindow: (NSWindow?) -> Void
 
   func makeNSView(context: Context) -> NSView {

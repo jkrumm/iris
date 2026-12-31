@@ -4,11 +4,13 @@ import SwiftUI
 
 /// The main window's list column: the switch and the filter (``MacListHeader``) over the window's own ``HistoryModel`` in day sections on a native `List` (selection highlight,
 /// arrow keys), search in the toolbar, paging as the end comes into view. Delete asks, then removes the selected memo (with the undo toast),
-/// Space plays its recording.
+/// Space plays its recording, Return goes to the reply field. The arrows keep the keyboard here.
 struct MacMemoList: View {
   @Bindable var root: MacCompositionRoot
   @Bindable var model: HistoryModel
   let player: MacAudioPlayer
+  @FocusState private var focused: Bool
+  @FocusState private var searchFocused: Bool
 
   var body: some View {
     List(selection: $root.selectedMemoID) {
@@ -28,6 +30,7 @@ struct MacMemoList: View {
         }
       }
     }
+    .focused($focused)
     .listStyle(.inset)
     .macShellList(Theme.Surface.background)
     .environment(\.defaultMinListRowHeight, Theme.Spacing.macRowMinHeight)
@@ -37,10 +40,18 @@ struct MacMemoList: View {
       text: $model.filters.searchText, placement: .toolbar,
       prompt: String(localized: "Search transcripts", comment: "Search field prompt on the memo list")
     )
+    .searchFocused($searchFocused)
+    .onChange(of: searchFocused) { if !searchFocused { root.focus.returnToList() } }
+    .task(id: root.focus.revision) { if root.focus.take(.list) { focused = true } }
     .onDeleteCommand { if let memo = selected ?? root.openRow(in: model) { actions.requestDelete(memo) } }
     .onKeyPress(.space) {
       guard let memo = selected, let request = root.mediaSource.audio(for: memo) else { return .ignored }
       player.toggle(memo.id, .recording, request: request)
+      return .handled
+    }
+    .onKeyPress(keys: [.return]) { press in
+      guard press.modifiers.isEmpty, !searchFocused else { return .ignored }
+      root.focusComposer()
       return .handled
     }
     .task(id: model.filters) {

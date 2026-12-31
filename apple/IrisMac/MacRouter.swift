@@ -97,11 +97,9 @@ final class MacRouter {
     case .conversation(let link):
       root.show(link.memoID, source: source)
       switch link.focus {
-      case .none:
-        report(source, "opened")
-      case .keyboard:
-        // A request only: the field mounts once the memo is loaded, and not every memo has one, so the record claims no caret.
-        root.focusReplyField()
+      case .none, .keyboard:
+        // `show` asks for the reply field, a request only: the field mounts once the memo is loaded, and not every memo has one, so
+        // the record claims no caret.
         report(source, "opened")
       case .voice:
         let current = generation
@@ -122,11 +120,12 @@ final class MacRouter {
     }
     // A newer route or another server took over while the memo was read.
     guard current == generation else { return }
-    guard let memo else { return typeInstead(id, source: source, result: "read_failed") }
-    guard !memo.isDeleted else { return typeInstead(id, source: source, result: "deleted") }
+    // Without a take the keyboard stays where `show` asked for it: the reply field, or the list for a memo with none.
+    guard let memo else { return report(source, "read_failed") }
+    guard !memo.isDeleted else { return report(source, "deleted") }
     // Only Hermes is answered: the server refuses a Hermes memo in a transcript's thread (`MacMemoDetailModel.replyThreadID`).
     guard memo.mode == .hermes, let threadID = memo.threadId else {
-      return typeInstead(id, source: source, result: "no_thread")
+      return report(source, "no_thread")
     }
     switch root.recording.phase {
     case .idle, .failed:
@@ -135,11 +134,5 @@ final class MacRouter {
     case .starting, .recording, .stopping:
       report(source, "take_running")
     }
-  }
-
-  /// The reply field takes the keyboard where the conversation has one. A transcript and a memo with no thread have none.
-  private func typeInstead(_ id: String, source: String, result: String) {
-    if root.selectedMemoID == id { root.focusReplyField() }
-    report(source, result)
   }
 }

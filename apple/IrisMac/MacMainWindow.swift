@@ -66,6 +66,8 @@ struct MacMainWindow: View {
       }
       .factoryTranscriptUnread(Binding(get: { root.factoryUnread }, set: { root.factoryUnread = $0 }))
       .macClearsTextSelection()
+      .background(MacWindowReader { root.focus.window = $0 })
+      .onChange(of: root.deleteRequest?.id) { if root.deleteRequest == nil { root.focus.returnToList() } }
       .environment(\.replyImageStore, root.replyImages)
       .environment(\.artifactStore, root.artifacts)
       .macToast(root: root, model: root.windowHistory)
@@ -73,6 +75,7 @@ struct MacMainWindow: View {
       .onChange(of: activeState, initial: true) { root.isMainWindowFront = activeState == .key }
       .onAppear {
         root.windowDidAppear()
+        root.focusOnOpen()
         root.noteWindow("main", "open")
       }
       .onDisappear {

@@ -278,7 +278,7 @@ private struct MacQuickAsk: View {
         MacPromptField(
           model: composer,
           placeholder: String(localized: "Ask Hermes…", comment: "Popover quick-ask placeholder"),
-          isEnabled: true, identifier: "mac.menu.ask.field", leavesOnEscape: false, focus: $focused
+          isEnabled: true, identifier: "mac.menu.ask.field", onLeave: nil, focus: $focused
         ) {
           send(composer)
         }

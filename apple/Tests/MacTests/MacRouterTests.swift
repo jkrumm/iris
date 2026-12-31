@@ -88,7 +88,8 @@ struct MacRouterTests {
   func keyboard() {
     let root = makeRoot()
     root.router.open([link("one", .keyboard)])
-    #expect(root.replyFocusRequest == 1 && !root.recording.isVisible)
+    #expect(root.focus.pending?.target == .composer && root.focus.pending?.memoID == "one")
+    #expect(!root.recording.isVisible)
     #expect(log.results == ["link:opened"])
   }
 
@@ -123,7 +124,8 @@ struct MacRouterTests {
     await root.fakeAPI?.enqueueFailure(.transport(.notConnectedToInternet), for: .memo)
     root.router.open([link("one", .voice)])
     await root.router.voiceReply?.value
-    #expect(root.replyFocusRequest == 1 && !root.recording.isVisible)
+    #expect(root.focus.pending?.target == .composer && root.focus.pending?.memoID == "one")
+    #expect(!root.recording.isVisible)
     #expect(log.results == ["link:read_failed"])
   }
 

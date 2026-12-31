@@ -26,15 +26,15 @@ enum PromptCaret {
 }
 
 /// The text field of a conversation: a field that grows from one line to eight over a ``ComposerModel``. Return sends,
-/// Shift-Return adds a line at the caret, and Escape (when ``leavesOnEscape``) hands the keyboard back. The composer bar and
+/// Shift-Return adds a line at the caret, and Escape hands the keyboard back through ``onLeave``. The composer bar and
 /// the popover's quick-ask line are both this field.
 struct MacPromptField: View {
   @Bindable var model: ComposerModel
   let placeholder: String
   let isEnabled: Bool
   let identifier: String
-  /// Escape leaves the field. The popover keeps it for itself: there Escape closes the panel.
-  let leavesOnEscape: Bool
+  /// Escape: the owner gives the keyboard to another view. Nil in the popover, where Escape closes the panel.
+  let onLeave: (() -> Void)?
   var focus: FocusState<Bool>.Binding
   /// Return, with something to send.
   let onSend: () -> Void
@@ -49,8 +49,8 @@ struct MacPromptField: View {
       .disabled(!isEnabled)
       .onKeyPress(keys: [.return]) { press in handleReturn(press) }
       .onKeyPress(.escape) {
-        guard leavesOnEscape else { return .ignored }
-        focus.wrappedValue = false
+        guard let onLeave else { return .ignored }
+        onLeave()
         return .handled
       }
       // A send clears the text; a caret kept from the old text must not outlive it.

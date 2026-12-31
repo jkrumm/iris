@@ -15,8 +15,6 @@ struct MacMemoDetailPane: View {
   @State private var model: MacMemoDetailModel
   @State private var zoomed: MacZoomedDiagram?
   @State private var artifactBudget = ArtifactIslandBudget()
-  /// Counts the "Own answer" taps of a question's card: the composer takes the keyboard on each.
-  @State private var ownAnswerRequest = 0
   @Environment(\.openWindow) private var openWindow
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -65,6 +63,12 @@ struct MacMemoDetailPane: View {
       guard let memo = model.memo else { return }
       await root.ensureHeld(memo)
     }
+    // A transcript, a memo that ended with no thread and one that could not be read have no field: the list takes the keyboard
+    // asked for it.
+    .task(id: FieldlessKey(revision: root.focus.revision, hasNoField: hasNoField)) {
+      if hasNoField, root.focus.take(.composer, memoID: model.memoID) { root.focus.ask(.list) }
+    }
+    .onChange(of: model.isShowingDetails) { if !model.isShowingDetails { root.focus.returnToList() } }
     .sheet(item: $zoomed) { item in
       MacDiagramSheet(image: item.image, onClose: { zoomed = nil })
     }
@@ -83,6 +87,18 @@ struct MacMemoDetailPane: View {
   private var readKey: ReadKey? {
     let key = ReadKey(unread: model.unread, chats: model.chatReadMarks)
     return root.isMainWindowFront && (key.unread > 0 || !key.chats.isEmpty) ? key : nil
+  }
+
+  /// No reply field will come. A running memo may still get its thread, and with it the field.
+  private var hasNoField: Bool {
+    guard let memo = model.memo else { return model.loadFailed }
+    guard model.isChat, !memo.isDeleted else { return true }
+    return model.replyThreadID == nil && (memo.state.isResultReady || memo.state == .failed)
+  }
+
+  private struct FieldlessKey: Equatable {
+    let revision: Int
+    let hasNoField: Bool
   }
 
   private struct ReadKey: Equatable {
@@ -128,7 +144,7 @@ struct MacMemoDetailPane: View {
       reply: MacReplyControls.make(player: player, source: { root.mediaSource }, memo: { model.memo(id: $0) }),
       asks: AskControls(
         slot: { id in model.memo(id: id).flatMap { model.asks.slot(for: $0) } },
-        onOwnAnswer: { ownAnswerRequest += 1 }),
+        onOwnAnswer: { root.focusComposer() }),
       onStop: { id in Task { await model.stop(memoID: id) } }, stopping: model.stopping
     )
     .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: model.turns)
@@ -147,8 +163,7 @@ struct MacMemoDetailPane: View {
   /// The composer of the memo's conversation, pinned to the foot of the pane.
   @ViewBuilder private var composer: some View {
     if model.isChat, let threadId = model.replyThreadID {
-      MacComposerBar(
-        root: root, model: root.composer(for: threadId), conversation: model, focusRequest: ownAnswerRequest)
+      MacComposerBar(root: root, model: root.composer(for: threadId), conversation: model)
     }
   }
 

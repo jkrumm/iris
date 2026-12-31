@@ -4,16 +4,14 @@ import SwiftUI
 
 /// The bar pinned to the foot of the detail column where the owner types: a field that grows from one line to eight, a Send
 /// button, and a microphone that starts a Hermes take (in a conversation, a take that continues it). Return sends, Shift-Return
-/// starts a new line at the caret, Command-Return always sends, Command-L focuses the field and Escape leaves it. A conversation
-/// opens with the field focused. A new memo can go to Hermes or be only transcribed (the send is a menu); a reply into a conversation
-/// goes to Hermes. What the outbox says (a refusal, "queued") and the length near the server's limit show above the field.
+/// starts a new line at the caret, Command-Return always sends, Command-L focuses the field and Escape gives the keyboard to the
+/// list. The field takes the keyboard only when asked (``MacFocus``), never because a chat was selected. A new memo can
+/// go to Hermes or be only transcribed (the send is a menu); a reply into a conversation goes to Hermes. What the outbox says (a refusal, "queued") and the length near the server's limit show above the field.
 struct MacComposerBar: View {
   let root: MacCompositionRoot
   @Bindable var model: ComposerModel
   /// The open conversation: text typed while its newest reply asks something is the answer.
   var conversation: MacMemoDetailModel?
-  /// Each change puts the keyboard into the field ("Own answer" on a question's card).
-  var focusRequest = 0
   @FocusState private var focused: Bool
   /// The source the plus button chose; `attachmentSources` takes it up.
   @State private var attachmentRequest: AttachmentSource?
@@ -49,14 +47,13 @@ struct MacComposerBar: View {
     .frame(maxWidth: .infinity)
     .background(Theme.Surface.background)
     .overlay(alignment: .top) { Divider().overlay(Theme.Surface.hairline) }
-    .task { focused = true }
+    .task(id: root.focus.revision) {
+      if root.focus.take(.composer, memoID: conversation?.memoID) { focused = true }
+    }
     .onChange(of: conversationPreset, initial: true) { model.conversationPreset = conversationPreset }
-    .onChange(of: focusRequest) { focused = true }
-    // A link with keyboard focus to the conversation already on screen (a newly shown bar focuses by itself).
-    .onChange(of: root.replyFocusRequest) { focused = true }
     .background {
       // Command-L: the keyboard goes to the field from anywhere in the window.
-      Button(action: { focused = true }) { Color.clear }
+      Button(action: { root.focusComposer() }) { Color.clear }
         .keyboardShortcut("l")
         .opacity(0)
         .accessibilityHidden(true)
@@ -97,7 +94,7 @@ struct MacComposerBar: View {
   private var field: some View {
     MacPromptField(
       model: model, placeholder: placeholder, isEnabled: root.isConfigured, identifier: "mac.composer.field",
-      leavesOnEscape: true, focus: $focused
+      onLeave: { root.leaveComposer() }, focus: $focused
     ) {
       submit(.hermes)
     }

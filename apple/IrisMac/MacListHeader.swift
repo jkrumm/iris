@@ -74,6 +74,7 @@ struct MacListHeader: View {
     .popover(isPresented: $isFilterOpen, arrowEdge: .bottom) {
       MacListFilter(root: root).frame(width: Theme.Spacing.windowSidebarIdeal)
     }
+    .onChange(of: isFilterOpen) { if !isFilterOpen { root.focus.returnToList() } }
     .macTip(
       MacTip(
         title, String(localized: "Narrow the list by kind and state", comment: "Tooltip of the list's filter button"))

@@ -65,6 +65,7 @@ final class MacCompositionRoot {
         self.scope = oldValue
         return
       }
+      if oldValue == .agents, scope != .agents { focus.ask(.list) }
       // The entry named Chats shows chats, wherever the switch was left.
       if scope == .chats, oldValue != .chats { windowHistory.select(scope: .chats) }
       var filters = windowHistory.filters
@@ -74,7 +75,11 @@ final class MacCompositionRoot {
     }
   }
   /// The memo the main window shows in its detail column; nil until one is selected.
-  var selectedMemoID: String?
+  var selectedMemoID: String? {
+    didSet { focus.selectionChanged(to: selectedMemoID) }
+  }
+  /// Requests for the main window's keyboard.
+  let focus = MacFocus()
   /// Bumped by every ``show(_:)``; the always-present menu-bar label opens the main window when it changes.
   private(set) var windowRequest = 0
   /// The app was started by the user (not at login) and the main window is still to open: the menu-bar label takes it once
@@ -82,8 +87,6 @@ final class MacCompositionRoot {
   private(set) var launchWindowPending = false
   /// The main window is the key window. The global key continues the conversation open in it (``frontConversationThreadID``).
   var isMainWindowFront = false
-  /// Bumped to put the keyboard into the open conversation's reply field (a link with keyboard focus).
-  private(set) var replyFocusRequest = 0
   /// Links and banner clicks (``MacRouter``).
   @ObservationIgnored private(set) lazy var router = MacRouter(root: self) { [events] in
     events.route(source: $0, result: $1)
@@ -714,8 +717,22 @@ final class MacCompositionRoot {
     router.open(.conversation(ConversationLink(memoID: id)), source: "notification")
   }
 
-  func focusReplyField() {
-    replyFocusRequest += 1
+  /// Puts the keyboard into the field of what the window shows: the open conversation's reply or the New memo page's.
+  func focusComposer() {
+    focus.ask(.composer, memoID: selectedMemoID)
+  }
+
+  /// The main window came up: the New memo page starts in its field, else the list has the keyboard. A request made before
+  /// (New memo, a banner) stands.
+  func focusOnOpen() {
+    guard focus.pending == nil else { return }
+    if selectedMemoID == nil { focusComposer() } else { focus.ask(.list) }
+  }
+
+  /// Escape in the field: the list takes the keyboard. On the New memo page with an empty list the field keeps it.
+  func leaveComposer() {
+    if selectedMemoID == nil, windowHistory.memos.isEmpty { return }
+    focus.ask(.list)
   }
 
   /// The server's copy of a memo.
@@ -724,11 +741,12 @@ final class MacCompositionRoot {
   }
 
   /// Shows `id` in the main window (`source`: `menu` or `notification`, for the device log). Selects the memo and asks the menu-bar label
-  /// to open (or raise) the window. A memo is in the list, so the Agents view gives way to it.
+  /// to open (or raise) the window, with the keyboard in the reply field. A memo is in the list, so the Agents view gives way to it.
   func show(_ id: String, source: String = "menu") {
     if scope == .agents { scope = .chats }
     if let memo = (windowHistory.memos + history.memos).first(where: { $0.id == id }) { turnSwitch(to: memo) }
     selectedMemoID = id
+    focusComposer()
     showMainWindow(source: source)
   }
 
@@ -749,6 +767,7 @@ final class MacCompositionRoot {
   func newMemo() {
     if scope == .agents { scope = .chats }
     selectedMemoID = nil
+    focusComposer()
     showMainWindow(source: "new-memo")
   }
 
@@ -941,6 +960,8 @@ final class MacCompositionRoot {
         memoID: memo.id, memo: memo, client: api, pasteboard: MacPasteboard(), askAnswers: askAnswers)
     }
     selectedMemoID = memo.id
+    // Typing goes on in the conversation the memo became.
+    focusComposer()
   }
 
   // MARK: Quick ask
