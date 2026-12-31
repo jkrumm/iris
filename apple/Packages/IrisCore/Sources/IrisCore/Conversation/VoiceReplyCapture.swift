@@ -17,18 +17,31 @@ public struct VoiceReplyRequest: Equatable, Sendable {
   }
 }
 
+/// What of a take that went on did not make it.
+public struct VoiceReplyLoss: Equatable, Sendable {
+  /// The recorder gave up mid-take: only what it had is in the memo.
+  public var cutShort: Bool
+  /// Pictures of the bar that could not join the take.
+  public var missingPictures: [PreparedPicture]
+
+  public init(cutShort: Bool = false, missingPictures: [PreparedPicture] = []) {
+    self.cutShort = cutShort
+    self.missingPictures = missingPictures
+  }
+}
+
 /// How a voice take ended.
 public enum VoiceReplyOutcome: Equatable, Sendable {
   /// Cancelled, or nothing was said: nothing is sent.
   case discarded
   /// The server has the memo (the recording is still on its way up).
-  case sent(Memo)
+  case sent(Memo, VoiceReplyLoss = VoiceReplyLoss())
   /// Recorded and kept in the outbox; it goes out by itself.
-  case queued
+  case queued(VoiceReplyLoss = VoiceReplyLoss())
+  /// Recorded and kept in the outbox, but the server refused it: it waits for the user, with the server's reason.
+  case stalled(reason: String, VoiceReplyLoss = VoiceReplyLoss())
   /// The recorder failed before anything was kept: the take is lost, and the user is told so.
   case recordingFailed
-  /// The recorder gave up mid-take: what it had is sent, or queued when the memo is `nil`, and the user is told so.
-  case cutShort(Memo?)
 }
 
 /// The capture port of a conversation screen: one take bound to a thread. Production is the app's outbox-backed capture (the

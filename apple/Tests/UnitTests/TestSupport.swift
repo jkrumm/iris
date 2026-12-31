@@ -74,7 +74,7 @@ struct OutboxRig {
   /// `recorder` wraps the fake recorder (a recorder whose stop hangs, say); by default the take records on the fake itself.
   init(
     client: FakeAPIClient, store: any OutboxStore = InMemoryOutboxStore(), clock: ManualClock = ManualClock(),
-    recorder: (FakeSegmentRecorder) -> any SegmentRecorder = { $0 }
+    recorder: (FakeSegmentRecorder) -> any SegmentRecorder = { $0 }, imageDirectory: URL? = nil
   ) {
     let capture = FakeCapture(
       directory: FileManager.default.temporaryDirectory.appending(path: "iris-unit-\(UUID().uuidString)"))
@@ -83,7 +83,8 @@ struct OutboxRig {
       .init(
         session: capture.session, routes: capture.routes, recorder: recorder(capture.recorder), clock: clock,
         store: store,
-        uploader: APIOutboxUploader(client: client, created: created), policy: OutboxPolicy(jitter: { 0 })))
+        uploader: APIOutboxUploader(client: client, created: created), policy: OutboxPolicy(jitter: { 0 }),
+        imageDirectory: imageDirectory))
     self.capture = capture
     self.clock = clock
     self.created = created

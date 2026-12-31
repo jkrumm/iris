@@ -10,14 +10,20 @@ import os
 @Observable
 public final class ReplyBarModel {
   /// What the user is told about a voice reply. The app owns the words.
-  public enum Notice: Equatable, Sendable {
+  public indirect enum Notice: Equatable, Sendable {
     case couldNotStartRecording
     /// A hold shorter than ``ReplyBarModel/minimumTake``, or a take that recorded nothing and was not cancelled.
     case tooShort
     /// The recorder failed mid-take and the take is lost.
     case recordingFailed
-    /// The recorder gave up mid-take and what it had went out.
+    /// The recorder gave up mid-take and what it had is the reply.
     case cutShort
+    /// A picture of the bar could not join the take; it is back in the bar.
+    case pictureMissing
+    /// The server refused the reply, for this reason; it waits in the outbox.
+    case notSent(String)
+    /// More than one of these at once, to be said together.
+    case several([Notice])
     case voiceFailed
     /// The reply went to the outbox instead of the server.
     case queued
@@ -212,19 +218,20 @@ public final class ReplyBarModel {
       let outcome = try await voice.end(cancelled: cancelled || tooShort)
       if tooShort && !cancelled { onNotice(.tooShort) }
       switch outcome {
-      case .sent(let memo):
+      case .sent(let memo, let loss):
+        report(loss)
         return memo
-      case .queued:
-        onNotice(.queued)
+      case .queued(let loss):
+        report(loss, then: .queued)
+        return nil
+      case .stalled(let reason, let loss):
+        report(loss, then: .notSent(reason))
         return nil
       case .discarded:
         tray.restore(staged)
         // Nothing was recorded and the user did not cancel: say so. A too-short hold was told already.
         if !cancelled && !tooShort { onNotice(.tooShort) }
         return nil
-      case .cutShort(let memo):
-        onNotice(.cutShort)
-        return memo
       case .recordingFailed:
         tray.restore(staged)
         onNotice(.recordingFailed)
@@ -236,5 +243,16 @@ public final class ReplyBarModel {
       onNotice(.voiceFailed)
       return nil
     }
+  }
+
+  /// Puts the pictures that did not join back into the bar and says in one notice what went wrong.
+  private func report(_ loss: VoiceReplyLoss, then last: Notice? = nil) {
+    tray.restore(loss.missingPictures)
+    var notices: [Notice] = []
+    if loss.cutShort { notices.append(.cutShort) }
+    if !loss.missingPictures.isEmpty { notices.append(.pictureMissing) }
+    if let last { notices.append(last) }
+    guard let first = notices.first else { return }
+    onNotice(notices.count == 1 ? first : .several(notices))
   }
 }

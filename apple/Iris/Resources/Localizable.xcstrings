@@ -3154,12 +3154,56 @@
         }
       }
     },
+    "A picture could not be sent with it." : {
+      "comment" : "Toast when a picture did not join a voice reply",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Bild konnte nicht mitgesendet werden."
+          }
+        }
+      }
+    },
+    "Not sent: %@. It waits in Settings." : {
+      "comment" : "Toast when the server refused a voice reply; the argument is its reason",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht gesendet: %@. Es wartet in den Einstellungen."
+          }
+        }
+      }
+    },
     "The recording failed and was not saved" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Aufnahme ist fehlgeschlagen und wurde nicht gesichert"
+          }
+        }
+      }
+    },
+    "The recording stopped early." : {
+      "comment" : "Toast part when the recorder gave up mid-take",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Aufnahme brach vorzeitig ab."
+          }
+        }
+      }
+    },
+    "The recording stopped early. What was recorded was sent." : {
+      "comment" : "Shown when the recorder gave up mid-take and the part it had went out",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Aufnahme brach vorzeitig ab. Das Aufgenommene wurde gesendet."
           }
         }
       }
@@ -3478,17 +3522,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sprachantwort gesendet"
-          }
-        }
-      }
-    },
-    "Your recording ended early on its own, and the recorded part is sent." : {
-      "comment" : "Toast when the recorder gave up mid-take and the part it had went out",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Aufnahme endete von selbst vorzeitig. Der aufgenommene Teil wird gesendet."
           }
         }
       }

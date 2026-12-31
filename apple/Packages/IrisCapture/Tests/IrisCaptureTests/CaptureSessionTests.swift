@@ -182,6 +182,35 @@ struct CaptureSessionTests {
     await finish(rig)
   }
 
+  @Test func aRecorderWhoseStopThrowsKeepsTheClosedSegments() async throws {
+    let rig = try await makeRig()
+    let id = try await rig.session.start(request)
+    await rig.fake.record(seconds: 22)  // two closed segments, 2 s in the open one
+    // The pump has queued both before the stop: the upload of the second one says so.
+    for _ in 0..<200 {
+      guard await rig.harness.outbox.settledInTime() else { break }
+      if await rig.harness.uploader.log.count >= 3 { break }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    await rig.fake.recorder.failNextStop(reason: "writer gone")
+
+    let result = try #require(try await rig.session.stop())
+    #expect(result.memoID == id)
+    #expect(result.segmentCount == 2)
+    #expect(result.failure != nil)
+    await rig.harness.outbox.settledInTime()
+    #expect(await rig.harness.outbox.queue().map(\.id) == [id], "kept, not discarded")
+
+    // No `stopped` comes: the grace period finishes the memo with what closed.
+    for _ in 0..<200 {
+      await rig.harness.clock.advance(by: 11)
+      if await !rig.harness.uploader.completed.isEmpty { break }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(await rig.harness.uploader.completed == [.init(memoID: id, segmentCount: 2)])
+    await finish(rig)
+  }
+
   @Test func aRecorderFailureShowsInTheTakeStateAndKeepsWhatWasCaptured() async throws {
     let rig = try await makeRig()
     let id = try await rig.session.start(request)

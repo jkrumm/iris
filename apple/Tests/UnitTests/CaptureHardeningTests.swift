@@ -138,7 +138,7 @@ struct UploaderHardeningTests {
     // A recorded take for an unknown thread: the server answers 404, so the item stalls and stays queued.
     let voice = rig.voice()
     try await voice.begin(VoiceReplyRequest(threadId: "gone", mode: .hermes))
-    #expect(try await voice.end(cancelled: false) == .queued)
+    #expect(try await voice.end(cancelled: false) == .queued())
     let calls = await client.calls.count
 
     await rig.service.resume()

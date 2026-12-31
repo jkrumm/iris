@@ -268,11 +268,10 @@ public actor CaptureSession {
       do {
         recorderAnswered = try await stopRecorder()
       } catch {
-        await outbox.discard(memoID)
-        forget(memoID)
-        await deactivateSession()
-        setState(.idle)
-        throw error
+        // A recorder that cannot stop cleanly is one that never answered: what closed is sent, never discarded.
+        Log.capture.error("recorder stop failed: \(String(describing: error), privacy: .public)")
+        if failures[memoID] == nil { failures[memoID] = Self.recorderStopFailed }
+        recorderAnswered = false
       }
     }
     let reported: Int?
@@ -283,7 +282,7 @@ public actor CaptureSession {
       // `stop()` hung but the recorder did emit `stopped`: the pump has finished the memo with the whole take already.
       reported = done
     } else {
-      // A `stop()` that never returned counts as a recorder that never said it stopped.
+      // A `stop()` that never returned (or threw) counts as a recorder that never said it stopped.
       reported = markSilent(memoID)
     }
     var count = reported ?? closedCounts[memoID, default: 0]
@@ -647,7 +646,7 @@ public actor CaptureSession {
 
   /// A recorder whose `stop()` never returned is treated like one that never reported.
   private func markSilent(_ memoID: MemoID) -> Int? {
-    Log.capture.error("recorder stop did not return within \(self.stopTimeout, privacy: .public) s")
+    Log.capture.error("recorder stop brought no end of the take, waiting out the grace period")
     awaitingStop.insert(memoID)
     return nil
   }
@@ -754,6 +753,7 @@ public actor CaptureSession {
   }
 
   private static let recorderSilent = "the recorder did not stop"
+  private static let recorderStopFailed = "the recorder could not stop cleanly"
 
   private func interrupted() async {
     await enter()

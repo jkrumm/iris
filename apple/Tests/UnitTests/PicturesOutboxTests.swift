@@ -134,7 +134,7 @@ struct PicturesOutboxTests {
     #expect(await voice.attach(removed))
     await voice.detach(removed)
 
-    guard case .sent(let memo) = try await voice.end(cancelled: false) else {
+    guard case .sent(let memo, _) = try await voice.end(cancelled: false) else {
       Issue.record("expected the memo")
       return
     }

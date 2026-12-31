@@ -78,11 +78,24 @@ struct ReplyBarModelTests {
   func cutShortTakeIsSent() async throws {
     let sent = ConversationFixtures.memo("v", state: .receiving, threadId: "t")
     let clock = Clock(start)
-    let bar = model(voice: ScriptedVoice(outcome: .cutShort(sent)), clock: clock)
+    let bar = model(voice: ScriptedVoice(outcome: .sent(sent, .init(cutShort: true))), clock: clock)
     await startVoice(bar)
     clock.now = start.addingTimeInterval(3)
     #expect(try #require(await bar.endVoice(cancelled: false)) == sent)
     #expect(notices.list == [.cutShort])
+  }
+
+  @Test("a picture that did not join is back in the bar, and one notice says both things")
+  func lostPictureReturns() async throws {
+    let picture = PreparedPicture(jpeg: Data([1]), width: 1, height: 1, thumbnail: Data([1]))
+    let loss = VoiceReplyLoss(cutShort: true, missingPictures: [picture])
+    let clock = Clock(start)
+    let bar = model(voice: ScriptedVoice(outcome: .stalled(reason: "no thread", loss)), clock: clock)
+    await startVoice(bar)
+    clock.now = start.addingTimeInterval(3)
+    #expect(await bar.endVoice(cancelled: false) == nil)
+    #expect(bar.tray.pictures == [picture])
+    #expect(notices.list == [.several([.cutShort, .pictureMissing, .notSent("no thread")])])
   }
 
   // MARK: Pictures

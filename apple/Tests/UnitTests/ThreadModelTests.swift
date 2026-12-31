@@ -874,7 +874,10 @@ struct ThreadModelTests {
   @Test("every notice of the reply bar becomes a toast in its own words")
   func noticesBecomeToasts() {
     let thread = model(anchor: memo("a", age: 10, reply: "x"))
-    let notices: [ReplyBarModel.Notice] = [.couldNotStartRecording, .tooShort, .recordingFailed, .voiceFailed, .queued]
+    let notices: [ReplyBarModel.Notice] = [
+      .couldNotStartRecording, .tooShort, .recordingFailed, .voiceFailed, .queued, .cutShort, .pictureMissing,
+      .notSent("no thread"), .several([.cutShort, .notSent("no thread")]),
+    ]
     var messages: [String] = []
     for notice in notices {
       thread.replyBar.onNotice(notice)
@@ -882,6 +885,8 @@ struct ThreadModelTests {
     }
     #expect(messages.allSatisfy { !$0.isEmpty })
     #expect(Set(messages).count == notices.count)
+    // Said together with "not sent", the cut-short part does not claim the recording was sent.
+    #expect(messages.last == "The recording stopped early. Not sent: no thread. It waits in Settings.")
   }
 
   @Test("a newer toast is not hidden by the timer of the toast it replaced, even with the same words")

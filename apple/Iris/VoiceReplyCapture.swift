@@ -25,6 +25,8 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
   /// The memo of the take in progress and the queue keys of the pictures given to it, by picture, for taking one back.
   private var takeMemo: MemoID?
   private var pictureKeys: [UUID: SegmentKey] = [:]
+  /// The pictures of the request that could not join the take.
+  private var missingPictures: [PreparedPicture] = []
   private(set) var requests: [VoiceReplyRequest] = []
   private let logger = Logger(subsystem: "com.jkrumm.iris", category: "capture")
 
@@ -81,10 +83,12 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
       takeMemo = memoID
       notices?.follow(session)
       pictureKeys = [:]
+      missingPictures = []
       for picture in request.pictures {
         if let key = await service.attach(picture, toTake: memoID) {
           pictureKeys[picture.id] = key
         } else {
+          missingPictures.append(picture)
           logger.error("a staged picture could not be queued with the take")
         }
       }
@@ -131,10 +135,11 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
     if let failure = result.failure {
       logger.error("voice take cut short, the recorder failed: \(failure, privacy: .public)")
     }
-    let cutShort = result.failure != nil
+    let loss = VoiceReplyLoss(cutShort: result.failure != nil, missingPictures: missingPictures)
     switch await service.awaitCreated(result.memoID) {
-    case .sent(let memo): return cutShort ? .cutShort(memo) : .sent(memo)
-    case .queued, .refused, .stalled: return cutShort ? .cutShort(nil) : .queued
+    case .sent(let memo): return .sent(memo, loss)
+    case .queued, .refused: return .queued(loss)
+    case .stalled(let reason): return .stalled(reason: reason, loss)
     }
   }
 }

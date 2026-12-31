@@ -162,6 +162,7 @@ public actor FakeSegmentRecorder: SegmentRecorder, PreviewTap {
   private var memoID: MemoID?
   private var isPaused = false
   private var resumeFailure: String?
+  private var stopFailure: String?
   private var previewFeed = PreviewFeed()
 
   public init(directory: URL, policy: SegmentRotationPolicy = SegmentRotationPolicy()) {
@@ -199,9 +200,19 @@ public actor FakeSegmentRecorder: SegmentRecorder, PreviewTap {
     eventContinuation.yield(.failed(reason: reason))
   }
 
+  /// Script hook: the next `stop()` throws, closing no tail segment and reporting no end.
+  public func failNextStop(reason: String) {
+    stopFailure = reason
+  }
+
   public func stop() throws {
     guard let memoID else { throw CaptureError.notRecording }
     previewFeed.close()
+    if let reason = stopFailure {
+      stopFailure = nil
+      self.memoID = nil
+      throw CaptureError.engineFailure(reason)
+    }
     apply(rotator.finish())
     eventContinuation.yield(.stopped(memoID, segmentCount: rotator.closedCount))
     self.memoID = nil

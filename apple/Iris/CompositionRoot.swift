@@ -739,7 +739,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
 
   /// Ends the take and sends it: the Live Activity's Stop.
   func endTake(memoID: String?) async throws {
-    _ = try await takeController.stop(source: "island", ifMemo: memoID)
+    take.reportCutShort(try await takeController.stop(source: "island", ifMemo: memoID))
   }
 
   func toggleTakePause(memoID: String?) async {
@@ -753,7 +753,9 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   /// Ends the take the intent started: the memo is finished in the outbox. `nil` when there is none, or nothing was said.
   @discardableResult
   func stopMemo() async throws -> TakeResult? {
-    try await takeController.stop(source: "intent")
+    let result = try await takeController.stop(source: "intent")
+    take.reportCutShort(result)
+    return result
   }
 
   // MARK: CallIntentHandler

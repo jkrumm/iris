@@ -24,7 +24,7 @@ struct VoiceCaptureTests {
     let rig = OutboxRig(client: client)
     let voice = rig.voice(seconds: 12)
     try await voice.begin(request)
-    guard case .sent(let memo) = try await voice.end(cancelled: false) else {
+    guard case .sent(let memo, VoiceReplyLoss()) = try await voice.end(cancelled: false) else {
       Issue.record("expected the memo")
       return
     }
@@ -44,7 +44,7 @@ struct VoiceCaptureTests {
     await client.enqueueFailure(.transport(.notConnectedToInternet), for: .createMemo)
     let voice = rig.voice(seconds: 3)
     try await voice.begin(request)
-    #expect(try await voice.end(cancelled: false) == .queued)
+    #expect(try await voice.end(cancelled: false) == .queued())
     let item = try #require(await rig.service.queuedItems().first)
     #expect(item.kind == .voiceReply)
 
@@ -72,6 +72,52 @@ struct VoiceCaptureTests {
     try await voice.begin(request)
     #expect(try await voice.end(cancelled: false) == .discarded)
     #expect(await client.calls.isEmpty)
+  }
+
+  @Test("a cut-short take, a refused picture and a refused reply each end differently")
+  func losses() async throws {
+    await seedThread()
+    let picture = PreparedPicture(jpeg: Data([1, 2, 3]), width: 30, height: 20, thumbnail: Data([1]))
+
+    let failing = OutboxRig(client: client)
+    let cut = OutboxVoiceReplyCapture(
+      stack: failing.stack, service: failing.service,
+      willEnd: { [capture = failing.capture] in
+        await capture.recordWithoutClock(seconds: 12)
+        await capture.recorder.fail(reason: "segment write failed")
+      })
+    try await cut.begin(request)
+    guard case .sent(_, let cutLoss) = try await cut.end(cancelled: false) else {
+      Issue.record("expected the cut-short memo to be sent")
+      return
+    }
+    #expect(cutLoss == VoiceReplyLoss(cutShort: true))
+
+    // A file where the picture directory belongs: the picture cannot be written, so it cannot join.
+    let blocked = FileManager.default.temporaryDirectory.appending(path: "iris-unit-\(UUID().uuidString)")
+    try Data().write(to: blocked)
+    let refusing = OutboxRig(client: client, imageDirectory: blocked)
+    let bar = ReplyBarModel(voice: refusing.voice(seconds: 3))
+    var notices: [ReplyBarModel.Notice] = []
+    bar.onNotice = { notices.append($0) }
+    bar.tray.restore([picture])
+    bar.beginVoice(threadID: "t")
+    #expect(await waitForCondition { bar.recordingStartedAt != nil })
+    try await Task.sleep(for: .seconds(ReplyBarModel.minimumTake))
+    await bar.endVoice(cancelled: false)
+    #expect(bar.tray.pictures == [picture])
+    #expect(notices == [.pictureMissing])
+
+    let stalling = OutboxRig(client: client)
+    await client.enqueueFailure(
+      .server(status: 404, body: ErrorBody(error: .notFound, message: "no thread")), for: .createMemo)
+    let stalled = stalling.voice(seconds: 3)
+    try await stalled.begin(request)
+    guard case .stalled(let reason, VoiceReplyLoss()) = try await stalled.end(cancelled: false) else {
+      Issue.record("expected the reply to be refused")
+      return
+    }
+    #expect(!reason.isEmpty)
   }
 
   @Test("a denied microphone fails the start")

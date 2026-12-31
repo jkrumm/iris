@@ -657,26 +657,49 @@ final class ThreadModel {
   // MARK: Toast
 
   private func show(_ notice: ReplyBarModel.Notice) {
+    showFailure(words(for: notice, alone: true))
+  }
+
+  /// `alone: false` is a notice said together with others, where "it was sent" would contradict one that says it was not.
+  private func words(for notice: ReplyBarModel.Notice, alone: Bool) -> String {
     switch notice {
     case .couldNotStartRecording:
-      showFailure(String(localized: "Could not start recording", comment: "Toast when a voice reply could not start"))
+      String(localized: "Could not start recording", comment: "Toast when a voice reply could not start")
     case .tooShort:
-      showFailure(String(localized: "That was too short to send", comment: "Toast after a too-short voice reply"))
+      String(localized: "That was too short to send", comment: "Toast after a too-short voice reply")
     case .recordingFailed:
-      showFailure(
-        String(localized: "The recording failed and was not saved", comment: "Toast when the recorder failed mid-take"))
+      String(localized: "The recording failed and was not saved", comment: "Toast when the recorder failed mid-take")
     case .cutShort:
-      showFailure(
-        String(
-          localized: "Your recording ended early on its own, and the recorded part is sent.",
-          comment: "Toast when the recorder gave up mid-take and the part it had went out"))
+      alone
+        ? RecordingWords.cutShortSent
+        : String(localized: "The recording stopped early.", comment: "Toast part when the recorder gave up mid-take")
+    case .pictureMissing:
+      String(
+        localized: "A picture could not be sent with it.", comment: "Toast when a picture did not join a voice reply")
+    case .notSent(let reason):
+      notSentWords(reason)
     case .voiceFailed:
-      showFailure(String(localized: "Could not send the voice reply", comment: "Toast when a voice reply failed"))
+      String(localized: "Could not send the voice reply", comment: "Toast when a voice reply failed")
     case .queued:
-      showFailure(
-        String(
-          localized: "Queued. It is sent as soon as the server answers.",
-          comment: "Toast after a reply went to the outbox"))
+      String(
+        localized: "Queued. It is sent as soon as the server answers.",
+        comment: "Toast after a reply went to the outbox")
+    case .several(let notices):
+      notices.map { words(for: $0, alone: !notices.contains(where: Self.saysNotSent)) }.joined(separator: " ")
+    }
+  }
+
+  private func notSentWords(_ reason: String) -> String {
+    let reason = reason.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+    return String(
+      localized: "Not sent: \(reason). It waits in Settings.",
+      comment: "Toast when the server refused a voice reply; the argument is its reason")
+  }
+
+  private static func saysNotSent(_ notice: ReplyBarModel.Notice) -> Bool {
+    switch notice {
+    case .queued, .notSent: true
+    default: false
     }
   }
 

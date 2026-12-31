@@ -262,6 +262,13 @@ final class TakeModel {
     failure = String(localized: "Iris could not start recording.", comment: "Take failure")
   }
 
+  /// Says that a take that was sent holds only what the recorder had before it gave up (the alert of `RootView`). The
+  /// island's Stop and the intents hand theirs here too: the alert shows when the app is opened.
+  func reportCutShort(_ result: TakeResult?) {
+    guard result?.failure != nil else { return }
+    failure = RecordingWords.cutShortSent
+  }
+
   /// Ends the take and sends it.
   func stop() async {
     guard isActive, !isEnding else { return }
@@ -274,6 +281,7 @@ final class TakeModel {
         failure = String(localized: "Nothing was recorded.", comment: "Take failure")
         return
       }
+      reportCutShort(take)
       if opens {
         onConversation(
           await controller.createdMemo(take.memoID) ?? .outgoingTake(take.memoID, startedAt: take.startedAt))
@@ -323,5 +331,14 @@ final class TakeModel {
       logger.error("input not switched: \(String(describing: error), privacy: .public)")
       failure = String(localized: "Could not switch the microphone.", comment: "Take failure")
     }
+  }
+}
+
+/// Said alike by the take screen's alert and a conversation's toast.
+enum RecordingWords {
+  static var cutShortSent: String {
+    String(
+      localized: "The recording stopped early. What was recorded was sent.",
+      comment: "Shown when the recorder gave up mid-take and the part it had went out")
   }
 }
