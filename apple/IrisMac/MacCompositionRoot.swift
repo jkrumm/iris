@@ -634,13 +634,13 @@ final class MacCompositionRoot {
     notifier.withdrawForeignBanners()
     // The stream does not wait for the first list request: a slow or hung list must not keep the notifications away. The stream's
     // `ready` event reloads the list on its own.
-    async let list: Void = history.load()
+    async let list: Void = history.load(joins: true)
     async let events: Void = history.observeEvents()
     async let returns: Void = countReturns(of: streamReady)
     async let states: Void = followStates(of: memoStates)
     async let window: Void = followWindow(of: windowEvents)
     async let polling: Void = pollWhileDown(history.feed)
-    async let questions: Void = loadAgents()
+    async let questions: Void = loadAgents(joins: true)
     _ = await (list, events, returns, states, window, polling, questions)
   }
 
@@ -653,8 +653,8 @@ final class MacCompositionRoot {
 
   /// The first page of both lists again, in the background, while the event stream is down.
   func pollLists() async {
-    await history.load(quiet: true)
-    if isWindowOpen { await windowHistory.load(quiet: true) }
+    await history.load(quiet: true, joins: true)
+    if isWindowOpen { await windowHistory.load(quiet: true, joins: true) }
   }
 
   /// The refresh button and Command-R: the lists, the open conversation and the popover's quick answer are read again, and a
@@ -844,9 +844,9 @@ final class MacCompositionRoot {
   }
 
   /// Both lists again, then the banners for what is newly open. A failed load keeps what is shown and announces nothing.
-  func loadAgents() async {
+  func loadAgents(joins: Bool = false) async {
     let current = agents
-    await current.load()
+    await current.load(joins: joins)
     await reconcileAskBanners(of: current)
   }
 

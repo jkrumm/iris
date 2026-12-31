@@ -43,7 +43,7 @@ struct AgentsView: View {
         .recordBar(fadesContent: true, onCompose: onCompose)
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await model.refresh() }
-        .task { if isConfigured { await model.load() } }
+        .task { if isConfigured { await model.load(joins: true) } }
       }
       .takeBanner()
       .background(Theme.Surface.background)

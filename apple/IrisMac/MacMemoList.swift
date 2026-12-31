@@ -79,7 +79,7 @@ struct MacMemoList: View {
       if !model.filters.searchText.isEmpty {
         guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
       }
-      await model.load()
+      await model.load(joins: true)
     }
     .accessibilityIdentifier("mac.list")
   }

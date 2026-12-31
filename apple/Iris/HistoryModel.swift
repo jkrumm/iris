@@ -142,6 +142,12 @@ final class HistoryModel {
   private var pendingTranscripts: Set<String> = []
   /// Bumped by every first-page load; a response that finds it changed belongs to filters that are gone.
   private var generation = 0
+  private struct LoadKey: Equatable {
+    let filters: HistoryFilters
+    let server: String?
+  }
+  /// The first-page load that is running, for the callers who may take its answer (`load(joins:)`).
+  private let requests = JoinedLoad<LoadKey, Void>()
   /// Counts the first-page loads that ended in an answer or a failure of their own (not superseded ones); see `firstPage(after:timeout:)`.
   private(set) var loadsFinished = 0
   /// What the last finished load brought, raw (before the local hides), when it was a load with no filter; nil when it was
@@ -219,14 +225,26 @@ final class HistoryModel {
   /// Loads the first page for the current filters. Pull to refresh, a filter change and an SSE reconnect all land here. A
   /// reload of the same filters keeps the older pages already loaded, so the list does not shorten under the reader.
   /// - Parameters:
-  ///   - quiet: A poll in the background: no spinner, no error toast, and nothing while a visible load runs.
+  ///   - quiet: In the background: no spinner, no error toast. A poll (also `joins`) does nothing while a visible load runs;
+  ///     a load after a change replaces that one and is then as visible as it was.
   ///   - fromTop: Drop the older pages too (pull to refresh).
-  func load(quiet: Bool = false, fromTop: Bool = false) async {
-    if quiet, isLoading { return }
-    generation += 1
-    let current = generation
-    let server = serverKey()
+  ///   - joins: Take the answer of a request already running for the same filters and server instead of sending one. Only for
+  ///     callers that follow no change (a view appearing, the start, a poll): the running request may predate the change.
+  func load(quiet: Bool = false, fromTop: Bool = false, joins: Bool = false) async {
+    if quiet, joins, isLoading { return }
+    let quiet = quiet && !isLoading
+    if !quiet { isLoading = true }
     let requested = filters
+    let server = serverKey()
+    await requests.value(for: LoadKey(filters: requested, server: server), joins: joins && !fromTop) {
+      let current = begin(requested, server: server)
+      return { await self.fetch(current, requested, server: server, quiet: quiet, fromTop: fromTop) }
+    }
+  }
+
+  /// What a new load does before anything else runs; returns its generation.
+  private func begin(_ requested: HistoryFilters, server: String?) -> Int {
+    generation += 1
     // Rows of the old server are not shown while the new one's first page is on its way.
     if loadedFilters != requested || loadedServer != server { reset() }
     // The unread counts belong to one server: a switch drops them (a scope or a search keeps them).
@@ -235,7 +253,12 @@ final class HistoryModel {
       countsAreSaved = false
       unreadServer = server
     }
-    if !quiet { isLoading = true }
+    return generation
+  }
+
+  private func fetch(
+    _ current: Int, _ requested: HistoryFilters, server: String?, quiet: Bool, fromTop: Bool
+  ) async {
     defer { if current == generation { isLoading = false } }
     if let saved = await savedRows(for: requested, server: server) {
       guard current == generation, server == serverKey() else { return }
@@ -509,6 +532,7 @@ final class HistoryModel {
     case .ready:
       publish(event)
       onStreamReady?()
+      // A request of its own: the stream has no replay, so one sent before the connect may miss a change.
       await load()
     case .memoUpdated(let update):
       onMemoUpdated?(update.id)

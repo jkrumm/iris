@@ -140,7 +140,7 @@ struct HistoryView: View {
         if !model.filters.searchText.isEmpty {
           guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
         }
-        await model.load()
+        await model.load(joins: true)
       }
       .task(id: model.toast?.id) {
         guard let id = model.toast?.id, (try? await Task.sleep(for: .seconds(undoSeconds))) != nil else { return }

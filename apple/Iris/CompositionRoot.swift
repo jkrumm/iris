@@ -636,14 +636,14 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     // runs off to the side so it never holds up the list.
     let events = history.liveEvents()
     let followsAgents = Task {
-      await agents.load()
+      await agents.load(joins: true)
       await agents.observe(events)
     }
     defer { followsAgents.cancel() }
     let callEvents = history.liveEvents()
     let followsCall = Task { await call.observe(callEvents) }
     defer { followsCall.cancel() }
-    async let listLoad: Void = history.load()
+    async let listLoad: Void = history.load(joins: true)
     // Coming to the front and a network change reconnect the event stream at once.
     let triggers: AsyncStream<Void> =
       mode == .production
@@ -989,7 +989,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     heldReplies.resume()
     await reportOutboxRecovery()
     // The stream says so only once it is back; without a connection the Agents tab marks what it shows as old now.
-    await agents.load()
+    // At a launch this runs beside the start's own load, so it takes that one's answer.
+    await agents.load(joins: true)
     // A follower does not poll while the app is suspended: look at the handed-over activities again.
     await liveActivity.endOrphans()
   }

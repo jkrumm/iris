@@ -38,6 +38,8 @@ final class AgentsModel {
   @ObservationIgnored private let logger = Logger(subsystem: "com.jkrumm.iris", category: "agents")
   /// Bumped by every load; an answer that finds it changed belongs to a load that has been superseded.
   @ObservationIgnored private var generation = 0
+  /// The load that is running, keyed by server, for the callers who may take its answer (`load(joins:)`).
+  @ObservationIgnored private let requests = JoinedLoad<String?, Void>()
 
   init(
     client: any APIClient, answers: any PendingAskAnswerStore = InMemoryPendingAskAnswerStore(),
@@ -110,9 +112,17 @@ final class AgentsModel {
 
   /// Shows the last state while there is nothing newer, sends answers that could not be sent, and fetches both lists. A failure
   /// keeps what is on screen.
-  func load() async {
-    generation += 1
-    let current = generation
+  /// - Parameter joins: Take the answer of a load already running for this server instead of starting one. Only for callers that
+  ///   follow no change (a view appearing, the start, coming to the front).
+  func load(joins: Bool = false) async {
+    await requests.value(for: server, joins: joins) {
+      generation += 1
+      let current = generation
+      return { await self.fetch(current) }
+    }
+  }
+
+  private func fetch(_ current: Int) async {
     if loadedAt == nil, let snapshot = await snapshots.load(), snapshot.server == server, current == generation,
       loadedAt == nil
     {
@@ -173,6 +183,8 @@ final class AgentsModel {
     guard server != self.server else { return }
     self.server = server
     generation += 1
+    // A way back to this server must not join a load whose answer is dropped now.
+    requests.forget()
     cards = [:]
     pins = []
     loadedAt = nil
