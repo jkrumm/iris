@@ -56,6 +56,7 @@ function decide(sha: string, env: Record<string, string> = {}) {
       APP_DIR: app,
       FACTORY_BIN: join(dir, "factory-stub"),
       APPLE_RUNS_BIN: join(dir, "runs-stub"),
+      APPLE_JOBS_BIN: join(dir, "jobs-stub"),
       ...env,
     },
   });
@@ -67,6 +68,7 @@ type Run = [sha: string, event: "push" | "schedule" | "workflow_dispatch", concl
 // A stand-in for the apple.yml runs request. Runs are given oldest first.
 async function writeRuns(...runs: Run[]) {
   const workflow_runs = runs.map(([head_sha, event, conclusion], i) => ({
+    id: i + 1,
     head_sha,
     event,
     conclusion,
@@ -81,6 +83,14 @@ async function writeRunsStub(body: string) {
   await writeFile(file, `#!/bin/sh\n${body}\n`);
   await chmod(file, 0o755);
 }
+
+// A stand-in for the jobs request of one run: every run has `count` jobs.
+async function writeJobsStub(body: string) {
+  const file = join(dir, "jobs-stub");
+  await writeFile(file, `#!/bin/sh\n${body}\n`);
+  await chmod(file, 0o755);
+}
+const jobCount = (count: number) => writeJobsStub(`printf '{"total_count":${count},"jobs":[]}'`);
 
 // The default: a green full run on the newest commit.
 const allGreen = () =>
@@ -289,6 +299,31 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     expect(out).toContain("testflight due but no green Apple run");
     await writeRuns(...runs, [head, "workflow_dispatch", "success"]);
     expect(startsAt(decide(head), "testflight", head)).toBe(true);
+  }, 30_000);
+
+  it("a run dropped while it waited is neither green nor red", async () => {
+    const { base, parent, head } = await markerGreenHead();
+    const between = [
+      [base, "schedule", "success"],
+      [parent, "push", "cancelled"],
+      [head, "push", "success"],
+    ] as Run[];
+    await writeRuns(...between);
+    await jobCount(0);
+    expect(startsAt(decide(head), "testflight", head)).toBe(true);
+    // the dropped head keeps its parent releasable
+    await writeRuns(
+      [base, "schedule", "success"],
+      [parent, "push", "success"],
+      [head, "push", "cancelled"],
+    );
+    expect(startsAt(decide(head), "testflight", parent)).toBe(true);
+    // cancelled with jobs is red, and jobs that cannot be read start nothing
+    await writeRuns(...between);
+    await jobCount(5);
+    expect(starts(decide(head), "testflight")).toBe(0);
+    await writeJobsStub("exit 22");
+    expect(decide(head)).toContain("no readable answer from GitHub");
   }, 30_000);
 
   it("only the newest run of a sha counts", async () => {

@@ -16,13 +16,15 @@
 # release with no apple/** change is never due. A tick that skips for lack of a fragment logs why once per SHA (<hook>-skip-logged in RELEASE_HOME).
 # A due hook releases only a SHA whose Apple tests are green (apple.yml, not the check.yml the poller gates the deploy on): the newest SHA up to
 # the deployed one, not behind the marker, whose newest completed run is a success and that a successful full run (schedule or workflow_dispatch) on it
-# or an ancestor covers with no red run in between (a push run tests only what its push touched, so a green push clears nothing). It may be older than
+# or an ancestor covers with no red run in between (a push run tests only what its push touched, so a green push clears nothing; a run a newer push
+# dropped while it waited, cancelled with no job, is neither). It may be older than
 # the deployed SHA, and the hook must still be due there. No answer from GitHub, or no such SHA: nothing starts; after 48 h of that, one factory Issue.
 # A due hook starts, at any hour, only when the automatic-release gate is open: the last release (the marker's mtime) is at least 12 h old, and a
 # factory slot of the apple class is free: no Apple job runs and a test slot is open, so a release never runs next to another release or a lead's
 # check. So a day of apple/** commits yields at most one automatic release per hook, and no commit starts one by itself. `make testflight` /
 # `make mac-release` by hand never come through here.
-# Overrides (tests): RELEASE_MIN_INTERVAL_SECS, FACTORY_BIN, APPLE_RUNS_BIN (prints the apple.yml runs JSON).
+# Overrides (tests): RELEASE_MIN_INTERVAL_SECS, FACTORY_BIN, APPLE_RUNS_BIN (prints the apple.yml runs JSON),
+# APPLE_JOBS_BIN (prints the jobs JSON of the run id it gets).
 # Each job caps xcodebuild at SWIFT_JOBS (default 2, the Makefile's and apple-proof's number).
 # The marker is written only after the make target succeeded; a failure writes `<hook>-failed` and holds the hook off for an hour.
 # Runs from the app clone, but every release builds in its own worktree (~/.iris/release-src/<hook>) at the exact SHA, so the poller's
@@ -37,6 +39,7 @@ FAILED_HOLD_SECS=3600
 MIN_INTERVAL_SECS="${RELEASE_MIN_INTERVAL_SECS:-43200}"
 FACTORY_BIN="${FACTORY_BIN:-factory}"
 APPLE_RUNS_BIN="${APPLE_RUNS_BIN:-apple_runs_request}"
+APPLE_JOBS_BIN="${APPLE_JOBS_BIN:-apple_jobs_request}"
 CI_REPO="jkrumm/iris"
 NO_GREEN_ISSUE_SECS=172800
 JOBS_CAP="${SWIFT_JOBS:-2}"
@@ -148,30 +151,47 @@ apple_slot_busy() {
 
 # The last 100 completed apple.yml runs on master. Same token and limits as mini-deploy.sh's check-run request.
 apple_runs_request() {
+  github_actions_get "workflows/apple.yml/runs?branch=master&status=completed&per_page=100"
+}
+
+# The jobs of one run's latest attempt (only the count is read).
+apple_jobs_request() { # <run id>
+  github_actions_get "runs/$1/jobs?per_page=1"
+}
+
+github_actions_get() { # <path below actions/>
   local token
   token=$(secrets-run read op://mini/github/token 2>/dev/null)
   [[ -n "$token" ]] || return 1
   curl -fsS --max-time 10 \
     -H "Authorization: Bearer $token" \
     -H "Accept: application/vnd.github+json" \
-    "https://api.github.com/repos/$CI_REPO/actions/workflows/apple.yml/runs?branch=master&status=completed&per_page=100"
+    "https://api.github.com/repos/$CI_REPO/actions/$1"
 }
 
-# Fills APPLE_RUNS with "<sha> <event> <conclusion>" lines, newest run first, once per tick. APPLE_RUNS_STATE is "ok" or "unreadable".
+# Fills APPLE_RUNS with "<sha> <event> <conclusion>" lines, newest run first, once per tick. A dropped run (cancelled, no job) is left out. APPLE_RUNS_STATE is "ok" or "unreadable".
 # Called directly, never in $(...): the answer must outlive the call.
 APPLE_RUNS=''
 APPLE_RUNS_STATE=''
 fetch_apple_runs() {
   [[ -z "$APPLE_RUNS_STATE" ]] || return 0
   APPLE_RUNS_STATE=unreadable
-  local resp lines
+  local resp lines id sha event conclusion jobs count kept=''
   resp=$("$APPLE_RUNS_BIN") || return 0
   [[ -n "$resp" ]] || return 0  # jq reads an empty body as no error and no runs
   lines=$(print -r -- "$resp" | jq -r '
     if (.workflow_runs | type) != "array" then error("no workflow_runs") else . end
-    | .workflow_runs | sort_by(.created_at) | reverse[] | "\(.head_sha) \(.event) \(.conclusion)"
+    | .workflow_runs | sort_by(.created_at) | reverse[] | "\(.id) \(.head_sha) \(.event) \(.conclusion)"
   ') || return 0
-  APPLE_RUNS="$lines"
+  while read -r id sha event conclusion; do
+    if [[ "$conclusion" == cancelled ]]; then
+      jobs=$("$APPLE_JOBS_BIN" "$id") || return 0
+      count=$(print -r -- "$jobs" | jq -er '.total_count | numbers') || return 0
+      (( count > 0 )) || continue
+    fi
+    kept+="$sha $event $conclusion"$'\n'
+  done <<< "$lines"
+  APPLE_RUNS="$kept"
   APPLE_RUNS_STATE=ok
 }
 

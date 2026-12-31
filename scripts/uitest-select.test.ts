@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { Glob } from "bun";
 import { readdirSync } from "node:fs";
-import { matcher, parseConfig } from "../node_modules/basalt-config/src/changed/select";
+import {
+  findProof,
+  matcher,
+  parseConfig,
+  type Run,
+} from "../node_modules/basalt-config/src/changed/select";
 import changed from "../basalt-changed.json";
 import map from "./uitest-map.json";
 import { matchesPaths, readApplePaths } from "./uitest-paths";
@@ -183,6 +188,33 @@ describe("basalt-changed.json", () => {
   });
 });
 
+// Pushes to master share one concurrency group, so a waiting run can be dropped. The newest run must still test its commit.
+describe("the base after a dropped run", () => {
+  const run = (id: number, head_sha: string): Run => ({
+    id,
+    head_sha,
+    status: "completed",
+    event: "push",
+    head_commit: { tree_id: head_sha },
+    head_repository: { full_name: "o/r" },
+  });
+
+  it("is the last commit where the job was green, so the diff holds the dropped commit", async () => {
+    const jobs: Record<number, { name: string; conclusion: string }[]> = {
+      1: [{ name: "check-apple", conclusion: "success" }],
+      2: [],
+    };
+    const proof = await findProof("check-apple", {
+      repository: "o/r",
+      headTree: "newest",
+      runs: [run(2, "dropped"), run(1, "green")],
+      jobsOf: async (id) => jobs[id] ?? [],
+      isAncestor: () => true,
+    });
+    expect(proof).toEqual({ sha: "green", sameTree: false });
+  });
+});
+
 describe("shard", () => {
   const weights = uiTestClasses(`${root}apple/Tests/UITests`);
 
@@ -249,7 +281,9 @@ describe("--outputs", () => {
   it("hands the workflow every class when the base cannot be diffed", () => {
     const everything = outputs("--base", "1".repeat(40));
     expect(everything).toMatchObject({ uitest: "true" });
-    const { include } = JSON.parse(everything["matrix"] ?? "") as { include: { only: string }[] };
+    const { include } = JSON.parse(everything["matrix"] ?? "") as {
+      include: { only: string }[];
+    };
     expect(new Set(include.flatMap((entry) => entry.only.split(" ")))).toEqual(declaredClasses);
     expect(outputs("--all")).toEqual(everything);
   });

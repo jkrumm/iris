@@ -49,11 +49,20 @@ export function decide(jobs: Job[], attempt: number): Decision {
   const names = (list: Job[]) => list.map((job) => job.name).join(", ");
 
   if (red.length > 0)
-    return { rerun: false, reason: `left alone, not lost by GitHub: ${names(red)}` };
+    return {
+      rerun: false,
+      reason: `left alone, not lost by GitHub: ${names(red)}`,
+    };
   if (lost.length === 0) return { rerun: false, reason: "left alone, no job was lost" };
   if (attempt >= MAX_ATTEMPTS)
-    return { rerun: false, reason: `left alone, attempt ${attempt} lost again: ${names(lost)}` };
-  return { rerun: true, reason: `run again, only lost by GitHub: ${names(failed)}` };
+    return {
+      rerun: false,
+      reason: `left alone, attempt ${attempt} lost again: ${names(lost)}`,
+    };
+  return {
+    rerun: true,
+    reason: `run again, only lost by GitHub: ${names(failed)}`,
+  };
 }
 
 async function api<T>(path: string, method = "GET"): Promise<T> {
@@ -71,7 +80,7 @@ async function api<T>(path: string, method = "GET"): Promise<T> {
   return (await response.json()) as T;
 }
 
-interface Run {
+export interface Run {
   id: number;
   workflow_id: number;
   path: string;
@@ -83,19 +92,26 @@ interface Run {
 }
 
 /**
- * A rerun joins the run's concurrency group: on a pull request it would cancel the run of a newer head, and on `demo-apps` it would
- * replace a newer run that waits. A master push has a group per commit.
+ * A rerun joins the run's concurrency group: on a pull request it would cancel the run of a newer head, and on `demo-apps` or a master
+ * push of `apple` it would replace a newer run that waits. A master push that already runs is safe: the rerun queues behind it. The
+ * nightly and a dispatch have a group of their own.
  */
+export function newerRun(run: Run, others: Run[]): number | undefined {
+  const demo = run.path.endsWith("demo-apps.yml");
+  if (run.event !== "pull_request" && run.event !== "push" && !demo) return undefined;
+  return others.find((other) => {
+    if (other.run_number <= run.run_number) return false;
+    if (run.event === "pull_request") return true;
+    if (demo) return other.status !== "completed";
+    return other.event === "push" && !["completed", "in_progress"].includes(other.status);
+  })?.id;
+}
+
 async function supersededBy(run: Run): Promise<number | undefined> {
-  if (run.event !== "pull_request" && !run.path.endsWith("demo-apps.yml")) return undefined;
   const { workflow_runs } = await api<{ workflow_runs: Run[] }>(
     `actions/workflows/${run.workflow_id}/runs?branch=${encodeURIComponent(run.head_branch)}&per_page=20`,
   );
-  return workflow_runs.find(
-    (other) =>
-      other.run_number > run.run_number &&
-      (run.event === "pull_request" || other.status !== "completed"),
-  )?.id;
+  return newerRun(run, workflow_runs);
 }
 
 async function main(): Promise<void> {
@@ -110,9 +126,9 @@ async function main(): Promise<void> {
 
   const run = await api<Run>(`actions/runs/${values.run}`);
   const attempt = values.attempt ? Number(values.attempt) : run.run_attempt;
-  const listed = await api<{ jobs: (Omit<Job, "annotations"> & { id: number })[] }>(
-    `actions/runs/${run.id}/attempts/${attempt}/jobs?per_page=100`,
-  );
+  const listed = await api<{
+    jobs: (Omit<Job, "annotations"> & { id: number })[];
+  }>(`actions/runs/${run.id}/attempts/${attempt}/jobs?per_page=100`);
   const jobs = await Promise.all(
     listed.jobs.map(async (job) => ({
       ...job,
