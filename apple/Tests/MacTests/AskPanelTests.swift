@@ -176,8 +176,12 @@ struct AskPanelTests {
     #expect(ask.model.state == .busy)
     ask.close()
     #expect(await eventually { await banners(for: answer.memoID) == 1 })
-    await answer.load()
-    #expect(ask.model.state == .answered)
+    // The panel's own reload can overtake one of these, which then changes nothing.
+    #expect(
+      await eventually {
+        await answer.load()
+        return ask.model.state == .answered
+      })
     await root.notifier.memoDone(id: answer.memoID)
     #expect(await banners(for: answer.memoID) == 1)
   }
