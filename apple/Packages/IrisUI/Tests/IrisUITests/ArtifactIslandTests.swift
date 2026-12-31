@@ -317,6 +317,27 @@ struct ArtifactIslandTests {
       #expect(bad.isRefused)
     }
 
+    @Test("The bundled renderer draws a bar chart as svg marks in the theme's colours")
+    func chartMarks() async throws {
+      let asset = ArtifactAsset(ref: ReplyAssetRef(memoID: "m", assetID: "c"), kind: .show, index: 0, bytes: 0)
+      let spec = #"{"type":"chart","kind":"bar","x":["Mon","Tue","Wed"],"series":[{"name":"Memos","values":[4,7,5]}]}"#
+      let content = try #require(ArtifactContent(asset: asset, data: Data(spec.utf8), scheme: .light))
+      let island = ArtifactIsland(
+        entry: content.entry, payloadJSON: try #require(content.payloadJSON), colorScheme: .light,
+        openExternal: { _ in })
+      defer { island.teardown() }
+      await wait("the three bars") {
+        await script(island, "return document.querySelectorAll('.basalt-chart svg .ts-chart__bar rect').length")
+          as? Int == 3
+      }
+      #expect(!island.isRefused)
+      // An unset token would leave a bar black.
+      let fill =
+        await script(
+          island, "return getComputedStyle(document.querySelector('.ts-chart__bar rect')).fill") as? String
+      #expect(fill != nil && fill != "rgb(0, 0, 0)" && fill != "none", "fill: \(fill ?? "nil")")
+    }
+
     @Test("Switching to dark changes the theme variables")
     func schemeSwitch() async throws {
       let island = try makeIsland(scheme: .light)

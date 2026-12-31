@@ -65,7 +65,7 @@ public struct ArtifactWebView: View {
     .onAppear { createIslandIfNeeded() }
   }
 
-  /// A payload has rendered: report a refusal, or take the snapshot once the canvas has painted (a chart draws on the next frame).
+  /// A payload has rendered: report a refusal, or take the snapshot once a chart has drawn (it measures its box first, so it draws on a later frame).
   private func rendered(_ island: ArtifactIsland) {
     if island.isRefused {
       onRefused?()

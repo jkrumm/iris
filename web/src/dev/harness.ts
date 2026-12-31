@@ -1,6 +1,7 @@
 // DEV ONLY. `/harness.html` lists every fixture; `?fixture=<name>&scheme=light|dark` renders one bare (the screenshots).
 import "katex/dist/katex.min.css";
 import "../doc/document.css?scoped";
+import "basalt-ui/tokens.css";
 import "../styles.css";
 import "./harness.css";
 import { install } from "../render";

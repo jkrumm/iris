@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@cfworker/json-schema": "4.1.6",
-    "chart.js": "4.6.1",
+    "basalt-ui": "3.91.0",
     "highlight.js": "11.12.0",
     "katex": "0.18.2",
     "lowlight": "3.3.0",

@@ -91,7 +91,7 @@ public enum ArtifactIslandLedger {
   }
 
   #if DEBUG
-    /// What each live page holds, for a run that has to say why an island is empty: the document's height, its canvases and their
+    /// What each live page holds, for a run that has to say why an island is empty: the document's height, its charts' svgs and their
     /// size, whether the renderer is defined, how much text it shows.
     public static func probe() async -> [String] {
       var lines: [String] = []
@@ -238,15 +238,6 @@ final class ArtifactIsland {
           variables: ArtifactTheme.json(for: colorScheme), scale: Self.scaleVariable(textScale), scrollable: scrollable,
           bare: bare),
         injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.bridgeWorld))
-    #if DEBUG
-      // The Mac demo walk runs on a hosted runner with no GPU, where an accelerated canvas throws `InvalidStateError` and a chart is
-      // never drawn: there the page gets software canvases.
-      if ProcessInfo.processInfo.arguments.contains("-IrisMacDemo") {
-        controller.addUserScript(
-          WKUserScript(
-            source: Self.softwareCanvasScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
-      }
-    #endif
 
     if failure == nil, let url = ArtifactSchemeHandler.url(for: entry) {
       load(url)
@@ -265,15 +256,6 @@ final class ArtifactIsland {
       }
     }
   }
-
-  #if DEBUG
-    private static let softwareCanvasScript = """
-      const getContext = HTMLCanvasElement.prototype.getContext;
-      HTMLCanvasElement.prototype.getContext = function (kind, options) {
-        return getContext.call(this, kind, { ...options, willReadFrequently: true });
-      };
-      """
-  #endif
 
   var status: ArtifactIslandStatus {
     ArtifactIslandStatus(
@@ -410,15 +392,17 @@ final class ArtifactIsland {
   }
 
   #if DEBUG
-    /// What the page holds right now, as one JSON line: the sizes its layout gives, its canvases, whether the renderer is defined.
+    /// What the page holds right now, as one JSON line: the sizes its layout gives, its charts' svgs, whether the renderer is defined.
     func probe() async -> String {
       let answer = try? await page.callJavaScript(
         """
         const root = document.documentElement.getBoundingClientRect();
-        const canvases = [...document.querySelectorAll("canvas")].map(
-          (c) => c.width + "x" + c.height + " css " + Math.round(c.getBoundingClientRect().width) + "x" + Math.round(c.getBoundingClientRect().height));
+        const charts = [...document.querySelectorAll(".basalt-chart svg")].map((svg) => {
+          const box = svg.getBoundingClientRect();
+          return Math.round(box.width) + "x" + Math.round(box.height) + " marks " + svg.querySelectorAll("rect, path, circle").length;
+        });
         return JSON.stringify({
-          viewport: innerWidth + "x" + innerHeight, document: Math.round(root.height), canvases,
+          viewport: innerWidth + "x" + innerHeight, document: Math.round(root.height), charts,
           renderer: typeof window.iris, text: document.body ? document.body.innerText.length : -1,
           visibility: document.visibilityState });
         """, contentWorld: .page)

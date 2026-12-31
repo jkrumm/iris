@@ -1,5 +1,12 @@
 /* Tokens only: the host sets the --iris-* variables on <html>; fallbacks are the light values. */
 
+/* basalt-ui's charts read its tokens (imported before this sheet): the page's fonts and card surface in their place. */
+:root {
+  --basalt-font-sans: var(--iris-font-body, -apple-system, system-ui, sans-serif);
+  --basalt-font-mono: var(--iris-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  --basalt-surface: var(--iris-panel, #f6f6fa);
+}
+
 *,
 *::before,
 *::after {
@@ -260,14 +267,19 @@ html[data-bare] .card:not(.show-callout) {
 .chart {
   position: relative;
   width: 100%;
-  height: 220px;
   /* A vertical drag that starts on a chart scrolls the page: it never opens a point's tooltip. */
   touch-action: pan-y;
 }
 
-/* A time axis chart is a line under its meter rows, not a page of its own */
-.chart-time {
-  height: 170px;
+/* basalt caps a chart at 45svh on touch; this page is as tall as its content, so there is no viewport to fit. */
+.chart [data-basalt-box] > div {
+  max-height: none;
+}
+
+/* The chart engine writes these as a `style` attribute through innerHTML, which the policy refuses. */
+.basalt-chart svg {
+  display: block;
+  overflow: visible;
 }
 
 /* Stat */

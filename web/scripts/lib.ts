@@ -11,8 +11,8 @@ export const resourceDir = join(
 );
 export const isSpikeFile = (name: string) => /^island\.(html|css|js)$/.test(name);
 
-/** Total gzip budget (1.5 MB) for everything the build emits (sum of per-file gzip -9; woff2 counts as is). */
-export const BUDGET_BYTES = 1_500_000;
+/** Total gzip budget (900 kB) for everything the build emits (sum of per-file gzip -9; woff2 counts as is). */
+export const BUDGET_BYTES = 900_000;
 
 /** A fresh production build in a temp dir; returns the dir. */
 export async function buildToTemp(): Promise<string> {
