@@ -88,7 +88,7 @@ const ChartSpec = z
       .min(1)
       .max(8),
     unit: unit.optional(),
-    /** Absent: a legend for a pie or a chart of several series. `false` hides it; the rows beside the chart name the series. */
+    /** Absent: a legend for a pie or a chart of several series. `false` hides it; the rows beside the chart name the series. A pie of up to 8 parts keeps it. */
     legend: z.boolean().optional(),
   })
   .superRefine((spec, ctx) => {

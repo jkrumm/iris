@@ -1118,7 +1118,7 @@
 
     /// A demo picture shows content or the run says it did not: no page may be blank where the window shows it (`webProblems`, from
     /// the web views' own snapshots), every island must have reported a height of a pixel or more, and `diagnostics-<name>.txt`
-    /// records what each page holds (the sizes it measured, its canvases) next to what the host holds for it.
+    /// records what each page holds (the sizes it measured, its charts) next to what the host holds for it.
     private func inspectIslands(in window: NSWindow, webProblems: [String], as name: String) async {
       var lines: [String] = [
         "window \(window.title.isEmpty ? "-" : window.title) visible=\(window.isVisible) key=\(window.isKeyWindow) "
