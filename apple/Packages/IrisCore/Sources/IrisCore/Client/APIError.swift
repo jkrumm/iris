@@ -20,6 +20,9 @@ public enum APIError: Error, Hashable, Sendable {
   case askClosed(message: String, ask: Ask)
   /// The response did not decode as its contract type.
   case decoding(String)
+  /// A 2xx to a create or `complete` whose body names the memo but does not decode (a state this build does not know): the
+  /// server has it.
+  case unreadableMemo(String)
   /// The request never produced an HTTP response.
   case transport(URLError.Code)
   /// A test double has nothing scripted for this call.

@@ -38,11 +38,11 @@ public struct URLSessionAPIClient: APIClient {
   }
 
   public func createMemo(_ body: CreateMemoRequest) async throws -> Memo {
-    try await decode(Memo.self, from: makeJSONRequest("POST", ["v1", "memos"], body: body))
+    try await sentMemo(body.id, from: makeJSONRequest("POST", ["v1", "memos"], body: body))
   }
 
   public func createTextMemo(_ body: CreateTextMemoRequest) async throws -> Memo {
-    try await decode(Memo.self, from: makeJSONRequest("POST", ["v1", "memos", "text"], body: body))
+    try await sentMemo(body.id, from: makeJSONRequest("POST", ["v1", "memos", "text"], body: body))
   }
 
   public func uploadSegment(memoID: String, index: Int, data: Data) async throws {
@@ -59,7 +59,7 @@ public struct URLSessionAPIClient: APIClient {
   }
 
   public func completeMemo(id: String, request body: CompleteMemoRequest) async throws -> Memo {
-    try await decode(Memo.self, from: makeJSONRequest("POST", ["v1", "memos", id, "complete"], body: body))
+    try await sentMemo(id, from: makeJSONRequest("POST", ["v1", "memos", id, "complete"], body: body))
   }
 
   public func retryMemo(id: String, request body: RetryMemoRequest) async throws -> Memo {
@@ -230,6 +230,19 @@ public struct URLSessionAPIClient: APIClient {
       return try IrisJSON.makeDecoder().decode(type, from: data)
     } catch {
       throw APIError.decoding(String(describing: error))
+    }
+  }
+
+  /// The memo a create or `complete` of `id` answered. A 2xx that does not decode but names `id` is the server's answer about
+  /// this memo (`unreadableMemo`); one that does not (a login page) stays `decoding`.
+  private func sentMemo(_ id: String, from request: URLRequest) async throws -> Memo {
+    let (data, _) = try await perform { try await session.data(for: request) }
+    do {
+      return try decode(Memo.self, from: data)
+    } catch {
+      struct Named: Decodable { let id: String }
+      guard (try? JSONDecoder().decode(Named.self, from: data))?.id == id else { throw error }
+      throw APIError.unreadableMemo(id)
     }
   }
 

@@ -492,6 +492,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     switch await composer.send() {
     case .sent(let memo): return .sent(memo)
     case .queued: return .queued
+    case .delivered: return .delivered
     case .refused, .stalled, nil: return .failed
     }
   }
@@ -509,6 +510,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       switch await composer.send() {
       case .sent(let memo): return .sent(memo)
       case .queued: return .queued
+      case .delivered: return .delivered
       case .refused, .stalled, nil: return .failed
       }
     }

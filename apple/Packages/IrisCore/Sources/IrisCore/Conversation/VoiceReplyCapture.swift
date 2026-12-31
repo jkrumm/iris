@@ -36,6 +36,8 @@ public enum VoiceReplyOutcome: Equatable, Sendable {
   case discarded
   /// The server has the memo (the recording is still on its way up).
   case sent(Memo, VoiceReplyLoss = VoiceReplyLoss())
+  /// The server has it, with no memo this build can read.
+  case delivered(VoiceReplyLoss = VoiceReplyLoss())
   /// Recorded and kept in the outbox; it goes out by itself.
   case queued(VoiceReplyLoss = VoiceReplyLoss())
   /// Recorded and kept in the outbox, but the server refused it: it waits for the user, with the server's reason.

@@ -821,7 +821,7 @@ names of the Record control, the Live Activity text and the Siri/Shortcuts phras
   shows the reason, and "retry now" (fresh attempt count) or "discard" is the way out. A transient failure (no network, a 5xx, a
   408 or 429: `TransientTransferError`) backs off for as long as it lasts and does not count toward `maxAttempts`, so a long
   stretch offline never stalls the queue; a 401 (the token may still be fixed), a 4xx without a contract error body (a proxy, a
-  hotel login page, a server mid-deploy), an undecodable answer and a segment file that
+  hotel login page, a server mid-deploy), an undecodable answer (one to `create` or `complete` that names the memo's id counts as delivered instead: `APIError.unreadableMemo`) and a segment file that
   exists but cannot be read (data protection before the first unlock; only a missing file is permanent) are retried and do count.
   A segment is held back from upload until a save that carries it has landed (a crash between the upload and the save would
   orphan a segment the server already has); a failed save is retried on a timer with the same backoff, `Outbox.saveFailure()` says

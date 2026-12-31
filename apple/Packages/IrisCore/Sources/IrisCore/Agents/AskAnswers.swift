@@ -188,7 +188,7 @@ public enum AskAnswerDelivery {
   /// is not the server's (a proxy, a login page, a server mid-deploy). Only a contract error body refuses it.
   private static func isLost(_ error: APIError) -> Bool {
     switch error {
-    case .transport, .unauthorized, .decoding, .unexpectedStatus: true
+    case .transport, .unauthorized, .decoding, .unreadableMemo, .unexpectedStatus: true
     case .server(let status, _): status == 408 || status == 429 || status >= 500
     case .askClosed, .missingSegments, .unknownImages, .tooLarge, .notScripted: false
     }

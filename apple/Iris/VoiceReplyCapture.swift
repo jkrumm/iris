@@ -22,6 +22,8 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
   /// Tells the user when the take stands still.
   private let notices: CaptureNoticeCenter?
   private var held = 0
+  /// Background time for the last seconds of a stopped take.
+  private let holds: SendHolds
   /// The memo of the take in progress and the queue keys of the pictures given to it, by picture, for taking one back.
   private var takeMemo: MemoID?
   private var pictureKeys: [UUID: SegmentKey] = [:]
@@ -35,8 +37,9 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
     requestPermission: @escaping @Sendable () async -> Bool = { true }, claim: @escaping () -> Int = { 0 },
     release: @escaping (_ claim: Int) async -> Void = { _ in }, onBegan: @escaping () -> Void = {},
     willEnd: @escaping () async -> Void = {}, isBlocked: @escaping () -> Bool = { false },
-    notices: CaptureNoticeCenter? = nil
+    notices: CaptureNoticeCenter? = nil, holds: SendHolds = .system
   ) {
+    self.holds = holds
     self.stack = stack
     self.service = service
     isRecorderAvailable = isAvailable
@@ -100,6 +103,8 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
   }
 
   func end(cancelled: Bool) async throws -> VoiceReplyOutcome {
+    // Before the first await: the app may be suspended as soon as this yields.
+    let hold = holds.hold()
     let mine = held
     // From here a picture can no longer join the take.
     takeMemo = nil
@@ -109,12 +114,14 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
     do {
       session = try await stack.session()
     } catch {
+      hold.end()
       await release(mine)
       throw error
     }
     if cancelled {
       // The memo of a cancelled reply may already exist on the server (it is deleted there): History must not show it.
       let id = await session.cancel()
+      if let id { hold.end(whenSent: id, by: stack) } else { hold.end() }
       await release(mine)
       if let id { await service.created.forget(id.wireID) }
       return .discarded
@@ -123,13 +130,16 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
     do {
       result = try await session.stop()
     } catch CaptureError.recordingFailed(let reason) {
+      hold.end()
       await release(mine)
       logger.error("voice take lost, the recorder failed: \(reason, privacy: .public)")
       return .recordingFailed
     } catch {
+      hold.end()
       await release(mine)
       throw error
     }
+    if let result { hold.end(whenSent: result.memoID, by: stack) } else { hold.end() }
     await release(mine)
     guard let result else { return .discarded }
     if let failure = result.failure {
@@ -139,6 +149,7 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
     switch await service.awaitCreated(result.memoID) {
     case .sent(let memo): return .sent(memo, loss)
     case .queued, .refused: return .queued(loss)
+    case .delivered: return .delivered(loss)
     case .stalled(let reason): return .stalled(reason: reason, loss)
     }
   }

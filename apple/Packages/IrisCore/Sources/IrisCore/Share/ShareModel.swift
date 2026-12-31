@@ -212,7 +212,11 @@ public final class ShareModel {
       let request = CreateTextMemoRequest(
         id: record.id, mode: .hermes, startedAt: record.startedAt, text: text, preset: preset,
         images: refs.isEmpty ? nil : refs, language: refs.isEmpty ? nil : language)
-      _ = try await client.createTextMemo(request)
+      do {
+        _ = try await client.createTextMemo(request)
+      } catch APIError.unreadableMemo {
+        // The server has it; only its answer is new to this build.
+      }
       store.clear()
       pending = nil
       phase = .sent

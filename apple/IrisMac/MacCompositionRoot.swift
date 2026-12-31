@@ -958,6 +958,8 @@ final class MacCompositionRoot {
     case .queued:
       clear(sent, from: model)
       if revision == connectionRevision { noteQueued(model) }
+    case .delivered:
+      clear(sent, from: model)
     case .refused, .stalled:
       return false
     }

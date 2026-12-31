@@ -34,6 +34,7 @@ struct IntentQuestion {
       }
       return .answer(try Self.shortAnswer(of: finished))
     case .queued: return .saved
+    case .delivered: return .working
     case .refused, .stalled, nil: throw AskIntentError.notSent
     }
   }

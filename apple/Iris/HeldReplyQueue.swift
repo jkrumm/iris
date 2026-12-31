@@ -217,7 +217,7 @@ final class HeldReplyQueue {
     }
     let result = await sendReply(reply, reply.threadID ?? threadID)
     switch result {
-    case .sent, .queued:
+    case .sent, .queued, .delivered:
       replies.removeAll { $0.id == reply.id }
       write()
     case .failed:

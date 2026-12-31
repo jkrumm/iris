@@ -18,6 +18,7 @@ Design is `docs/TDD.md` §4 (Capture engine, Outbox). Load skill `apple-capture-
 - Work is bound to the server it was queued for (`serverKey`): the state machine hands out nothing bound to another server, and `ReconfigurableAPIClient` checks it when it picks its target.
 - The outbox stalls a transfer on a refusal (`PermanentTransferError`) or after 10 non-transient failures; no network, a 5xx, a 408 and a 429 are `TransientTransferError` and never count. A 401 is `RefusedTokenError`: it counts, and saving a connection retries the items it stalled.
 - A memo's pictures are outbox rows (`OutboxImage`, a `<memoUUID>-img-*.jpg` file): a typed memo's `create` and a take's `complete` wait until all of them are uploaded and carry their refs, and a 422 `unknown_image` re-uploads the named ones. A picture may join a take while it records, so the picker or the camera never touches the session; the system camera interrupts the audio session like a call (`CaptureSessionTests`, device row P-1). `removeImage` refuses once a `complete` may have landed.
+- On the iPhone every stop path (take stop and cancel, voice reply end) takes a `SendHold` (`apple/Iris/SendHold.swift`) before its first `await`, else iOS may suspend the app with the last seconds unsent. A 2xx that names the memo but does not decode (`APIError.unreadableMemo`) counts as delivered.
 - The Live Activity `ContentState` stays far below Apple's 4 KB limit, with `headline` at most 60 characters and no transcript or reply text. Optional-field rules: `contracts/AGENTS.md`.
 
 ## Tests

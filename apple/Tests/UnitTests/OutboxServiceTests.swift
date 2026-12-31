@@ -84,6 +84,22 @@ struct OutboxServiceTests {
     #expect(await client.memos.isEmpty)
   }
 
+  @Test("an answer this build cannot read for its own memo is delivery: the item is done, not sent again")
+  func unreadableAnswer() async throws {
+    let rig = OutboxRig(client: client)
+    await client.enqueueFailure(.unreadableMemo("any"), for: .createTextMemo)
+    #expect(await rig.service.submitText(submission(1)) == .delivered)
+    #expect(await rig.drain())
+    await rig.clock.advance(by: 600)
+    #expect(await client.calls.count == 1)
+
+    await client.enqueueFailure(.unreadableMemo("any"), for: .completeMemo)
+    let voice = rig.voice()
+    try await voice.begin(VoiceReplyRequest(threadId: "thread-1", mode: .hermes))
+    #expect(try await voice.end(cancelled: false) != .discarded)
+    #expect(await rig.drain())
+  }
+
   @Test("a refusal a retry cannot change stalls the item with the server's words")
   func refusalStalls() async throws {
     let rig = OutboxRig(client: client)

@@ -22,10 +22,16 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
   var keeping: (any SegmentFileStore)?
   /// The app's language, which words the line Hermes gets for a memo of pictures alone. Sent only with pictures.
   var language: String? = Bundle.main.preferredLocalizations.first
+  /// Where an answer this build cannot read for a memo the server has is recorded (`APIError.unreadableMemo`).
+  var log: DeviceLog = .shared
 
   func create(_ item: OutboxItem) async throws {
     do {
       try await send(item)
+    } catch APIError.unreadableMemo {
+      // Delivered. No memo goes to the created log, only that it arrived: the conversation keeps its stand-in.
+      await created.recordUnreadable(item.memoID.wireID)
+      log.event("outbox.unreadable_memo", memoID: item.memoID)
     } catch let APIError.unknownImages(message, unknown) {
       throw UnknownImagesError(refs: unknown, message: message)
     } catch {
@@ -108,6 +114,9 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
       _ = try await client.completeMemo(
         id: memoID.wireID,
         request: CompleteMemoRequest(segmentCount: segmentCount, preset: preset, images: images.isEmpty ? nil : images))
+    } catch APIError.unreadableMemo {
+      await created.recordUnreadable(memoID.wireID)
+      log.event("outbox.unreadable_memo", memoID: memoID)
     } catch let APIError.missingSegments(message, missing) {
       // The server holds fewer segments than were sent: the outbox sends the listed ones again (the files are still here).
       throw MissingSegmentsError(indices: missing, message: message)
@@ -137,7 +146,7 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
     guard let api = error as? APIError else { return error }
     switch api {
     case .unauthorized: return RefusedTokenError()
-    case .decoding: return api
+    case .decoding, .unreadableMemo: return api
     case .transport: return TransientTransferError(String(describing: api))
     case .server(let status, let body):
       let code = body.error.rawValue

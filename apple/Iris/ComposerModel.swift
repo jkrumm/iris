@@ -175,7 +175,7 @@ final class ComposerModel {
         localized: "The server refused it: \(reason). Your text is still here.",
         comment: "Composer error when the server refused the memo for good")
       return nil
-    case .sent, .queued:
+    case .sent, .queued, .delivered:
       // The next new memo starts at the default again; a reply keeps its pick, which is the conversation's preset from now on.
       if threadId == nil { chosenPreset = nil }
       // Gone once it is out; text typed while it went out stays kept.

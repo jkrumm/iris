@@ -22,6 +22,8 @@ final class TakeController {
   private let isUnreadable: () -> Bool
   private let requestPermission: @Sendable () async -> Bool
   private let speech: SpeechPlayer?
+  /// Background time for the last seconds of a stopped take.
+  private let holds: SendHolds
   /// The live preview's tap and recognizer; `nil` leaves the take screen without one.
   let preview: LivePreviewSource?
   /// A take holds the microphone or is about to: set synchronously by ``claimCapture()``, cleared by ``releaseCapture(_:)``
@@ -43,8 +45,10 @@ final class TakeController {
     stack: CaptureStack, liveActivity: TakeLiveActivityCoordinator, outbox: OutboxService, microphone: FakeMicrophone?,
     canRecord: Bool, isConfigured: @escaping () -> Bool, isUnreadable: @escaping () -> Bool = { false },
     requestPermission: @escaping @Sendable () async -> Bool,
-    speech: SpeechPlayer? = nil, preview: LivePreviewSource?, notices: CaptureNoticeCenter? = nil
+    speech: SpeechPlayer? = nil, preview: LivePreviewSource?, notices: CaptureNoticeCenter? = nil,
+    holds: SendHolds = .system
   ) {
+    self.holds = holds
     self.stack = stack
     self.liveActivity = liveActivity
     self.outbox = outbox
@@ -228,14 +232,21 @@ final class TakeController {
   @discardableResult
   func stop(source: String = "app", ifMemo memoID: String? = nil) async throws -> TakeResult? {
     DeviceLog.shared.commandSource = source
-    guard await isCurrentTake(memoID) else { return nil }
+    // Before the first await: the app may be suspended as soon as this yields.
+    let hold = holds.hold()
+    guard await isCurrentTake(memoID) else {
+      hold.end()
+      return nil
+    }
     let claim = captureClaim
     await microphone?.stop()
     do {
       let result = try await stack.session().stop()
       await releaseCapture(claim)
+      if let result { hold.end(whenSent: result.memoID, by: stack) } else { hold.end() }
       return result
     } catch {
+      hold.end()
       await releaseCapture(claim)
       throw error
     }
@@ -246,10 +257,16 @@ final class TakeController {
   /// then sent, and the Discard that arrived late changes nothing. Throws `queueUnavailable` when the capture session cannot
   /// be opened (the outbox file is unreadable): nothing was discarded, and the caller says so instead of looking done.
   func cancel() async throws {
+    // Held until the server's copy is deleted.
+    let hold = holds.hold()
     let claim = captureClaim
     await microphone?.stop()
-    guard let session = try? await stack.session() else { throw StartMemoError.queueUnavailable }
+    guard let session = try? await stack.session() else {
+      hold.end()
+      throw StartMemoError.queueUnavailable
+    }
     let id = await session.cancel()
+    if let id { hold.end(whenSent: id, by: stack) } else { hold.end() }
     await releaseCapture(claim)
     if let id {
       onDiscard?(id.wireID)

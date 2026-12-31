@@ -221,6 +221,9 @@ public final class ReplyBarModel {
       case .sent(let memo, let loss):
         report(loss)
         return memo
+      case .delivered(let loss):
+        report(loss)
+        return nil
       case .queued(let loss):
         report(loss, then: .queued)
         return nil

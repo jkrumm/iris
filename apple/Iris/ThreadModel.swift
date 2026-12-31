@@ -8,6 +8,8 @@ import os
 enum TypedReplyResult: Equatable {
   case sent(Memo)
   case queued
+  /// The server has it, with no memo this build can read.
+  case delivered
   case failed
 }
 
@@ -191,6 +193,7 @@ final class ThreadModel {
     switch result {
     case .sent(let memo): didSend(memo)
     case .queued: show(.queued)
+    case .delivered: break
     case .failed:
       dropFailedReply()
       showFailure(Self.couldNotSend)
@@ -597,6 +600,8 @@ final class ThreadModel {
     case .queued:
       replyBar.delivered(text)
       show(.queued)
+    case .delivered:
+      replyBar.delivered(text)
     case .failed:
       replyBar.restoreSend(text: text, pictures: pictures)
       showFailure(Self.couldNotSend)
@@ -612,6 +617,8 @@ final class ThreadModel {
     case .queued:
       replyBar.delivered(text)
       show(.queued)
+    case .delivered:
+      replyBar.delivered(text)
     case .failed:
       replyBar.restoreDraft(text)
       showFailure(Self.couldNotSend)

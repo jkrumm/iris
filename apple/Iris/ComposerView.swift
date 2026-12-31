@@ -199,6 +199,7 @@ struct ComposerView: View {
     switch outcome {
     case .sent(let memo): onSent(memo)
     case .queued: onQueued()
+    case .delivered: break
     case .refused, .stalled: return
     }
     if let conversation = model.conversation { onConversation(conversation) }

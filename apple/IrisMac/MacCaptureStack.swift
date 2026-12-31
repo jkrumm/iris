@@ -49,7 +49,8 @@ struct MacCaptureStack {
         store: JSONFileOutboxStore(fileURL: root.appending(path: "outbox.json"), segmentDirectory: captureDirectory),
         uploader: ObservedSegmentUploader(
           APIOutboxUploader(
-            client: ConnectionBoundClient(base: client, epoch: epoch), created: created, keeping: segmentFiles),
+            client: ConnectionBoundClient(base: client, epoch: epoch), created: created, keeping: segmentFiles, log: log
+          ),
           log: log),
         events: events, segmentFiles: segmentFiles, imageDirectory: captureDirectory,
         // Work is bound to the server it was queued under: after a switch it is held back, and a call checks it (`WrongServerError`).

@@ -126,6 +126,16 @@ struct ShareModelTests {
     #expect(await uploads(fake) == 1)
   }
 
+  @Test("an answer this build cannot read for its own memo closes the sheet as sent")
+  func unreadableAnswer() async throws {
+    let fake = FakeAPIClient()
+    let model = makeModel(client: fake)
+    model.text = "Please look"
+    await fake.enqueueFailure(.unreadableMemo("memo-1"), for: .createTextMemo)
+    await model.send()
+    #expect(model.phase == .sent)
+  }
+
   @Test("a picture that failed to upload is uploaded again on the retry")
   func uploadFails() async throws {
     let fake = FakeAPIClient()

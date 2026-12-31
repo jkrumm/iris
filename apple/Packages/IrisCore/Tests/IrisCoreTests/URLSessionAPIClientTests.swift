@@ -51,6 +51,26 @@ struct URLSessionAPIClientTests {
     #expect(server.request?.url.path == "/iris/v1/whoami")
   }
 
+  @Test("a 2xx that names the memo but does not decode is unreadableMemo; a page that does not is decoding")
+  func unreadableMemo() async throws {
+    let fixture = try Contracts.fixtureData("memos.create.request")
+    let body = try IrisJSON.makeDecoder().decode(CreateMemoRequest.self, from: fixture)
+    let answer = String(decoding: try Contracts.fixtureData("memos.create.response.hermes"), as: UTF8.self)
+      .replacingOccurrences(of: "\"receiving\"", with: "\"new_state\"")
+    let named = StubServer { _ in .text(200, answer) }
+    await #expect(throws: APIError.unreadableMemo(body.id)) { try await named.makeClient().createMemo(body) }
+    await #expect(throws: APIError.unreadableMemo(body.id)) {
+      try await named.makeClient().completeMemo(id: body.id, request: CompleteMemoRequest(segmentCount: 1))
+    }
+
+    let page = StubServer { _ in .text(200, "<html>Sign in</html>") }
+    do {
+      _ = try await page.makeClient().createMemo(body)
+      Issue.record("expected a throw")
+    } catch APIError.decoding {
+    }
+  }
+
   @Test("createMemo: POST /v1/memos with the JSON request")
   func createMemo() async throws {
     let server = StubServer { _ in try .json(201, fixture: "memos.create.response.hermes") }

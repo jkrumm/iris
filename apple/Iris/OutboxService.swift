@@ -7,6 +7,8 @@ import os
 enum SendOutcome: Equatable, Sendable {
   case sent(Memo)
   case queued
+  /// The server has it, but this build cannot read its answer (``APIError/unreadableMemo(_:)``): sent, with no memo to show.
+  case delivered
   /// The outbox could not be opened, so nothing was taken: the caller keeps the text and says so.
   case refused
   /// The server refused it for good (a 4xx a retry cannot change): it will never be sent as it is. The item is not kept, the
@@ -33,6 +35,7 @@ actor CreatedMemoLog {
   private static let limit = 64
   private var memos: [String: Memo] = [:]
   private var order: [String] = []
+  private var unreadable: Set<String> = []
   private var onCreatedOn: (@Sendable (Memo, String?) -> Void)?
   private var onForgotten: (@Sendable (String) -> Void)?
   private var onSettled: (@Sendable (String) -> Void)?
@@ -63,6 +66,11 @@ actor CreatedMemoLog {
   }
 
   func memo(id: String) -> Memo? { memos[id] }
+
+  /// The server answered for the memo with something that does not decode: there is no memo to list, only that it arrived.
+  func recordUnreadable(_ id: String) { unreadable.insert(id) }
+
+  func isUnreadable(id: String) -> Bool { unreadable.contains(id) }
 
   /// The memo was discarded (a cancelled take; the server deletes it): it is no longer a created memo anyone should wait
   /// for, and the handler lets History drop it. Repeatable.
@@ -307,6 +315,7 @@ nonisolated final class OutboxService: QueuedItemSource {
   /// The outcome when the memo is settled one way or the other, `nil` while the outbox is still on it.
   private func settled(_ memoID: MemoID, outbox: Outbox) async -> SendOutcome? {
     if let memo = await created.memo(id: memoID.wireID) { return .sent(memo) }
+    if await created.isUnreadable(id: memoID.wireID) { return .delivered }
     // A discarded take's queued `DELETE` is not the memo: it never makes the memo "on its way".
     switch await outbox.queue().first(where: { $0.id == memoID && !$0.isDeletion })?.status {
     case .failed(nil, let reason)?: return .stalled(reason: reason ?? String(localized: "refused by the server"))
