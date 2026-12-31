@@ -269,7 +269,7 @@ struct MacComposerBar: View {
         .accessibilityIdentifier("mac.composer.error")
     }
     if let notice = model.tray.notice {
-      Text(verbatim: noticeText(notice))
+      Text(verbatim: notice.macText)
         .macFont(.caption)
         .foregroundStyle(Theme.Status.bad)
         .accessibilityIdentifier("mac.composer.attachments.notice")
@@ -291,16 +291,6 @@ struct MacComposerBar: View {
     }
   }
 
-  private func noticeText(_ notice: AttachmentTray.Notice) -> String {
-    switch notice {
-    case .limitReached:
-      String(
-        localized: "A memo carries at most 6 pictures.", comment: "Composer notice when a seventh picture is added")
-    case .unreadable:
-      String(localized: "That picture could not be read.", comment: "Composer notice when a picture cannot be decoded")
-    }
-  }
-
   /// The length shows once it nears the server's limit (80 %), and in red past it.
   private var showsCounter: Bool {
     model.characterCount * 5 > CreateTextMemoRequest.maxTextCharacters * 4
@@ -310,6 +300,18 @@ struct MacComposerBar: View {
     let count = model.characterCount
     let limit = CreateTextMemoRequest.maxTextCharacters
     return String(localized: "\(count) of \(limit) characters", comment: "Composer counter near the limit")
+  }
+}
+
+extension AttachmentTray.Notice {
+  var macText: String {
+    switch self {
+    case .limitReached:
+      String(
+        localized: "A memo carries at most 6 pictures.", comment: "Composer notice when a seventh picture is added")
+    case .unreadable:
+      String(localized: "That picture could not be read.", comment: "Composer notice when a picture cannot be decoded")
+    }
   }
 }
 

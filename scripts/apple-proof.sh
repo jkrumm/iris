@@ -41,7 +41,8 @@ MAC_EXPECTED=(menu menu-dark menu-ask window-all window-all-dark window-shell wi
   window-library-favorites-dark window-library-archive window-library-archive-dark artifact-cards artifact-cards-dark artifact-viewer
   artifact-viewer-dark window-thread-failed window-details-transcript window-details-transcript-dark window-conversation window-conversation-dark
   window-toolbar-detail-conversation window-toolbar-detail-conversation-dark window-toolbar-detail-transcript window-toolbar-detail-transcript-dark
-  window-transcript-pane window-transcript-pane-dark menu-ask-open recording-longmic agents agents-dark)
+  window-transcript-pane window-transcript-pane-dark menu-ask-open recording-longmic agents agents-dark
+  ask-empty ask-continue ask-busy ask-answered ask-answered-dark ask-queued ask-failed ask-not-set-up)
 
 out=.artifacts/proof/$(date +%Y%m%d-%H%M%S)
 mkdir -p "$out/ios" "$out/mac" "$out/mac-de"

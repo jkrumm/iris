@@ -132,6 +132,10 @@ final class MacCompositionRoot {
   let recordingPanel: RecordingPanelController
   /// The global key that toggles a take.
   let hotkey: any TakeHotkey
+  /// The global key that opens and closes the ask panel.
+  let askHotkey: any TakeHotkey
+  /// The ask panel, made when it is first asked for.
+  @ObservationIgnored private var madeAskPanel: AskPanelController?
   /// The stalled-upload panel: the outbox's queue, Retry now and Discard.
   let outbox: MacOutboxModel
   /// The device log (`service.name=iris-macos`) and the Mac's own records on it.
@@ -174,6 +178,7 @@ final class MacCompositionRoot {
   /// How long the "Queued" note stays.
   @ObservationIgnored var queuedNoteDuration = Duration.seconds(4)
   private var hotkeyListening: Task<Void, Never>?
+  private var askHotkeyListening: Task<Void, Never>?
   @ObservationIgnored private var launchObserver: (any NSObjectProtocol)?
   private var createdListening: Task<Void, Never>?
   private var outboxObserving: Task<Void, Never>?
@@ -217,6 +222,7 @@ final class MacCompositionRoot {
     takeEngine: (any TakeEngine)? = nil,
     permission: (any MicrophonePermission)? = nil,
     hotkey: (any TakeHotkey)? = nil,
+    askHotkey: (any TakeHotkey)? = nil,
     log deviceLog: DeviceLog? = nil,
     updateEngine: (any UpdateEngine)? = nil,
     historySnapshots: HistorySnapshotStore? = nil,
@@ -330,10 +336,13 @@ final class MacCompositionRoot {
     }
     outbox = MacOutboxModel(source: queue)
     self.hotkey = takeHotkey
+    self.askHotkey =
+      askHotkey ?? (isFake ? FakeTakeHotkey(shortcut: "⌃⌥I") : KeyboardShortcutsHotkey(name: .askIris))
     // Always fetched: the list's copy can be stale, and a failed refresh must not announce a memo that is still running.
     notifier.lookup = { [weak self] id in try? await self?.api.memo(id: id).memo }
     // The catch-up reads the newest memos with no filter: History's filters decide what its list shows, not what is announced.
     notifier.isOnScreen = { [weak self] memo in self?.isShowing(thread: memo.threadId) ?? false }
+    notifier.isAnswerOnScreen = { [weak self] memo in self?.madeAskPanel?.isShowing(memoID: memo.id) ?? false }
     notifier.fetchRecent = { [weak self] limit in
       guard let page = try? await self?.api.listMemos(ListMemosQuery(limit: limit)) else { return nil }
       return page.items
@@ -472,7 +481,7 @@ final class MacCompositionRoot {
     }
   }
 
-  /// Starts listening to the global key: each press toggles a take. Called once at launch.
+  /// Starts listening to the global keys: one toggles a take, the other the ask panel. Called once at launch.
   func installHotkey() {
     guard hotkeyListening == nil else { return }
     let presses = hotkey.presses
@@ -483,6 +492,23 @@ final class MacCompositionRoot {
         self?.recording.toggle(threadID: self?.frontConversationThreadID)
       }
     }
+    let askPresses = askHotkey.presses
+    askHotkeyListening = Task { [weak self] in
+      for await _ in askPresses { self?.askPanel.toggle() }
+    }
+  }
+
+  /// The floating panel that asks Hermes from any app.
+  var askPanel: AskPanelController {
+    if let madeAskPanel { return madeAskPanel }
+    let made = AskPanelController(root: self)
+    madeAskPanel = made
+    return made
+  }
+
+  /// The device log's record of the ask panel opening or closing.
+  func logAskPanel(_ action: String) {
+    events.window("ask", action: action)
   }
 
   /// The generation is read now, not when the task runs: an event of the old server that only gets to run after a switch is dropped.
@@ -883,22 +909,34 @@ final class MacCompositionRoot {
     composer(key: Self.quickAskKey, threadId: nil)
   }
 
+  /// The ask panel's composer while it continues the chat `threadID`. It is not the chat's own composer, whose draft stays; the
+  /// draft is kept where the quick-ask line's is, because the panel's text moves between the two.
+  func quickAskComposer(continuing threadID: String) -> ComposerModel {
+    composer(
+      key: "\(Self.quickAskKey)/\(threadID)", threadId: threadID, place: .conversation(Self.quickAskKey))
+  }
+
   /// Not a thread id (those are UUIDs), so it never meets a conversation's composer or draft.
   private static let quickAskKey = "quick-ask"
+
+  /// The popover's line or the ask panel sent it, so the answer shows there and not in the window.
+  private func isQuickAsk(_ model: ComposerModel) -> Bool {
+    composers.contains { $0.value === model && $0.key.key.hasPrefix(Self.quickAskKey) }
+  }
 
   private struct ComposerKey: Hashable {
     var server: String?
     var key: String
   }
 
-  private func composer(key: String, threadId: String?) -> ComposerModel {
+  private func composer(key: String, threadId: String?, place: DraftStore.Place? = nil) -> ComposerModel {
     // A view that shows a composer asks again after a connection change.
     _ = connectionRevision
     let cacheKey = ComposerKey(server: serverBox.value, key: key)
     if let cached = composers[cacheKey] { return cached }
     let model = ComposerModel(
       request: ComposerRequest(threadId: threadId), outbox: textOutbox, presets: presets, drafts: drafts,
-      serverKey: serverBox.value, place: key.isEmpty ? .newMemo : .conversation(key))
+      serverKey: serverBox.value, place: place ?? (key.isEmpty ? .newMemo : .conversation(key)))
     composers[cacheKey] = model
     return model
   }
@@ -961,7 +999,7 @@ final class MacCompositionRoot {
   }
 
   private func didSend(_ memo: Memo, from model: ComposerModel) {
-    if model === composers[ComposerKey(server: serverBox.value, key: Self.quickAskKey)] {
+    if isQuickAsk(model) {
       showQuickAnswer(for: memo)
       return
     }
@@ -1307,6 +1345,8 @@ final class MacCompositionRoot {
   /// what was announced), the client points at the new one, and following starts over.
   private func connectionChanged() {
     following?.cancel()
+    // The chat it continues is of the old server; its text goes back to that server's quick-ask draft.
+    madeAskPanel?.model.startNewChat()
     let saved = connection.credentials
     let direct: any APIClient = fakeAPI ?? ReconfigurableAPIClient(credentials: saved)
     let base: any APIClient = MacRegisteringClient(base: direct)

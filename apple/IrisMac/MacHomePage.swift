@@ -350,24 +350,16 @@ private struct MacQuickAsk: View {
 }
 
 /// The question just asked and its answer as they stream: the conversation component the window uses, over the popover's own
-/// model of the memo. It reloads when the popover's list hears the memo change, which is when the stored answer replaces the stream.
+/// model of the memo.
 private struct MacQuickAnswer: View {
   let root: MacCompositionRoot
   let answer: MacMemoDetailModel
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
-      ScrollView {
-        MacConversationView(
-          turns: answer.turns, onCopy: { answer.copyTurn($0) }, onOpenImage: { _ in },
-          // The popover has no reply bar for a conversation: "Own answer" continues in the window.
-          asks: AskControls(
-            slot: { id in answer.memo(id: id).flatMap { answer.asks.slot(for: $0) } },
-            onOwnAnswer: { root.openQuickAnswerInWindow() }),
-          onStop: { id in Task { await answer.stop(memoID: id) } }, stopping: answer.stopping)
+      MacQuickAnswerConversation(root: root, answer: answer, maxHeight: Theme.Spacing.menuAnswerMaxHeight) {
+        root.openQuickAnswerInWindow()
       }
-      .frame(maxHeight: Theme.Spacing.menuAnswerMaxHeight)
-      .fixedSize(horizontal: false, vertical: true)
       HStack {
         Button(String(localized: "Open in window", comment: "Popover: continues the quick answer in the main window")) {
           root.openQuickAnswerInWindow()
@@ -393,7 +385,29 @@ private struct MacQuickAnswer: View {
       .themeFont(.footnote, weight: .semibold)
       .foregroundStyle(Theme.Accent.tint)
     }
-    .task(id: root.history.revision(of: answer.memoID) + root.reconnects) { await answer.load() }
     .accessibilityIdentifier("mac.menu.ask.answer")
+  }
+}
+
+/// The turns of a quick answer, as tall as they are up to `maxHeight`, then scrolling: the popover and the ask panel draw it. It
+/// reloads when the popover's list hears the memo change, which is when the stored answer replaces the stream.
+struct MacQuickAnswerConversation: View {
+  let root: MacCompositionRoot
+  let answer: MacMemoDetailModel
+  let maxHeight: CGFloat
+  /// Neither surface has a reply bar for a question: "Own answer" continues in the window.
+  let onOwnAnswer: () -> Void
+
+  var body: some View {
+    ScrollView {
+      MacConversationView(
+        turns: answer.turnsSinceQuestion, onCopy: { answer.copyTurn($0) }, onOpenImage: { _ in },
+        asks: AskControls(
+          slot: { id in answer.memo(id: id).flatMap { answer.asks.slot(for: $0) } }, onOwnAnswer: onOwnAnswer),
+        onStop: { id in Task { await answer.stop(memoID: id) } }, stopping: answer.stopping)
+    }
+    .frame(maxHeight: maxHeight)
+    .fixedSize(horizontal: false, vertical: true)
+    .task(id: root.history.revision(of: answer.memoID) + root.reconnects) { await answer.load() }
   }
 }

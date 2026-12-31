@@ -94,6 +94,8 @@ final class MemoNotifier {
   /// Whether the memo's conversation is open in the front window: a post's banner is not shown for the conversation being read. Set
   /// by the composition root.
   var isOnScreen: (Memo) -> Bool = { _ in false }
+  /// Whether the memo's answer shows in the open ask panel, which needs no banner beside it. Set by the composition root.
+  var isAnswerOnScreen: (Memo) -> Bool = { _ in false }
   /// Where the device log hears of banners (see ``NotifierEvent``).
   var report: (NotifierEvent) -> Void = { _ in }
   private let retryDelays: [Duration]
@@ -339,9 +341,9 @@ final class MemoNotifier {
         return .settled
       }
       guard announced[id] != kind else { return .settled }
-      // A quiet post sends no banner, and none is shown for the conversation that is open in front of the reader: both are recorded
-      // as announced, so a catch-up does not bring them back.
-      if memo.quiet == true || (memo.from != nil && isOnScreen(memo)) {
+      // A quiet post sends no banner, and none is shown for the conversation that is open in front of the reader or the answer in
+      // the ask panel: all are recorded as announced, so a catch-up does not bring them back.
+      if memo.quiet == true || (memo.from != nil && isOnScreen(memo)) || isAnswerOnScreen(memo) {
         announced[id] = kind
         return .settled
       }

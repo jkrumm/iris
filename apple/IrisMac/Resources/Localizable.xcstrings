@@ -1732,7 +1732,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eingereiht. Es wird gesendet, sobald der Server antwortet."
+            "value" : "Vorgemerkt. Wird gesendet, sobald der Server antwortet."
           }
         }
       }
@@ -2445,6 +2445,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Per Sprache antworten"
+          }
+        }
+      }
+    },
+    "Continue: “%@”" : {
+      "comment" : "Ask panel: the question goes into this chat; the argument is its title",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsetzen: „%@“"
+          }
+        }
+      }
+    },
+    "Open in Iris" : {
+      "comment" : "Ask panel: shows the chat in the main window",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Iris öffnen"
+          }
+        }
+      }
+    },
+    "Last chat" : {
+      "comment" : "Tooltip title of the ask panel's Continue line",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzter Chat"
+          }
+        }
+      }
+    },
+    "Send the question into a new chat instead" : {
+      "comment" : "Tooltip of the ask panel's Continue line while it is on",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Frage stattdessen in einen neuen Chat senden"
+          }
+        }
+      }
+    },
+    "Send the question into this chat instead of a new one" : {
+      "comment" : "Tooltip of the ask panel's Continue line",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Frage in diesen Chat statt in einen neuen senden"
+          }
+        }
+      }
+    },
+    "The recording panel is open." : {
+      "comment" : "Tooltip of the ask panel's microphone while a take runs or its message shows",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Aufnahmefenster ist offen."
           }
         }
       }

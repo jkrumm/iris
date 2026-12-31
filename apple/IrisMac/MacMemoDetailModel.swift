@@ -35,6 +35,11 @@ final class MacMemoDetailModel {
     guard let answer = asks.pendingAnswer(in: conversationMemos) else { return timeline }
     return timeline + ConversationTurn.turns(of: answer)
   }
+  /// The turns from the open memo on: a question asked into an older chat shows without the chat's earlier turns.
+  var turnsSinceQuestion: [ConversationTurn] {
+    let turns = turns
+    return Array(turns[(turns.firstIndex { $0.memoID == memoID } ?? turns.startIndex)...])
+  }
   /// The cards of the replies' questions.
   let asks: ConversationAsks
   private var timeline: [ConversationTurn] = []

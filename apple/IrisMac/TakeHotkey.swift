@@ -2,7 +2,8 @@ import AppKit
 import Foundation
 import KeyboardShortcuts
 
-/// The global key that starts and stops a take, behind a port so the panel model tests without registering a hotkey.
+/// A global key, behind a port so the models test without registering a hotkey: one instance starts and stops a take, another
+/// opens the ask panel.
 /// Production: `KeyboardShortcutsHotkey`. Fake: `FakeTakeHotkey`.
 @MainActor
 protocol TakeHotkey {
@@ -19,6 +20,8 @@ extension KeyboardShortcuts.Name {
   /// Control-Option-M. Control-Option-Space is the system's "next input source", and no default is Fn, double-Fn or a
   /// Cmd-Shift-Space style key, which are the owner's dictation keys (docs/research/2026-10-31-mac-hotkey.md).
   static let toggleTake = Self("toggleTake", initial: KeyboardShortcutsHotkey.defaultShortcut)
+  /// Control-Option-I opens and closes the ask panel (`AskPanelController`).
+  static let askIris = Self("askIris", initial: .init(.i, modifiers: [.control, .option]))
 }
 
 /// `KeyboardShortcuts` (Carbon `RegisterEventHotKey`): no Accessibility or Input Monitoring prompt, works in the sandbox. The
@@ -57,9 +60,10 @@ final class FakeTakeHotkey: TakeHotkey {
   let presses: AsyncStream<Void>
   private let sink: AsyncStream<Void>.Continuation
   var isRegistered = true
-  var shortcutDescription: String? = "⌃⌥M"
+  var shortcutDescription: String?
 
-  init() {
+  init(shortcut: String = "⌃⌥M") {
+    shortcutDescription = shortcut
     (presses, sink) = AsyncStream.makeStream(of: Void.self)
   }
 

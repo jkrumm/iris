@@ -267,6 +267,8 @@ final class RecordingPanelController {
   private let model: RecordingPanelModel
   private let shortcut: () -> String?
   private(set) var panel: NSPanel?
+  /// Told whenever the panel appeared, went or changed its size, so the ask panel stays below it.
+  var onPlaced: () -> Void = {}
 
   init(model: RecordingPanelModel, shortcut: @escaping () -> String? = { nil }) {
     self.model = model
@@ -281,16 +283,19 @@ final class RecordingPanelController {
     self.panel = panel
     place(panel, size: panel.contentView?.fittingSize ?? .zero)
     panel.orderFrontRegardless()
+    onPlaced()
   }
 
   func hide() {
     panel?.orderOut(nil)
+    onPlaced()
   }
 
   private func makePanel() -> NSPanel {
     let view = RecordingPanelView(model: model, shortcut: shortcut) { [weak self] size in
       guard let self, let panel = self.panel, panel.isVisible else { return }
       self.place(panel, size: size)
+      self.onPlaced()
     }
     let hosting = NSHostingView(rootView: view)
     hosting.sizingOptions = [.intrinsicContentSize]

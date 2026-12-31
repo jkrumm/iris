@@ -104,6 +104,17 @@ extension Theme.Spacing {
   public static let panelChipHeight = chipHeight
 }
 
+/// The Mac ask panel (Control-Option-I): the field's row, the line of the chat it continues, the answer and the foot.
+extension Theme.Spacing {
+  public static let askPanelWidth: CGFloat = 560
+  public static let askPanelRowHeight: CGFloat = 44
+  public static let askPanelChatHeight: CGFloat = 24
+  /// The tallest the answer grows before it scrolls.
+  public static let askPanelAnswerMaxHeight: CGFloat = 360
+  public static let askPanelFootHeight: CGFloat = 28
+  public static let askPanelRadius: CGFloat = 20
+}
+
 /// The Mac desktop app (main window, Settings, onboarding). Values follow the macOS HIG for lists and forms (a compact row is
 /// about 40 pt, a content margin 20 pt, a sidebar 200-240 pt wide) and ntfy-mac's `HistoryWindow` / `SettingsWindow`
 /// (220 pt sidebar, 340 pt list, 20 pt detail margins).

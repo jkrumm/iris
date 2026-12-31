@@ -101,6 +101,7 @@
       await writeArtifactScreens()
       await writeQuickAsk()
       await writeAgents()
+      await writeAskPanel()
       finish()
     }
 
@@ -870,6 +871,56 @@
         await write(window, as: "\(name)\(suffix)", chrome: false)
         window.close()
       }
+    }
+
+    /// The ask panel in each of its states: the real floating panel, and one without a connection in a window of ours.
+    private func writeAskPanel() async {
+      root.dismissQuickAnswer()
+      let ask = root.askPanel
+      func picture(_ name: String) async {
+        try? await Task.sleep(for: .seconds(1))
+        await write(windowTitled: AskPanelController.title, as: name, chrome: false)
+      }
+      ask.open()
+      await picture("ask-empty")
+      // l10n:ignore sample text typed into the field
+      ask.model.composer.text = "Which reviews are still open?"
+      ask.model.switchChat()
+      await picture("ask-continue")
+      ask.model.switchChat()
+      await ask.model.send()
+      for _ in 0..<300 where !isStreaming(ask.model.answer) { try? await Task.sleep(for: .milliseconds(15)) }
+      try? await Task.sleep(for: .milliseconds(60))
+      await write(windowTitled: AskPanelController.title, as: "ask-busy", chrome: false)
+      for _ in 0..<100 where ask.model.state != .answered { try? await Task.sleep(for: .milliseconds(100)) }
+      // In fresh hosts: the panel keeps the appearance it was first drawn in, as the popover does.
+      await writeHosted(as: "ask-answered", size: nil) { AskPanelView(model: ask.model) }
+      root.queuedNoteDuration = .seconds(60)
+      await root.fakeAPI?.enqueueFailure(.transport(.notConnectedToInternet), for: .createTextMemo)
+      // l10n:ignore sample text typed into the field
+      ask.model.composer.text = "Remind me of the open reviews tomorrow."
+      await ask.model.send()
+      await picture("ask-queued")
+      await root.fakeAPI?.enqueueFailure(
+        // l10n:ignore sample reason of a refusal
+        .server(status: 400, body: ErrorBody(error: .badRequest, message: "text is not acceptable")),
+        for: .createTextMemo)
+      // l10n:ignore sample text typed into the field
+      ask.model.composer.text = "Summarize the last release."
+      await ask.model.send()
+      await picture("ask-failed")
+      ask.close()
+      ask.model.composer.text = ""
+
+      let hosting = NSHostingView(rootView: AskPanelView(model: AskPanelModel(root: root, isSetUp: { false })))
+      hosting.frame = NSRect(origin: .zero, size: hosting.fittingSize)
+      let window = Self.standaloneWindow(
+        contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+      window.contentView = hosting
+      window.orderFrontRegardless()
+      try? await Task.sleep(for: .seconds(1))
+      await write(window, as: "ask-not-set-up", chrome: false)
+      window.close()
     }
 
     private func isStreaming(_ answer: MacMemoDetailModel?) -> Bool {
