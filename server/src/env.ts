@@ -56,8 +56,8 @@ export const Env = z.object({
   IRIS_CALLS: z.preprocess(emptyToUndefined, z.enum(["on", "off"]).default("off")),
   // The voice of a live call, one of the provider's voice names, sent at every session create.
   IRIS_CALL_VOICE: z.preprocess(emptyToUndefined, z.string().default("flitz")),
-  // The software factory's read of an artifact (`iris-doc artifact=<id>`): its server on this machine (`http://127.0.0.1:7793`), its
-  // read token (`op://mini/software-factory/FACTORY_READ_TOKEN`) and the Console's base for the "Open in the Console" link. All three
+  // The software factory's read of an artifact's title (`iris-doc artifact=<id>`): its server on this machine (`http://127.0.0.1:7793`),
+  // its read token (`op://mini/software-factory/FACTORY_READ_TOKEN`) and the Console's base the apps open the card at. All three
   // are required for the `factory` port to register.
   FACTORY_URL: z.preprocess(emptyToUndefined, bearerUrl("FACTORY_URL").optional()),
   FACTORY_READ_TOKEN: z.preprocess(emptyToUndefined, z.string().trim().optional()),

@@ -85,7 +85,8 @@ export const ReplyBlock = t.Object({
  * A typed artifact of the reply: an `iris-show` spec (JSON) or an `iris-doc` document (markdown or html), fetched from
  * `GET /memos/:id/assets/:assetId`. `index` counts the reply's fences of the same kind from zero in document order, so an
  * invalid fence leaves a gap and stays a code block. `bytes` is the size of the file; `title` and `format` are omitted when unknown
- * (`format` is only set on a document).
+ * (`format` is only set on a document). A `doc` without `format` is a factory card (`artifact=<id>`): `bytes` 0, no file
+ * behind `assetId`; the app opens the Console page of the fence's id.
  */
 export const ReplyArtifact = t.Object({
   index: Int,

@@ -65,6 +65,7 @@ struct IrisApp: App {
     }
     .environment(\.replyImageStore, root.replyImages)
     .environment(\.artifactStore, root.artifacts)
+    .environment(\.factoryConsole, root.factory.base)
     .environment(root.presets)
     .environment(root.factory)
     .environment(root.heldReplies)

@@ -174,9 +174,7 @@ describe("compose", () => {
       expect(composed.degraded).toContain("factory");
     }
     const { composed } = build(all);
-    expect(composed.ports.factory?.consoleUrl("artifact_x")).toBe(
-      "https://console.example.com/artifacts/artifact_x",
-    );
+    expect(composed.ports.factory).toBeDefined();
     expect(composed.degraded).not.toContain("factory");
   });
 

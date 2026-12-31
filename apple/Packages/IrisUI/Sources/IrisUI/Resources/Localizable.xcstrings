@@ -103,6 +103,23 @@
         }
       }
     },
+    "Factory document" : {
+      "comment" : "Title of a factory document card with no title",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Factory-Dokument"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Factory document"
+          }
+        }
+      }
+    },
     "Hermes answers as a notification." : {
       "comment" : "Second line of the share sheet's confirmation",
       "localizations" : {
@@ -267,6 +284,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öffne Iris und speichere Serveradresse und Geräte-Token in den Einstellungen, dann teile erneut."
+          }
+        }
+      }
+    },
+    "Opens in the Console" : {
+      "comment" : "Under the title of a factory document card",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet in der Console"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens in the Console"
           }
         }
       }

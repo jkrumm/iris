@@ -101,17 +101,20 @@ export function groupReplyBlocks(assets: readonly ReplyAsset[]): ReplyBlock[] {
   return blocks;
 }
 
-/** A typed artifact of the reply: an `iris-show` spec or an `iris-doc` document, stored as one file (`GET /memos/:id/assets/:assetId`). */
+/**
+ * A typed artifact of the reply: an `iris-show` spec or an `iris-doc` document, stored as one file (`GET /memos/:id/assets/:assetId`).
+ * A doc with no format is a factory card: the title of an `artifact=<id>` fence, with no file.
+ */
 export interface ReplyArtifact {
   /** The asset id of the file. */
   id: string;
-  /** Zero-based position among the reply's fences of the same kind, in document order, counting invalid ones. A factory view is a `show` stored from an `iris-doc` fence and keeps that fence's position. */
+  /** Zero-based position among the reply's fences of the same kind, in document order, counting invalid ones. */
   index: number;
   kind: "show" | "doc";
   title: string | null;
-  /** Documents only; null for a show spec. */
+  /** Documents only; null for a show spec and for a factory card. */
   format: "markdown" | "html" | null;
-  /** Size of the stored file. */
+  /** Size of the stored file; 0 for a factory card. */
   bytes: number;
 }
 

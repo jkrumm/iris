@@ -755,6 +755,8 @@ public actor FakeAPIClient: APIClient {
         .sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
         .flatMap { memo in
           memo.replyArtifacts.sorted { $0.assetId < $1.assetId }.compactMap { artifact -> ArtifactItem? in
+            // A doc with no format is a factory card: it has no file, so the list leaves it out.
+            if artifact.kind == .doc, artifact.format == nil { return nil }
             let headline = memo.summary?.headline
             let title = artifact.title ?? headline
             if !needle.isEmpty,

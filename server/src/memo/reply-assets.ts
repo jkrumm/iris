@@ -5,8 +5,7 @@ import { log } from "../telemetry/log.js";
 import { extractFences } from "./fences.js";
 import { createKeyedQueue } from "./keyed-queue.js";
 import type { ReplyArtifact, ReplyAsset } from "./memo.js";
-import { MAX_FACTORY_DOC_BYTES, extractReplyArtifacts } from "./reply-artifacts.js";
-import { viewToShow } from "./view-to-show.js";
+import { extractReplyArtifacts } from "./reply-artifacts.js";
 import type { MemoStore, StagedReplyAssets } from "./store.js";
 
 export { extractFences } from "./fences.js";
@@ -129,91 +128,47 @@ export function createReplyAssets(deps: {
   }
 
   /**
-   * The content of an `artifact=<id>` fence: the factory's document as is, a view as a board of its figures (as of now), or,
-   * over the cap, a view that cannot be mapped or when the factory cannot be read, a markdown stub with the Console link, so the owner always has the way to the page. Null: no factory is wired.
-   * Never throws.
+   * The card of an `artifact=<id>` fence: the factory's title and nothing else, since the Console draws the page. A title that
+   * cannot be read (`reply.artifact_fetch_failed`) is null and the card still opens. Never throws.
    */
-  async function resolveRef(params: { memoId: string; index: number; ref: string }) {
-    const { memoId, index, ref } = params;
-    if (!factory) {
-      log("reply.artifact_invalid", { memo_id: memoId, kind: "doc", index, reason: "unavailable" });
-      return null;
-    }
-    const stub = (docTitle: string | null, note: string) => {
-      const heading = docTitle === null ? "" : `# ${docTitle}\n\n`;
-      const text = `${heading}${note}\n\n[Open in the Console](${factory.consoleUrl(ref)})\n`;
-      return {
-        title: docTitle,
-        format: "markdown" as const,
-        bytes: new TextEncoder().encode(text),
-        kind: "doc" as const,
-      };
-    };
-    const cleanTitle = (raw: string) => raw.replace(/\s+/g, " ").trim().slice(0, 200) || null;
-    const tooLarge = (docTitle: string, size: number) =>
-      stub(
-        cleanTitle(docTitle),
-        `This document is ${Math.ceil(size / 1024)} KB, too large to show here.`,
-      );
-    let found;
+  async function factoryTitle(memoId: string, port: FactoryArtifacts, ref: string) {
+    let found: string | null = null;
+    let reason = "unavailable";
     try {
-      found = await factory.read(ref, { maxBytes: MAX_FACTORY_DOC_BYTES });
+      found = await port.title(ref);
     } catch (err) {
-      log("reply.artifact_fetch_failed", { memo_id: memoId, ref, reason: String(err) });
-      return stub(null, "This document could not be loaded.");
+      reason = String(err);
     }
-    if (found === null) {
-      log("reply.artifact_fetch_failed", { memo_id: memoId, ref, reason: "unavailable" });
-      return stub(null, "This document could not be loaded.");
-    }
-    if ("tooLarge" in found) return tooLarge(found.title, found.bytes);
-    if ("view" in found) {
-      const shown = viewToShow(found.view, factory.consoleUrl(ref));
-      if (shown.ok) {
-        return {
-          title: cleanTitle(found.view.title) ?? cleanTitle(found.title),
-          format: null,
-          bytes: shown.bytes,
-          kind: "show" as const,
-        };
-      }
-      log("reply.artifact_fetch_failed", { memo_id: memoId, ref, reason: shown.reason });
-      return stub(cleanTitle(found.view.title), "This view could not be shown here.");
-    }
-    // A port that ignores `maxBytes` must not put a larger file under the asset directory.
-    if (found.bytes.byteLength > MAX_FACTORY_DOC_BYTES) {
-      return tooLarge(found.title, found.bytes.byteLength);
-    }
-    return {
-      title: cleanTitle(found.title),
-      format: found.format,
-      bytes: found.bytes,
-      kind: "doc" as const,
-    };
+    if (found === null) log("reply.artifact_fetch_failed", { memo_id: memoId, ref, reason });
+    return found?.replace(/\s+/g, " ").trim().slice(0, 200) || null;
   }
 
   /**
-   * Stores the reply's valid artifacts under fresh ids, a factory reference as the document it names (or its stub); one that
-   * cannot be stored (`reply.store_failed`) is dropped alone.
+   * Stores the reply's valid artifacts under fresh ids, a factory reference as a row with no file (`kind` doc, no format); one
+   * that cannot be stored (`reply.store_failed`) is dropped alone.
    */
   async function storeArtifacts(memoId: string, replyText: string) {
     const stored: ReplyArtifact[] = [];
-    for (const extracted of extractReplyArtifacts({ memoId, replyText })) {
-      const artifact =
-        extracted.ref === undefined
-          ? extracted
-          : await resolveRef({ memoId, index: extracted.index, ref: extracted.ref }).then(
-              (doc) => doc && { ...doc, index: extracted.index },
-            );
-      if (!artifact) continue;
+    for (const artifact of extractReplyArtifacts({ memoId, replyText })) {
       const id = crypto.randomUUID();
+      const { index } = artifact;
+      if (artifact.ref !== undefined) {
+        if (!factory) {
+          const reason = "unavailable";
+          log("reply.artifact_invalid", { memo_id: memoId, kind: "doc", index, reason });
+          continue;
+        }
+        const title = await factoryTitle(memoId, factory, artifact.ref);
+        stored.push({ id, index, kind: "doc", title, format: null, bytes: 0 });
+        continue;
+      }
       try {
         await assets.put({ memoId, assetId: id, bytes: artifact.bytes });
       } catch (err) {
         log("reply.store_failed", {
           memo_id: memoId,
           kind: artifact.kind,
-          index: artifact.index,
+          index,
           error: String(err),
         });
         await assets.remove({ memoId, assetIds: [id] }).catch(() => undefined);
@@ -221,7 +176,7 @@ export function createReplyAssets(deps: {
       }
       stored.push({
         id,
-        index: artifact.index,
+        index,
         kind: artifact.kind,
         title: artifact.title,
         format: artifact.format,

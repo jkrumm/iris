@@ -51,6 +51,7 @@ struct AskPanelView: View {
     .tint(Theme.Accent.fill)
     .environment(\.replyImageStore, root.replyImages)
     .environment(\.artifactStore, root.artifacts)
+    .environment(\.factoryConsole, root.factory.base)
     .replyLinks()
     .onGeometryChange(for: CGSize.self) {
       $0.size

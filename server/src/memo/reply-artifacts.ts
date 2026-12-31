@@ -11,13 +11,6 @@ export const MAX_SHOW_BYTES = 64 * 1024;
 /** `iris-doc` fence body, in UTF-8 bytes: what the model types. */
 export const MAX_DOC_BYTES = 200 * 1024;
 
-/**
- * A factory document an `iris-doc artifact=<id>` fence names, in bytes: 1 MiB. The sampled factory reports are 49, 224, 729
- * and 967 KB (inline screenshots as data: images), so all pass and a typical report shows in full. The file is stored under the
- * asset directory and listed by size only, so it does not grow the memo JSON. Larger: a stub with a Console link.
- */
-export const MAX_FACTORY_DOC_BYTES = 1024 * 1024;
-
 /** The id of a factory artifact in an `artifact=` key. */
 const ARTIFACT_ID = /^artifact_[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -240,7 +233,7 @@ type InvalidReason = "too_large" | "bad_json" | "bad_spec" | "bad_info" | "empty
 
 /**
  * One valid fence of a reply: its own content (`bytes`), or, for `iris-doc artifact=<id>`, the factory artifact it names
- * (`ref`, no bytes: `ReplyAssets` resolves it through the `FactoryArtifacts` port).
+ * (`ref`, no bytes: `ReplyAssets` stores a card titled through the `FactoryArtifacts` port).
  */
 export type ExtractedArtifact =
   | {

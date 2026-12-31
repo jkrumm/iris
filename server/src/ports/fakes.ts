@@ -8,7 +8,7 @@ import type { Clock } from "./clock.js";
 import type { ImageNormalizer, ImageStore, ImageType, StoredImage } from "./images.js";
 import type { DiagramRenderer, RenderedDiagram } from "./diagram.js";
 import type { Delivery, DeliveryMeta, Destination } from "./destination.js";
-import type { FactoryArtifacts, FactoryDocument, FactoryView } from "./factory-artifacts.js";
+import type { FactoryArtifacts } from "./factory-artifacts.js";
 import type { ChatDelivery, FactoryChat } from "./factory-chat.js";
 import {
   LiveDoorError,
@@ -494,31 +494,19 @@ export function fakeFactoryChat(options: { failures?: Error[] } = {}): FakeFacto
 }
 
 export interface FakeFactoryArtifacts extends FactoryArtifacts {
-  /** The documents it serves, by artifact id; an id it lacks reads as null. */
-  docs: Map<string, FactoryDocument | FactoryView>;
   /** The ids read, in order. */
   reads: string[];
 }
 
-/** An in-memory `FactoryArtifacts`: serves `docs`, answers `tooLarge` past `maxBytes` like the real port. */
-export function fakeFactoryArtifacts(
-  docs: Record<string, FactoryDocument | FactoryView> = {},
-): FakeFactoryArtifacts {
-  const map = new Map(Object.entries(docs));
+/** An in-memory `FactoryArtifacts`: answers the title given for an id, null for any other. */
+export function fakeFactoryArtifacts(titles: Record<string, string> = {}): FakeFactoryArtifacts {
   const reads: string[] = [];
   return {
-    docs: map,
     reads,
-    async read(id, { maxBytes }) {
+    async title(id) {
       reads.push(id);
-      const doc = map.get(id);
-      if (!doc) return null;
-      if ("bytes" in doc && doc.bytes.byteLength > maxBytes) {
-        return { tooLarge: true, title: doc.title, bytes: doc.bytes.byteLength };
-      }
-      return doc;
+      return titles[id] ?? null;
     },
-    consoleUrl: (id) => `https://console.example/artifacts/${id}`,
   };
 }
 

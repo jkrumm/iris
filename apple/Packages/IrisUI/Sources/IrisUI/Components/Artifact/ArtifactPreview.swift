@@ -30,7 +30,9 @@ public enum ArtifactGlyph {
 /// is its title, format and size and its first two lines of text. The whole card is one tap target that opens the viewer (or
 /// `onOpen`, which a list that finds the viewer's request itself passes); the island under it takes no touch of its own.
 ///
-/// A show spec that cannot be shown falls back to its fence as code with a retry, exactly as an island did.
+/// A show spec that cannot be shown falls back to its fence as code with a retry, exactly as an island did. A factory card
+/// (`ArtifactAsset.isFactoryCard`) has no file: it fetches nothing and opens the Console's page, and without a Console address its
+/// fence is code.
 public struct ArtifactPreviewCard: View {
   private let asset: ArtifactAsset
   private let source: String
@@ -43,6 +45,9 @@ public struct ArtifactPreviewCard: View {
   @Environment(\.artifactStore) private var store
   @Environment(\.openArtifact) private var openArtifact
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.factoryConsole) private var factoryConsole
+  @Environment(\.openURL) private var openURL
+  @State private var factoryPage: URL?
   @State private var presented: ArtifactViewerRequest?
   @State private var isRefused = false
   /// The height the island reported, before its first report the cached one.
@@ -72,7 +77,9 @@ public struct ArtifactPreviewCard: View {
 
   public var body: some View {
     Group {
-      if needsFallback {
+      if asset.isFactoryCard, factoryURL == nil {
+        MarkdownBlockView(text: source, textRole: textRole)
+      } else if needsFallback {
         ArtifactFallbackView(source: source, textRole: textRole) { retry() }
       } else {
         card
@@ -80,8 +87,12 @@ public struct ArtifactPreviewCard: View {
     }
     .frame(width: width)
     .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
-    .task(id: asset.ref) { await store?.load(asset.ref) }
+    .task(id: asset.ref) {
+      if !asset.isFactoryCard { await store?.load(asset.ref) }
+    }
   }
+
+  private var factoryURL: URL? { FactoryPage.url(fence: source, console: factoryConsole) }
 
   /// A show spec whose file failed to load, is no spec, or that the renderer refused: its fence as code.
   private var needsFallback: Bool {
@@ -112,8 +123,14 @@ public struct ArtifactPreviewCard: View {
     .accessibilityHint(Text("Opens the artifact", bundle: #bundle, comment: "VoiceOver hint of an artifact preview"))
     .accessibilityAddTraits(.isButton)
     .accessibilityAction { open() }
-    .accessibilityIdentifier(identifier ?? (asset.kind == .show ? "artifact.card.show" : "artifact.card.doc"))
+    .accessibilityIdentifier(identifier ?? kindIdentifier)
     .modifier(ArtifactViewerPresentation(presented: $presented))
+    .modifier(FactoryPagePresentation(page: $factoryPage))
+  }
+
+  private var kindIdentifier: String {
+    if asset.isFactoryCard { return "artifact.card.factory" }
+    return asset.kind == .show ? "artifact.card.show" : "artifact.card.doc"
   }
 
   private var head: some View {
@@ -127,7 +144,7 @@ public struct ArtifactPreviewCard: View {
         .foregroundStyle(Theme.Ink.primary)
         .lineLimit(1)
       Spacer(minLength: Theme.Spacing.snug)
-      Image(systemName: "arrow.up.left.and.arrow.down.right")
+      Image(systemName: asset.isFactoryCard ? "arrow.up.right.square" : "arrow.up.left.and.arrow.down.right")
         .themeFont(.caption)
         .foregroundStyle(Theme.Ink.faint)
         .accessibilityHidden(true)
@@ -139,8 +156,17 @@ public struct ArtifactPreviewCard: View {
   @ViewBuilder private var content: some View {
     switch asset.kind {
     case .show: showContent
-    case .doc: documentContent
+    case .doc: if asset.isFactoryCard { factoryContent } else { documentContent }
     }
+  }
+
+  private var factoryContent: some View {
+    Text("Opens in the Console", bundle: #bundle, comment: "Under the title of a factory document card")
+      .themeFont(.caption)
+      .foregroundStyle(Theme.Ink.muted)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, Theme.Spacing.cardInsetHorizontal)
+      .padding(.bottom, Theme.Spacing.cozy)
   }
 
   // MARK: A show spec
@@ -209,6 +235,15 @@ public struct ArtifactPreviewCard: View {
 
   private func open() {
     if let onOpen { return onOpen() }
+    if asset.isFactoryCard {
+      guard let url = factoryURL else { return }
+      #if os(iOS)
+        factoryPage = url
+      #else
+        openURL(url)
+      #endif
+      return
+    }
     let request = ArtifactViewerRequest(asset: asset, source: source)
     if let openArtifact { openArtifact(request) } else { presented = request }
   }

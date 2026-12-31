@@ -219,13 +219,13 @@ export function compose(deps: {
         ? createFactoryChat({ url: env.FACTORY_URL, token: env.FACTORY_CALLER_TOKEN })
         : undefined,
     ),
-    // A read of an artifact for an `iris-doc artifact=<id>` fence. Without it such a fence stays a code block.
+    // A read of an artifact's title for an `iris-doc artifact=<id>` fence. Without it, or without the Console's address the
+    // apps open the card at, such a fence stays a code block.
     factory: choose<FactoryArtifacts>("factory", fakes?.factory, () =>
       env.FACTORY_URL && env.FACTORY_READ_TOKEN && env.FACTORY_CONSOLE_URL
         ? createFactoryArtifacts({
             url: env.FACTORY_URL,
             token: env.FACTORY_READ_TOKEN,
-            consoleUrl: env.FACTORY_CONSOLE_URL,
           })
         : undefined,
     ),

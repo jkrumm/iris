@@ -810,7 +810,8 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
         after = { seq, assetId };
       }
       const headline = summaryHeadline("m");
-      const where = ["m.deleted_at IS NULL"];
+      // A doc with no format is a factory card: it has no file, so the list leaves it out.
+      const where = ["m.deleted_at IS NULL", "NOT (r.kind = 'doc' AND r.format IS NULL)"];
       const args: (string | number)[] = [];
       if (after) {
         where.push("(m.seq < ? OR (m.seq = ? AND r.id > ?))");

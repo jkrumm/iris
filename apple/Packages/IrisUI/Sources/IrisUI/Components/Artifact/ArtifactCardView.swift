@@ -128,6 +128,10 @@ enum ArtifactLabels {
   /// The artifact's own title, else a name for its kind.
   static func title(for asset: ArtifactAsset) -> String {
     if let title = asset.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { return title }
+    if asset.isFactoryCard {
+      return String(
+        localized: "Factory document", bundle: #bundle, comment: "Title of a factory document card with no title")
+    }
     switch asset.kind {
     case .show:
       return String(

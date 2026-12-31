@@ -22,6 +22,7 @@ public struct MessageContentView: View {
   private let ask: ReplyAskSlot?
   private let onOwnAnswer: (() -> Void)?
   @State private var session = StreamSession()
+  @Environment(\.factoryConsole) private var factoryConsole
 
   /// `textRole` is the body size of the text blocks (headings, code and lists scale from it): the iPhone's 16 pt `.callout`, the
   /// Mac passes `.footnote` (13 pt).
@@ -63,7 +64,7 @@ public struct MessageContentView: View {
     let all = currentBlocks
     let blocks = all.filter { !isReplacedByCard($0.block) }
     VStack(alignment: .leading, spacing: 0) {
-      ForEach(Self.layout(blocks, artifacts: artifacts)) { item in
+      ForEach(Self.layout(blocks, artifacts: artifacts, console: factoryConsole)) { item in
         view(for: item.blocks)
           .modifier(BlockLead(gap: gap(at: item.position, in: blocks), role: textRole))
       }
@@ -128,10 +129,15 @@ public struct MessageContentView: View {
     var blocks: [IdentifiedBlock]
   }
 
-  static func layout(_ blocks: [IdentifiedBlock], artifacts: [ArtifactAsset.Key: ArtifactAsset]) -> [LayoutItem] {
+  /// `console` is the factory's Console: without it a factory card is its fence as code, never part of a row.
+  static func layout(
+    _ blocks: [IdentifiedBlock], artifacts: [ArtifactAsset.Key: ArtifactAsset], console: URL? = nil
+  ) -> [LayoutItem] {
     func isPreview(_ block: MessageBlock) -> Bool {
-      guard case .artifact(let kind, let index, _) = block else { return false }
-      return artifacts[ArtifactAsset.Key(kind: kind, index: index)] != nil
+      guard case .artifact(let kind, let index, let source) = block,
+        let asset = artifacts[ArtifactAsset.Key(kind: kind, index: index)]
+      else { return false }
+      return !asset.isFactoryCard || FactoryPage.url(fence: source, console: console) != nil
     }
     var items: [LayoutItem] = []
     for (position, item) in blocks.enumerated() {

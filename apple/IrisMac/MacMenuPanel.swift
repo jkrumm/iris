@@ -14,6 +14,7 @@ struct MacMenuPanel: View {
       // The quick answer is the window's conversation component: its diagrams and documents load the same way.
       .environment(\.replyImageStore, root.replyImages)
       .environment(\.artifactStore, root.artifacts)
+      .environment(\.factoryConsole, root.factory.base)
       .environment(\.openArtifact, OpenArtifactAction { openWindow(id: MacWindowID.artifact, value: $0) })
       .background(Theme.Surface.background)
       // A delete from a row's context menu has its undo here.

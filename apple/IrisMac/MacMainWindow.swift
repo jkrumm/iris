@@ -70,6 +70,7 @@ struct MacMainWindow: View {
       .onChange(of: root.deleteRequest?.id) { if root.deleteRequest == nil { root.focus.returnToList() } }
       .environment(\.replyImageStore, root.replyImages)
       .environment(\.artifactStore, root.artifacts)
+      .environment(\.factoryConsole, root.factory.base)
       .macToast(root: root, model: root.windowHistory)
       // The global key continues the conversation open here while this is the key window.
       .onChange(of: activeState, initial: true) { root.isMainWindowFront = activeState == .key }
