@@ -18,7 +18,7 @@ fi
 
 name="${SIM_NAME:-iPhone 17}"
 os="${SIM_OS:-27.0}"
-version=3
+version=4
 
 # Launchd labels (system domain) that no Iris unit, snapshot or UI test needs. Accessibility, notifications, location, pasteboard,
 # LaunchServices, media, keychain and the app extension stack stay: XCUITest and the app depend on them. com.apple.nanoregistryd
@@ -28,6 +28,7 @@ version=3
 # of the host for as long as a simulator was up (0.03 with it, 2026-12-23).
 # com.apple.gamed stays: without it every UI test launch waits 11 s before "Setting up automation session" (0.2 to 0.5 s with it,
 # bisected on hosted runners in run 51720223062).
+# com.apple.linkd stays: it holds the App Intents metadata, and without it IntentsUITests fail with "com.jkrumm.iris is not present".
 labels=(
   # wallpaper posters, widgets, Spotlight, News
   com.apple.PosterBoard com.apple.contacts.postersyncd com.apple.chronod com.apple.corespotlightservice
@@ -52,7 +53,7 @@ labels=(
   com.apple.telephonyutilities.callservicesd
   # contacts/calendar/reminders sync, cloud, analysis, indexing, companion (Watch), family, trial and other background daemons
   com.apple.calaccessd com.apple.donotdisturbd com.apple.navd com.apple.dataaccess.dataaccessd com.apple.cloudd com.apple.peopled
-  com.apple.ap.promotedcontentd com.apple.biomed com.apple.biomesyncd com.apple.linkd com.apple.photoanalysisd
+  com.apple.ap.promotedcontentd com.apple.biomed com.apple.biomesyncd com.apple.photoanalysisd
   com.apple.mediaanalysisd com.apple.assetsd com.apple.searchd com.apple.fileindexerd com.apple.voicebankingd
   com.apple.FileProvider com.apple.triald com.apple.remindd com.apple.managedassetsd com.apple.jetpackassetd
   com.apple.homeeventsd com.apple.Safari.passwordbreachd com.apple.diagnosticextensionsd com.apple.addressbooksyncd
@@ -74,7 +75,7 @@ labels=(
 
 # Labels that were on the list before: a disabled label stays disabled in the device, so a slimmed device needs them enabled. A label
 # taken off the list goes here, with a higher version= (else a device slimmed in this host boot is skipped).
-restored=(com.apple.sleepd com.apple.gamed)
+restored=(com.apple.sleepd com.apple.gamed com.apple.linkd)
 
 udid=$(xcrun simctl list devices available -j | jq -r --arg rt "com.apple.CoreSimulator.SimRuntime.iOS-${os//./-}" --arg n "$name" \
   '.devices[$rt] // [] | map(select(.name == $n)) | first | .udid // empty')
