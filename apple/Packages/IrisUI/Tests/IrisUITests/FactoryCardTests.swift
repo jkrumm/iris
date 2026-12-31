@@ -89,7 +89,11 @@ struct FactoryCardTests {
       window.orderFrontRegardless()
       defer { window.close() }
 
-      Self.spin { store.phase(for: stored.ref) != .loading }
+      // The load is a main-actor task, so this wait has to suspend; a turned run loop would block it.
+      let deadline = Date(timeIntervalSinceNow: 5)
+      while store.phase(for: stored.ref) == .loading, Date() < deadline {
+        try await Task.sleep(for: .milliseconds(20))
+      }
       #expect(store.phase(for: stored.ref) == .failed)
       #expect(loader.asked == ["stored"])
 
