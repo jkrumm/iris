@@ -121,7 +121,7 @@ private struct MemoDetailsPage: View {
           MemoDetailFailureToast(model: model)
           actions
         }
-        .floatingBarBackdrop(edge: .bottom)
+        .irisFloatingBarBackdrop(edge: .bottom)
       }
     }
     // Without players the model is the transcript screen's, which reloads it on the same revision.

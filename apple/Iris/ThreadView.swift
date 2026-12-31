@@ -130,7 +130,7 @@ struct ThreadView: View {
         failureToast
         replyBar
       }
-      .floatingBarBackdrop(edge: .bottom)
+      .irisFloatingBarBackdrop(edge: .bottom)
     }
     // Solid behind the status bar and the inline navigation bar: scrolled text never ghosts through the glass.
     .statusBarScrim()

@@ -51,7 +51,7 @@ struct MemoDetailView: View {
             .padding(.horizontal, Theme.Spacing.screenMargin)
         }
       }
-      .floatingBarBackdrop(edge: .bottom)
+      .irisFloatingBarBackdrop(edge: .bottom)
     }
     .navigationTitle(String(localized: "Memo", comment: "Navigation title of the memo detail"))
     .reportsScreen("memo.detail")

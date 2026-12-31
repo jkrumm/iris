@@ -6,8 +6,10 @@ extension View {
   /// inner edge so the cut is not a hard line. Glass over it reads the background colour, never the text that scrolled
   /// under it. Public API only: iOS 26 and 27 draw glass differently, a solid fill is the same on both.
   ///
+  /// Named apart from basalt-swift's `floatingBarBackdrop`, which an app target would see beside this one.
+  ///
   /// - Parameter edge: The screen edge the bar sits on. `.bottom` backs a bottom inset, `.top` a status-bar region.
-  public func floatingBarBackdrop(edge: VerticalEdge) -> some View {
+  public func irisFloatingBarBackdrop(edge: VerticalEdge) -> some View {
     background(alignment: edge == .bottom ? .top : .bottom) {
       FloatingBarBackdrop(edge: edge)
     }
