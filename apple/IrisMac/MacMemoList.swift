@@ -59,6 +59,7 @@ struct MacMemoList: View {
       prompt: String(localized: "Search transcripts", comment: "Search field prompt on the memo list")
     )
     .searchFocused($searchFocused)
+    .takesKeyboard(.search, from: root.focus, focused: $searchFocused)
     .onChange(of: searchFocused) { if !searchFocused { root.focus.returnToList() } }
     .takesKeyboard(.list, from: root.focus, focused: $focused)
     .onDeleteCommand { if let memo = selected ?? root.openRow(in: model) { actions.requestDelete(memo) } }

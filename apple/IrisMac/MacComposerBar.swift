@@ -4,8 +4,8 @@ import SwiftUI
 
 /// The bar pinned to the foot of the detail column where the owner types: a field that grows from one line to eight, a Send
 /// button, and a microphone that starts a Hermes take (in a conversation, a take that continues it). Return sends, Shift-Return
-/// starts a new line at the caret, Command-Return always sends, Command-L focuses the field and Escape gives the keyboard to the
-/// list. The field takes the keyboard only when asked (``MacFocus``), never because a chat was selected. A new memo can
+/// starts a new line at the caret, Command-Return always sends, Command-L (the Chat menu's Reply) focuses the field and Escape
+/// gives the keyboard to the list. The field takes the keyboard only when asked (``MacFocus``), never because a chat was selected. A new memo can
 /// go to Hermes or be only transcribed (the send is a menu); a reply into a conversation goes to Hermes. What the outbox says (a refusal, "queued") and the length near the server's limit show above the field.
 struct MacComposerBar: View {
   let root: MacCompositionRoot
@@ -49,13 +49,6 @@ struct MacComposerBar: View {
     .overlay(alignment: .top) { Divider().overlay(Theme.Surface.hairline) }
     .takesKeyboard(.composer, memoID: conversation?.memoID, from: root.focus, focused: $focused)
     .onChange(of: conversationPreset, initial: true) { model.conversationPreset = conversationPreset }
-    .background {
-      // Command-L: the keyboard goes to the field from anywhere in the window.
-      Button(action: { root.focusComposer() }) { Color.clear }
-        .keyboardShortcut("l")
-        .opacity(0)
-        .accessibilityHidden(true)
-    }
     .accessibilityIdentifier("mac.composer")
   }
 

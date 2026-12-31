@@ -7,7 +7,6 @@ import SwiftUI
 /// never change the popover's home list.
 struct MacMainWindow: View {
   @Bindable var root: MacCompositionRoot
-  @State private var player = MacAudioPlayer()
   @Environment(\.controlActiveState) private var activeState
 
   var body: some View {
@@ -26,7 +25,6 @@ struct MacMainWindow: View {
           ) {
             root.newMemo()
           }
-          .keyboardShortcut("n")
           .macToolbarInk()
           .macTip(
             MacTip(
@@ -34,12 +32,12 @@ struct MacMainWindow: View {
               String(
                 localized: "Open the New memo page in the main window",
                 comment: "Tooltip of the popover's New memo line"),
-              shortcut: "⌘N")
+              shortcut: MacCommand.newMemo.key?.symbol)
           )
           .accessibilityIdentifier("mac.toolbar.new-memo")
         }
         ToolbarItem(placement: .navigation) { MacTranscribeButton(root: root).macToolbarInk() }
-        ToolbarItem(placement: .primaryAction) { MacRefreshControl(root: root).macToolbarInk() }
+        ToolbarItem(placement: .primaryAction) { MacRefreshControl(root: root, bindsKey: false).macToolbarInk() }
         if let updater = root.updater {
           ToolbarItem(placement: .primaryAction) { UpdateBadge(updater: updater) }
         }
@@ -80,7 +78,7 @@ struct MacMainWindow: View {
         root.noteWindow("main", "open")
       }
       .onDisappear {
-        player.stop()
+        root.windowPlayer.stop()
         root.isMainWindowFront = false
         root.windowDidDisappear()
         root.noteWindow("main", "close")
@@ -101,7 +99,7 @@ struct MacMainWindow: View {
       NavigationSplitView {
         sidebar
       } content: {
-        MacMemoList(root: root, model: root.windowHistory, player: player)
+        MacMemoList(root: root, model: root.windowHistory, player: root.windowPlayer)
           .navigationSplitViewColumnWidth(
             min: Theme.Spacing.windowListMin, ideal: Theme.Spacing.windowListIdeal,
             max: Theme.Spacing.windowListIdeal + 120)
@@ -121,7 +119,7 @@ struct MacMainWindow: View {
   @ViewBuilder private var detail: some View {
     if let id = root.selectedMemoID {
       // A new id is a new memo: the pane and its model start over.
-      MacMemoDetailPane(root: root, model: root.detailModel(for: id), player: player)
+      MacMemoDetailPane(root: root, model: root.detailModel(for: id), player: root.windowPlayer)
         .id(id)
     } else {
       MacNewMemoPage(root: root)

@@ -23,6 +23,39 @@
         }
       }
     },
+    "Continue Recording" : {
+      "comment" : "Menu bar: records another part of this transcript",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiter aufnehmen"
+          }
+        }
+      }
+    },
+    "Copy Reply" : {
+      "comment" : "Menu bar: copies the reply",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwort kopieren"
+          }
+        }
+      }
+    },
+    "Copy Transcript" : {
+      "comment" : "Menu bar: copies the transcript",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkript kopieren"
+          }
+        }
+      }
+    },
     "Could not load more" : {
       "localizations" : {
         "de" : {
@@ -33,12 +66,34 @@
         }
       }
     },
+    "Find" : {
+      "comment" : "Menu bar: puts the keyboard into the list's search",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suchen"
+          }
+        }
+      }
+    },
     "Its words go to a chat of the software factory." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Worte gehen an einen Chat der Software Factory."
+          }
+        }
+      }
+    },
+    "New Memo" : {
+      "comment" : "Menu bar: opens the New memo page",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Memo"
           }
         }
       }
@@ -87,6 +142,39 @@
         }
       }
     },
+    "Play Recording" : {
+      "comment" : "Menu bar: plays what the user said",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme abspielen"
+          }
+        }
+      }
+    },
+    "Play Reply" : {
+      "comment" : "Menu bar: speaks the reply",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwort abspielen"
+          }
+        }
+      }
+    },
+    "Reply by Voice" : {
+      "comment" : "Menu bar: records a spoken reply in the conversation",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per Sprache antworten"
+          }
+        }
+      }
+    },
     "Running" : {
       "comment" : "History section of the conversations that are still running",
       "localizations" : {
@@ -116,6 +204,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nur die Unterhaltungen mit Hermes und seine Antworten zeigen"
+          }
+        }
+      }
+    },
+    "Stop Recording" : {
+      "comment" : "Menu bar: stops the user's recording",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme stoppen"
+          }
+        }
+      }
+    },
+    "Stop Reply" : {
+      "comment" : "Menu bar: stops the spoken reply",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwort stoppen"
           }
         }
       }

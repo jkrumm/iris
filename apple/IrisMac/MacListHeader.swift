@@ -41,21 +41,9 @@ struct MacListHeader: View {
         title,
         String(
           localized: "List the chats, the transcripts or every memo", comment: "Tooltip of the list's switch"),
-        shortcut: "⌘1 ⌘2 ⌘3")
+        shortcut: [MacCommand.chats, .transcripts, .all].compactMap { $0.key?.symbol }.joined(separator: " "))
     )
     .accessibilityIdentifier("mac.list.scope")
-    .background { shortcuts }
-  }
-
-  /// ⌘1 to ⌘3 pick the switch's values in their order. A segmented control takes no key of its own, so buttons nobody sees do.
-  private var shortcuts: some View {
-    ForEach(Array(zip(HistoryScope.allCases, ["1", "2", "3"] as [Character])), id: \.0) { scope, key in
-      Button(scope.title) { model.select(scope: scope) }
-        .keyboardShortcut(KeyEquivalent(key), modifiers: .command)
-    }
-    .opacity(0)
-    .allowsHitTesting(false)
-    .accessibilityHidden(true)
   }
 
   private var filterButton: some View {

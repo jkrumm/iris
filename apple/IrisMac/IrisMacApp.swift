@@ -105,6 +105,7 @@ struct IrisMacApp: App {
     .defaultSize(width: Theme.Spacing.windowWidth, height: Theme.Spacing.windowHeight)
     .windowResizability(.contentMinSize)
     .defaultLaunchBehavior(.suppressed)
+    .commands { MacCommands(root: root) }
     // A URL is the app delegate's (`MacRouter`): it opens no window by itself. Every window scene declines, else SwiftUI hands the
     // event to the next one.
     .handlesExternalEvents(matching: [])

@@ -938,7 +938,12 @@ extension FakeAPIClient: CallAPI {
   /// Answers like the server: one live call at a time (409), a conversation that is not there is a 404, and an offer's call gets an
   /// answer. The fake's conversation of a new call is the call's own id.
   public func setCallsOffered(_ offered: Bool) {
-    capabilitiesAnswer = Capabilities(calls: offered)
+    capabilitiesAnswer = Capabilities(calls: offered, factory: capabilitiesAnswer.factory)
+  }
+
+  /// The address of the factory's Console the server names; nil for a server that knows none.
+  public func setFactory(_ address: String?) {
+    capabilitiesAnswer.factory = address
   }
 
   public func capabilities() async throws -> Capabilities {

@@ -152,12 +152,7 @@ struct MacDetailToolbar {
       .accessibilityIdentifier("mac.detail.retry")
     } else if steps.count > 1 {
       Menu {
-        ForEach(steps, id: \.self) { step in
-          Button(String(localized: "Retry from \(step.title)", comment: "Button on the step a memo failed at")) {
-            Task { await model.retry(from: step) }
-          }
-          .help(MacMemoControl.retry(from: step.title))
-        }
+        MacRetryStepButtons(steps: steps) { step in Task { await model.retry(from: step) } }
       } label: {
         Label(
           String(localized: "Retry", comment: "Detail toolbar: retries a failed step"), systemImage: "arrow.clockwise")
@@ -167,6 +162,21 @@ struct MacDetailToolbar {
       .disabled(model.isRetrying)
       .macTip(MacMemoControl.retryMenu.tip(disabledBecause: model.isRetrying ? MacMemoControl.retryRunning : nil))
       .accessibilityIdentifier("mac.detail.retry")
+    }
+  }
+}
+
+/// The entries of a retry submenu, the same in the detail toolbar and the menu bar.
+struct MacRetryStepButtons: View {
+  let steps: [MemoStep]
+  let retry: (MemoStep) -> Void
+
+  var body: some View {
+    ForEach(steps, id: \.self) { step in
+      Button(String(localized: "Retry from \(step.title)", comment: "Button on the step a memo failed at")) {
+        retry(step)
+      }
+      .help(MacMemoControl.retry(from: step.title))
     }
   }
 }

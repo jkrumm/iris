@@ -80,6 +80,8 @@ final class MacCompositionRoot {
   }
   /// Requests for the main window's keyboard.
   let focus = MacFocus()
+  /// The main window's one player: its toolbar, its list and the Chat menu drive it.
+  let windowPlayer = MacAudioPlayer()
   /// Bumped by every ``show(_:)``; the always-present menu-bar label opens the main window when it changes.
   private(set) var windowRequest = 0
   /// The app was started by the user (not at login) and the main window is still to open: the menu-bar label takes it once
@@ -1200,6 +1202,7 @@ final class MacCompositionRoot {
   /// The main window is on screen: its list follows the mirrored events until ``windowDidDisappear()``. The window's own
   /// `.task(id: filters)` loads the first page; the stream's `ready` reloads it.
   func windowDidAppear() {
+    focus.watchTextFocus()
     isWindowOpen = true
   }
 

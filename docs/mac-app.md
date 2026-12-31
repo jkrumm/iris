@@ -50,6 +50,29 @@ Windows of ours made for a picture in the snapshot run come from `standaloneWind
   (and one posted during the switch); **known limit:** the Mac notifier announces from its open event stream only, so a memo that finished while the app was not running is not announced (APNs alerts reach the devices that registered a token, not this notifier).
 
 
+## Menu bar
+
+The app is in the menu bar while a titled window is open (`MacActivationPolicy`). `MacCommand` (`MacCommands.swift`) is the one table of the entries, their keys and when each is on; `MacMemoControl.command` takes a control's tooltip key from it.
+
+|Menu|Entry|Key|
+|-|-|-|
+|File|New Memo|⌘N|
+|File|Transcribe (Stop while a take runs)|⇧⌘T|
+|Edit|Find|⌘F|
+|View|Chats, Transcripts, All|⌘1, ⌘2, ⌘3|
+|View|Agents|⌘4|
+|View|Refresh|⌘R|
+|Chat|Reply|⌘L|
+|Chat|Reply by Voice|⇧⌘R|
+|Chat|Play Reply (the summary)|⌥⌘P|
+|Chat|Copy Reply|⇧⌘C|
+|Chat|Favorite|⌘D|
+|Chat|Archive|⌃⌘A|
+|Chat|Delete (asks first)|⌘⌫|
+|Chat|Play Recording, Continue Recording, Copy Transcript, Send to a factory chat, Done, Details, Retry|none|
+
+The Chat entries act on the open chat and are off without one, without a connection or without an open window. ⌘⌫ is off while a text field has the keyboard; Delete alone still deletes the selected row. ⌘1 to ⌘3 leave Agents for Chats and are off in a search. New Memo and Transcribe open the window. The popover and the ask panel bind their own keys (§Mac popover, §Ask panel).
+
 ## Posts
 
 An agent's post is a Chats row and a conversation (`docs/apple-app.md` §Posts in Verlauf; the server: `docs/server-replies-push.md`). Mac side:

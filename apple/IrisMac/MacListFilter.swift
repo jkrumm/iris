@@ -126,7 +126,6 @@ struct MacTranscribeButton: View {
           systemImage: "text.alignleft")
       }
     }
-    .keyboardShortcut("t", modifiers: [.command, .shift])
     .macTip(
       recording
         ? MacTip(
@@ -134,12 +133,12 @@ struct MacTranscribeButton: View {
           String(
             localized: "Stop the take and transcribe it",
             comment: "Tooltip of the toolbar's Transcribe while a take runs"),
-          shortcut: "⇧⌘T")
+          shortcut: MacCommand.transcribe.key?.symbol)
         : MacTip(
           String(localized: "Transcribe", comment: "Starts a transcript-only take from the main window's toolbar"),
           String(
             localized: "Record a take and get its transcript only", comment: "Tooltip of the toolbar's Transcribe"),
-          shortcut: "⇧⌘T")
+          shortcut: MacCommand.transcribe.key?.symbol)
     )
     .accessibilityIdentifier(recording ? "mac.toolbar.stop" : "mac.toolbar.transcribe")
   }

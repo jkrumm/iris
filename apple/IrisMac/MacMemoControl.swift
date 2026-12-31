@@ -1,8 +1,8 @@
 import Foundation
 
 /// Every control the Mac offers on a memo, in the detail toolbar and in the row's context menu, with the tooltip that says what it
-/// is (`title`), what it does and what it acts on (`help`, one sentence) and the key that does the same (`shortcut`). One table, so
-/// a control cannot ship without its tooltip: the toolbar and the row's buttons read `tip` (`MacTip`), a context-menu entry reads
+/// is (`title`), what it does and what it acts on (`help`, one sentence), the menu command that does the same
+/// (`command`) and its key (`shortcut`). One table, so a control cannot ship without its tooltip: the toolbar and the row's buttons read `tip` (`MacTip`), a context-menu entry reads
 /// `help` as the system tooltip, and a test walks `allCases`.
 enum MacMemoControl: CaseIterable {
   case readReply, stopReply, readSummary, readFull
@@ -111,13 +111,25 @@ enum MacMemoControl: CaseIterable {
     }
   }
 
-  /// The key that does the same, where the window binds one: Delete on the selected row.
-  var shortcut: String? {
+  /// The Chat menu's entry that does the same. Stop, undo and copy variants share the entry of their pair.
+  var command: MacCommand {
     switch self {
-    case .delete: "⌫"
-    default: nil
+    case .readReply, .stopReply, .readSummary, .readFull: .playReply
+    case .playRecording, .stopRecording: .playRecording
+    case .continueRecording: .continueRecording
+    case .copyMenu, .copyTranscript, .copyTranscriptNow, .copyTranscriptSection, .copyTranscriptRow: .copyTranscript
+    case .copyReply, .copyReplyNow: .copyReply
+    case .retryMenu: .retry
+    case .details: .details
+    case .favorite, .unfavorite: .favorite
+    case .archive, .unarchive: .archive
+    case .delete: .delete
+    case .done, .notDone: .done
     }
   }
+
+  /// The key that does the same, as the menu writes it.
+  var shortcut: String? { command.key?.symbol }
 
   /// The rich tooltip; `disabledBecause` says why the control cannot be used right now.
   func tip(disabledBecause: String? = nil) -> MacTip {

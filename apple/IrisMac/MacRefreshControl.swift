@@ -7,6 +7,8 @@ import SwiftUI
 /// turns while a visible load runs.
 struct MacRefreshControl: View {
   let root: MacCompositionRoot
+  /// The popover binds Command-R itself; in the main window the menu bar has it.
+  var bindsKey = true
 
   var body: some View {
     HStack(spacing: Theme.Spacing.snug) {
@@ -28,10 +30,11 @@ struct MacRefreshControl: View {
         Image(systemName: "arrow.clockwise")
           .symbolEffect(.rotate, options: .repeat(.continuous), isActive: isLoading)
       }
-      .keyboardShortcut("r")
+      .keyboardShortcut(bindsKey ? MacCommand.refresh.key?.shortcut : nil)
       .macTip(
         MacTip(
-          String(localized: "Refresh", comment: "The refresh button"), sentence, shortcut: "⌘R")
+          String(localized: "Refresh", comment: "The refresh button"), sentence,
+          shortcut: MacCommand.refresh.key?.symbol)
       )
       .accessibilityLabel(Text("Refresh", comment: "The refresh button"))
       .accessibilityIdentifier("mac.refresh")

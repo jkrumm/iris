@@ -2,8 +2,8 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// The two places of the main window that take the keyboard on request.
-enum MacFocusTarget { case list, composer }
+/// The places of the main window that take the keyboard on request.
+enum MacFocusTarget { case list, composer, search }
 
 /// Who gets the main window's keyboard next. A request can come before its view exists (New memo, a banner that opens the window), so
 /// it waits here until that view has the keyboard, and is then done. Selecting a chat makes none: the list keeps the keyboard while the arrows move.
@@ -16,6 +16,24 @@ final class MacFocus {
   @ObservationIgnored private(set) var pending: (target: MacFocusTarget, memoID: String?)?
   /// The main window, to see whether anything in it holds the keyboard.
   @ObservationIgnored weak var window: NSWindow?
+  /// The key window's keyboard is in an editable text: the menu's Command-Delete leaves the key to it.
+  private(set) var isEditingText = false
+  @ObservationIgnored private var textWatch: (any NSObjectProtocol)?
+
+  /// Follows the key window's keyboard. A window posts an update after each event, the one moment AppKit offers for it.
+  func watchTextFocus() {
+    guard textWatch == nil else { return }
+    textWatch = NotificationCenter.default.addObserver(
+      forName: NSWindow.didUpdateNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.keyboardMoved(to: NSApp.keyWindow?.firstResponder) }
+    }
+  }
+
+  func keyboardMoved(to responder: NSResponder?) {
+    let editing = (responder as? NSText)?.isEditable == true
+    if editing != isEditingText { isEditingText = editing }
+  }
 
   func ask(_ target: MacFocusTarget, memoID: String? = nil) {
     pending = (target, target == .composer ? memoID : nil)
