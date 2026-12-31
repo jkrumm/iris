@@ -228,7 +228,7 @@ struct ReplyBarModelTests {
   @Test("a take kept in the outbox is told as queued")
   func queued() async {
     let clock = Clock(start)
-    let bar = model(voice: ScriptedVoice(outcome: .queued), clock: clock)
+    let bar = model(voice: ScriptedVoice(outcome: .queued()), clock: clock)
 
     await startVoice(bar)
     clock.now = start.addingTimeInterval(3)
