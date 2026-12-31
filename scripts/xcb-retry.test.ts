@@ -22,7 +22,8 @@ function env(extra: Record<string, string> = {}): Record<string, string> {
     PATH: `${join(dir, "bin")}:${Bun.env["PATH"]}`,
     XCB_RETRY_PAUSE: "0",
     XCB_KILL_GRACE: "0.2",
-    XCB_FLUSH_PAUSE: "0.2",
+    // GNU tail -f may poll once a second where it cannot use inotify: a shorter pause drops the last lines on Linux.
+    XCB_FLUSH_PAUSE: "1.5",
     ...extra,
   } as Record<string, string>;
 }
