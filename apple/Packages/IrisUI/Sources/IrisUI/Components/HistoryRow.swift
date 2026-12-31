@@ -33,12 +33,14 @@ public struct HistoryRow: View {
   private let hasPictures: Bool
   private let kindBadge: String?
   private let isUnread: Bool
+  private let replyNotSent: Bool
   private let layout: HistoryRowLayout
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   /// - Parameters:
   ///   - kindBadge: Names the kind of a search hit ("Chat", "Transcript"), because a search covers both.
   ///   - isUnread: A finished answer nobody has opened: the one dot a settled row can carry.
+  ///   - replyNotSent: A reply written here could not be sent: the row says so in place of its secondary line.
   ///   - layout: `.transcript` applies to a settled row only; a running or failed one keeps its status line.
   public init(
     status: HistoryRowStatus,
@@ -51,6 +53,7 @@ public struct HistoryRow: View {
     hasPictures: Bool = false,
     kindBadge: String? = nil,
     isUnread: Bool = false,
+    replyNotSent: Bool = false,
     layout: HistoryRowLayout = .standard
   ) {
     self.layout = layout
@@ -64,6 +67,7 @@ public struct HistoryRow: View {
     self.isThread = isThread
     self.kindBadge = kindBadge
     self.isUnread = isUnread
+    self.replyNotSent = replyNotSent
   }
 
   public var body: some View {
@@ -72,7 +76,11 @@ public struct HistoryRow: View {
         transcriptLines(duration: duration, showsGlyph: showsGlyph)
       } else {
         if isSettled { settledLines } else { activeLines }
-        if let secondary { secondaryText(secondary) }
+        if replyNotSent {
+          replyNotSentText
+        } else if let secondary {
+          secondaryText(secondary)
+        }
       }
     }
     .opacity(isDone ? 0.55 : 1)
@@ -142,6 +150,12 @@ public struct HistoryRow: View {
         .foregroundStyle(Theme.Ink.muted)
       glyphs
     }
+  }
+
+  private var replyNotSentText: some View {
+    Text("Reply not sent", bundle: #bundle, comment: "History row of a chat with a typed reply that could not be sent")
+      .themeFont(.footnote, weight: .semibold)
+      .foregroundStyle(Theme.Status.bad)
   }
 
   private func secondaryText(_ text: String) -> some View {

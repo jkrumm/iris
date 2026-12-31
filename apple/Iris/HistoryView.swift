@@ -20,6 +20,7 @@ struct HistoryView: View {
   var opensFilters = false
   /// The day header draws its own margin: its solid backing has to reach both screen edges.
   private static let headerInsets = EdgeInsets()
+  @Environment(HeldReplyQueue.self) private var heldReplies: HeldReplyQueue?
   @State private var showingFilters = false
   @State private var openedFiltersAtLaunch = false
   /// The search field has the keyboard.
@@ -168,6 +169,7 @@ struct HistoryView: View {
       // A search covers both kinds, so a hit says which one it is.
       hasPictures: !memo.images.isEmpty,
       kindBadge: model.filters.isSearching ? memo.historyKindName : nil, isUnread: model.isUnread(memo),
+      replyNotSent: heldReplies?.hasFailed(memo) ?? false,
       layout: showsTranscriptRow(memo)
         ? .transcript(
           duration: memo.audioSeconds.map(DurationText.string(seconds:)),

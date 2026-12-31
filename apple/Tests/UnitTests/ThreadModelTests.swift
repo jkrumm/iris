@@ -771,6 +771,20 @@ struct ThreadModelTests {
     #expect(thread.failure == nil)
   }
 
+  @Test("a held reply is on disk before the screen goes away")
+  func heldIsOnDisk() async {
+    let url = FileManager.default.temporaryDirectory.appending(path: "held-\(UUID().uuidString)/held-replies.json")
+    let queue = HeldReplyQueue(client: client, url: url, sendReply: { _, _ in .queued })
+    let thread = ThreadModel(
+      memo: await preAct(), client: client, voice: UnavailableVoiceReplyCapture(), sendText: { _, _, _ in .queued },
+      now: { MemoFactory.now }, heldReplies: queue)
+    thread.replyBar.draft = "hello"
+    await thread.sendDraft()
+
+    let relaunched = HeldReplyQueue(client: client, url: url, sendReply: { _, _ in .queued })
+    #expect(relaunched.pending(anchorID: "p").map(\.text) == ["hello"])
+  }
+
   @Test("a first memo that ends without a thread gives the held reply back with a toast")
   func heldRestored() async {
     let sends = Sends()

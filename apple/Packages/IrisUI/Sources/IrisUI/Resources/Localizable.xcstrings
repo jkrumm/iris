@@ -1257,6 +1257,23 @@
         }
       }
     },
+    "Reply not sent" : {
+      "comment" : "History row of a chat with a typed reply that could not be sent",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwort nicht gesendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply not sent"
+          }
+        }
+      }
+    },
     "Retry" : {
       "comment" : "VoiceOver label of the button that retries a failed memo",
       "localizations" : {

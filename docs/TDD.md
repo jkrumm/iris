@@ -486,7 +486,7 @@ The bar's model is IrisCore's `ReplyBarModel` (the draft, the voice take, `Notic
 sends it through the composer's path (`ComposerModel(.reply(toThread:))` → the outbox), and a text that could not go out comes back into the field. The server creates a thread as the
 first memo's `act` turn starts and refuses a continuation of an unknown one, so a reply typed while the first memo is still before `act` is **held** on the device (a user turn and a pending
 "Sends once Hermes has the first message" turn) and sent by the load that brings the `threadId`; if the first memo ends without one, the text returns to the field with a toast. A held reply
-lives in memory only. Voice needs a thread id when the take starts (the outbox creates the memo bound to it), so hold-to-talk and the locked recording are disabled until the
+is on disk from the moment it is held (`HeldReplyQueue`, `docs/apple-app.md` "Held replies"). Voice needs a thread id when the take starts (the outbox creates the memo bound to it), so hold-to-talk and the locked recording are disabled until the
 conversation has one. Reply by voice is `VoiceReplyCapture` (IrisCore), the thread's capture port: `begin(VoiceReplyRequest(threadId, mode))` on touch-down of the hold-to-talk pill, `end(cancelled:)` on release (slide up 70 pt to cancel;
 a hold under 0.8 s is a cancel with a hint). Production and `-IrisFakeCapture` both use `OutboxVoiceReplyCapture`: the take runs through `CaptureSession`, the
 outbox creates the memo (bound to `threadId`), uploads and completes it, and `end` answers `sent(memo)` (the thread shows the pending turn at once), `queued` (a toast: it

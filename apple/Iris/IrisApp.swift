@@ -65,6 +65,7 @@ struct IrisApp: App {
     .environment(\.artifactStore, root.artifacts)
     .environment(root.presets)
     .environment(root.factory)
+    .environment(root.heldReplies)
     .replyLinks()
     .task { DeviceLog.shared.sceneChanged(to: scenePhase.telemetryName) }
     .task(id: root.connectionRevision) { await root.start() }

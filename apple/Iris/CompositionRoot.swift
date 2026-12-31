@@ -287,10 +287,17 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         router.start(memo)
       })
     takeController.callRunning = { [call] in call.isActive }
-    let queue = HeldReplyQueue(client: api, sendText: Self.typedReplySender(outbox: outbox))
-    heldReplies = queue
     let fake = mode == .fake
     let saved = self.credentials
+    let sendHeld = Self.heldReplySender(outbox: outbox)
+    let queue = HeldReplyQueue(
+      client: api,
+      url: fake
+        ? nil
+        : URL.applicationSupportDirectory.appending(path: "Iris", directoryHint: .isDirectory)
+          .appending(path: "held-replies.json"),
+      serverKey: { fake ? "fake" : saved?.load()?.serverKey }, sendReply: sendHeld)
+    heldReplies = queue
     // Every playback start reads the take controller's capture flag at the moment it starts. Weak: the controller owns the
     // player, not the other way round.
     speech.captureActive = { [weak controller = takeController] in controller?.captureActive ?? false }
@@ -304,10 +311,12 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     history.onDeleted = { [weak self] memo, scope in
       guard let self else { return }
       drafts.remove(deleted: memo, scope: scope, server: draftServerKey)
+      heldReplies.remove(deleted: memo, scope: scope)
     }
     // An answer kept while the server was away goes out on every connect, whether or not its conversation is open.
     history.onStreamReady = { [api, askAnswers, outbox] in
       Task { _ = await AskAnswerDelivery.flush(api: api, store: askAnswers) }
+      queue.resume()
       // Production only, as on foreground: a fake keeps its queue (a UI test reads a queued item).
       if !fake { Task { await outbox.resume() } }
     }
@@ -437,14 +446,34 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     outbox: OutboxService
   ) -> (_ text: String, _ threadID: String, _ preset: String?) async -> TypedReplyResult {
     { text, threadID, preset in
-      let composer = ComposerModel(request: .reply(toThread: threadID), outbox: outbox)
-      composer.chosenPreset = preset
-      composer.text = text
-      switch await composer.send() {
-      case .sent(let memo): return .sent(memo)
-      case .queued: return .queued
-      case .refused, .stalled, nil: return .failed
-      }
+      await sendTyped(
+        text, preset: preset,
+        composer: ComposerModel(request: .reply(toThread: threadID), outbox: outbox))
+    }
+  }
+
+  /// The same path for a held reply: its memo id and start time were made when it was held, so a send repeated after a kill is the
+  /// same memo to the server.
+  static func heldReplySender(
+    outbox: OutboxService
+  ) -> (_ reply: HeldReplyQueue.Reply, _ threadID: String) async -> TypedReplyResult {
+    { reply, threadID in
+      await sendTyped(
+        reply.text, preset: reply.preset,
+        composer: ComposerModel(
+          request: .reply(toThread: threadID), outbox: outbox, now: { reply.startedAt }, makeID: { reply.id }))
+    }
+  }
+
+  private static func sendTyped(
+    _ text: String, preset: String?, composer: ComposerModel
+  ) async -> TypedReplyResult {
+    composer.chosenPreset = preset
+    composer.text = text
+    switch await composer.send() {
+    case .sent(let memo): return .sent(memo)
+    case .queued: return .queued
+    case .refused, .stalled, nil: return .failed
     }
   }
 
@@ -538,6 +567,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     }
     // Loads the saved queue and sends what is due: items left over from the last session, or from before a connection change.
     await outbox.resume()
+    heldReplies.resume()
     Task {
       await factory.refreshAddress()
       factory.kick()
@@ -795,6 +825,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       factory.kick()
     }
     await outbox.resume()
+    heldReplies.resume()
     await reportOutboxRecovery()
     // The stream says so only once it is back; without a connection the Agents tab marks what it shows as old now.
     await agents.load()

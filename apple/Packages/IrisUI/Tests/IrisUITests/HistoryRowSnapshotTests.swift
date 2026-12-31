@@ -11,11 +11,12 @@
     private func row(
       _ status: HistoryRowStatus, headline: String, secondary: String? = nil, time: String = "9:21",
       needsAttention: Bool = false, done: Bool = false, favorite: Bool = false, thread: Bool = false,
-      badge: String? = nil, unread: Bool = false
+      badge: String? = nil, unread: Bool = false, replyNotSent: Bool = false
     ) -> some View {
       HistoryRow(
         status: status, headline: headline, secondary: secondary, timeText: time, isDone: done,
-        isFavorite: favorite, isThread: thread, kindBadge: badge, isUnread: unread
+        isFavorite: favorite, isThread: thread, kindBadge: badge, isUnread: unread,
+        replyNotSent: replyNotSent
       )
       // The list's row insets (`HistoryView.rowInsets`): the row itself carries no padding.
       .padding(.horizontal, Theme.Spacing.screenMargin)
@@ -40,6 +41,16 @@
           .settled(kind: "Chat", dot: KindPalette.color(forKind: "Chat"), duration: "14 s"),
           headline: "Which Postgres index fits the herd snapshot query?", time: "9:46", favorite: true, thread: true),
         width: 390, height: 100)
+    }
+
+    @Test("a chat whose reply could not be sent says so under the headline", .tags(.snapshot))
+    func replyNotSent() {
+      SnapshotSupport.assertLightAndDark(
+        row(
+          .settled(kind: "Chat", dot: KindPalette.color(forKind: "Chat"), duration: nil),
+          headline: "Which Postgres index fits the herd snapshot query?", secondary: "A partial index on the state",
+          time: "9:46", thread: true, replyNotSent: true),
+        width: 390, height: 120)
     }
 
     @Test("a failed row names the step and the retry", .tags(.snapshot))

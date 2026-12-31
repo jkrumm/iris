@@ -57,8 +57,6 @@ final class ThreadModel {
   private(set) var revisions: ConversationRevisions
   /// Memos sent from this screen before the thread loaded.
   private var sentMemos: [Memo] = []
-  /// A typed reply waiting for the first memo's thread.
-  private var held: String?
   /// Where the reply bar's draft is kept, and the server it is kept for (read as the screen opens).
   @ObservationIgnored private let drafts: DraftStore?
   @ObservationIgnored private let draftServer: String?
@@ -110,7 +108,10 @@ final class ThreadModel {
     self.presets = presets
     self.toastDuration = toastDuration
     self.heldReplies =
-      heldReplies ?? HeldReplyQueue(client: client, sendText: sendText, sleep: sleep)
+      heldReplies
+      ?? HeldReplyQueue(
+        client: client, sendReply: { reply, threadID in await sendText(reply.text, threadID, reply.preset) },
+        sleep: sleep)
     toastTimer = ExpiryTimer(sleep: sleep)
     replyBar = ReplyBarModel(voice: voice, now: now)
     replyBar.onNotice = { [weak self] notice in self?.show(notice) }
@@ -126,30 +127,64 @@ final class ThreadModel {
     replyBar.keepDraft(in: drafts, server: draftServer, places: ids.map(DraftStore.Place.conversation))
   }
 
-  /// The screen (re)appears: what the queue still holds for the anchor comes back here. Also on a reappear of a screen whose
-  /// model lives on (a full-screen cover such as the diagram zoom ends the presenter's appearance and hands the reply over).
+  /// The screen (re)appears: what the queue holds for the conversation shows here. Also on a reappear of a screen whose model lives
+  /// on (a full-screen cover such as the diagram zoom ends the presenter's appearance and hands the reply over).
   func reclaimHeld() {
-    switch heldReplies.reclaim(anchorID: anchor.id) {
-    case .held(let text):
-      held = held.map { $0 + "\n" + text } ?? text
-    case .draft(let text):
-      replyBar.restoreDraft(text)
+    heldReplies.open(anchorID: anchor.id, by: self) { [weak self] in self?.heldReplySettled($0) }
+    if let preset = heldReplies.pending(anchorID: anchor.id).last(where: { $0.preset != nil })?.preset,
+      replyBar.chosenPreset == nil
+    {
+      replyBar.chosenPreset = preset
+    }
+    if showFailedReply() {
       showFailure(
         String(
           localized: "A reply you wrote earlier could not be sent. It is back in the field.",
           comment: "Toast when a reply handed over by a closed screen found no conversation to go to"))
-    case nil:
-      return
     }
+    // Without a thread the anchor may be older than the server's: the load that follows says whether the field can send.
+    if threadID != nil { dropFailedReply() }
     rebuild()
   }
 
-  /// The screen goes away: a reply still held for the first memo's thread outlives it in the queue.
+  /// The screen goes away: the queue follows a reply still held for the first memo's thread.
   func handOver() {
-    guard let text = held else { return }
-    held = nil
+    heldReplies.close(anchorID: anchor.id, by: self)
+  }
+
+  /// The replies that could not be sent stand in the field, once: the kept draft may hold them from an earlier opening. `false`:
+  /// there is none.
+  @discardableResult
+  private func showFailedReply() -> Bool {
+    let failed = heldReplies.failed(anchorID: anchor.id, threadID: threadID)
+    if replyBar.chosenPreset == nil { replyBar.chosenPreset = failed.last { $0.preset != nil }?.preset }
+    let missing = failed.map(\.text).filter { !isInField($0) }
+    if !missing.isEmpty { replyBar.restoreDraft(missing.joined(separator: "\n")) }
+    return !failed.isEmpty
+  }
+
+  /// The field holds `text` as lines of its own, the way `restoreDraft` puts it there.
+  private func isInField(_ text: String) -> Bool {
+    "\n\(replyBar.draft)\n".contains("\n\(text)\n")
+  }
+
+  /// The field can send what could not be sent, so the queue lets go of it: the draft store keeps it from now on. While the field
+  /// is off (the first memo ended without a thread) the queue keeps it, and with it the mark in History.
+  private func dropFailedReply() {
+    guard showFailedReply() else { return }
+    drafts?.flush()
+    heldReplies.drop(failed: heldReplies.failed(anchorID: anchor.id, threadID: threadID))
+  }
+
+  private func heldReplySettled(_ result: TypedReplyResult) {
+    switch result {
+    case .sent(let memo): didSend(memo)
+    case .queued: show(.queued)
+    case .failed:
+      dropFailedReply()
+      showFailure(Self.couldNotSend)
+    }
     rebuild()
-    heldReplies.hand(text, anchor: anchor, preset: wirePreset)
   }
 
   /// The navigation title: Hermes' headline of the first turn, and "New chat" until that turn has one. A finished conversation
@@ -215,8 +250,10 @@ final class ThreadModel {
     var next = LiveConversation.turns(of: Self.withRecordings(entries), live: &live)
     turnCount = next.count { if case .user = $0.content { true } else { false } }
     next = captioned(next)
-    if let held {
-      next.append(ConversationTurn(id: "held.user", memoID: nil, date: nil, content: .user(held)))
+    let held = heldReplies.pending(anchorID: anchor.id).map(\.text)
+    if !held.isEmpty {
+      next.append(
+        ConversationTurn(id: "held.user", memoID: nil, date: nil, content: .user(held.joined(separator: "\n"))))
       next.append(
         ConversationTurn(
           id: "held.pending", memoID: nil, date: nil,
@@ -344,6 +381,7 @@ final class ThreadModel {
       guard !Task.isCancelled, mine == generation else { return }
       detail = fresh
       keepDraft()
+      dropFailedReply()
       revisions.join(fresh.memos.map(\.id), at: counts)
       sentMemos = []
       loadFailed = false
@@ -420,9 +458,14 @@ final class ThreadModel {
 
   /// The first memo ended without a thread (it failed before its turn, or finished with none): a held reply has nowhere to go.
   private func dropHeldIfAnchorEnded() {
-    guard let text = held, !anchorIsRunning else { return }
-    held = nil
-    replyBar.restoreDraft(text)
+    guard !anchorIsRunning else {
+      // Retried: a reply written now is held again.
+      dropFailedReply()
+      return
+    }
+    guard !heldReplies.pending(anchorID: anchor.id).isEmpty else { return }
+    heldReplies.fail(anchorID: anchor.id)
+    showFailedReply()
     showFailure(
       String(
         localized: "The first memo has no conversation yet, so the reply was not sent",
@@ -430,10 +473,8 @@ final class ThreadModel {
   }
 
   private func sendHeld() async {
-    guard let text = held, let id = threadID else { return }
-    held = nil
-    rebuild()
-    await send(text, threadID: id)
+    guard let id = threadID else { return }
+    await heldReplies.deliver(anchorID: anchor.id, threadID: id)
   }
 
   // MARK: Preset
@@ -465,6 +506,7 @@ final class ThreadModel {
 
   func choosePreset(_ id: String) {
     replyBar.chosenPreset = id
+    heldReplies.choose(preset: wirePreset, anchorID: anchor.id)
   }
 
   /// What a reply carries: the pick if the server still has it, else nothing (the conversation keeps its own).
@@ -474,7 +516,11 @@ final class ThreadModel {
 
   /// Sends the draft: into the thread, or held while the first memo has none yet.
   func sendDraft() async {
-    guard canType, let draft = replyBar.takeSend() else { return }
+    guard canType else { return }
+    let failed = heldReplies.failed(anchorID: anchor.id, threadID: threadID).filter { isInField($0.text) }
+    guard let draft = replyBar.takeSend() else { return }
+    // A failed reply that stood in the field goes out with this send.
+    heldReplies.drop(failed: failed)
     // Pictures make it a reply of its own: it is never the answer to an open question.
     guard draft.pictures.isEmpty else {
       await sendWithPictures(draft.text, draft.pictures)
@@ -517,8 +563,10 @@ final class ThreadModel {
       break
     }
     guard let id = threadID else {
-      held = held.map { $0 + "\n" + text } ?? text
+      heldReplies.hold(text, anchorID: anchor.id, preset: wirePreset)
       replyBar.delivered(text)
+      // The reply is on disk: a kill must not bring its text back into the field as well.
+      drafts?.flush()
       rebuild()
       return
     }
@@ -540,10 +588,7 @@ final class ThreadModel {
       show(.queued)
     case .failed:
       replyBar.restoreSend(text: text, pictures: pictures)
-      showFailure(
-        String(
-          localized: "Could not send the reply. Your text is back in the field.",
-          comment: "Toast when a typed reply could not be sent"))
+      showFailure(Self.couldNotSend)
     }
   }
 
@@ -558,11 +603,14 @@ final class ThreadModel {
       show(.queued)
     case .failed:
       replyBar.restoreDraft(text)
-      showFailure(
-        String(
-          localized: "Could not send the reply. Your text is back in the field.",
-          comment: "Toast when a typed reply could not be sent"))
+      showFailure(Self.couldNotSend)
     }
+  }
+
+  private static var couldNotSend: String {
+    String(
+      localized: "Could not send the reply. Your text is back in the field.",
+      comment: "Toast when a typed reply could not be sent")
   }
 
   /// A memo this device just created in the thread shows at once, as a user turn with its pending answer, before the
