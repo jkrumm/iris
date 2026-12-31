@@ -11,6 +11,22 @@ extension CaptureHandlerSuites {
   @MainActor
   @Suite("Live preview")
   struct LivePreviewTests {
+    /// A clock the test moves by hand, so the first-words time is exact.
+    @MainActor
+    final class ManualClock {
+      private(set) var now = ContinuousClock.now
+      func advance(by duration: Duration) { now = now.advanced(by: duration) }
+    }
+
+    /// The records of a telemetry dump: every log record of every batch, in order.
+    private func logRecords(in file: URL) throws -> [[String: Any]] {
+      let text = try String(contentsOf: file, encoding: .utf8)
+      return try text.split(separator: "\n").flatMap { line -> [[String: Any]] in
+        let batch = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] ?? [:]
+        return batch["logs"] as? [[String: Any]] ?? []
+      }
+    }
+
     private func waitFor(seconds: Double = 10, _ condition: () async -> Bool) async -> Bool {
       for _ in 0..<Int(seconds * 100) {
         if await condition() { return true }
@@ -59,6 +75,41 @@ extension CaptureHandlerSuites {
       await recorder.feed(frames: 4096)
       #expect(await waitFor { model.volatile == "and" })
       #expect(model.finalized == "Remind me to call.")
+    }
+
+    @Test("the first words of a take are timed once: the milliseconds since begin, and never the words")
+    func firstWordsAreTimedOnce() async throws {
+      let file = FileManager.default.temporaryDirectory.appending(path: "iris-preview-\(UUID().uuidString).jsonl")
+      defer { try? FileManager.default.removeItem(at: file) }
+      let log = TelemetryBootstrap.makeDeviceLog(arguments: ["-IrisFakeCapture", "-IrisTelemetryDump", file.path])
+      let clock = ManualClock()
+      let recorder = recorder()
+      let memo = MemoID()
+      let model = LivePreviewModel(
+        source: .fake(tap: recorder, engine: engine([.volatile("Remind me"), .volatile("Remind me to call")])),
+        log: log, clock: { clock.now })
+      model.begin(memo: memo)
+      try await recorder.start(memoID: memo)
+      #expect(await waitFor { model.isRunning })
+
+      clock.advance(by: .milliseconds(250))
+      await recorder.feed(frames: 4096)
+      #expect(await waitFor { model.volatile == "Remind me" })
+      clock.advance(by: .milliseconds(400))
+      await recorder.feed(frames: 4096)
+      #expect(await waitFor { model.volatile == "Remind me to call" })
+      try await recorder.stop()
+      await log.flush()
+
+      let records = try logRecords(in: file)
+      let firstWords = records.filter { $0["body"] as? String == "preview.first_words" }
+      #expect(firstWords.count == 1, "one event per take, however many updates follow")
+      let record = try #require(firstWords.first)
+      #expect(record["traceId"] as? String == memo.uuidString.lowercased().replacing("-", with: ""))
+      let attributes = try #require(record["attributes"] as? [String: Any])
+      #expect(attributes["ms"] as? Int == 250, "measured from begin, to the first update with text")
+      let text = try String(contentsOf: file, encoding: .utf8)
+      #expect(!text.contains("Remind"), "the words never reach telemetry")
     }
 
     @Test("an unsupported or not installed language shows no preview, and the take's audio still flows")

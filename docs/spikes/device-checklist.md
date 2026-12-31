@@ -234,7 +234,7 @@ The analyzer does not run in the Simulator, so none of this has run yet. Needs a
 3. Pause antippen, zwei Sekunden warten: der Text bleibt stehen. Fortsetzen, weitersprechen: der Text läuft weiter. Stopp antippen.
 
 Headless check: the take's `take.phase` runs `recording` › `paused` › `recording` › `stopping`, `capture.segment.closed` and the upload run as without the preview, the memo's server transcript is the truth and may differ from what the screen showed; the device log
-has no `capture.session.error`, and **no** record carries any transcript text (`category=preview` notices say only "no live preview" or an error domain and code).
+has no `capture.session.error`, and **no** record carries any transcript text (`category=preview` notices say only "no live preview", an error domain and code, or the milliseconds of `preview.first_words`).
 
 **Preview B: no model, no preview (row P2).** A language whose model is not installed (a second device language, or a fresh device where German was never downloaded) shows no text and no empty area; the take records, pauses and sends as usual. Iris starts no download (no progress anywhere, no new language asset on the phone after the take).
 

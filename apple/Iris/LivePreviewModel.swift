@@ -22,11 +22,21 @@ final class LivePreviewModel {
   private(set) var isRunning = false
 
   private let source: LivePreviewSource?
+  private let log: DeviceLog
+  private let clock: @MainActor () -> ContinuousClock.Instant
   private var memo: MemoID?
   private var task: Task<Void, Never>?
+  /// When the take's preview began, and whether its first words were already timed (one event per take).
+  private var startedAt: ContinuousClock.Instant?
+  private var heardFirstWords = false
 
-  init(source: LivePreviewSource?) {
+  init(
+    source: LivePreviewSource?, log: DeviceLog = DeviceLog.shared,
+    clock: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
+  ) {
     self.source = source
+    self.log = log
+    self.clock = clock
   }
 
   /// Starts the preview of `memo`. A preview that already ran (or failed) for this memo is not started again.
@@ -34,6 +44,8 @@ final class LivePreviewModel {
     guard let source, memo != self.memo else { return }
     end()
     self.memo = memo
+    startedAt = clock()
+    heardFirstWords = false
     // Owned by `task`; cancelled by `end()`, which every take ending reaches.
     task = Task { await run(source, memo: memo) }
   }
@@ -43,6 +55,7 @@ final class LivePreviewModel {
     task?.cancel()
     task = nil
     memo = nil
+    startedAt = nil
     isRunning = false
     clearText()
   }
@@ -58,7 +71,7 @@ final class LivePreviewModel {
     let locale = source.locale()
     guard await source.engine.isAvailable(for: locale) else {
       // Which language, never what was said.
-      DeviceLog.shared.event(
+      log.event(
         "preview.unavailable", memoID: memo, severity: .warn, ["locale": .string(locale.identifier(.bcp47))])
       return
     }
@@ -76,7 +89,7 @@ final class LivePreviewModel {
       // The recognizer failed: the take goes on and the preview is simply gone. Logged here only (the engine rethrows), as
       // domain and code, never text.
       let failure = error as NSError
-      DeviceLog.shared.event(
+      log.event(
         "preview.stopped", memoID: memo, severity: .warn,
         ["error.domain": .string(failure.domain), "error.code": .int(failure.code)])
       isRunning = false
@@ -86,6 +99,7 @@ final class LivePreviewModel {
 
   private func apply(_ update: PreviewUpdate) {
     let text = update.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !text.isEmpty { noteFirstWords() }
     guard update.isFinal else {
       volatile = text
       return
@@ -93,6 +107,14 @@ final class LivePreviewModel {
     volatile = ""
     guard !text.isEmpty else { return }
     finalized = Self.tail(finalized.isEmpty ? text : "\(finalized) \(text)")
+  }
+
+  /// Times the take's first words: one `preview.first_words` event, with the milliseconds since `begin`. Never the words.
+  private func noteFirstWords() {
+    guard !heardFirstWords, let memo, let startedAt else { return }
+    heardFirstWords = true
+    let elapsed = clock() - startedAt
+    log.event("preview.first_words", memoID: memo, ["ms": .int(Int(elapsed / .milliseconds(1)))])
   }
 
   /// The last `maxCharacters` of `text`, cut at a word boundary.

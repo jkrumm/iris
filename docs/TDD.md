@@ -992,6 +992,8 @@ run shows nothing and never blocks or fails a take.
 - **Audio into the analyzer:** `bestAvailableAudioFormat(compatibleWith:)` (nil while assets are missing), then `AVAudioConverter` per buffer (`LivePreviewConverter`,
   `primeMethod = .none`): the analyzer never resamples. Input is an `AsyncStream<AnalyzerInput>` (bounded) given to `analyzer.start(inputSequence:)`; the results loop
   starts with it. A cancelled take ends with `cancelAndFinishNow()`, an ended input with `finalizeAndFinishThroughEndOfInput()`.
+- **First words:** `LivePreviewModel` logs one `preview.first_words` event per take, on the first update with text: the take's memo id (the trace id) and `ms`, the
+  milliseconds since `begin` (from an injectable clock). Never any of the text. Read it from a device dump or HyperDX; the timing is **unmeasured on the phone**.
 - **Permissions:** microphone only (the take already holds it). `NSSpeechRecognitionUsageDescription` and `SFSpeechRecognizer.requestAuthorization` belong to
   `SFSpeechRecognizer`; Apple's own `SpeechAnalyzer` samples declare only `NSMicrophoneUsageDescription`. No Info.plist key was added. **Device: unverified.**
 - **Simulator:** `SpeechTranscriber.isAvailable` is false there (Apple's sample says it does not run in the Simulator; reports from Xcode 26.0 / 26.1 show an empty
@@ -1002,7 +1004,7 @@ run shows nothing and never blocks or fails a take.
 - **Research (2026-10-31, `agw research`, deep):** German is in the shipped language set and Apple's Voice Memos lists it (iPhone 12 or later); `isAvailable` is false on
   iPhone 11 and SE 2; iOS 27 adds `AnalyzerInputConverter`, `CaptureInputSequenceProvider` and `AssetInputSequenceProvider` (27.0+, Xcode 27 SDK; not used, the app
   targets iOS 26 and feeds its own engine tap). WWDC25 277 preset names (`offlineTranscription`, `progressiveLiveTranscription`) were renamed before shipping; the code
-  uses the initializer with explicit `reportingOptions: [.volatileResults]`. Unverified: model size per locale, cellular policy, CPU on iPhone, `de_AT` / `de_CH` membership.
+  uses the initializer with explicit `reportingOptions: [.volatileResults, .fastResults]` (`fastResults` so the first words come sooner). Unverified: model size per locale, cellular policy, CPU on iPhone, `de_AT` / `de_CH` membership.
 - **Stop button (Wave 18 I5 follow-up):** the take screen's Stop is an opaque `Theme.Status.bad` disc with `Theme.Surface.background` for the glyph (white on the dark
   scheme's salmon red was 2.4:1, and the 0.82 opacity lowered it further). The banner's Stop is the same disc.
 

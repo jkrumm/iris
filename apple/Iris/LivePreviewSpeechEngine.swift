@@ -48,7 +48,8 @@ nonisolated struct SpeechAnalyzerPreviewEngine: LivePreviewEngine {
       throw Failure.unsupportedLocale
     }
     let transcriber = SpeechTranscriber(
-      locale: supported, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
+      locale: supported, transcriptionOptions: [],
+      reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
     guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
       throw Failure.noAudioFormat
     }
