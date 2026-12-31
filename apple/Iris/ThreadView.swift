@@ -112,6 +112,9 @@ struct ThreadView: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: model.turns.map(\.id))
       }
       .defaultScrollAnchor(.bottom, for: .initialOffset)
+      .onScrollPhaseChange { _, phase in
+        if phase == .interacting { presence?.touch() }
+      }
       // Sticks to the bottom while the content grows, unless the user scrolled up.
       .defaultScrollAnchor(.bottom, for: .sizeChanges)
       // The memo, not the turn: pending, streaming and the reply of one memo never pull a user who scrolled up.
@@ -120,6 +123,8 @@ struct ThreadView: View {
       }
     }
     .accessibilityIdentifier("thread.view")
+    // A tap anywhere (the reply bar included) makes a restored conversation the owner's (`TakeThreadBinding`).
+    .simultaneousGesture(TapGesture().onEnded { presence?.touch() })
     .sensoryFeedback(.success, trigger: model.copyCount)
     .takeBanner()
     .background(Theme.Surface.background)

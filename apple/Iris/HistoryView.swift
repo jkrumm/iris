@@ -23,6 +23,7 @@ struct HistoryView: View {
   /// The day header draws its own margin: its solid backing has to reach both screen edges.
   private static let headerInsets = EdgeInsets()
   @Environment(HeldReplyQueue.self) private var heldReplies: HeldReplyQueue?
+  @Environment(ConversationPresence.self) private var presence: ConversationPresence?
   @State private var showingFilters = false
   @State private var openedFiltersAtLaunch = false
   /// The search field has the keyboard.
@@ -89,8 +90,13 @@ struct HistoryView: View {
           }
         }
         // The answer is read once the conversation is open, and again when it closes: a turn that landed meanwhile is read too.
-        .onAppear { model.markSeen(model.row(for: memo)?.id ?? memo.id) }
-        .onDisappear { model.markSeen(model.row(for: memo)?.id ?? memo.id) }
+        // One the app restored by itself is read only once it has stayed on screen, as its posts are.
+        .onAppear { if presence?.restoredID != memo.id { markSeen(memo) } }
+        .onDisappear { if presence?.restoredID != memo.id { markSeen(memo) } }
+        .task {
+          guard presence?.restoredID == memo.id, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+          markSeen(memo)
+        }
       }
       .safeAreaInset(edge: .top, spacing: 0) {
         VStack(spacing: 0) {
@@ -141,6 +147,10 @@ struct HistoryView: View {
         model.dismissToast(id: id)
       }
     }
+  }
+
+  private func markSeen(_ memo: Memo) {
+    model.markSeen(model.row(for: memo)?.id ?? memo.id)
   }
 
   /// The row's link; a finished transcript has its Copy glyph beside the link, so a tap on it never opens the transcript.

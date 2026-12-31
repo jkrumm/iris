@@ -109,6 +109,44 @@ final class ConversationStartUITests: IrisUITestCase {
     backToHistory(app)
   }
 
+  private let chatRow = "How the step runner retries a failed step"
+  private let chatReply = "And a hang guard, is that retried too?"
+
+  /// Opens the sample chat on a place that survives the relaunch, then ends the app.
+  @MainActor
+  private func leaveTheAppOnTheChat(keeping place: [String]) {
+    let app = launch(place)
+    gesture { revealRow(containing: chatRow, in: app).tap() }
+    XCTAssertTrue(waitForPresence(app.staticTexts[chatReply], timeout: 15))
+    app.terminate()
+  }
+
+  @MainActor
+  func testTheNextStartOpensTheConversationThatWasOnScreen() {
+    let place = ["-IrisKeepPlace", UUID().uuidString]
+    leaveTheAppOnTheChat(keeping: place)
+
+    let app = XCUIApplication()
+    app.launchArguments = SampleClock.arguments + place
+    start(app)
+    XCTAssertTrue(waitForPresence(app.staticTexts[chatReply], timeout: 20), "the conversation is on screen again")
+    backToHistory(app)
+  }
+
+  @MainActor
+  func testALinkWinsOverTheConversationThatWasOnScreen() {
+    let place = ["-IrisKeepPlace", UUID().uuidString]
+    leaveTheAppOnTheChat(keeping: place)
+
+    let app = XCUIApplication()
+    let other = "d2b1c8e3-5f72-4a49-8b26-4e9f7c3a8d51"
+    app.launchArguments = SampleClock.arguments + place + ["-IrisOpenURL", "iris://memo/\(other)"]
+    start(app)
+    XCTAssertTrue(waitForPresence(app.staticTexts["Show me the migration for it."], timeout: 20))
+    XCTAssertTrue(waitForAbsence(app.staticTexts[chatReply], timeout: 3))
+    backToHistory(app)
+  }
+
   @MainActor
   func testATranscriptTakeEndsOnTheList() {
     let app = launch()

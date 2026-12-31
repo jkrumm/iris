@@ -21,6 +21,13 @@ struct TakeThreadBindingTests {
     #expect(TakeThreadBinding.threadID(for: .hermes, presence: nil) == nil)
   }
 
+  @Test("a restored conversation nobody has touched starts a new memo")
+  func restoredAndUntouched() {
+    var restored = current(threadID: "t1")
+    restored.isUntouched = true
+    #expect(TakeThreadBinding.threadID(for: .hermes, presence: restored) == nil)
+  }
+
   @Test("Transcribe never continues a thread")
   func transcribe() {
     #expect(TakeThreadBinding.threadID(for: .transcribe, presence: current(threadID: "t1")) == nil)

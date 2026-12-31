@@ -9,7 +9,7 @@ enum QuickFilter: CaseIterable, Hashable {
 }
 
 /// The switch at the top of History: which kind of memo the list is about. A search ignores it and covers both.
-nonisolated enum HistoryScope: String, CaseIterable, Hashable, Sendable {
+nonisolated enum HistoryScope: String, CaseIterable, Codable, Hashable, Sendable {
   case chats
   case transcripts
   case all

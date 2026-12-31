@@ -63,6 +63,9 @@ final class ConversationRouter {
   /// Bumped for every opened request, so a screen that is already showing the conversation can still apply a new focus.
   private(set) var focusRevision = 0
   private var counter = 0
+  /// A link, a notification, a question or a started conversation has asked for the screen in this process: the place of the
+  /// last run is not opened over it, also once the request is taken.
+  private(set) var hasRouted = false
   @ObservationIgnored private let log: (String, [String: AttributeValue]) -> Void
 
   init(log: @escaping (String, [String: AttributeValue]) -> Void = { DeviceLog.shared.event($0, $1) }) {
@@ -72,12 +75,14 @@ final class ConversationRouter {
   func open(_ link: ConversationLink) {
     counter += 1
     pending = Request(id: counter, link: link)
+    hasRouted = true
   }
 
   /// Opens the conversation of a memo this device just created, without reading it first: the server may not have it yet.
   func start(_ memo: Memo) {
     counter += 1
     started = Started(id: counter, memo: memo)
+    hasRouted = true
     log("ui.route", ["memo": .string(memo.id), "started": true])
   }
 
@@ -92,6 +97,7 @@ final class ConversationRouter {
   func openAsk(_ askID: String, voice: Bool = false) {
     counter += 1
     pendingAsk = AskRequest(id: counter, askID: askID, voice: voice)
+    hasRouted = true
     log("ui.route", ["ask": "open", "voice": .bool(voice)])
   }
 

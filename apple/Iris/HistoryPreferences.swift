@@ -95,3 +95,57 @@ nonisolated final class InMemoryHistorySeenStore: HistorySeenStore {
   func load() -> HistorySeen? { seen.withLock { $0 } }
   func save(_ seen: HistorySeen) { self.seen.withLock { $0 = seen } }
 }
+
+/// Where the app was left, so that the next start can open there. Kept per server: a place of another one is never opened.
+nonisolated struct LastPlace: Codable, Equatable, Sendable {
+  /// An older place is not opened: History at the top is where a new day starts.
+  static let maxAge: TimeInterval = 24 * 60 * 60
+
+  /// The app's own name of its section (a tab of the iPhone).
+  var section: String
+  /// The memo of the screen pushed over the list; nil on the list itself.
+  var conversationID: String?
+  /// The list beside the conversation, where an app has more than one (the Mac's sidebar).
+  var listScope: HistoryScope?
+  var savedAt: Date?
+
+  func isRecent(now: Date) -> Bool {
+    savedAt.map { now.timeIntervalSince($0) < Self.maxAge } ?? false
+  }
+}
+
+nonisolated protocol LastPlaceStore: Sendable {
+  func load(server: String) -> LastPlace?
+  func save(_ place: LastPlace, server: String)
+}
+
+/// One value per server in `UserDefaults`.
+nonisolated struct UserDefaultsLastPlaceStore: LastPlaceStore {
+  static let keyPrefix = "iris.lastPlace."
+  /// `nil` is the standard domain.
+  private let suiteName: String?
+
+  init(suiteName: String? = nil) {
+    self.suiteName = suiteName
+  }
+
+  private var defaults: UserDefaults {
+    suiteName.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+  }
+
+  func load(server: String) -> LastPlace? {
+    defaults.data(forKey: Self.keyPrefix + server).flatMap { try? JSONDecoder().decode(LastPlace.self, from: $0) }
+  }
+
+  func save(_ place: LastPlace, server: String) {
+    if let data = try? JSONEncoder().encode(place) { defaults.set(data, forKey: Self.keyPrefix + server) }
+  }
+}
+
+/// Nothing outlives the process: fakes, previews and tests.
+nonisolated final class InMemoryLastPlaceStore: LastPlaceStore {
+  private let places = Mutex<[String: LastPlace]>([:])
+
+  func load(server: String) -> LastPlace? { places.withLock { $0[server] } }
+  func save(_ place: LastPlace, server: String) { places.withLock { $0[server] = place } }
+}

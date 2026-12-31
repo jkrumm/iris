@@ -34,9 +34,10 @@ struct RootView: View {
   let fetchMemo: (String) async throws -> Memo
   /// The sheet that tells what an update changed; nil where none is wanted (previews and tests).
   var whatsNew: WhatsNewPresenter?
+  private let places: PlaceKeeping
 
   /// The tab shown first and the one the app jumps to when the connection is missing.
-  enum Section: Hashable {
+  enum Section: String, Hashable {
     case history, agents, settings
   }
 
@@ -55,6 +56,11 @@ struct RootView: View {
   private let launchScreen: LaunchScreen?
   /// The screens pushed on History's stack.
   @State private var historyPath: [Memo] = []
+  /// The conversation of the last run that is still to be opened; the place is not kept over it until then.
+  @State private var restoring: String?
+  /// The tab the app started on: a change of it is the owner's.
+  private let startSection: Section
+  @Environment(\.scenePhase) private var scenePhase
 
   init(
     history: HistoryModel, isConfigured: Bool = true, retryKeychain: (() -> Void)? = nil, take: TakeModel,
@@ -69,7 +75,7 @@ struct RootView: View {
     makeComposer: @escaping (ComposerRequest) -> ComposerModel,
     makeThread: @escaping (Memo) -> ThreadModel, router: ConversationRouter, presence: ConversationPresence,
     startReplyByVoice: @escaping (String) -> Void = { _ in }, fetchMemo: @escaping (String) async throws -> Memo,
-    whatsNew: WhatsNewPresenter? = nil
+    whatsNew: WhatsNewPresenter? = nil, places: PlaceKeeping = PlaceKeeping()
   ) {
     self.history = history
     self.isConfigured = isConfigured
@@ -94,7 +100,14 @@ struct RootView: View {
     self.startReplyByVoice = startReplyByVoice
     self.fetchMemo = fetchMemo
     self.whatsNew = whatsNew
-    _selection = State(initialValue: startsOn ?? (startsOnSettings ? .settings : .history))
+    self.places = places
+    // Read here, so the saved tab is there at the first draw. `State` keeps the first value only.
+    let place = isConfigured ? places.recent() : nil
+    let section =
+      startsOn ?? (startsOnSettings ? .settings : place.flatMap { Section(rawValue: $0.section) } ?? .history)
+    startSection = section
+    _selection = State(initialValue: section)
+    _restoring = State(initialValue: opens == nil && startsOn == nil ? place?.conversationID : nil)
     launchScreen = opens
     _composer = State(initialValue: opens == .composer ? ComposerRequest() : nil)
   }
@@ -165,6 +178,16 @@ struct RootView: View {
       Text(verbatim: take.failure ?? "")
     }
     .task { await take.run() }
+    .task { await restoreLastPlace() }
+    .onChange(of: selection) { keepPlace() }
+    .onChange(of: historyPath.first?.id) { _, id in
+      if id != presence.restoredID { presence.touch() }
+      keepPlace()
+    }
+    // The day a place is kept for counts from when the app was left.
+    .onChange(of: scenePhase) { previous, _ in
+      if previous == .active { keepPlace() }
+    }
     .task {
       guard launchScreen == .take else { return }
       // The take loop and the fake server's seed are started by the tasks above and the root's; the take opens on the full screen.
@@ -192,6 +215,37 @@ struct RootView: View {
   /// The record buttons of History and Agents open the composer.
   private func openComposer() { composer = ComposerRequest() }
 
+  private func keepPlace() {
+    guard restoring == nil else { return }
+    places.keep(section: selection.rawValue, conversationID: historyPath.first?.id)
+  }
+
+  /// Something else has asked for the screen, or the owner has moved on: the last run's conversation is not opened over it.
+  private var isRestoreOvertaken: Bool {
+    router.hasRouted || take.takesStarted > 0 || take.isActive || composer != nil || call.isActive
+      || !historyPath.isEmpty || selection != startSection
+  }
+
+  /// Opens the conversation the app was left on. One that is gone, or unknown without a connection, leaves the list.
+  private func restoreLastPlace() async {
+    guard let id = restoring else { return }
+    let memo = await LastPlaceRestore.conversation(
+      id, local: places.local, fetch: fetchMemo, isOvertaken: { isRestoreOvertaken },
+      isDiscarded: { history.hidden.contains($0) })
+    restoring = nil
+    guard let memo else {
+      keepPlace()
+      return
+    }
+    // Before the push: the screen reads it as it appears.
+    presence.restore(memo.id)
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction) { historyPath = [memo] }
+    guard await LastPlaceRestore.isGone(id, fetch: fetchMemo), presence.restoredID == memo.id else { return }
+    historyPath = []
+  }
+
   /// Resolves the router's pending request and pushes the conversation (or the detail of a memo that is not one) on History.
   private func openPendingConversation() async {
     guard let request = router.pending else { return }
@@ -200,6 +254,7 @@ struct RootView: View {
     guard let opened else { return }
     composer = nil
     selection = .history
+    presence.touch()
     historyPath = [opened.memo]
     router.startVoiceReply(opened, start: startReplyByVoice)
   }
@@ -228,6 +283,7 @@ struct RootView: View {
     composer = nil
     whatsNew?.dismiss()
     selection = .history
+    presence.touch()
     historyPath = [memo]
   }
 

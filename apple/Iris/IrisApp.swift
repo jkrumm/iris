@@ -47,7 +47,7 @@ struct IrisApp: App {
       opens: root.launchScreen, makeDetail: root.detailModel(for:), makeComposer: root.composerModel(for:),
       makeThread: root.threadModel(for:), router: root.router, presence: root.presence,
       startReplyByVoice: { threadID in Task { await root.startReplyByVoice(threadID: threadID) } },
-      fetchMemo: root.fetchMemo(id:), whatsNew: root.whatsNew
+      fetchMemo: root.fetchMemo(id:), whatsNew: root.whatsNew, places: root.places
     )
     .onOpenURL { url in
       if let record = FactoryRecordLink(url: url) {

@@ -104,6 +104,12 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   let fakeAPI: FakeAPIClient?
   /// The saved connection, read at start, after a save and on a retry; nil on fakes.
   private let connection: ConnectionState?
+  /// Where the app was left (`PlaceKeeping`): `UserDefaults`, in memory on fakes unless `-IrisKeepPlace <name>` asks for a
+  /// relaunch to find it.
+  private let placeStore: any LastPlaceStore
+  private let placeFakeKey: String
+  /// The fake server holds its samples.
+  private var isSeeded = false
   /// The Keychain could not be read at start, so the snapshots were made without knowing their server.
   private var isServerUnknown = false
   private let reconfigurable: ReconfigurableAPIClient?
@@ -136,6 +142,10 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       let launched = Date()
       let fake = FakeAPIClient(now: { pinnedNow.addingTimeInterval(Date().timeIntervalSince(launched)) })
       mode = .fake
+      let keptPlace = arguments.firstIndex(of: "-IrisKeepPlace")
+        .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+      placeStore = keptPlace == nil ? InMemoryLastPlaceStore() : UserDefaultsLastPlaceStore()
+      placeFakeKey = keptPlace.map { "fake-" + $0 } ?? "fake"
       opensOnSettings = false
       launchSection = arguments.firstIndex(of: "-IrisStartTab")
         .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
@@ -221,6 +231,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       isServerUnknown = connection.isUnreadable
       let client = ReconfigurableAPIClient(credentials: saved)
       mode = .production
+      placeStore = UserDefaultsLastPlaceStore()
+      placeFakeKey = "fake"
       opensOnSettings = connection.saved == SavedConnection.none
       launchSection = nil
       launchScreen = nil
@@ -538,6 +550,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         }
       }
       await SampleData.seed(fakeAPI, now: sampleNow)
+      isSeeded = true
       if seedsAgents { await SampleData.seedAgents(fakeAPI, now: sampleNow) }
       // `-IrisFakeCallScript`: the next call hears a sentence, answers it and shows a progress line (the call screen's pictures).
       // `-IrisFakeCallDelay <s>` holds the script back, so a picture can be taken of the call before it.
@@ -920,6 +933,29 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   }
 
   func makeGallery() -> ArtifactGalleryModel { ArtifactGalleryModel(client: api) }
+
+  var places: PlaceKeeping {
+    PlaceKeeping(
+      store: placeStore,
+      server: { [mode, connection, placeFakeKey] in mode == .fake ? placeFakeKey : connection?.credentials?.serverKey },
+      local: { [weak self] id in await self?.knownMemo(id: id) })
+  }
+
+  /// A memo History lists, or one of the rows the last run saved.
+  private func knownMemo(id: String) async -> Memo? {
+    // A start asks at once; the fake server has nothing to fetch before its samples are seeded.
+    while mode == .fake, !isSeeded {
+      guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return nil }
+    }
+    if let memo = history.memos.first(where: { $0.id == id }) { return memo }
+    guard let server = connection?.credentials?.serverKey else { return nil }
+    for scope in HistoryScope.allCases {
+      if let memo = await historySnapshots.load(scope, server: server)?.rows.first(where: { $0.id == id }) {
+        return memo
+      }
+    }
+    return nil
+  }
 
   /// The memo of a deep link that History's list does not hold (a cold launch, an old memo).
   func fetchMemo(id: String) async throws -> Memo {
