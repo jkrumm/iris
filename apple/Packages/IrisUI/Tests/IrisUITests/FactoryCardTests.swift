@@ -89,9 +89,12 @@ struct FactoryCardTests {
       window.orderFrontRegardless()
       defer { window.close() }
 
-      // The load is a main-actor task, so this wait has to suspend; a turned run loop would block it.
-      let deadline = Date(timeIntervalSinceNow: 5)
+      // The view appears when the run loop turns and its load is a main-actor task, so this wait does both: it turns and
+      // suspends. The deadline is long because every other suite of the package shares the main actor.
+      let deadline = Date(timeIntervalSinceNow: 60)
       while store.phase(for: stored.ref) == .loading, Date() < deadline {
+        hosting.layoutSubtreeIfNeeded()
+        Self.turn()
         try await Task.sleep(for: .milliseconds(20))
       }
       #expect(store.phase(for: stored.ref) == .failed)
@@ -110,11 +113,15 @@ struct FactoryCardTests {
       #expect(opened.urls == [Self.page])
     }
 
+    private static func turn() {
+      RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+    }
+
     /// Turns the run loop, where SwiftUI renders and delivers a click, until `done`, at most 5 s.
     private static func spin(until done: () -> Bool) {
       let deadline = Date(timeIntervalSinceNow: 5)
       while !done(), Date() < deadline {
-        RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+        turn()
       }
     }
   #endif
