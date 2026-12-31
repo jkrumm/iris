@@ -34,7 +34,7 @@ public struct AskRow: View {
           .foregroundStyle(Theme.Ink.faint)
           .accessibilityHidden(true)
       }
-      .detailCard()
+      .irisDetailCard()
       .contentShape(.rect)
     }
     .buttonStyle(.plain)

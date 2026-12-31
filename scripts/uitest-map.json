@@ -18,7 +18,8 @@
     "contracts/**",
     ".swift-format",
     "package.json",
-    "scripts/mac-shot-check.ts"
+    "scripts/mac-shot-check.ts",
+    "web/src/dev/theme.json"
   ],
   "noWeight": ["AgentsDemoUITests", "ReplyFlowReviewUITests"],
   "rules": [

@@ -33,11 +33,11 @@ junit = $${FACTORY_JUNIT_DIR:+--reporter=junit "--reporter-outfile=$$FACTORY_JUN
 CHECK_APPLE := $(if $(shell command -v xcodebuild 2>/dev/null),check-apple)
 
 .PHONY: check
-check: check-server check-contracts check-strings check-web guard check-fragment check-theme $(CHECK_APPLE) ## Everything CI runs except e2e (check-apple joins where Xcode exists)
+check: check-server check-contracts check-strings check-web guard check-fragment $(CHECK_APPLE) ## Everything CI runs except e2e (check-apple joins where Xcode exists)
 
 # The lead's tier (project.yaml `checks.fast`): everything `check` runs except the simulator-free-but-heavy Apple parts, which CI proves on the exact head
 # (apple.yml: check-apple, snapshots, uitest on hosted xcode-27).
-# Web: the Playwright e2e is CI's `web` job (WEB_E2E=0). Theme drift runs everywhere (check-theme, bun only); Apple: swift format lint where swift exists; the swift test of the packages is CI's (apple.yml check-apple, minutes in the Apple slot per lead run), `make test-packages` is the one targeted local run.
+# Web: the Playwright e2e is CI's `web` job (WEB_E2E=0). Apple: swift format lint where swift exists; the swift test of the packages is CI's (apple.yml check-apple, minutes in the Apple slot per lead run), `make test-packages` is the one targeted local run.
 CHECK_FAST_APPLE := $(if $(shell command -v swift 2>/dev/null),check-fast-apple)
 
 # check-fast alone picks by changed input (scripts/check-scope.sh): a change that only the Apple side can see skips the server, contracts,
@@ -45,7 +45,7 @@ CHECK_FAST_APPLE := $(if $(shell command -v swift 2>/dev/null),check-fast-apple)
 CHECK_BASE ?= origin/master
 
 .PHONY: check-fast
-check-fast: ## Lead tier: server, contracts, strings, web (no e2e), guard, release-note fragment, theme drift, Apple lint (an Apple-only change skips the rest); CI runs the full gate
+check-fast: ## Lead tier: server, contracts, strings, web (no e2e), guard, release-note fragment, Apple lint (an Apple-only change skips the rest); CI runs the full gate
 	@scope=$$(bash scripts/check-scope.sh '$(CHECK_BASE)') || exit 1; \
 	case "$$scope" in \
 	  apple*) echo "  check-fast: only apple/, .changes/ and AGENTS.md changed against $(CHECK_BASE) ($$scope)"; \
@@ -54,7 +54,7 @@ check-fast: ## Lead tier: server, contracts, strings, web (no e2e), guard, relea
 	esac
 
 .PHONY: check-fast-all
-check-fast-all: check-server check-contracts check-strings guard check-fragment check-theme
+check-fast-all: check-server check-contracts check-strings guard check-fragment
 	$(MAKE) --no-print-directory check-web WEB_E2E=0
 	$(if $(CHECK_FAST_APPLE),$(MAKE) --no-print-directory $(CHECK_FAST_APPLE))
 
@@ -67,7 +67,6 @@ check-fast-apple-only:
 	$(MAKE) --no-print-directory check-fragment
 	@echo "bun test scripts/uitest-select.test.ts"
 	@$(call slot,uitest-select) sh -c 'bun test ./scripts/uitest-select.test.ts $(call junit,uitest-select)'
-	$(MAKE) --no-print-directory check-theme
 	$(if $(CHECK_FAST_APPLE),$(MAKE) --no-print-directory $(CHECK_FAST_APPLE))
 
 .PHONY: check-fast-apple
@@ -174,8 +173,7 @@ guard: ## Public-repo guard: no IPs, tailnet/real hostnames or token shapes in t
 	bun scripts/public-guard.ts
 
 .PHONY: mockups
-mockups: ## Regenerate docs/design tokens.css and render every mockup to docs/design/renders/ (headless Chrome)
-	bun docs/design/mockups/gen-tokens.ts
+mockups: ## Render every mockup to docs/design/renders/ (headless Chrome)
 	bun docs/design/render.ts
 
 .PHONY: mini-setup

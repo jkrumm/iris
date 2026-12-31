@@ -96,7 +96,7 @@ public struct AskCardContent: View {
     Group {
       if isFolded { folded } else { unfolded }
     }
-    .detailCard()
+    .irisDetailCard()
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("ask.card")
   }

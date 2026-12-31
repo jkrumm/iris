@@ -14,10 +14,8 @@
     "scripts/send-memo.ts", // scripts/smoke.sh, scripts/e2e.ts
     "scripts/testflight-crashes.ts", // make testflight-crashes, its LaunchAgent
     "scripts/version.ts", // scripts/testflight.sh, scripts/mac-release.sh
-    "apple/tools/gen-theme.ts", // make theme
     "apple/tools/gen-app-icons.ts", // make icons
     "docs/design/render.ts", // make mockups
-    "docs/design/mockups/gen-tokens.ts", // make mockups
     "docs/design/mockups/*.{css,js}", // linked by the mockup HTML pages
     "server/oxfmt.config.ts", // server/package.json format scripts (bun fmt --config)
     "web/oxfmt.config.ts", // web/package.json format scripts (bun fmt --config)

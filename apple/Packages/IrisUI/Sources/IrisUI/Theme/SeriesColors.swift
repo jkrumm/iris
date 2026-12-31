@@ -42,11 +42,11 @@ public struct VolumeSeries: Hashable, Identifiable, Sendable {
 
 /// The shared series colors: the charts' slots and the kind dots (``KindPalette``) draw from the same four.
 enum SeriesPalette {
-  static let blue = Color(ColorPair(light: .hex(0x3B78C4), dark: .hex(0x3F7FD0)))
-  static let green = Color(ColorPair(light: .hex(0x2E9E6B), dark: .hex(0x2FA070)))
-  static let orange = Color(ColorPair(light: .hex(0xC9672C), dark: .hex(0xD0682A)))
-  static let purple = Color(ColorPair(light: .hex(0x7656C2), dark: .hex(0x9A80E0)))
-  static let other = Color(ColorPair(light: .hex(0x8A8F98), dark: .hex(0x7C828C)))
+  static let blue = Color(ColorPair(light: RGBA(hex: 0x3B78C4), dark: RGBA(hex: 0x3F7FD0)))
+  static let green = Color(ColorPair(light: RGBA(hex: 0x2E9E6B), dark: RGBA(hex: 0x2FA070)))
+  static let orange = Color(ColorPair(light: RGBA(hex: 0xC9672C), dark: RGBA(hex: 0xD0682A)))
+  static let purple = Color(ColorPair(light: RGBA(hex: 0x7656C2), dark: RGBA(hex: 0x9A80E0)))
+  static let other = Color(ColorPair(light: RGBA(hex: 0x8A8F98), dark: RGBA(hex: 0x7C828C)))
 
   static func color(at index: Int) -> Color {
     switch index {
@@ -55,13 +55,5 @@ enum SeriesPalette {
     case 2: orange
     default: purple
     }
-  }
-}
-
-extension RGBA {
-  fileprivate static func hex(_ value: Int) -> RGBA {
-    RGBA(
-      red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255,
-      blue: Double(value & 0xFF) / 255, alpha: 1)
   }
 }

@@ -49,10 +49,24 @@ struct ArtifactThemeTests {
   func knownValues() {
     let light = ArtifactTheme.variables(for: .light)
     #expect(light["--iris-bg"] == "rgb(239, 239, 243)")
-    #expect(light["--iris-divider"] == "rgba(38, 38, 41, 0.09)")
-    #expect(light["--iris-radius-card"] == "10px")
+    #expect(light["--iris-radius-card"] == "14px")
     #expect(light["color-scheme"] == "light")
     #expect(ArtifactTheme.variables(for: .dark)["color-scheme"] == "dark")
+  }
+
+  /// The web checks run on Linux without the package, so they read these values from a committed file; this holds it equal
+  /// to what the host emits.
+  @Test("web/src/dev/theme.json carries the host's values")
+  func webFixture() throws {
+    var root = URL(filePath: #filePath)
+    for _ in 0..<6 { root.deleteLastPathComponent() }
+    let data = try Data(contentsOf: root.appending(path: "web/src/dev/theme.json"))
+    let fixture = try JSONDecoder().decode([String: [String: String]].self, from: data)
+    for (name, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
+      var variables = ArtifactTheme.variables(for: scheme)
+      variables["color-scheme"] = nil
+      #expect(fixture[name] == variables, "\(name)")
+    }
   }
 
   @Test("The JSON helper round-trips the variables", arguments: [ColorScheme.light, .dark])

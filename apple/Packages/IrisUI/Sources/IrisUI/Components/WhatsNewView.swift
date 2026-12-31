@@ -86,7 +86,7 @@ public struct WhatsNewView: View {
         Text("Done", bundle: #bundle, comment: "Closes the What's new sheet")
           .frame(maxWidth: .infinity)
       }
-      .buttonStyle(.primary)
+      .buttonStyle(.irisPrimary)
       .controlSize(.large)
       .keyboardShortcut(.defaultAction)
       .padding(Theme.Spacing.sheetInset)
@@ -141,7 +141,7 @@ public struct WhatsNewHistoryView: View {
               WhatsNewSectionView(section: section)
             }
           }
-          .detailCard()
+          .irisDetailCard()
           .accessibilityElement(children: .contain)
           .accessibilityIdentifier("whatsnew.release.\(release.version)")
         }

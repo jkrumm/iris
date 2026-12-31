@@ -85,7 +85,7 @@ public struct FactorySendRow: View {
           .accessibilityIdentifier("factory.choose")
         }
       }
-      .detailCard()
+      .irisDetailCard()
       .factoryChatPicker(isPresented: $isChoosing, sends: sends) { sends.expect(memoID: memoID, target: $0) }
     }
   }

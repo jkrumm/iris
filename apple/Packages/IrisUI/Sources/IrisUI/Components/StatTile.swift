@@ -30,7 +30,7 @@ public struct StatTile: View {
         .lineLimit(1)
         .minimumScaleFactor(0.8)
     }
-    .detailCard()
+    .irisDetailCard()
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(verbatim: "\(title), \(value)"))
     .accessibilityValue(Text(verbatim: caption ?? ""))

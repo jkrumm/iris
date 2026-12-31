@@ -25,13 +25,7 @@ public enum CodeColors {
   /// The line-number and language-label gray of the block header.
   public static let label = pair(light: 0x7A7A7A, dark: 0x868A91)
 
-  private static func pair(light: Int, dark: Int) -> Color {
-    Color(ColorPair(light: rgba(light), dark: rgba(dark)))
-  }
-
-  private static func rgba(_ hex: Int) -> RGBA {
-    RGBA(
-      red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255,
-      alpha: 1)
+  private static func pair(light: UInt32, dark: UInt32) -> Color {
+    Color(ColorPair(light: RGBA(hex: light), dark: RGBA(hex: dark)))
   }
 }

@@ -8,14 +8,14 @@ A nested `AGENTS.md` loads when you work in its directory. Read the pointer line
 - Public repo: no real hostnames, IPs, tailnet names, tokens or personal emails in any tracked file. `make guard` and the pre-commit hook catch IPs, tailnet and `mini.`/`homelab.`/`vps.` hosts, token shapes and the listed literals; other hostnames and emails are yours to check; the real-domain literals live in the untracked `~/.config/iris/guard-extra.txt`. Write `<domain>`, `iris.mini.<domain>`, `example.com`; `op://` refs in `.env*.tpl` are fine. CI runs on hosted runners.
 - Trust model: every device token is trusted equally, and memos, history and SSE are shared across devices on purpose (the Mac shows the phone's memos). Ownership is checked only on create.
 - Contracts are regenerated, not hand-edited: a route or schema change is `make contracts`, updated `contracts/fixtures`, then `make check-contracts`. The server changes first and Swift decodes the fixtures after.
-- Generated files, never edited by hand: `apple/Iris.xcodeproj` (edit `apple/project.yml`, run `make generate`), `contracts/schema/`, the `IrisUI` Theme tokens (`make theme`), and the web bundle in `apple/Packages/IrisUI/.../Resources/Artifact/` (`make web-build`, committed with its source).
+- Generated files, never edited by hand: `apple/Iris.xcodeproj` (edit `apple/project.yml`, run `make generate`), `contracts/schema/`, and the web bundle in `apple/Packages/IrisUI/.../Resources/Artifact/` (`make web-build`, committed with its source).
 - Secrets on the mini come through `secrets-run`, never `op`. `IRIS_FAKES` is never set in production.
 - Never start a dev server for a human to look at. A simulator is fine; shut it down after (`make sim-down`).
 - There are no MCP servers (TDD D17): UI automation is `scripts/mbm`, a pinned `mobilebuildmcp` CLI; Apple's own CLIs do the rest.
 
 ## Validate
 
-- A lead runs `make check-fast`: server, contracts, strings, web without e2e, guard, the Apple theme drift and lint; a change only under `apple/`, `.changes/` or in an `AGENTS.md` skips server, contracts, scripts and web, except that the files web reads also run web (`scripts/check-scope.sh`). It starts no simulator, no `xcodebuild` and no `swift test` (CI's `check-apple` runs the package tests on the PR head; `make test-packages` is the one targeted local run).
+- A lead runs `make check-fast`: server, contracts, strings, web without e2e, guard and the Apple lint; a change only under `apple/`, `.changes/` or in an `AGENTS.md` skips server, contracts, scripts and web, except that the files web reads also run web (`scripts/check-scope.sh`). It starts no simulator, no `xcodebuild` and no `swift test` (CI's `check-apple` runs the package tests on the PR head; `make test-packages` is the one targeted local run).
 - CI runs the full gate on the PR head (`check.yml`, and `apple.yml` on the hosted `xcode-27` image for Apple paths). Run `check-apple`, `snapshots` or `uitest` locally only to reproduce a CI failure, as one targeted run.
 - A master push of yours may show its `apple` run as cancelled with no jobs: a newer push replaced it while it waited. Your proof is the next green `apple` run on master that contains your commit; do not rerun the dropped one.
 - `make e2e` (needs ffmpeg) runs the pipeline against a fake-booted server; run it for anything on the pipeline.

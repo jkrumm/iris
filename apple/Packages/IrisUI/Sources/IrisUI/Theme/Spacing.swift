@@ -1,53 +1,7 @@
 import SwiftUI
 
-/// The one spacing scale. Views never carry a spacing literal: they take a step or a role from here.
-///
-/// The steps are the 2/4/8-based values the mockups use (`docs/design/mockups/*.css`, `--space-*` plus the
-/// literal paddings and gaps of the round-1/2 pages); `xs…xl` are the basalt tokens, the rest fill the gaps
-/// between them. The roles name where a step is used, so a value changes in one place.
-extension Theme.Spacing {
-  // MARK: Steps (pt)
-  public static let hair: CGFloat = 2
-  public static let tick: CGFloat = 3
-  public static let snug: CGFloat = 6
-  public static let cozy: CGFloat = 10
-  public static let inset: CGFloat = 14
-  public static let gutter: CGFloat = 20
-
-  // MARK: Roles
-  /// Leading/trailing margin of a screen's content: title, section labels, rows, chip rows.
-  public static let screenMargin = gutter
-  /// Gap above a section label, and below it before the first row.
-  public static let sectionTop = inset
-  public static let sectionBottom = snug
-  /// A list row: vertical padding, gap between its columns, gap between its lines.
-  public static let rowVertical = md
-  public static let rowColumnGap = md
-  public static let rowLineGap = tick
-  /// A transcript row's vertical padding: two tight lines stay under 64 pt at the default text size (Report "Screens, heute und Ziel", picture 1).
-  public static let rowVerticalCompact = cozy
-  /// Chips: gap between them in a row, padding inside one.
-  public static let chipGap = snug
-  public static let chipInsetHorizontal = md
-  /// Chip height: the quick-filter row, and the larger chips of the filter sheet (`.fc` in `history.html`).
-  public static let chipHeight: CGFloat = 30
-  public static let chipHeightLarge: CGFloat = 36
-  /// A bottom sheet's side and bottom inset (`.fsheet`).
-  public static let sheetInset: CGFloat = 18
-  /// Floating bars (search, tab dock, record): side inset and gap between neighbours.
-  public static let barInset = inset
-  public static let barGap = cozy
-  /// The drawn height of each of the three record capsules, inside a `tapTarget` hit area (the owner found 52, then 44, too big,
-  /// 2026-12-19).
-  public static let recordButtonHeight: CGFloat = 36
-  /// A floating bar's height and the diameter of its round buttons (`.searchbar`, `.fbtn` in `history.html`).
-  public static let barControlSize = tapTarget
-  /// The smallest area a control answers taps in (Apple's 44 pt); a smaller visual is padded to it with a content shape.
-  public static let tapTarget: CGFloat = 44
-  /// A card (`DetailCard`, panels): padding inside it.
-  public static let cardInsetHorizontal = inset
-  public static let cardInsetVertical = md
-}
+// Iris' own spacing roles. The steps and the shared roles are basalt-swift's `Theme.Spacing`; views never carry a spacing
+// literal. The values come from the mockups (`docs/design/mockups/*.css`).
 
 /// The Mac menu-bar popover (`mac.html`, variant `menu`: `.menu`, `.menu .top`, `.menu .m`, `.menu .ln`, `.menu .st`).
 extension Theme.Spacing {
@@ -175,28 +129,6 @@ extension Theme.Spacing {
   public static let cardGap = cozy
   /// The status dot of a pin's tone.
   public static let toneDot: CGFloat = 8
-}
-
-/// Chat bubbles of the memo detail and the thread (iMessage-style: the user right, Iris left). No mockup page draws them; the
-/// insets reuse the card steps and the radius is the usual 18 pt message-bubble corner.
-extension Theme.Spacing {
-  /// Padding inside a bubble: tight, so a thread shows more of the conversation per screen.
-  public static let bubbleInsetHorizontal = md
-  public static let bubbleInsetVertical = sm
-  /// Bubble content to the footer's hairline, and the hairline to the footer (the inline reply player).
-  public static let bubbleFooterGap = snug
-  /// Between two turns of a conversation, and between an exchange's line and its first turn; the sides and the two surfaces
-  /// (tinted right, panel left) tell the speakers apart, not the gap.
-  public static let turnGap = sm
-  /// The corner radius, and the small one at the corner that points at the speaker.
-  public static let bubbleRadius: CGFloat = 18
-  public static let bubbleTailRadius = xs
-  /// The widest a bubble grows, as a fraction of the row: the user's leaves room on the left, Iris's a little on the right.
-  public static let bubbleUserWidthFraction: CGFloat = 0.9
-  public static let bubbleAssistantWidthFraction: CGFloat = 0.95
-  /// Bubble to the time caption under it, and the caption's inset from the bubble's edge.
-  public static let bubbleCaptionGap = hair
-  public static let bubbleCaptionInset = snug
 }
 
 /// The Mac chat (`mac.html`, variants `chat` and `chat-new`: `.chatwin .scroll`, `.col`, `.turn`, `.composer`, `.composer .field`, `.composer .send`, `.empty`).

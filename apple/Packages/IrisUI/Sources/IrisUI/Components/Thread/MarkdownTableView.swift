@@ -38,7 +38,7 @@ public struct MarkdownTableView: View {
         .accessibilityHidden(true)
       }
     }
-    .detailCard(.flush)
+    .irisDetailCard(.flush)
     .accessibilityIdentifier("thread.table")
   }
 

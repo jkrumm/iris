@@ -453,7 +453,7 @@ struct SettingsGroup<Rows: View, Footer: View>: View {
           }
         }
       }
-      .detailCard(.flush)
+      .irisDetailCard(.flush)
       footer
         .themeFont(.caption)
         .foregroundStyle(Theme.Ink.faint)

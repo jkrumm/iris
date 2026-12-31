@@ -135,7 +135,7 @@ struct MemoDetailView: View {
       )
       .frame(maxWidth: .infinity)
     }
-    .buttonStyle(.primary)
+    .buttonStyle(.irisPrimary)
     .controlSize(.large)
     .disabled(take?.canStart != true)
     .accessibilityHint(

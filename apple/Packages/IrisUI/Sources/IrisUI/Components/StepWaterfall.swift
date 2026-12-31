@@ -45,7 +45,7 @@ public struct StepWaterfall<Footer: View>: View {
     }
     .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: rows)
     .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: isExpanded.wrappedValue)
-    .detailCard(.flush)
+    .irisDetailCard(.flush)
   }
 
   private var summary: some View {

@@ -27,7 +27,7 @@ public struct PinCard: View {
           style: .island, opens: $opensContent)
       }
     }
-    .detailCard()
+    .irisDetailCard()
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("pin.card.\(pin.key)")
   }

@@ -13,13 +13,18 @@ let package = Package(
   ],
   dependencies: [
     .package(path: "../IrisCore"),
+    .package(url: "https://github.com/jkrumm/basalt-swift", revision: "e1daf626326e8d9ebeec4bb47d1f5fe7fca5126d"),
     .package(url: "https://github.com/pointfreeco/swift-snapshot-testing", exact: "1.19.7"),
     .package(url: "https://github.com/gonzalezreal/textual", exact: "0.5.0"),
   ],
   targets: [
     .target(
       name: "IrisUI",
-      dependencies: [.product(name: "Textual", package: "textual"), "IrisCore"],
+      dependencies: [
+        .product(name: "BasaltUI", package: "basalt-swift"),
+        .product(name: "Textual", package: "textual"),
+        "IrisCore",
+      ],
       resources: [.process("Resources")],
       swiftSettings: strict
     ),

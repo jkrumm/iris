@@ -14,13 +14,13 @@
         } label: {
           Label("Start recording", systemImage: "mic.fill").frame(maxWidth: .infinity)
         }
-        .buttonStyle(.primary)
+        .buttonStyle(.irisPrimary)
         .controlSize(.large)
         Button {
         } label: {
           Label("Send", systemImage: "arrow.up")
         }
-        .buttonStyle(.primary)
+        .buttonStyle(.irisPrimary)
       }
       .disabled(!isEnabled)
       .padding(Theme.Spacing.lg)

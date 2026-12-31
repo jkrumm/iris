@@ -82,7 +82,7 @@ struct HistoryFilterSheet: View {
           .frame(maxWidth: .infinity)
           .contentTransition(.numericText())
       }
-      .buttonStyle(.primary)
+      .buttonStyle(.irisPrimary)
       .controlSize(.large)
       .padding(.top, Theme.Spacing.sheetInset - Theme.Spacing.md)
       .accessibilityIdentifier("history.filter.show")

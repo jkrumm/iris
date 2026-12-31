@@ -27,6 +27,7 @@ public struct PrimaryButtonStyle: ButtonStyle {
 }
 
 extension ButtonStyle where Self == PrimaryButtonStyle {
-  /// `Theme.Accent.fill` with a white label; see ``PrimaryButtonStyle``.
-  public static var primary: PrimaryButtonStyle { PrimaryButtonStyle() }
+  /// `Theme.Accent.fill` with a white label; see ``PrimaryButtonStyle``. Named apart from basalt-swift's `.primary`, which
+  /// an app target would see beside this one.
+  public static var irisPrimary: PrimaryButtonStyle { PrimaryButtonStyle() }
 }

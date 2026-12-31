@@ -83,7 +83,7 @@ struct StatsView: View {
         }
         VolumeChart(bars: report.bars, series: report.series, names: report.names, summary: summary(report))
       }
-      .detailCard()
+      .irisDetailCard()
 
       VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
         VStack(alignment: .leading, spacing: 0) {
@@ -94,7 +94,7 @@ struct StatsView: View {
               total: trend.total, changeText: trend.change, direction: trend.direction)
           }
         }
-        .detailCard(.flush)
+        .irisDetailCard(.flush)
         Text(verbatim: trendsFootnote(report))
           .themeFont(.caption)
           .foregroundStyle(Theme.Ink.faint)

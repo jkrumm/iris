@@ -1,8 +1,8 @@
 # Iris — UI mockups (rounds 1 and 2)
 
 Static HTML for the owner's review, before any screen is built in Swift (TDD §7 process). Colors, radii,
-spacing and type sizes are the basalt-ui tokens, converted from `IrisUI/Theme` by
-`mockups/gen-tokens.ts` into `mockups/tokens.css`, so the mockups and the app share one source. Glass (blur,
+spacing and type sizes are the basalt-ui tokens of the time in `mockups/tokens.css`, a frozen file: the app now takes its
+theme from basalt-swift. Glass (blur,
 saturation, specular rim) is used only on floating controls; content stays flat. System chrome (Lock
 Screen, Dynamic Island, notification, status bar) uses Apple's own shapes, not tokens.
 
@@ -27,7 +27,7 @@ iPhone surfaces render at 402 x 874 pt (iPhone 17), the Mac at 1440 x 900, all a
 
 ## Renders and links
 
-`make mockups` regenerates `tokens.css` and all PNGs into `renders/` (round 1: 23; round 2 adds `r2-*`, see below) (headless Chrome, device-sized
+`make mockups` regenerates all PNGs into `renders/` (round 1: 23; round 2 adds `r2-*`, see below) (headless Chrome, device-sized
 viewport). The PNGs are gitignored. Share one with `imgcli private <png> --expires 7d` (presigned, 7 days maximum); the repo is public, so
 links are never tracked.
 

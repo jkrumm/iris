@@ -210,7 +210,7 @@ struct HistoryView: View {
           String(localized: "Try Again", comment: "Reads the saved connection from the Keychain again"),
           action: retryKeychain
         )
-        .buttonStyle(.primary)
+        .buttonStyle(.irisPrimary)
         .accessibilityIdentifier("history.keychain.retry")
       }
     } else if !isConfigured {
@@ -222,7 +222,7 @@ struct HistoryView: View {
         Text("Add your server URL and device token to see your memos.", comment: "History prompt without a connection")
       } actions: {
         Button(String(localized: "Open Settings", comment: "Opens Settings → Connection"), action: onConnect)
-          .buttonStyle(.primary)
+          .buttonStyle(.irisPrimary)
           .accessibilityIdentifier("history.connect")
       }
       .accessibilityElement(children: .contain)
@@ -241,7 +241,7 @@ struct HistoryView: View {
         Button(String(localized: "Retry", comment: "Asks the server for the list again")) {
           Task { await model.load() }
         }
-        .buttonStyle(.primary)
+        .buttonStyle(.irisPrimary)
         .accessibilityIdentifier("history.retry")
       }
     } else if model.hasLoaded && !model.isLoading && model.memos.isEmpty {

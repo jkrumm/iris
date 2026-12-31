@@ -11,8 +11,9 @@ public enum DetailCardInset: Sendable {
 
 extension View {
   /// The flat panel the detail screen's sections sit on: panel fill, hairline border, card radius, the card insets inside,
-  /// and the width the container offers. Content is clipped to it, so a full-width bar reaches the border.
-  public func detailCard(_ inset: DetailCardInset = .card) -> some View {
+  /// and the width the container offers. Content is clipped to it, so a full-width bar reaches the border. Named apart from
+  /// basalt-swift's `detailCard`, which would be ambiguous beside it (both return `some View`).
+  public func irisDetailCard(_ inset: DetailCardInset = .card) -> some View {
     padding(.horizontal, inset == .card ? Theme.Spacing.cardInsetHorizontal : 0)
       .padding(.vertical, inset == .card ? Theme.Spacing.cardInsetVertical : 0)
       .frame(maxWidth: .infinity, alignment: .leading)

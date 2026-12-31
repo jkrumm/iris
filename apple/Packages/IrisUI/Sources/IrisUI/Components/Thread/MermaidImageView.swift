@@ -18,7 +18,7 @@ public struct MermaidImageView: View {
     let ref = asset.ref(for: colorScheme)
     content(for: ref)
       .frame(maxWidth: .infinity)
-      .detailCard()
+      .irisDetailCard()
       .task(id: ref) { await store?.load(ref) }
   }
 

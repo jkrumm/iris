@@ -96,7 +96,7 @@ public struct ShareSheetView: View {
       }
       .themeFont(.footnote)
       .foregroundStyle(Theme.Ink.secondary)
-      .detailCard()
+      .irisDetailCard()
       .accessibilityElement(children: .combine)
       .accessibilityHint(
         Text("Shared link", bundle: #bundle, comment: "VoiceOver label of the link row in the share sheet")
@@ -126,7 +126,7 @@ public struct ShareSheetView: View {
         }
       }
       .frame(height: 96)
-      .detailCard()
+      .irisDetailCard()
       .accessibilityLabel(Text(verbatim: placeholder))
       .accessibilityIdentifier("share.field")
       .task { isFocused = true }

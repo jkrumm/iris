@@ -11,8 +11,8 @@ changed="$(git diff --no-renames --name-only "$base" && git ls-files --others --
 scope=apple
 while IFS= read -r path; do
   case "$path" in
-    # web/ embeds these: its bundle lands in Resources/Artifact, and its theme test reads the two Swift files.
-    apple/Packages/IrisUI/Sources/IrisUI/Resources/Artifact/* | */ArtifactTheme.swift | */BasaltTokens.generated.swift) scope="apple web" ;;
+    # web/ embeds these: its bundle lands in Resources/Artifact, and its theme test reads ArtifactTheme.swift.
+    apple/Packages/IrisUI/Sources/IrisUI/Resources/Artifact/* | */ArtifactTheme.swift) scope="apple web" ;;
   esac
   case "$path" in
     apple/* | .changes/* | AGENTS.md | */AGENTS.md) ;;
