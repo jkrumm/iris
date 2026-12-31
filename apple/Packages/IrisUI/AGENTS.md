@@ -13,7 +13,7 @@ Design is `docs/TDD.md` §4 (Screens, Thread view, Prose renderer, Artifacts in 
 
 ## Conversation and artifacts
 
-- An artifact in a conversation, an ask's attachment and the artifact list is an `ArtifactPreviewCard` (head, content clipped to 180 pt under a fade, one tap opens the viewer); adjacent ones are one sideways row. A pin's content is the exception and stays whole. Design: `docs/apple-app.md` §Artifact previews.
+- An artifact in a conversation, an ask's attachment and the artifact list is an `ArtifactPreviewCard` (head, content clipped to 180 pt under a fade, one tap opens the viewer); adjacent ones are one sideways row. A factory card (a `doc` with no format) is its head only and opens the Console's page. A pin's content is the exception and stays whole. Design: `docs/apple-app.md` §Artifact previews.
 - Reply markdown renders through `MessageContentView`; `MessageBlock.split` numbers Mermaid and artifact fences the way the server's `ReplyBlock.index` and `ReplyArtifact.index` do, so keep the two counts in step.
 - A reply is model text built from strangers' text: a root that renders replies sets `.replyLinks()` (`LinkPolicy`: web, mail, phone, `iris:`; anything else is dropped). A new window or hosting view that shows Markdown sets it too.
 - An artifact is one sandboxed `WebView` (`ArtifactWebView`). Content comes only from the custom scheme `iris-artifact://` (`ArtifactSchemeHandler`) under a CSP: bundled pages get own-scheme script and style with `connect-src` none, an HTML document is its own inline page with styles and no script and never loads the bundled renderer. `ArtifactNavigationPolicy` lets http(s), mailto and tel links leave through `openURL` and cancels every other navigation.
