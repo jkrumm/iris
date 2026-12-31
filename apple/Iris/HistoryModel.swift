@@ -28,6 +28,8 @@ final class HistoryModel {
   private(set) var loadFailed = false
   private(set) var hasLoaded = false
   private(set) var isLoading = false
+  /// An older page could not be read: the list ends early and says so until ``loadMore()`` tries again.
+  private(set) var pageFailed = false
   private(set) var toast: HistoryToast?
   /// What the last request or the event stream says about the server; Settings' connection row reads it.
   private(set) var link = ServerLink.unknown {
@@ -248,12 +250,15 @@ final class HistoryModel {
         countsAreSaved = false
       }
       // Saved rows give way whole: a merge would keep a conversation deleted elsewhere.
+      let cursorBefore = nextCursor
       if fromTop || savedAt != nil {
         items = fresh
         nextCursor = page.nextCursor
       } else {
         merge(firstPage: fresh, cursor: page.nextCursor)
       }
+      // A reload that kept the older pages has not read the failed one either: the line stays with it.
+      if fromTop || nextCursor != cursorBefore { pageFailed = false }
       savedAt = nil
       loadedAt = Date()
       loadedFilters = requested
@@ -271,8 +276,11 @@ final class HistoryModel {
       logger.error("history load failed: \(String(describing: error), privacy: .public)")
       finishLoad(page: nil)
       loadFailed = true
-      // Rows from before the failure stay on a plain refresh; the error state takes over when there are none.
-      if !quiet, !memos.isEmpty { toast = HistoryToast(kind: .error, message: Self.loadFailedMessage) }
+      // Rows from before the failure stay on a plain refresh; the error state takes over when there are none. Saved rows
+      // carry the offline line, so only a pull to refresh toasts over them.
+      if !quiet, !memos.isEmpty, fromTop || savedAt == nil {
+        toast = HistoryToast(kind: .error, message: Self.loadFailedMessage)
+      }
     }
   }
 
@@ -346,6 +354,7 @@ final class HistoryModel {
     savedAt = nil
     items = []
     nextCursor = nil
+    pageFailed = false
   }
 
   /// The row that stands for `memo`: the row of the memo itself, else of the conversation it is a turn of (a row is its conversation's
@@ -358,10 +367,16 @@ final class HistoryModel {
 
   /// Fetches the next page when `memo` is the last row on screen.
   func loadMoreIfNeeded(current memo: Memo) async {
+    guard memo.id == items.last?.id else { return }
+    await loadMore()
+  }
+
+  /// Fetches the page after the loaded rows; also the Retry of a page that failed.
+  func loadMore() async {
     let server = serverKey()
-    guard let cursor = nextCursor, let paging = loadedFilters, paging == filters, !isLoadingMore,
-      memo.id == items.last?.id, loadedServer == server
+    guard let cursor = nextCursor, let paging = loadedFilters, paging == filters, !isLoadingMore, loadedServer == server
     else { return }
+    pageFailed = false
     isLoadingMore = true
     defer { isLoadingMore = false }
     do {
@@ -379,6 +394,8 @@ final class HistoryModel {
     } catch is CancellationError {
       return
     } catch {
+      guard nextCursor == cursor, loadedFilters == paging, server == serverKey() else { return }
+      pageFailed = true
       logger.error("history page failed: \(String(describing: error), privacy: .public)")
     }
   }

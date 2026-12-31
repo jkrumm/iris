@@ -87,6 +87,7 @@
       await writeMainWindow()
       await seedSampleLibrary()
       await writeLibrary()
+      await writeListStates()
       await writeSettings()
       await writeOnboarding()
       await writeRecordingPanel()
@@ -494,6 +495,36 @@
         await write(window, as: "window-shell\(suffix)", chrome: false)
         window.close()
       }
+    }
+
+    /// The list while its first page is on the way, and over saved rows while the server is not reached: each over a server and a
+    /// model of its own, so no other picture's list changes.
+    private func writeListStates() async {
+      let player = MacAudioPlayer()
+      let size = NSSize(width: Theme.Spacing.windowListIdeal, height: 520)
+      let server = "snapshot"
+      func list(_ model: HistoryModel) -> MacMemoList { MacMemoList(root: root, model: model, player: player) }
+
+      let slow = FakeAPIClient()
+      var gates: [FakeAPIClient.Gate] = []
+      for _ in 0..<4 { gates.append(await slow.hold(.listMemos)) }
+      let loading = HistoryModel(client: slow)
+      await writeHosted(as: "window-list-loading", size: size) { list(loading) }
+      for gate in gates { gate.release() }
+
+      let fake = FakeAPIClient()
+      await SampleData.seed(fake, now: Date())
+      let folder = FileManager.default.temporaryDirectory.appending(path: "iris-snapshot-\(UUID().uuidString)")
+      defer { try? FileManager.default.removeItem(at: folder) }
+      let store = HistorySnapshotStore(folder: folder, server: server, delay: .zero)
+      let first = HistoryModel(client: fake, serverKey: { server }, snapshots: store)
+      await first.load()
+      try? await Task.sleep(for: .seconds(1))
+      await fake.setListDown(true)
+      let offline = HistoryModel(client: fake, serverKey: { server }, snapshots: store)
+      await offline.load()
+      if offline.offlineSince == nil { problems.add("window-list-offline: the list has no saved rows") }
+      await writeHosted(as: "window-list-offline", size: size) { list(offline) }
     }
 
     /// One favorite, one archived memo and two favorites for the count, so no library entry of the fakes is empty.

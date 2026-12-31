@@ -198,6 +198,12 @@ struct MacHomePage: View {
       .padding(Theme.Spacing.menuInset)
     } else {
       let memos = root.history.listedMemos.prefix(Self.recentCount)
+      if let since = root.history.offlineSince {
+        HistoryNotice(text: HistoryModel.offlineText(since: since)) { Task { await root.history.load() } }
+          .accessibilityIdentifier("mac.menu.offline")
+          .padding(.horizontal, Theme.Spacing.menuRowHorizontal)
+          .padding(.vertical, Theme.Spacing.menuLineVertical)
+      }
       if memos.isEmpty {
         Text(
           root.history.loadFailed

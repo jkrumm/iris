@@ -341,6 +341,48 @@ struct HistoryModelTests {
     #expect(model.toast?.kind == .error)
   }
 
+  @Test("a page that fails says so, and Retry loads it")
+  func failedPageRetries() async {
+    let page = HistoryFilters.pageSize
+    for index in 0..<page + 1 { await seed(MemoFactory.memo("m\(index)", age: Double(index))) }
+    await model.load()
+    await client.enqueueFailure(.unexpectedStatus(500), for: .listMemos)
+    await model.loadMoreIfNeeded(current: model.items[page - 1])
+    #expect(model.pageFailed && model.items.count == page)
+    #expect(model.listState == .ready)
+
+    // A reload that keeps the older pages has not read the failed one.
+    await model.load()
+    #expect(model.pageFailed)
+
+    await model.loadMore()
+    #expect(!model.pageFailed && model.items.count == page + 1)
+  }
+
+  @Test("a pull to refresh and a filter change clear a failed page")
+  func reloadClearsFailedPage() async {
+    for index in 0..<HistoryFilters.pageSize + 1 { await seed(MemoFactory.memo("m\(index)", age: Double(index))) }
+    for reload in [true, false] {
+      await model.load(fromTop: true)
+      await client.enqueueFailure(.unexpectedStatus(500), for: .listMemos)
+      await model.loadMore()
+      #expect(model.pageFailed)
+      if !reload { model.filters.toggle(.favorites) }
+      await model.load(fromTop: reload)
+      #expect(!model.pageFailed)
+    }
+  }
+
+  @Test("the list is loading until the first page, then failed or ready")
+  func listStates() async {
+    #expect(model.listState == .loading)
+    await client.enqueueFailure(.unexpectedStatus(500), for: .listMemos)
+    await model.load()
+    #expect(model.listState == .failed && model.offlineSince == nil)
+    await model.load()
+    #expect(model.listState == .ready)
+  }
+
   // MARK: Flag actions
 
   @Test("done dims a memo in place and tells the server")

@@ -29,13 +29,31 @@ struct MacMemoList: View {
             .foregroundStyle(Theme.Ink.muted)
         }
       }
+      if model.pageFailed {
+        HistoryNotice(
+          text: String(localized: "Could not load more", comment: "Last row of the list when an older page failed")
+        ) { Task { await model.loadMore() } }
+        .accessibilityIdentifier("mac.list.pageFailed")
+      }
     }
     .focused($focused)
     .listStyle(.inset)
     .macShellList(Theme.Surface.background)
     .environment(\.defaultMinListRowHeight, Theme.Spacing.macRowMinHeight)
     .overlay { emptyState }
-    .safeAreaInset(edge: .top, spacing: 0) { MacListHeader(root: root, model: model) }
+    .safeAreaInset(edge: .top, spacing: 0) {
+      VStack(spacing: 0) {
+        MacListHeader(root: root, model: model)
+        if root.isConfigured, let since = model.offlineSince {
+          HistoryNotice(text: HistoryModel.offlineText(since: since)) { Task { await model.load() } }
+            .accessibilityIdentifier("mac.list.offline")
+            .padding(.horizontal, Theme.Spacing.cozy)
+            .padding(.bottom, Theme.Spacing.sm)
+        }
+      }
+      .background(Theme.Surface.background)
+      .animation(.snappy, value: model.offlineSince)
+    }
     .searchable(
       text: $model.filters.searchText, placement: .toolbar,
       prompt: String(localized: "Search transcripts", comment: "Search field prompt on the memo list")
@@ -85,10 +103,22 @@ struct MacMemoList: View {
             String(
               localized: "Open the setup window to connect Iris to the server", comment: "Tooltip of Set Up Iris"))
       }
-    } else if model.loadFailed && model.memos.isEmpty {
-      ContentUnavailableView(
-        String(localized: "Could not load memos", comment: "History error title"),
-        systemImage: "exclamationmark.triangle")
+    } else if model.listState == .loading {
+      VStack {
+        HistoryPlaceholderRows().padding(.horizontal, Theme.Spacing.cozy)
+        Spacer(minLength: 0)
+      }
+    } else if model.listState == .failed {
+      ContentUnavailableView {
+        Label(
+          String(localized: "Could not load memos", comment: "History error title"),
+          systemImage: "exclamationmark.triangle")
+      } actions: {
+        Button(String(localized: "Retry", comment: "Asks the server for the list again")) {
+          Task { await model.load() }
+        }
+        .accessibilityIdentifier("history.retry")
+      }
     } else if model.hasLoaded && !model.isLoading && model.memos.isEmpty {
       if !model.filters.searchText.isEmpty {
         ContentUnavailableView.search(text: model.filters.searchText)

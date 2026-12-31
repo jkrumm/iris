@@ -51,6 +51,14 @@ struct HistoryView: View {
               .listRowInsets(Self.headerInsets)
           }
         }
+        if model.pageFailed {
+          HistoryNotice(
+            text: String(localized: "Could not load more", comment: "Last row of the list when an older page failed")
+          ) { Task { await model.loadMore() } }
+          .accessibilityIdentifier("history.pageFailed")
+          .listRowInsets(HistoryListInsets.standard)
+          .listRowBackground(HistoryRowBackground(needsAttention: false))
+        }
       }
       .listStyle(.plain)
       .environment(\.defaultMinListHeaderHeight, 0)
@@ -82,12 +90,21 @@ struct HistoryView: View {
         .onDisappear { model.markSeen(model.row(for: memo)?.id ?? memo.id) }
       }
       .safeAreaInset(edge: .top, spacing: 0) {
-        HistoryTopBar(
-          scope: Binding(get: { model.filters.scope }, set: { model.select(scope: $0) }),
-          searchText: $model.filters.searchText, filterCount: model.filters.activeFilterCount,
-          onFilter: { showingFilters = true }, isEditing: $isSearchEditing
-        )
+        VStack(spacing: 0) {
+          HistoryTopBar(
+            scope: Binding(get: { model.filters.scope }, set: { model.select(scope: $0) }),
+            searchText: $model.filters.searchText, filterCount: model.filters.activeFilterCount,
+            onFilter: { showingFilters = true }, isEditing: $isSearchEditing
+          )
+          if isConfigured, let since = model.offlineSince {
+            HistoryNotice(text: HistoryModel.offlineText(since: since)) { Task { await model.load() } }
+              .accessibilityIdentifier("history.offline")
+              .padding(.horizontal, Theme.Spacing.screenMargin)
+              .padding(.vertical, Theme.Spacing.rowVertical)
+          }
+        }
         .background(Theme.Surface.background)
+        .animation(.snappy, value: model.offlineSince)
       }
       .recordBar(isHidden: isSearchEditing, onCompose: onCompose)
       .statusBarScrim()
@@ -195,10 +212,23 @@ struct HistoryView: View {
       }
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("history.connectPrompt")
-    } else if model.loadFailed && model.memos.isEmpty {
-      ContentUnavailableView(
-        String(localized: "Could not load memos", comment: "History error title"),
-        systemImage: "exclamationmark.triangle")
+    } else if model.listState == .loading {
+      VStack {
+        HistoryPlaceholderRows().padding(.horizontal, Theme.Spacing.screenMargin)
+        Spacer(minLength: 0)
+      }
+    } else if model.listState == .failed {
+      ContentUnavailableView {
+        Label(
+          String(localized: "Could not load memos", comment: "History error title"),
+          systemImage: "exclamationmark.triangle")
+      } actions: {
+        Button(String(localized: "Retry", comment: "Asks the server for the list again")) {
+          Task { await model.load() }
+        }
+        .buttonStyle(.primary)
+        .accessibilityIdentifier("history.retry")
+      }
     } else if model.hasLoaded && !model.isLoading && model.memos.isEmpty {
       if model.filters.searchText.isEmpty {
         ContentUnavailableView(

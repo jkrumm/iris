@@ -126,6 +126,13 @@ public actor FakeAPIClient: APIClient {
   // MARK: Scripting
 
   /// Makes the next call to `endpoint` throw `error`. Queued errors are consumed one per call, in order.
+  /// Every list request fails until this is set back: a server that is not reached.
+  public func setListDown(_ down: Bool) {
+    listIsDown = down
+  }
+
+  private var listIsDown = false
+
   public func enqueueFailure(_ error: APIError, for endpoint: Endpoint) {
     failures[endpoint, default: []].append(error)
   }
@@ -478,7 +485,10 @@ public actor FakeAPIClient: APIClient {
   /// memo's kind (exact, case- and whitespace-insensitive) and `thread` keeps the memos of a conversation (a thread with two or more live memos).
   public func listMemos(_ query: ListMemosQuery) async throws -> MemoPage {
     calls.append(.listMemos(query))
-    return try await respond(.listMemos) { page(for: query) }
+    return try await respond(.listMemos) {
+      if listIsDown { throw APIError.transport(.notConnectedToInternet) }
+      return page(for: query)
+    }
   }
 
   private func page(for query: ListMemosQuery) -> MemoPage {

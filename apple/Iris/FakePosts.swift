@@ -25,6 +25,9 @@ extension SampleData {
   /// ``readElsewhereSignal``, so the test sees the row unread first however slow the runner is.
   static let readElsewhereArgument = "-IrisFakeReadElsewhereOnSignal"
   static let readElsewhereSignal = "com.jkrumm.iris.fake.read-elsewhere"
+  /// `-IrisFakeListDown`: every list request fails until the UI test posts `listBackSignal`.
+  static let listDownArgument = "-IrisFakeListDown"
+  static let listBackSignal = "com.jkrumm.iris.fake.list-back"
 
   static func seedPosts(_ client: FakeAPIClient, now: Date) async {
     let first = post(id: postThreadID, body: postBody, headline: postTitle, at: now.addingTimeInterval(-10_800))

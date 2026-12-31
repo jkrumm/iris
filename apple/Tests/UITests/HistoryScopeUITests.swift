@@ -1,4 +1,5 @@
 import XCTest
+import notify
 
 /// History's switch: Chats on the first start, Transcripts one tap away, All for both. The sample data holds a transcript-only
 /// memo and conversations; the launch argument pins the first start (the other UI tests start on All).
@@ -78,6 +79,24 @@ final class HistoryScopeUITests: IrisUITestCase {
     filter.tap()
     XCTAssertTrue(
       waitForPresence(app.descendants(matching: .any)["history.filter.sheet"], timeout: 10), "the sheet opens")
+  }
+
+  /// A list that cannot be read says so with Retry; the server is back when the test says so, and Retry fills the list.
+  @MainActor
+  func testRetryFillsAListThatCouldNotLoad() {
+    let app = XCUIApplication()
+    app.launchArguments = SampleClock.arguments + ["-IrisFakeListDown"]
+    start(app)
+    let retry = app.buttons["history.retry"]
+    XCTAssertTrue(waitForPresence(retry, timeout: 20), "the error has a Retry")
+
+    XCTAssertEqual(notify_post("com.jkrumm.iris.fake.list-back"), 0)
+    // The fake hears the signal on its own time: a Retry that came first fails again and is tapped again.
+    let row = historyRow(containing: chat, in: app)
+    for _ in 0..<3 where !waitForPresence(row, timeout: 5) {
+      gesture { retry.tap() }
+    }
+    XCTAssertTrue(waitForPresence(row, timeout: 10), "Retry fills the list")
   }
 
   /// The row's Copy copies and stays on the list: it does not open the transcript.

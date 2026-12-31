@@ -1,7 +1,40 @@
 import Foundation
 
+/// What a list has to show, beside its rows.
+enum HistoryListState: Equatable {
+  /// Nothing yet: the first page is on its way.
+  case loading
+  /// Rows from disk; the server has not answered this run.
+  case saved(at: Date)
+  /// The first page failed and there is no row.
+  case failed
+  case ready
+}
+
 /// The rows of the last run: shown until the server's first page replaces them, and kept up to date for the next start.
 extension HistoryModel {
+  var listState: HistoryListState {
+    guard memos.isEmpty else { return savedAt.map { .saved(at: $0) } ?? .ready }
+    if isLoading || !(hasLoaded || loadFailed) { return .loading }
+    return loadFailed ? .failed : .ready
+  }
+
+  /// When the rows were said, while they are saved ones and a request for newer ones failed: what the offline line shows.
+  var offlineSince: Date? {
+    guard loadFailed, case .saved(let at) = listState else { return nil }
+    return at
+  }
+
+  /// "Offline. As of 09:21", with the day when that was not today.
+  static func offlineText(since date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+    let time = date.formatted(date: .omitted, time: .shortened)
+    let moment =
+      calendar.isDate(date, inSameDayAs: now)
+      ? time : "\(HistoryDaySection.title(of: date, now: now, calendar: calendar)), \(time)"
+    return String(
+      localized: "Offline. As of \(moment)", comment: "Line over saved rows while the server is not reached")
+  }
+
   /// The saved rows for `filters`, while the server has not answered and the list holds no page: a search or a filter has none.
   func savedRows(for filters: HistoryFilters, server: String?) async -> HistorySnapshot? {
     guard !hasLoaded, loadedServer == nil, let server, let scope = filters.plainScope else { return nil }

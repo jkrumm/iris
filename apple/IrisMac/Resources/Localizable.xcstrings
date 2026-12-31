@@ -23,6 +23,16 @@
         }
       }
     },
+    "Could not load more" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr ließ sich nicht laden"
+          }
+        }
+      }
+    },
     "Its words go to a chat of the software factory." : {
       "localizations" : {
         "de" : {

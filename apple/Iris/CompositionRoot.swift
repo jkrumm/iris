@@ -479,6 +479,14 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     if let fakeAPI {
       // `-IrisPresets`: the fake server offers the sample presets, so the chip shows (off otherwise: no screen changes for a test that does not ask).
       if ProcessInfo.processInfo.arguments.contains("-IrisPresets") { await fakeAPI.setPresets(SampleData.presets) }
+      // `-IrisFakeListDown`: set before the rows exist, so no load of the launch brings any.
+      if ProcessInfo.processInfo.arguments.contains(SampleData.listDownArgument) {
+        await fakeAPI.setListDown(true)
+        var token: Int32 = 0
+        notify_register_dispatch(SampleData.listBackSignal, &token, .main) { _ in
+          Task { await fakeAPI.setListDown(false) }
+        }
+      }
       await SampleData.seed(fakeAPI, now: sampleNow)
       if seedsAgents { await SampleData.seedAgents(fakeAPI, now: sampleNow) }
       // `-IrisFakeCallScript`: the next call hears a sentence, answers it and shows a progress line (the call screen's pictures).

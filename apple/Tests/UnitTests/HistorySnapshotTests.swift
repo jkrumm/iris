@@ -69,13 +69,18 @@ final class HistorySnapshotTests {
   }
 
   @Test("a start without a connection keeps the saved rows after the failure")
-  func offline() async {
+  func offline() async throws {
     await seed(3)
     await firstStart(rows: 3)
     let second = model(client)
     await client.enqueueFailure(.transport(.notConnectedToInternet), for: .listMemos)
     await second.load()
     #expect(second.memos.count == 3 && second.loadFailed && !second.hasLoaded)
+    // Saved rows, not the error page; the offline line carries the failure, so no toast.
+    let at = try #require(second.savedAt)
+    #expect(second.listState == .saved(at: at) && second.offlineSince == at && second.toast == nil)
+    await second.load()
+    #expect(second.listState == .ready && second.offlineSince == nil)
   }
 
   @Test("the rows of another server are not shown")

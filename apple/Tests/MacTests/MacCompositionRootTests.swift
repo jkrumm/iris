@@ -46,6 +46,40 @@ struct MacCompositionRootTests {
     #expect(root.history.memos.contains { $0.id == Self.finished })
   }
 
+  @Test("a server that is not reached: saved rows with the offline date, else the error")
+  func listStatesWhileDown() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "iris-mac-down-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let credentials = InMemoryCredentialStore()
+    // Rows are saved per server: without a saved connection there is no server to keep them for.
+    try credentials.save(#require(ConnectionCredentials(urlText: "https://iris.example.com", token: "token")))
+    let server = credentials.load()?.serverKey
+    let makeRoot = { (store: HistorySnapshotStore) in
+      MacCompositionRoot(
+        arguments: [MacCompositionRoot.fakeDataArgument], credentials: credentials,
+        poster: RecordingNotificationPoster(), historySnapshots: store)
+    }
+    let store = { HistorySnapshotStore(folder: folder, server: server, delay: .milliseconds(10)) }
+
+    let bare = makeRoot(store())
+    await bare.fakeAPI?.setListDown(true)
+    bare.begin()
+    #expect(await eventually { bare.history.listState == .failed })
+    await bare.fakeAPI?.setListDown(false)
+
+    let first = makeRoot(store())
+    first.begin()
+    #expect(await eventually { first.history.hasLoaded && !first.history.memos.isEmpty })
+    #expect(
+      await eventually { FileManager.default.fileExists(atPath: folder.appending(path: "history-all.json").path()) })
+
+    let second = makeRoot(store())
+    await second.fakeAPI?.setListDown(true)
+    second.begin()
+    #expect(await eventually { second.history.offlineSince != nil })
+    #expect(!second.history.memos.isEmpty)
+  }
+
   @Test("a refresh reads the lists again and keeps the selection and a draft")
   func refreshKeepsSelectionAndDraft() async {
     let root = fakeRoot()

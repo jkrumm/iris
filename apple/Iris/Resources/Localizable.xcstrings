@@ -23,6 +23,26 @@
         }
       }
     },
+    "Could not load more" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr ließ sich nicht laden"
+          }
+        }
+      }
+    },
+    "Retry" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut versuchen"
+          }
+        }
+      }
+    },
     "Starts a voice call with Hermes in a new conversation." : {
       "comment" : "Accessibility hint of the call button",
       "localizations" : {
