@@ -13,7 +13,8 @@
  *
  * `--live` opens a real session instead (it costs money) over a websocket, through `call-tap.ts`: three generated German questions go in
  * as audio (tomorrow's calendar, a day a week away, small talk) and the seconds to the spoken answers are printed, with the split of the
- * Hermes one and the appointments to compare by eye. Exit 0 only when tomorrow was answered with no Hermes turn, the other day became
+ * Hermes one and the appointments to compare by eye. Then five calls say one sentence with a 1.5 s pause in its middle: the voice says
+ * nothing into the pause and each becomes one Hermes turn with both halves (`SMOKE_PAUSE_RUNS` sets the count). Exit 0 only when tomorrow was answered with no Hermes turn, the other day became
  * one turn holding the whole question and its answer was spoken, the small talk made no turn and the call ended with reason `client`.
  */
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -28,6 +29,19 @@ const LATER_QUESTION = "Und was steht heute in einer Woche in meinem Kalender?";
 /** The words the other day's turn must hold, the last one the question's last. */
 const LATER_WORDS = ["woche", "kalender"];
 const SMALL_TALK = "Sag mal, wie viele Beine hat eigentlich eine Spinne?";
+/** One sentence with a pause to think in its middle: the voice says nothing into it, and Hermes gets one task with both halves. */
+const HALVES = [
+  "Schau erst mal bitte jetzt in die Software-Factory, was denn",
+  "wie viele Issues haben wir denn noch gequeued?",
+] as const;
+/** The words the sentence's one task must hold: the first half's and the second's. */
+const HALF_WORDS = ["schau", "issues"];
+const PAUSE_MS = 1_500;
+const PAUSE_RUNS = Number(process.env["SMOKE_PAUSE_RUNS"] ?? 5);
+/** A second delegation of the same sentence has shown itself this long after its turn's reply. */
+const SETTLED_MS = 8_000;
+/** Samples this quiet at either end of generated speech are not part of the sentence. */
+const SILENT = 500;
 /** The voice is done when it has been quiet this long. */
 const QUIET_MS = 6_000;
 
@@ -131,8 +145,9 @@ async function main() {
     await Bun.sleep(200);
   }
 
-  if (tap) await liveCall(api, tap);
-  else await replayCall(api);
+  if (!tap) return replayCall(api);
+  await liveCall(api, tap);
+  await pauseCalls(api, tap);
 }
 
 type Api = (path: string, init?: RequestInit) => Promise<Response>;
@@ -234,6 +249,84 @@ async function until<T>(what: string, probe: () => T | undefined | Promise<T | u
     if (Date.now() > deadline) fail(`no ${what} within ${WAIT_MS / 1000} s`);
     await Bun.sleep(200);
   }
+}
+
+/** Generated speech without the silence around it, so a pause between two parts is as long as it says. */
+function trimmed(pcm: Uint8Array): Uint8Array {
+  const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  const loud = (i: number) => Math.abs(view.getInt16(i * 2, true)) > SILENT;
+  let from = 0;
+  let to = Math.floor(pcm.byteLength / 2);
+  while (from < to && !loud(from)) from++;
+  while (to > from && !loud(to - 1)) to--;
+  return pcm.subarray(from * 2, to * 2);
+}
+
+async function pauseCall(api: Api, line: CallTap, halves: readonly Uint8Array[], run: number) {
+  const call = await startCall(api);
+  const readThread = () => read<Thread>(api, `/threads/${call.conversationId}`);
+  const turns = async () => (await readThread()).messages.filter((m) => m.memoId !== call.id);
+  const events = (type: string, from: number, to = Number.POSITIVE_INFINITY) =>
+    line.events.filter((e) => e.type === type && e.at > from && e.at < to);
+  const words = (from: number, to?: number) =>
+    events("session.output_transcript.delta", from, to)
+      .map((e) => e.delta)
+      .join("")
+      .trim();
+
+  await Bun.sleep(1_000);
+  const from = Date.now();
+  const firstSent = await line.say(halves[0] ?? fail("no first half"));
+  await Bun.sleep(PAUSE_MS);
+  const resumed = Date.now();
+  const asked = await line.say(halves[1] ?? fail("no second half"));
+  await until("Hermes reply", async () =>
+    (await turns()).some((m) => m.role === "assistant") ? true : undefined,
+  );
+  await Bun.sleep(SETTLED_MS);
+
+  const tasks = (await turns()).filter((m) => m.role === "user").map((m) => m.content);
+  const inPause = words(from, resumed);
+  const heard = events("session.input_transcript.delta", from)
+    .map((e) => e.delta)
+    .join("");
+  const firstWord = events("session.output_transcript.delta", asked)[0]?.at;
+  const ended = await api(`/calls/${call.id}/end`, { method: "POST" });
+  const record = (await ended.json()) as Detail["call"];
+
+  out(
+    `--- pause run ${run} (pause ${PAUSE_MS / 1000} s after ${((firstSent - from) / 1000).toFixed(1)} s of speech) ---`,
+  );
+  out(`heard: ${heard}`);
+  for (const task of tasks) out(`task:  ${task}`);
+  out(`spoken before the sentence went on: ${inPause === "" ? "nothing" : inPause}`);
+  out(`voice: ${words(resumed).slice(0, 300)}`);
+  out(
+    `Hermes turns: ${tasks.length}; delegations: ${events("session.delegation.created", from).length}; first word after ${firstWord === undefined ? "none" : `${((firstWord - asked) / 1000).toFixed(1)} s`}; call ${record.reason}`,
+  );
+
+  const task = tasks[0]?.toLowerCase() ?? "";
+  const faults = [
+    tasks.length !== 1 && `${tasks.length} Hermes turns`,
+    HALF_WORDS.some((word) => !task.includes(word)) && "the task lacks a half",
+    inPause !== "" && "the voice spoke in the pause",
+    record.reason !== "client" && `ended with reason ${record.reason}`,
+  ].filter((fault) => fault !== false);
+  return faults.map((fault) => `run ${run}: ${fault}`);
+}
+
+async function pauseCalls(api: Api, line: CallTap) {
+  const halves = (await Promise.all(HALVES.map((half) => line.synthesize(half)))).map(trimmed);
+  const faults: string[] = [];
+  for (let run = 1; run <= PAUSE_RUNS; run++) {
+    faults.push(...(await pauseCall(api, line, halves, run)));
+  }
+  const create = line.creates.at(-1);
+  out(
+    `session create: voice ${String(create?.["voice"])}, speech_eagerness ${String(create?.["speech_eagerness"])}`,
+  );
+  if (faults.length > 0) fail(faults.join("; "));
+  out(`pause smoke ok: ${PAUSE_RUNS} of ${PAUSE_RUNS}`);
 }
 
 async function liveCall(api: Api, line: CallTap) {

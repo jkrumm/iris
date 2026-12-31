@@ -31,6 +31,7 @@ import {
   taskPreface,
   taskText,
   unclearCommentary,
+  unfinished,
   type CallLanguage,
   type CallReason,
 } from "./call.js";
@@ -97,6 +98,8 @@ const SETTLE_CAP = 4;
 const ANSWERED_CHARS = 100;
 const DEFAULT_PROGRESS_GAP_MS = 3_000;
 const DEFAULT_FLUSH_MS = 1_500;
+/** A stop Hermes does not take (turn queued, run not named, request failed) is asked again this often, until the turn ends or the server stops. */
+const STOP_RETRY_MS = 500;
 /** A call does not wait longer than this for the appointments it starts with. */
 const DEFAULT_AGENDA_MS = 3_000;
 
@@ -105,6 +108,14 @@ interface Task {
   text: string;
   /** The task waited behind another and was announced. */
   queued: boolean;
+}
+
+/** The task whose Hermes turn runs and whose result the voice model has not been given. */
+interface Waiting {
+  memoId: string;
+  text: string;
+  /** Gives the task up: its turn is stopped and its result is never said. */
+  supersede: () => void;
 }
 
 interface Active {
@@ -129,6 +140,7 @@ interface Active {
   flushTimer: ReturnType<typeof setTimeout> | undefined;
   queue: Task[];
   running: boolean;
+  waiting: Waiting | null;
   activity: string | null;
   lastProgressAt: number;
   lastProgress: string;
@@ -155,7 +167,7 @@ export function createCallService(deps: {
   store: CallStore;
   /** Absent: starting a call is 503 `unavailable`. */
   door: LiveDoor | undefined;
-  memos: Pick<MemoService, "createTextMemo" | "getThread" | "subscribe">;
+  memos: Pick<MemoService, "createTextMemo" | "getThread" | "stop" | "subscribe">;
   memoStore: Pick<MemoStore, "getMemo">;
   /** Absent: a call starts without the appointments, and every calendar question is Hermes'. */
   agenda?: Agenda | undefined;
@@ -183,6 +195,7 @@ export function createCallService(deps: {
   let active: Active | undefined;
   let starting = false;
   const lingering = new Set<Promise<unknown>>();
+  let stopping = false;
 
   /** Asks the door to close a session nobody holds a record of; a failure is the door's caps' to settle. */
   const closeQuietly = (sessionId: string) => {
@@ -340,6 +353,27 @@ export function createCallService(deps: {
     think(call, task.delegationId, title);
   };
 
+  /** Stops a superseded task's turn, asking again while it has not started one; the new task runs behind it in its thread. */
+  const stopTurn = async (memoId: string) => {
+    // A turn still queued behind its thread has no run to stop yet; its memo ends replied or failed within the queue's wait.
+    for (;;) {
+      if (stopping) break;
+      const memo = memoStore.getMemo(memoId);
+      if (!memo || memo.state === "failed" || REPLIED.has(memo.state)) return;
+      try {
+        await memos.stop(memoId);
+        return;
+      } catch (err) {
+        // A refused or timed-out request is asked again too: the half task must not run on beside the joined one.
+        const again =
+          err instanceof MemoError && (err.code === "not_running" || err.code === "unavailable");
+        if (!again) throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, STOP_RETRY_MS));
+    }
+    log("call.task_not_stopped", { memo_id: memoId });
+  };
+
   const runTask = async (call: Active, task: Task) => {
     const callId = call.record.id;
     const memoId = newId();
@@ -367,11 +401,16 @@ export function createCallService(deps: {
       return;
     }
     log("call.task", { call_id: callId, memo_id: memoId, queued: task.queued });
+    let giveUp: () => void = () => undefined;
+    const superseded = new Promise<"superseded">((resolve) => {
+      giveUp = () => resolve("superseded");
+    });
+    call.waiting = { memoId, text: task.text, supersede: () => giveUp() };
     waiting.check();
     try {
-      const outcome = await Promise.race([waiting.done, call.over]);
+      const outcome = await Promise.race([waiting.done, call.over, superseded]);
       // The call is over: the turn finishes by itself and its reply lands in the conversation with a push.
-      if (outcome === "ended") return;
+      if (outcome === "ended" || outcome === "superseded") return;
       call.activity = null;
       announce(call);
       const reply = memoStore.getMemo(memoId)?.replyText ?? null;
@@ -381,6 +420,7 @@ export function createCallService(deps: {
       }
       say(call, task.delegationId, resultCommentary(reply, call.language));
     } finally {
+      call.waiting = null;
       waiting.stop();
     }
   };
@@ -397,6 +437,29 @@ export function createCallService(deps: {
     } finally {
       call.running = false;
     }
+  };
+
+  /**
+   * The words of a delegation that finish the sentence the task before it was cut from join that task: the waiting one is
+   * rewritten, the running one is stopped and run again with both. False when they are a task of their own.
+   */
+  const join = (call: Active, delegationId: string | null, text: string): boolean => {
+    const last = call.queue.at(-1);
+    if (last) {
+      if (!unfinished(last.text)) return false;
+      last.text = taskText(`${last.text} ${text}`);
+      last.delegationId = delegationId;
+      return true;
+    }
+    const running = call.waiting;
+    if (!running || !unfinished(running.text)) return false;
+    call.waiting = null;
+    call.activity = null;
+    call.queue.push({ delegationId, text: taskText(`${running.text} ${text}`), queued: false });
+    log("call.task_joined", { call_id: call.record.id, memo_id: running.memoId });
+    running.supersede();
+    track(call, stopTurn(running.memoId));
+    return true;
   };
 
   /** The model delegated: the event names the delegation, never the task, so the task is what the caller said since the last one. */
@@ -418,9 +481,12 @@ export function createCallService(deps: {
       call.heard = "";
       if (call.ending) return;
       if (text === "") {
+        // The model can delegate one request twice: with a task on its way there is nothing to ask him to repeat.
+        if (call.running || call.queue.length > 0) return;
         say(call, delegationId, unclearCommentary(call.language));
         return;
       }
+      if (join(call, delegationId, text)) return;
       const queued = call.running || call.queue.length > 0;
       call.queue.push({ delegationId, text, queued });
       if (queued) say(call, delegationId, queuedCommentary(call.language));
@@ -575,6 +641,7 @@ export function createCallService(deps: {
         flushTimer: undefined,
         queue: [],
         running: false,
+        waiting: null,
         activity: null,
         lastProgressAt: 0,
         lastProgress: "",
@@ -684,6 +751,7 @@ export function createCallService(deps: {
     },
 
     async stop() {
+      stopping = true;
       if (active) await finish(active, "shutdown");
     },
 

@@ -29,8 +29,19 @@ interface Gate {
 function gatedHermes(steps: string[] = ["Looking at the calendar"]) {
   const inner = fakeDestination({ sessionPerMemo: true });
   const gates: Gate[] = [];
+  const stopped: string[] = [];
+  /** How many stops fail before one is taken. */
+  const flaky = { stops: 0 };
   const destination: Destination = {
-    stop: async () => "not_running",
+    // Like Hermes: a stopped turn resolves with what it had, marked.
+    stop: async (memoId) => {
+      const gate = gates.find((g) => g.params.memoId === memoId);
+      if (!gate) return "not_running";
+      if (flaky.stops-- > 0) throw new Error("hermes stop failed: 503");
+      stopped.push(memoId);
+      gate.release("");
+      return "stopping";
+    },
     async deliver(params) {
       steps.forEach((title, i) => {
         params.onProgress?.({
@@ -46,10 +57,14 @@ function gatedHermes(steps: string[] = ["Looking at the calendar"]) {
         });
       });
       const delivery: Delivery = await inner.deliver(params);
-      return { ...delivery, replyText: reply };
+      return {
+        ...delivery,
+        replyText: reply,
+        ...(stopped.includes(params.memoId) && { stopped: true }),
+      };
     },
   };
-  return { destination, gates, calls: () => gates.map((gate) => gate.params) };
+  return { destination, gates, stopped, flaky, calls: () => gates.map((gate) => gate.params) };
 }
 
 function setup(
@@ -71,6 +86,7 @@ function setup(
     assets,
     progress,
     live,
+    stopTurn: hermes.destination.stop,
     ...(options.agenda && { callAgenda: options.agenda }),
     ...(options.flushMs !== undefined && { callFlushMs: options.flushMs }),
     ...(options.settleMs !== undefined && { callSettleMs: options.settleMs }),
@@ -425,6 +441,7 @@ describe("a delegation", () => {
 
     expect(contents(commentaries(ctx, "d2"))[0]).toContain("kommt danach dran");
     expect(ctx.hermes.gates).toHaveLength(1);
+    expect(ctx.hermes.stopped).toEqual([]);
 
     ctx.hermes.gates[0]?.release("Zwei Termine.");
     await until(() => ctx.hermes.gates.length === 2, "the second turn");
@@ -440,6 +457,127 @@ describe("a delegation", () => {
     expect(
       contents(commentaries(ctx, "d2")).filter((c) => c.includes("Keine neuen Mails")),
     ).toHaveLength(1);
+  });
+
+  it("joins the rest of a half sentence to its task: one task with both texts", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    hear(ctx, "Schau bitte in die Fabrik, was denn");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the first turn");
+    hear(ctx, " haben wir noch offen?");
+    delegate(ctx, "d2");
+    await until(() => ctx.hermes.gates.length === 2, "the joined turn");
+
+    expect(ctx.hermes.stopped).toEqual([ctx.hermes.calls()[0]?.memoId ?? ""]);
+    expect(ctx.hermes.calls()[1]?.transcript).toBe(
+      "Schau bitte in die Fabrik, was denn haben wir noch offen?",
+    );
+    ctx.hermes.gates[1]?.release("Drei sind offen.");
+    await until(() => commentaries(ctx, "d2").length === 1, "the result");
+    await ctx.runner.idle();
+    expect(contents(commentaries(ctx))).toEqual(["Drei sind offen."]);
+  });
+
+  it("asks Hermes again when a stop fails", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    ctx.hermes.flaky.stops = 1;
+    hear(ctx, "Schau in die Fabrik, was denn");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the first turn");
+    hear(ctx, " haben wir noch offen?");
+    delegate(ctx, "d2");
+    await until(() => ctx.hermes.gates.length === 2, "the joined turn");
+
+    expect(ctx.hermes.stopped).toEqual([ctx.hermes.calls()[0]?.memoId ?? ""]);
+  });
+
+  it("stops a half task that was still queued behind another turn of the thread once it starts", async () => {
+    const ctx = setup({ steps: [] });
+    const body = await started(ctx);
+    ctx.memos.createTextMemo({
+      id: crypto.randomUUID(),
+      mode: "hermes",
+      device: "phone",
+      startedAt: new Date().toISOString(),
+      text: "Fass die Notiz zusammen.",
+      threadId: body.conversationId,
+    });
+    await until(() => ctx.hermes.gates.length === 1, "the turn ahead");
+    hear(ctx, "Schau in die Fabrik, was denn");
+    delegate(ctx, "d1");
+    hear(ctx, " haben wir noch offen?");
+    delegate(ctx, "d2");
+    await Bun.sleep(20);
+    ctx.hermes.gates[0]?.release("Fertig.");
+    await until(() => ctx.hermes.gates.length === 3, "the joined turn");
+
+    expect(ctx.hermes.stopped).toEqual([ctx.hermes.calls()[1]?.memoId ?? ""]);
+    expect(ctx.hermes.calls()[2]?.transcript).toBe(
+      "Schau in die Fabrik, was denn haben wir noch offen?",
+    );
+  });
+
+  it("keeps a German question that ends on `an` apart from the next one", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    hear(ctx, "Was steht heute an");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the first turn");
+    hear(ctx, "Habe ich neue Mails");
+    delegate(ctx, "d2");
+    await until(() => commentaries(ctx, "d2").length === 1, "the announcement");
+
+    expect(ctx.hermes.stopped).toEqual([]);
+  });
+
+  it("joins the rest to a half sentence still waiting behind another task", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    hear(ctx, "Was steht an?");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the first turn");
+    hear(ctx, "Und schau, ob die Mails und");
+    delegate(ctx, "d2");
+    hear(ctx, " die Termine da sind.");
+    delegate(ctx, "d3");
+    ctx.hermes.gates[0]?.release("Zwei Termine.");
+    await until(() => ctx.hermes.gates.length === 2, "the joined turn");
+
+    expect(ctx.hermes.calls()[1]?.transcript).toBe(
+      "Und schau, ob die Mails und die Termine da sind.",
+    );
+    expect(ctx.hermes.stopped).toEqual([]);
+  });
+
+  it("keeps two whole questions two tasks, also without the question mark", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    hear(ctx, "Was steht heute in meinem Kalender");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the first turn");
+    hear(ctx, "Und habe ich neue Mails");
+    delegate(ctx, "d2");
+    await until(() => commentaries(ctx, "d2").length === 1, "the announcement");
+    ctx.hermes.gates[0]?.release("Zwei Termine.");
+    await until(() => ctx.hermes.gates.length === 2, "the second turn");
+
+    expect(ctx.hermes.calls()[1]?.transcript).toBe("Und habe ich neue Mails");
+    expect(ctx.hermes.stopped).toEqual([]);
+  });
+
+  it("says nothing to a second delegation of a task that is already on its way", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    hear(ctx, "Was steht an?");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the turn");
+    delegate(ctx, "d2");
+    await Bun.sleep(20);
+
+    expect(commentaries(ctx, "d2")).toEqual([]);
+    expect(ctx.hermes.gates).toHaveLength(1);
   });
 
   it("leaves what the voice already answered itself out of the next task, not what a filler followed", async () => {

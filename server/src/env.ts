@@ -54,6 +54,8 @@ export const Env = z.object({
   // Whether a voice call is offered and started: `on` or `off` (the default; `.env.mini.tpl` turns it on), so no app without a
   // voice provider draws a call button that can only fail. `GET /v1/capabilities` tells the apps, and `POST /v1/calls` is 503 while off.
   IRIS_CALLS: z.preprocess(emptyToUndefined, z.enum(["on", "off"]).default("off")),
+  // The voice of a live call, one of the provider's voice names, sent at every session create.
+  IRIS_CALL_VOICE: z.preprocess(emptyToUndefined, z.string().default("flitz")),
   // The software factory's read of an artifact (`iris-doc artifact=<id>`): its server on this machine (`http://127.0.0.1:7793`), its
   // read token (`op://mini/software-factory/FACTORY_READ_TOKEN`) and the Console's base for the "Open in the Console" link. All three
   // are required for the `factory` port to register.

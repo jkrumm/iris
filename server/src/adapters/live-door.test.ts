@@ -63,7 +63,10 @@ function setup(
     connect: (url, headers) =>
       new FakeSocket(url, headers, options.open ?? true) as unknown as WebSocket,
   });
-  return { requests, door: createAudioDoorLive({ client, loopback: options.loopback ?? false }) };
+  return {
+    requests,
+    door: createAudioDoorLive({ client, voice: "flitz", loopback: options.loopback ?? false }),
+  };
 }
 
 const session: LiveSession = {
@@ -99,7 +102,8 @@ describe("create", () => {
       transport: { type: "webrtc", sdp: "offer" },
       instructions: "Sei kurz.",
       delegation: { type: "client" },
-      voice: "juni",
+      voice: "flitz",
+      speech_eagerness: "low",
     });
   });
 
@@ -136,6 +140,7 @@ describe("create", () => {
 
   it("is unavailable when the door cannot be reached or answers nonsense", async () => {
     const down = createAudioDoorLive({
+      voice: "flitz",
       client: createAudioDoorClient({
         baseUrl: "http://127.0.0.1:1/v1",
         token: "t",

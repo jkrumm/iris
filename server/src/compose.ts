@@ -72,6 +72,7 @@ export type ComposeEnv = Partial<
     | "AUDIO_DOOR_TOKEN"
     | "AUDIO_DOOR_LIVE_LOOPBACK"
     | "IRIS_AGENDA"
+    | "IRIS_CALL_VOICE"
     | "AGW_URL"
     | "AGW_API_SECRET"
     | "HERMES_URL"
@@ -197,6 +198,7 @@ export function compose(deps: {
       audioDoor
         ? createAudioDoorLive({
             client: audioDoor,
+            voice: env.IRIS_CALL_VOICE ?? "flitz",
             loopback: env.AUDIO_DOOR_LIVE_LOOPBACK === true,
           })
         : undefined,

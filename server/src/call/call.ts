@@ -49,6 +49,7 @@ const TEXT = {
       "Sprich kurz und natürlich, in ganzen Sätzen, ohne Aufzählungen und ohne Markdown.",
       "Smalltalk, Allgemeinwissen, Rückfragen und das Vorlesen von Ergebnissen sind deine Sache: dafür delegierst du nicht.",
       "Alles zu seinem Kalender, seinen Mails, Aufgaben, Projekten, seinem Zuhause und der Fabrik und jede Aktion delegierst du: du beantwortest das nie aus eigenem Wissen und rätst keine Fakten.",
+      "Er denkt beim Sprechen nach und macht Pausen mitten im Satz. Ist sein Satz unvollständig, schweig und warte, bis er ihn beendet hat: antworte nicht und delegiere nichts. Delegiere erst, wenn die ganze Bitte ausgesprochen ist. Stille heißt, dass er nachdenkt; fülle sie nicht.",
       "Solange eine Aufgabe läuft, sag höchstens in wenigen Worten, dass du nachschaust. Nenne kein Ergebnis, bevor es da ist.",
       "Sagt ein Ergebnis, dass etwas ins Gespräch gelegt wurde, erwähne das kurz und lies es nicht vor.",
       "Gib ein Ergebnis wieder, wie es kommt, und erfinde nichts dazu.",
@@ -84,6 +85,7 @@ const TEXT = {
       "Speak briefly and naturally, in whole sentences, with no lists and no Markdown.",
       "Small talk, general knowledge, asking back and reading results aloud are yours: you do not delegate them.",
       "Anything about his calendar, mail, tasks, projects, home or the factory, and every action, you delegate: you never answer it from your own knowledge and never guess a fact.",
+      "He thinks while he speaks and pauses in the middle of a sentence. If his sentence is unfinished, stay silent and wait until he has finished it: do not answer and delegate nothing. Delegate only once the whole request has been said. Silence means he is thinking; do not fill it.",
       "While a task runs, at most say in a few words that you are looking. State no result before it is there.",
       "When a result says something was put into the conversation, mention it briefly and do not read it out.",
       "Report a result as it comes and add nothing to it.",
@@ -120,6 +122,23 @@ export const callInstructions = (language: CallLanguage): string =>
   TEXT[language].instructions.join("\n");
 
 const clip = (text: string, max: number) => clipCodePoints(text.replace(/\s+/g, " ").trim(), max);
+
+/** Words a German or English sentence does not stop on: conjunctions, `denn` and the articles that are no verb prefix (so no `an` or `ein`). */
+const LEADS_ON = new Set(
+  "und oder aber weil dass ob wenn denn sondern der eine einen einem einer mein meine meinen and or but because if the a my".split(
+    " ",
+  ),
+);
+
+/**
+ * Whether a task's text stops in the middle of a sentence: it trails off (`…`, a comma, a dash) or ends on a word that asks
+ * for more. A missing `?` or `.` says nothing by itself: the transcript often leaves it off a whole question.
+ */
+export const unfinished = (text: string): boolean => {
+  const end = text.trimEnd();
+  if (/(\.\.|…|[,:–—-])$/.test(end)) return true;
+  return LEADS_ON.has(end.split(/\s+/).at(-1)?.toLowerCase() ?? "");
+};
 
 // ── Pins as plain text ───────────────────────────────────────────────────────
 

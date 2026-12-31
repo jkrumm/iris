@@ -18,8 +18,8 @@ const CREATE_TIMEOUT_MS = 30_000;
 const CLOSE_TIMEOUT_MS = 15_000;
 const OPEN_TIMEOUT_MS = 10_000;
 const BODY_MAX = 300;
-/** The one voice of a call; it spoke German without fault in the test of 30 December 2026. */
-const VOICE = "juni";
+/** How soon the voice takes a pause for the end of a turn: `low` leaves the caller time to think in the middle of a sentence. */
+const SPEECH_EAGERNESS = "low";
 
 /** The header that makes the door replay recorded events instead of calling the provider (no spend, no provider). */
 const LOOPBACK_HEADER = "x-agw-live-loopback";
@@ -73,9 +73,11 @@ const unreachable = (what: string, err: unknown) =>
  */
 export function createAudioDoorLive(opts: {
   client: AudioDoorClient;
+  /** The voice of every call (`IRIS_CALL_VOICE`). */
+  voice: string;
   loopback?: boolean;
 }): LiveDoor {
-  const { client, loopback = false } = opts;
+  const { client, voice, loopback = false } = opts;
 
   return {
     create({ transport, instructions }) {
@@ -87,7 +89,8 @@ export function createAudioDoorLive(opts: {
             transport,
             instructions,
             delegation: { type: "client" },
-            voice: VOICE,
+            voice,
+            speech_eagerness: SPEECH_EAGERNESS,
           });
           const { res, runId } = await client
             .post({
@@ -112,7 +115,12 @@ export function createAudioDoorLive(opts: {
             );
           }
           const { id, transport: answer, limits, attach_url } = parsed.data;
-          log("live_door.created", { [RUN_ID_ATTR]: runId, transport: transport.type, loopback });
+          log("live_door.created", {
+            [RUN_ID_ATTR]: runId,
+            transport: transport.type,
+            voice,
+            loopback,
+          });
           return {
             id,
             answer: answer?.sdp ?? null,

@@ -22,6 +22,8 @@ export interface CallTap {
   /** The door base the server is given, with `/v1`. */
   url: string;
   events: readonly Tapped[];
+  /** The bodies of the session creates the server sent, as they went to the door. */
+  creates: readonly Record<string, unknown>[];
   /** The sentence as the caller's audio, synthesized by the door. */
   synthesize(text: string): Promise<Uint8Array>;
   /** Plays audio into the call and resolves with the time its last part was sent. The microphone sends silence otherwise. */
@@ -40,6 +42,7 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
   const origin = new URL(opts.door).origin;
   const auth = { authorization: `Bearer ${opts.token}` };
   const events: Tapped[] = [];
+  const creates: Record<string, unknown>[] = [];
   let speaking: { audio: Uint8Array; offset: number; done: (at: number) => void } | undefined;
   let upstream: WebSocket | undefined;
 
@@ -66,10 +69,14 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
         const ok = self.upgrade(req, { data: { path: pathname, backlog: [] } });
         return ok ? undefined : new Response("upgrade failed", { status: 400 });
       }
+      const body = await req.arrayBuffer();
+      if (pathname.endsWith("/live/sessions")) {
+        creates.push(JSON.parse(new TextDecoder().decode(body)) as Record<string, unknown>);
+      }
       const res = await fetch(`${origin}${pathname}`, {
         method: req.method,
         headers: { ...auth, "content-type": req.headers.get("content-type") ?? "application/json" },
-        body: await req.arrayBuffer(),
+        body,
       });
       const headers = new Headers();
       for (const name of ["content-type", "agw-run-id"]) {
@@ -129,6 +136,7 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
   return {
     url: `http://127.0.0.1:${server.port}/v1`,
     events,
+    creates,
     async synthesize(text) {
       const res = await fetch(`${origin}/v1/audio/speech`, {
         method: "POST",
