@@ -151,7 +151,8 @@ public struct AskOptionButton: View {
       .foregroundStyle(foreground)
       .padding(.horizontal, Theme.Spacing.sm)
       .padding(.vertical, Theme.Spacing.xs)
-      .background(foreground.opacity(isFilled ? 0.22 : 0.12), in: .capsule)
+      // On the filled row the chip is darker than the fill, never lighter: white on a lightened fill is under 4.5:1.
+      .background(isFilled ? Color.black.opacity(0.18) : foreground.opacity(0.12), in: .capsule)
       .fixedSize()
       .accessibilityHidden(true)
   }

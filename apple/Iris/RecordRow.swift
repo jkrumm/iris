@@ -7,6 +7,8 @@ import SwiftUI
 struct RecordRow: View {
   let model: TakeModel
   let onCompose: () -> Void
+  /// Where VoiceOver goes back to when the composer closes: the Text button.
+  var textFocus: AccessibilityFocusState<Bool>.Binding?
   /// The call model behind the round button at the end of the row; `nil`, or a server that takes no calls, leaves three buttons.
   var call: CallModel?
 
@@ -35,7 +37,7 @@ struct RecordRow: View {
             localized: "Text", comment: "Title of the record row's button that opens the composer"),
           accessibilityHint: String(
             localized: "Opens the composer to type a memo.", comment: "Accessibility hint of the Text record button"),
-          identifier: "record.text", action: onCompose),
+          identifier: "record.text", focus: textFocus, action: onCompose),
       ],
       round: call.flatMap { call in
         guard call.isOffered else { return nil }
@@ -52,6 +54,11 @@ struct RecordRow: View {
     )
     .disabled(!model.canStart)
   }
+}
+
+extension EnvironmentValues {
+  /// Counts the composer sheets that have closed; `RootView` sets it.
+  @Entry var composerDismissals = 0
 }
 
 extension View {
@@ -72,16 +79,31 @@ private struct RecordBarModifier: ViewModifier {
   let isHidden: Bool
   let fadesContent: Bool
   let onCompose: () -> Void
+  @Environment(\.composerDismissals) private var composerDismissals
+  /// This bar's Text button opened the composer that is up: the other tab's bar takes no focus back.
+  @State private var openedComposer = false
+  @AccessibilityFocusState private var textFocused: Bool
 
   func body(content: Content) -> some View {
     content.safeAreaBar(edge: .bottom, spacing: 0) {
       if let take, !take.isActive, !isHidden {
-        RecordRow(model: take, onCompose: onCompose, call: call)
-          .padding(.horizontal, Theme.Spacing.barInset)
-          // The capsules are 4 pt inside their tap areas, so this small a padding still separates them from the content and the tab bar.
-          .padding(.vertical, Theme.Spacing.hair)
-          .background(alignment: .bottom) { if fadesContent { fade } }
+        RecordRow(
+          model: take,
+          onCompose: {
+            openedComposer = true
+            onCompose()
+          }, textFocus: $textFocused, call: call
+        )
+        .padding(.horizontal, Theme.Spacing.barInset)
+        // The capsules are 4 pt inside their tap areas, so this small a padding still separates them from the content and the tab bar.
+        .padding(.vertical, Theme.Spacing.hair)
+        .background(alignment: .bottom) { if fadesContent { fade } }
       }
+    }
+    .onChange(of: composerDismissals) {
+      guard openedComposer else { return }
+      openedComposer = false
+      textFocused = true
     }
   }
 

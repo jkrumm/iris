@@ -51,7 +51,7 @@ packages:
   WebRTC:
     url: https://github.com/stasel/WebRTC.git
     exactVersion: 159.0.0
-  # The Mac takes `BasaltApp` (the login item) itself: the revision is the one of Packages/IrisUI/Package.swift.
+  # The Mac takes `BasaltApp` (the login item) itself, IrisMacTests `BasaltUITesting`: the revision is the one of Packages/IrisUI/Package.swift.
   BasaltSwift:
     url: https://github.com/jkrumm/basalt-swift
     revision: 830b201a4b29b4c2b898077259707bbbffba935c
@@ -385,6 +385,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
     dependencies:
       - target: IrisMac
+      - package: BasaltSwift
+        product: BasaltUITesting
 
   IrisUITests:
     type: bundle.ui-testing

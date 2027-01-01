@@ -62,6 +62,9 @@ struct MacListHeader: View {
         }
       }
       .macFont(.body)
+      // The Mac's smallest hit target.
+      .frame(minHeight: 24)
+      .contentShape(.rect)
     }
     .popover(isPresented: $isFilterOpen, arrowEdge: .bottom) {
       MacListFilter(root: root).frame(width: Theme.Spacing.windowSidebarIdeal)

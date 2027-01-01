@@ -13,6 +13,10 @@ struct ThreadView: View {
   @State private var isOnScreen = false
   @State private var zoomed: ZoomedImage?
   @State private var details: DetailsTarget?
+  /// VoiceOver goes back to the toolbar's Details button when the sheet closes.
+  @AccessibilityFocusState private var detailsFocused: Bool
+
+  private func returnToDetailsButton() { detailsFocused = true }
   /// The shared speech player and media routes, through the detail model the app builds for the anchor: what the answers' play
   /// controls speak with.
   @State private var voice: MemoDetailModel?
@@ -177,6 +181,7 @@ struct ThreadView: View {
           if let newest = model.memos.last { details = DetailsTarget(memoID: newest.id) }
         }
         .accessibilityIdentifier("thread.details")
+        .accessibilityFocused($detailsFocused)
       }
     }
     .factoryChatPicker(isPresented: $choosesChat, sends: factory) { target in
@@ -240,7 +245,7 @@ struct ThreadView: View {
       guard voiceTakeFailed, model.replyBar.voiceStartedAt != nil else { return }
       Task { await model.endVoice(cancelled: false, sendsAtOnce: scenePhase != .active) }
     }
-    .sheet(item: $details) { target in
+    .sheet(item: $details, onDismiss: returnToDetailsButton) { target in
       MemoDetailsSheet(
         memos: model.memos, selectedID: target.memoID, makeDetail: makeDetail, memoRevision: memoRevision)
     }

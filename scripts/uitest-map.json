@@ -28,6 +28,18 @@
   "noWeight": ["AgentsDemoUITests", "ReplyFlowReviewUITests"],
   "rules": [
     {
+      "name": "the accessibility audit: every screen's views",
+      "paths": [
+        "apple/Iris/**/*View.swift",
+        "apple/Iris/**/*Sheet.swift",
+        "apple/Iris/RecordRow.swift",
+        "apple/Iris/HistoryTopBar.swift",
+        "apple/Packages/IrisUI/Sources/**",
+        "apple/Tests/UITests/AccessibilityUITests.swift"
+      ],
+      "classes": ["AccessibilityUITests"]
+    },
+    {
       "name": "history list, swipes, filters",
       "paths": [
         "apple/Iris/History*.swift",

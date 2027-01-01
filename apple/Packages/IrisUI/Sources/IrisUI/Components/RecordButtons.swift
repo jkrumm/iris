@@ -7,17 +7,20 @@ public struct RecordButtonItem {
   let accessibilityLabel: String
   let accessibilityHint: String
   let identifier: String
+  let focus: AccessibilityFocusState<Bool>.Binding?
   let action: () -> Void
 
+  /// - Parameter focus: moves VoiceOver to this button when set, for a screen that closes what the button opened.
   public init(
     title: String, systemImage: String, accessibilityLabel: String, accessibilityHint: String, identifier: String,
-    action: @escaping () -> Void
+    focus: AccessibilityFocusState<Bool>.Binding? = nil, action: @escaping () -> Void
   ) {
     self.title = title
     self.systemImage = systemImage
     self.accessibilityLabel = accessibilityLabel
     self.accessibilityHint = accessibilityHint
     self.identifier = identifier
+    self.focus = focus
     self.action = action
   }
 }
@@ -73,6 +76,20 @@ public struct RecordButtons: View {
     .accessibilityLabel(Text(verbatim: item.accessibilityLabel))
     .accessibilityHint(Text(verbatim: item.accessibilityHint))
     .accessibilityIdentifier(item.identifier)
+    .modifier(ReturningFocus(binding: item.focus))
+  }
+}
+
+/// Applies an accessibility focus binding where the item has one.
+private struct ReturningFocus: ViewModifier {
+  let binding: AccessibilityFocusState<Bool>.Binding?
+
+  func body(content: Content) -> some View {
+    if let binding {
+      content.accessibilityFocused(binding)
+    } else {
+      content
+    }
   }
 }
 

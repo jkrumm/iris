@@ -31,6 +31,9 @@ struct MacRefreshControl: View {
       } label: {
         Image(systemName: "arrow.clockwise")
           .symbolEffect(.rotate, options: .repeat(.continuous), isActive: isLoading)
+          // The Mac's smallest hit target.
+          .frame(minWidth: 24, minHeight: 24)
+          .contentShape(.rect)
       }
       .keyboardShortcut(bindsKey ? MacCommand.refresh.key?.shortcut : nil)
       .macTip(

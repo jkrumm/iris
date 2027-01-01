@@ -25,6 +25,8 @@ struct HistoryView: View {
   @Environment(HeldReplyQueue.self) private var heldReplies: HeldReplyQueue?
   @Environment(ConversationPresence.self) private var presence: ConversationPresence?
   @State private var showingFilters = false
+  /// VoiceOver goes back to the button the filter sheet was opened with.
+  @AccessibilityFocusState private var filterFocused: Bool
   @State private var openedFiltersAtLaunch = false
   /// The search field has the keyboard.
   @State private var isSearchEditing = false
@@ -107,7 +109,7 @@ struct HistoryView: View {
           HistoryTopBar(
             scope: Binding(get: { model.filters.scope }, set: { model.select(scope: $0) }),
             searchText: $model.filters.searchText, filterCount: model.filters.activeFilterCount,
-            onFilter: { showingFilters = true }, isEditing: $isSearchEditing
+            onFilter: { showingFilters = true }, filterFocus: $filterFocused, isEditing: $isSearchEditing
           )
           if isConfigured, let since = model.offlineSince {
             HistoryNotice(text: HistoryModel.offlineText(since: since)) { Task { await model.load() } }
@@ -122,7 +124,7 @@ struct HistoryView: View {
       .recordBar(isHidden: isSearchEditing, onCompose: onCompose)
       .statusBarScrim()
       .scrollEdgeEffectStyle(.hard, for: .top)
-      .sheet(isPresented: $showingFilters) {
+      .sheet(isPresented: $showingFilters, onDismiss: returnToFilterButton) {
         HistoryFilterSheet(
           filters: $model.filters,
           resultCount: HistoryResultCount.exact(
@@ -152,6 +154,8 @@ struct HistoryView: View {
       }
     }
   }
+
+  private func returnToFilterButton() { filterFocused = true }
 
   private func reportFirstRows() {
     guard let attributes = LaunchTiming.shared.firstRows(fromDisk: model.savedAt != nil) else { return }

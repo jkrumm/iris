@@ -21,5 +21,8 @@ final class DeepLinkUITests: IrisUITestCase {
     let field = app.descendants(matching: .any)["thread.reply.field"]
     XCTAssertTrue(waitForPresence(field, timeout: 15))
     XCTAssertTrue(waitForPresence(app.keyboards.firstMatch, timeout: 10))
+    // Typed into whatever has the keyboard, with no tap: it has to be the reply field.
+    app.typeText("Right away")
+    XCTAssertTrue(waitFor(field, where: "value == %@", "Right away"))
   }
 }

@@ -13,6 +13,7 @@ struct MemoDetailView: View {
   @State private var playback: MemoPlayback
   @State private var isRecordingExpanded = false
   @State private var showsDetails = false
+  @AccessibilityFocusState private var detailsFocused: Bool
   @Environment(TakeModel.self) private var take: TakeModel?
   @Environment(FactorySends.self) private var factory: FactorySends?
   @State private var choosesChat = false
@@ -73,9 +74,10 @@ struct MemoDetailView: View {
           showsDetails = true
         }
         .accessibilityIdentifier("memo.details.open")
+        .accessibilityFocused($detailsFocused)
       }
     }
-    .sheet(isPresented: $showsDetails) {
+    .sheet(isPresented: $showsDetails, onDismiss: returnToDetailsButton) {
       MemoDetailsSheet(
         memos: [model.memo], selectedID: model.memo.id, showsPlayers: false, makeDetail: { _ in model },
         memoRevision: { _ in refreshToken() })
@@ -100,6 +102,8 @@ struct MemoDetailView: View {
     .onAppear { playback.attach() }
     .onDisappear { playback.teardown() }
   }
+
+  private func returnToDetailsButton() { detailsFocused = true }
 
   // MARK: Sections
 

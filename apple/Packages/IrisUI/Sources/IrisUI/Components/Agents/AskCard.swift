@@ -230,6 +230,7 @@ public struct AskCardContent: View {
       )
       .themeFont(.footnote, weight: .semibold)
       .foregroundStyle(Theme.Accent.tint)
+      .accessibilityIdentifier("ask.own")
       Spacer(minLength: 0)
       Button {
         if let onOwnAnswer {

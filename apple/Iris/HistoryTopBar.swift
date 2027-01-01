@@ -10,6 +10,7 @@ struct HistoryTopBar: View {
   @Binding var searchText: String
   let filterCount: Int
   let onFilter: () -> Void
+  let filterFocus: AccessibilityFocusState<Bool>.Binding
   /// The field has the keyboard: the screen hides the record buttons then, so they do not ride up over the list.
   @Binding var isEditing: Bool
   @State private var isSearchOpen = false
@@ -54,6 +55,7 @@ struct HistoryTopBar: View {
       .accessibilityLabel(String(localized: "Filter", comment: "Opens the filter sheet"))
       .accessibilityValue(filterCount > 0 ? Text("\(filterCount)") : Text(verbatim: ""))
       .accessibilityIdentifier("history.filter")
+      .accessibilityFocused(filterFocus)
     }
   }
 

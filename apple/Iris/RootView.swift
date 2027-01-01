@@ -51,6 +51,8 @@ struct RootView: View {
   @State private var composer: ComposerRequest?
   /// The composer sheet or the take screen is on screen, its dismissal included.
   @State private var isSheetUp = false
+  /// The record bars give VoiceOver back to their Text button on it.
+  @State private var composerDismissals = 0
   @State private var isTakeCoverUp = false
   @State private var isCallCoverUp = false
   private let launchScreen: LaunchScreen?
@@ -136,6 +138,7 @@ struct RootView: View {
       }
     }
     .tint(Theme.Accent.tint)
+    .environment(\.composerDismissals, composerDismissals)
     .sheet(item: $composer, onDismiss: sheetClosed) { request in
       BuiltOnce(
         make: { makeComposer(request) },
@@ -268,6 +271,7 @@ struct RootView: View {
 
   private func sheetClosed() {
     isSheetUp = false
+    composerDismissals += 1
     openStartedConversation()
   }
 

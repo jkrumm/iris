@@ -60,9 +60,12 @@ public struct PinCard: View {
       Button(action: toggle) {
         titleLine
           .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.vertical, Theme.Spacing.sm)
           .contentShape(.rect)
       }
       .buttonStyle(.plain)
+      // Taller than its line to hit, without making the row taller (as `reach` does for the icons).
+      .padding(.vertical, -Theme.Spacing.sm)
       .accessibilityLabel(spokenLabel)
       .accessibilityHint(Text("Folds the pin to one line", bundle: #bundle, comment: "VoiceOver hint of an open pin"))
       .accessibilityIdentifier("pin.header.\(pin.key)")

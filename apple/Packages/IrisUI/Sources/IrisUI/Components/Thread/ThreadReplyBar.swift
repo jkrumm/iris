@@ -28,6 +28,8 @@ public struct ThreadReplyBar: View {
   @State private var pressStart: Date?
   @State private var lock = VoiceTakeLock()
   @FocusState private var fieldFocused: Bool
+  /// The screen has arrived: a focus asked for during the push is dropped by UIKit.
+  @State private var hasArrived = false
   @Environment(\.scenePhase) private var scenePhase
   /// A focus request the field could not take yet (the thread has not loaded, so the field is disabled).
   @State private var wantsFocus = false
@@ -159,10 +161,9 @@ public struct ThreadReplyBar: View {
     }
     // A take the screen ended on its own (leaving the conversation) never reaches the gesture's `onEnded`.
     .onChange(of: focusRequest, initial: true) { if focusRequest > 0 { wantsFocus = true } }
-    .task(id: wantsFocus && isTextEnabled) {
-      guard wantsFocus, isTextEnabled else { return }
-      // The screen is still being pushed: focus asked for during the transition is dropped by UIKit.
-      try? await Task.sleep(for: .milliseconds(400))
+    .onArrival { hasArrived = true }
+    .onChange(of: wantsFocus && isTextEnabled && hasArrived, initial: true) { _, ready in
+      guard ready else { return }
       fieldFocused = true
       wantsFocus = false
     }

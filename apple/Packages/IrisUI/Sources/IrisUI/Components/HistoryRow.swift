@@ -231,7 +231,7 @@ public struct HistoryRow: View {
           .fontWeight(.semibold)
           .foregroundStyle(Theme.Ink.secondary)
         if let duration {
-          Text(verbatim: "·")
+          Text(verbatim: "·").accessibilityIdentifier("history.status.separator")
           Text(verbatim: duration)
         }
       }
@@ -247,6 +247,7 @@ public struct HistoryRow: View {
           kindText(kind, dot: dot)
           Text(verbatim: "·")
             .foregroundStyle(Theme.Ink.muted)
+            .accessibilityIdentifier("history.status.separator")
           labelText(label, progress: progress)
         }
       }

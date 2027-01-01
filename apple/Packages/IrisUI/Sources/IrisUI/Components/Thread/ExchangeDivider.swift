@@ -24,6 +24,7 @@ public struct ExchangeDivider: View {
     .padding(.top, Theme.Spacing.md)
     .accessibilityElement(children: .combine)
     .accessibilityHidden(title == nil)
+    .accessibilityIdentifier("thread.day")
   }
 
   private var rule: some View {

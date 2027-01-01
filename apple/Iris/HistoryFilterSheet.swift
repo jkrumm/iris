@@ -40,10 +40,15 @@ struct HistoryFilterSheet: View {
           .themeFont(.title3, weight: .semibold)
           .foregroundStyle(Theme.Ink.primary)
         Spacer()
-        Button(String(localized: "Reset", comment: "Clears the sheet filters")) {
+        Button {
           // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
           withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { filters.resetFilters() }
+        } label: {
+          Text(verbatim: String(localized: "Reset", comment: "Clears the sheet filters"))
+            .frame(minWidth: Theme.Spacing.tapTarget, minHeight: Theme.Spacing.tapTarget, alignment: .trailing)
+            .contentShape(.rect)
         }
+        .padding(.vertical, -Theme.Spacing.md)
         .disabled(filters.activeFilterCount == 0)
         .accessibilityIdentifier("history.filter.reset")
       }
@@ -98,6 +103,8 @@ struct HistoryFilterSheet: View {
     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { contentHeight = $0 })
     // The sheet is as tall as its content: no empty panel under the button.
     .presentationDetents([.height(max(contentHeight, Theme.Spacing.tapTarget))])
+    // A container of its own: without it the identifier covers every button inside.
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("history.filter.sheet")
   }
 
@@ -107,6 +114,7 @@ struct HistoryFilterSheet: View {
         .themeFont(.caption, weight: .semibold)
         .foregroundStyle(Theme.Ink.muted)
         .textCase(.uppercase)
+        .accessibilityIdentifier("history.filter.group")
       // The 36 pt chips answer taps over 44 pt, so the drawn rows keep their 8 pt gap with none between the areas.
       ChipFlowLayout(lineSpacing: Theme.Spacing.sm - (Theme.Spacing.tapTarget - Theme.Spacing.chipHeightLarge)) {
         chips()

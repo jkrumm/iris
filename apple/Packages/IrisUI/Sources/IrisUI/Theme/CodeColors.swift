@@ -23,7 +23,7 @@ public enum CodeColors {
   public static let link = pair(light: 0x00627A, dark: 0x57AAF7)
   public static let escape = pair(light: 0x0037A6, dark: 0xCF8E6D)
   /// The line-number and language-label gray of the block header.
-  public static let label = pair(light: 0x7A7A7A, dark: 0x868A91)
+  public static let label = pair(light: 0x707070, dark: 0x868A91)
 
   private static func pair(light: UInt32, dark: UInt32) -> Color {
     Color(ColorPair(light: RGBA(hex: light), dark: RGBA(hex: dark)))

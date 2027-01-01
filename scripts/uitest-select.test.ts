@@ -42,6 +42,7 @@ describe("select", () => {
   it("maps a screen's file to that screen's classes", () => {
     const { classes } = pick(["apple/Iris/HistoryView.swift"]);
     expect(classes).toEqual([
+      "AccessibilityUITests",
       "HistoryScopeUITests",
       "HistorySwipeUITests",
       "SmokeUITests",
@@ -51,7 +52,12 @@ describe("select", () => {
 
   it("unions the classes of several files", () => {
     const { classes } = pick(["apple/Iris/ComposerView.swift", "apple/Iris/StatsView.swift"]);
-    expect(classes).toEqual(["CaptureUITests", "StatsSettingsUITests", "TypedMemoUITests"]);
+    expect(classes).toEqual([
+      "AccessibilityUITests",
+      "CaptureUITests",
+      "StatsSettingsUITests",
+      "TypedMemoUITests",
+    ]);
   });
 
   it("falls back to the smoke class for a file the map does not know", () => {
@@ -121,7 +127,9 @@ describe("select", () => {
 
   it("names why each file was picked", () => {
     const { reasons } = pick(["apple/Iris/ThreadView.swift"]);
-    expect(reasons).toEqual(["apple/Iris/ThreadView.swift: threads, replies, diagrams"]);
+    expect(reasons).toEqual([
+      "apple/Iris/ThreadView.swift: the accessibility audit: every screen's views; threads, replies, diagrams",
+    ]);
   });
 });
 

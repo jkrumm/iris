@@ -137,6 +137,7 @@ struct IrisCodeBlockStyle: StructuredText.CodeBlockStyle {
             .modifier(CodeLanguageFont())
             .textCase(.uppercase)
             .foregroundStyle(CodeColors.label)
+            .accessibilityIdentifier("code.language")
         }
         Spacer(minLength: 0)
         CopyCodeButton(copy: configuration.codeBlock.copyToPasteboard)
