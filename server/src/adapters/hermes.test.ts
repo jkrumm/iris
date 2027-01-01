@@ -1024,7 +1024,13 @@ describe("hermes destination, progress", () => {
     expect(seen).toEqual([
       {
         type: "step",
-        step: { step: 1, tool: "capture", state: "started", title: "Skill", detail: "capture" },
+        step: {
+          step: 1,
+          tool: "capture",
+          state: "started",
+          title: "Read skill",
+          detail: "capture",
+        },
       },
       { type: "step", step: { step: 2, tool: "terminal", state: "started", title: "Terminal" } },
     ]);
@@ -1322,7 +1328,14 @@ describe("hermes destination, steps", () => {
       done,
     ]);
     expect(delivery.meta?.steps).toEqual([
-      { step: 1, tool: "capture", state: "failed", title: "Skill", detail: "capture", ms: 100 },
+      {
+        step: 1,
+        tool: "capture",
+        state: "failed",
+        title: "Read skill",
+        detail: "capture",
+        ms: 100,
+      },
     ]);
   });
 

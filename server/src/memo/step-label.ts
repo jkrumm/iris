@@ -351,7 +351,7 @@ function describe(call: ToolCall): Described {
     const hosts = hostsOf(args, preview);
     return { title: "Read page", ...(hosts && { detail: hosts, subject: hosts }) };
   }
-  if (raw === "skill_view") return { title: "Skill", detail: tool, subject: tool };
+  if (raw === "skill_view") return { title: "Read skill", detail: tool, subject: tool };
   return { title: wordsOf(tool), subject: tool };
 }
 

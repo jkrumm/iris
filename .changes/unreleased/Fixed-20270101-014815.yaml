@@ -1,0 +1,3 @@
+kind: Fixed
+body: A call's progress line names a loaded skill as "Read skill" instead of the bare word "Skill".
+time: 2027-01-01T01:48:15.853378+01:00

@@ -146,7 +146,7 @@ describe("the other tools", () => {
         tool: "capture",
         args: { name: "capture", file_path: "/secret/path.md" },
       }),
-    ).toEqual({ title: "Skill", detail: "capture" });
+    ).toEqual({ title: "Read skill", detail: "capture" });
   });
 
   it("anything else: the tool's name in words", () => {
