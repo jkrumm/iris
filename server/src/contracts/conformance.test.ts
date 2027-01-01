@@ -648,7 +648,8 @@ describe("flows: calls conform", () => {
     await conformingBody({
       route: "GET /v1/calls/:id",
       res: await call(app, { path: `/v1/calls/${id}` }),
-      optional: ["messages"],
+      // A live call has no `timing` yet.
+      optional: ["messages", "timing"],
     });
     await conformingBody({
       route: "POST /v1/calls/:id/end",

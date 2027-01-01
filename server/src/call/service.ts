@@ -39,6 +39,7 @@ import {
 } from "./call.js";
 import { type CallCost, callCost } from "./cost.js";
 import type { CallMessage, CallRecord, CallStore } from "./store.js";
+import { type CallTiming, createCallTimer, spanOf } from "./timing.js";
 
 /** The frame a client sees on `GET /events`: the call's state and, while Hermes works, the line of what it is doing. */
 export interface CallEvent {
@@ -81,7 +82,13 @@ export interface CallService {
   }): Promise<StartedCall>;
   /** Ends a call; repeatable (the stored record again). 404 for an unknown call. */
   end(id: string): Promise<CallRecord>;
-  get(id: string): { call: CallRecord; messages: CallMessage[]; cost: CallCost };
+  get(id: string): {
+    call: CallRecord;
+    messages: CallMessage[];
+    cost: CallCost;
+    /** Absent while the call is live, and for a call that recorded none. */
+    timing?: CallTiming;
+  };
   /** 1 while a call is on or starting: what /health counts as busy, so a restart waits. */
   liveCount(): number;
   readonly turns: CallTurns;
@@ -123,6 +130,8 @@ interface Task {
   queued: boolean;
   /** `Timer.now()` when the task was taken, or last grew. */
   openedAt: number;
+  /** Where its last word ends on the session's clock; null when not timed. */
+  lastWord: number | null;
 }
 
 /** Something to be said aloud, waiting for the caller to finish. */
@@ -138,6 +147,7 @@ interface Waiting {
   memoId: string;
   text: string;
   openedAt: number;
+  lastWord: number | null;
   /** The turn ran a step that may have changed something, so running it again could do that twice. */
   mayHaveActed: () => boolean;
   /** Gives the task up: its turn is stopped and its result is never said. */
@@ -158,6 +168,9 @@ interface Active {
   heard: string;
   /** `Timer.now()` of the first words in `heard`. */
   heardFrom: number;
+  /** Where the words in `heard` end on the session's clock. */
+  heardEnd: number | null;
+  timing: ReturnType<typeof createCallTimer>;
   /** How much the voice has said since the caller's last words. */
   answered: number;
   /** A delegation whose task is not read yet. */
@@ -341,6 +354,7 @@ export function createCallService(deps: {
     const wait = holdMs <= 0 ? 0 : call.heardAt + quiet - settleTimer.now();
     if (wait <= 0) {
       for (const held of call.outbox.splice(0)) {
+        call.timing.commentarySent(held.reply ?? null);
         send(call, {
           type: "session.commentary.append",
           delegation_id: held.delegationId,
@@ -392,8 +406,11 @@ export function createCallService(deps: {
     announce(call);
   };
 
-  const hear = (call: Active, side: "owner" | "voice", delta: unknown) => {
+  const hear = (call: Active, side: "owner" | "voice", event: LiveEvent) => {
+    const delta = event["delta"];
     if (typeof delta !== "string" || delta === "") return;
+    const span = spanOf(event);
+    call.timing.spoke(side, span);
     if (call.side !== side) {
       flushRun(call);
       call.side = side;
@@ -402,7 +419,11 @@ export function createCallService(deps: {
     if (side === "voice") call.answered += delta.length;
     if (side === "owner") {
       // What it answered itself (small talk, an appointment from the call's list) never reaches Hermes with a later task.
-      if (call.answered >= ANSWERED_CHARS && !call.delegating) call.heard = "";
+      if (call.answered >= ANSWERED_CHARS && !call.delegating) {
+        call.heard = "";
+        call.heardEnd = null;
+      }
+      if (span) call.heardEnd = Math.max(call.heardEnd ?? 0, span.end);
       call.answered = 0;
       const now = settleTimer.now();
       call.heardFrom = call.heard === "" ? now : Math.min(call.heardFrom, now);
@@ -499,6 +520,7 @@ export function createCallService(deps: {
       preface: taskPreface(store.messages(callId), call.language),
       at: iso(),
     });
+    call.timing.task(memoId, task.lastWord);
     const waiting = awaitReply(call, memoId, task);
     try {
       memos.createTextMemo({
@@ -525,6 +547,7 @@ export function createCallService(deps: {
       memoId,
       text: task.text,
       openedAt: task.openedAt,
+      lastWord: task.lastWord,
       mayHaveActed: waiting.mayHaveActed,
       supersede: () => giveUp(),
     };
@@ -583,7 +606,12 @@ export function createCallService(deps: {
    * The words of a delegation that continue the task before it: the waiting one is
    * rewritten, the running one is stopped and run again with both. False when they are a task of their own.
    */
-  const join = (call: Active, delegationId: string | null, text: string): boolean => {
+  const join = (
+    call: Active,
+    delegationId: string | null,
+    text: string,
+    lastWord: number | null,
+  ): boolean => {
     const now = settleTimer.now();
     const last = call.queue.at(-1);
     if (last) {
@@ -591,6 +619,7 @@ export function createCallService(deps: {
       last.text = taskText(`${last.text} ${text}`);
       last.delegationId = delegationId;
       last.openedAt = now;
+      last.lastWord = lastWord;
       return true;
     }
     const running = call.waiting;
@@ -603,7 +632,9 @@ export function createCallService(deps: {
       text: taskText(`${running.text} ${text}`),
       queued: false,
       openedAt: now,
+      lastWord,
     });
+    call.timing.drop(running.memoId);
     log("call.task_joined", { call_id: call.record.id, memo_id: running.memoId });
     running.supersede();
     track(call, stopTurn(running.memoId));
@@ -628,7 +659,9 @@ export function createCallService(deps: {
       call.delegating = false;
       flushRun(call);
       const text = taskText(call.heard);
+      const lastWord = call.heardEnd;
       call.heard = "";
+      call.heardEnd = null;
       if (call.ending) return;
       if (text === "") {
         // The model can delegate one request twice: with a task on its way there is nothing to ask him to repeat.
@@ -639,13 +672,14 @@ export function createCallService(deps: {
       if (onlyFillers(text)) {
         // He is still thinking: the sounds go in front of what he says next.
         call.heard = `${text} `;
+        call.heardEnd = lastWord;
         // The window is measured from the request's own words, not from these.
         call.heardFrom = Number.POSITIVE_INFINITY;
         return;
       }
-      if (join(call, delegationId, text)) return;
+      if (join(call, delegationId, text, lastWord)) return;
       const queued = call.running || call.queue.length > 0;
-      call.queue.push({ delegationId, text, queued, openedAt: settleTimer.now() });
+      call.queue.push({ delegationId, text, queued, openedAt: settleTimer.now(), lastWord });
       call.tasks += 1;
       announce(call);
       if (queued) think(call, delegationId, queuedCommentary(call.language));
@@ -686,6 +720,7 @@ export function createCallService(deps: {
       call.sideband?.close();
       const elapsed = Math.max(0, (now().getTime() - Date.parse(call.record.startedAt)) / 1000);
       const seconds = closed?.seconds ?? doorSeconds ?? elapsed;
+      const timing = call.timing.figures();
       const record =
         store.end({
           id: call.record.id,
@@ -694,6 +729,7 @@ export function createCallService(deps: {
           seconds,
           costUsd: closed?.costUsd ?? null,
           headline: callHeadline(call.language, seconds),
+          timing,
         }) ?? call.record;
       if (active === call) active = undefined;
       for (const { reply } of call.outbox.splice(0)) {
@@ -701,7 +737,16 @@ export function createCallService(deps: {
         if (reply === undefined || memoStore.getMemo(reply)?.state !== "notified") continue;
         if (deps.pushReply) track(call, deps.pushReply(reply));
       }
-      log("call.ended", { call_id: record.id, reason, seconds: Math.round(seconds) });
+      log("call.ended", {
+        call_id: record.id,
+        reason,
+        seconds: Math.round(seconds),
+        ...(timing && {
+          talk_overs: timing.talkOvers,
+          overlap_ms: timing.overlapMs,
+          answer_ms: timing.answers.map(({ ms }) => ms ?? "none").join(","),
+        }),
+      });
       announce(call, record);
       return record;
     })();
@@ -717,10 +762,13 @@ export function createCallService(deps: {
     }
     switch (event.type) {
       case "session.input_transcript.delta":
-        hear(call, "owner", event["delta"]);
+        hear(call, "owner", event);
         return;
       case "session.output_transcript.delta":
-        hear(call, "voice", event["delta"]);
+        hear(call, "voice", event);
+        return;
+      case "session.commentary.appended":
+        call.timing.commentaryAcked(spanOf(event));
         return;
       case "session.delegation.created":
         delegate(call, event);
@@ -804,6 +852,8 @@ export function createCallService(deps: {
         heard: "",
         heardAt: Number.NEGATIVE_INFINITY,
         heardFrom: Number.NEGATIVE_INFINITY,
+        heardEnd: null,
+        timing: createCallTimer(),
         tail: "",
         outbox: [],
         releasing: false,
@@ -902,7 +952,13 @@ export function createCallService(deps: {
     get(id) {
       const call = store.get(id);
       if (!call) throw new MemoError("not_found", `call ${id} not found`);
-      return { call, messages: store.messages(id), cost: callCost(store.costs(id), now()) };
+      const timing = store.timing(id);
+      return {
+        call,
+        messages: store.messages(id),
+        cost: callCost(store.costs(id), now()),
+        ...(timing && { timing }),
+      };
     },
 
     liveCount: () => (active || starting ? 1 : 0),
@@ -961,6 +1017,8 @@ export function createCallService(deps: {
       seconds,
       costUsd: closed?.costUsd ?? null,
       headline: callHeadline(record.language, seconds),
+      // The process that heard the call is gone, and its figures with it.
+      timing: null,
     });
     const result = ended ?? record;
     log("call.ended", { call_id: record.id, reason, seconds: Math.round(seconds), stale: true });

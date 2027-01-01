@@ -53,6 +53,7 @@ function seeded({ warmUp = false } = {}) {
         seconds: 60,
         costUsd: 0.1,
         headline: "Anruf, 1:00 Min.",
+        timing: null,
       });
     },
   };
@@ -76,6 +77,7 @@ describe("a call's cost, read from its turns", () => {
       seconds: 129,
       costUsd: 0.1075,
       headline: "Anruf, 2:09 Min.",
+      timing: null,
     });
 
     expect(ctx.read()).toEqual({
@@ -170,6 +172,7 @@ describe("a call's cost, read from its turns", () => {
       seconds: 60,
       costUsd: 0.1,
       headline: "Anruf, 1:00 Min.",
+      timing: null,
     });
     ctx.db.query("DELETE FROM memo_steps WHERE memo_id = 't1'").run();
     ctx.db.query("DELETE FROM memos WHERE id = 't1'").run();

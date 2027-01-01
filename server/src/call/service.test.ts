@@ -21,6 +21,7 @@ import {
 } from "../ports/fakes.js";
 import type { Agenda } from "../ports/agenda.js";
 import { LiveDoorError, type LiveEvent } from "../ports/live.js";
+import type { CallTiming } from "./timing.js";
 import type { Timer } from "../ports/clock.js";
 
 interface Gate {
@@ -160,6 +161,7 @@ interface DetailBody {
   call: CallBody;
   messages: { role: string; content: string }[];
   cost: CallCost;
+  timing?: CallTiming;
 }
 const detail = async (ctx: Setup, id: string) =>
   (await (await call(ctx.app, { path: `/v1/calls/${id}` })).json()) as DetailBody;
@@ -1363,5 +1365,68 @@ describe("GET /v1/events", () => {
       activity: null,
       tasks: 0,
     });
+  });
+});
+
+describe("how calm and how fast a call was", () => {
+  const timed = (ctx: Setup, side: "input" | "output", delta: string, from: number, to: number) =>
+    ctx.fake?.emit({
+      type: `session.${side}_transcript.delta`,
+      delta,
+      start_ms: from,
+      end_ms: to,
+    });
+
+  it("counts one talk-over with its overlap and the time to the result", async () => {
+    const ctx = setup({ holdMs: 0, settleMs: 0, steps: [] });
+    const body = await started(ctx);
+    timed(ctx, "input", " Schau bitte", 1000, 1600);
+    // The voice begins in his pause of 900 ms and he goes on while it still speaks: 300 ms of both.
+    timed(ctx, "output", " Moment", 2000, 2800);
+    timed(ctx, "input", " in die Factory.", 2500, 3400);
+    delegate(ctx, "deleg_1");
+    await until(() => (ctx.hermes.gates.length === 1 ? true : undefined), "the Hermes turn");
+    ctx.hermes.gates[0]?.release("Drei Issues warten.");
+    await until(() => (commentaries(ctx).length === 1 ? true : undefined), "the result");
+    // A filler still running is not the result's first word; the one after the acknowledgement is.
+    timed(ctx, "output", " Ich schaue.", 4000, 4400);
+    // The result's first word may overtake the acknowledgement of its commentary.
+    timed(ctx, "output", " Drei", 5400, 5600);
+    ctx.fake?.emit({ type: "session.commentary.appended", start_ms: 5400, end_ms: 5600 });
+    timed(ctx, "output", " Issues warten.", 5600, 6400);
+    expect((await detail(ctx, body.id)).timing).toBeUndefined();
+    await end(ctx, body.id);
+    await ctx.calls.idle();
+
+    const { timing } = await detail(ctx, body.id);
+    expect(timing).toEqual({
+      talkOvers: 1,
+      overlapMs: 300,
+      answers: [{ memoId: ctx.hermes.gates[0]?.params.memoId ?? "", ms: 2000 }],
+    });
+  });
+
+  it("takes an answer to a finished turn for no talk-over", async () => {
+    const ctx = setup();
+    const body = await started(ctx);
+    timed(ctx, "input", " Wie spät ist es?", 1000, 2000);
+    timed(ctx, "output", " Kurz nach acht.", 2300, 3100);
+    timed(ctx, "input", " Danke.", 6000, 6400);
+    await end(ctx, body.id);
+
+    expect((await detail(ctx, body.id)).timing).toEqual({
+      talkOvers: 0,
+      overlapMs: 0,
+      answers: [],
+    });
+  });
+
+  it("answers without the figures when a transcript carried no times", async () => {
+    const ctx = setup();
+    const body = await started(ctx);
+    ctx.fake?.emit({ type: "session.input_transcript.delta", delta: "Hallo" });
+    await end(ctx, body.id);
+
+    expect(await detail(ctx, body.id)).not.toHaveProperty("timing");
   });
 });

@@ -1,6 +1,7 @@
 import type { ThreadMessage } from "../memo/memo.js";
 import type { CallLanguage, CallReason, Exchange } from "./call.js";
 import type { CallCostInput } from "./cost.js";
+import type { CallTiming } from "./timing.js";
 
 /** One call: the conversation it is in, how it began and, once it ended, how long it ran and why it stopped. */
 export interface CallRecord {
@@ -63,7 +64,10 @@ export interface CallStore {
     seconds: number;
     costUsd: number | null;
     headline: string;
+    timing: CallTiming | null;
   }): CallRecord | null;
+  /** The figures the call recorded when it ended; null when it has none. */
+  timing(callId: string): CallTiming | null;
   /** What the call's cost is derived from; its Hermes turns oldest first. */
   costs(callId: string): CallCostInput;
   /** The call's warm-up turn ended; null: what it cost is not known. */

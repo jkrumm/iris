@@ -210,16 +210,56 @@ public struct CallCost: Codable, Hashable, Sendable {
   }
 }
 
+/// How long one Hermes turn's result took to be said on a call.
+public struct CallAnswerTiming: Codable, Hashable, Sendable {
+  public var memoId: String
+  /// Nil when the result was never said.
+  public var milliseconds: Int?
+
+  public init(memoId: String, milliseconds: Int?) {
+    self.memoId = memoId
+    self.milliseconds = milliseconds
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case memoId
+    case milliseconds = "ms"
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(memoId, forKey: .memoId)
+    try container.encode(milliseconds, forKey: .milliseconds)
+  }
+}
+
+/// How calm and how fast an ended call was (`timing` of `GET /v1/calls/:id`): how often the voice began over the caller, the
+/// milliseconds both spoke, and per Hermes turn the time from the caller's last word to the first word of the result.
+public struct CallTiming: Codable, Hashable, Sendable {
+  public var talkOvers: Int
+  public var overlapMs: Int
+  public var answers: [CallAnswerTiming]
+
+  public init(talkOvers: Int, overlapMs: Int, answers: [CallAnswerTiming] = []) {
+    self.talkOvers = talkOvers
+    self.overlapMs = overlapMs
+    self.answers = answers
+  }
+}
+
 /// `GET /v1/calls/:id`: the call, its own speech in order, and what it cost (`cost` is absent from an older server's answer).
+/// `timing` is absent while the call is live and for a call that recorded none.
 public struct CallDetail: Codable, Hashable, Sendable {
   public var call: VoiceCall
   public var messages: [CallMessage]
   public var cost: CallCost?
+  public var timing: CallTiming?
 
-  public init(call: VoiceCall, messages: [CallMessage] = [], cost: CallCost? = nil) {
+  public init(call: VoiceCall, messages: [CallMessage] = [], cost: CallCost? = nil, timing: CallTiming? = nil) {
     self.call = call
     self.messages = messages
     self.cost = cost
+    self.timing = timing
   }
 }
 

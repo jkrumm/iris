@@ -152,6 +152,47 @@
         "type": "object"
       },
       "type": "array"
+    },
+    "timing": {
+      "properties": {
+        "answers": {
+          "items": {
+            "properties": {
+              "memoId": {
+                "type": "string"
+              },
+              "ms": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "memoId",
+              "ms"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "overlapMs": {
+          "type": "integer"
+        },
+        "talkOvers": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "talkOvers",
+        "overlapMs",
+        "answers"
+      ],
+      "type": "object"
     }
   },
   "required": [

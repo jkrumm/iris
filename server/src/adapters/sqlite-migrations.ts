@@ -470,4 +470,6 @@ export const MIGRATIONS: readonly string[] = [
   // reported none.
   `ALTER TABLE call_tasks ADD COLUMN retried_cost_usd REAL NOT NULL DEFAULT 0;
    ALTER TABLE call_tasks ADD COLUMN retried_unknown INTEGER NOT NULL DEFAULT 0;`,
+  // What the ended call recorded of its own timing (`CallTiming` as JSON); NULL: not timed, or older than this.
+  `ALTER TABLE calls ADD COLUMN timing_json TEXT;`,
 ];

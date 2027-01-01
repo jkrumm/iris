@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { CallLanguage, CallReason } from "../call/call.js";
 import type { CallMessage, CallRecord, CallStore } from "../call/store.js";
 import type { TurnCost } from "../call/cost.js";
+import type { CallTiming } from "../call/timing.js";
 import type { ThreadMessage } from "../memo/memo.js";
 import { inheritFavorite } from "./sqlite.js";
 
@@ -70,13 +71,13 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
   });
 
   const end = db.transaction((params: Parameters<CallStore["end"]>[0]): CallRecord | null => {
-    const { id, at, reason, seconds, costUsd, headline } = params;
+    const { id, at, reason, seconds, costUsd, headline, timing } = params;
     const result = db
       .query(
-        `UPDATE calls SET state = 'ended', reason = ?, seconds = ?, cost_usd = ?, ended_at = ?
+        `UPDATE calls SET state = 'ended', reason = ?, seconds = ?, cost_usd = ?, ended_at = ?, timing_json = ?
          WHERE memo_id = ? AND state = 'live'`,
       )
-      .run(reason, seconds, costUsd, at, id);
+      .run(reason, seconds, costUsd, at, timing && JSON.stringify(timing), id);
     if (result.changes === 0) return null;
     db.query("UPDATE memos SET summary_json = ?, updated_at = ? WHERE id = ?").run(
       JSON.stringify({ headline, detail: "", spoken: "" }),
@@ -93,6 +94,15 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
     begin,
     get,
     end,
+
+    timing(callId) {
+      const row = db
+        .query<{ timing_json: string | null }, [string]>(
+          "SELECT timing_json FROM calls WHERE memo_id = ?",
+        )
+        .get(callId);
+      return row?.timing_json ? (JSON.parse(row.timing_json) as CallTiming) : null;
+    },
 
     listLive() {
       return db

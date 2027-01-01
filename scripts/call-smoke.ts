@@ -273,6 +273,7 @@ async function observedCall(api: Api, line: CallTap) {
     );
     const ended = await api(`/calls/${call.id}/end`, { method: "POST" });
     const record = (await ended.json()) as Detail["call"];
+    await printTiming(api, call.id);
 
     const runs: Span[] = [];
     for (const v of heardVoice()) {
@@ -462,6 +463,12 @@ interface Thread {
 }
 const read = async <T>(api: Api, path: string) => (await (await api(path)).json()) as T;
 
+/** The figures the ended call recorded of itself. */
+async function printTiming(api: Api, callId: string) {
+  const { timing } = await read<{ timing?: unknown }>(api, `/calls/${callId}`);
+  out(`timing: ${timing === undefined ? "none recorded" : JSON.stringify(timing)}`);
+}
+
 async function startCall(api: Api): Promise<Call> {
   const res = await api("/calls", {
     method: "POST",
@@ -504,6 +511,7 @@ async function replayCall(api: Api) {
 
   const ended = await api(`/calls/${call.id}/end`, { method: "POST" });
   const record = (await ended.json()) as Detail["call"];
+  await printTiming(api, call.id);
   const thread = await readThread();
 
   out(
@@ -589,6 +597,7 @@ async function pauseCall(api: Api, line: CallTap, halves: readonly Uint8Array[],
   const firstWord = events("session.output_transcript.delta", asked)[0]?.at;
   const ended = await api(`/calls/${call.id}/end`, { method: "POST" });
   const record = (await ended.json()) as Detail["call"];
+  await printTiming(api, call.id);
 
   out(
     `--- pause run ${run} (pause ${PAUSE_MS / 1000} s after ${((firstSent - from) / 1000).toFixed(1)} s of speech) ---`,
@@ -720,6 +729,7 @@ async function liveCall(api: Api, line: CallTap) {
   const after = await turns();
   const ended = await api(`/calls/${call.id}/end`, { method: "POST" });
   const record = (await ended.json()) as Detail["call"];
+  await printTiming(api, call.id);
   out(`call ${record.state}, reason ${record.reason}, ${record.seconds} s`);
 
   if (firstTurns !== 0) fail("tomorrow's question became a Hermes turn");

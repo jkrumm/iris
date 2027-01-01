@@ -901,10 +901,21 @@ export const CallCost = t.Object({
   unknownParts: Int,
 });
 
+/**
+ * How calm and how fast an ended call was: `talkOvers` counts the voice beginning over the caller, `overlapMs` what both spoke,
+ * `answers` per Hermes turn the time from his last word to the result's first (null: never said).
+ */
+export const CallTiming = t.Object({
+  talkOvers: Int,
+  overlapMs: Int,
+  answers: t.Array(t.Object({ memoId: t.String(), ms: Nullable(Int) })),
+});
+
 export const CallDetail = t.Object({
   call: Call,
   messages: t.Array(CallMessage),
   cost: CallCost,
+  timing: t.Optional(CallTiming),
 });
 
 export const CallIdParams = t.Object({ id: t.String({ minLength: 1, maxLength: 64 }) });
