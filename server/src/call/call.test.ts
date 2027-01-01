@@ -14,6 +14,7 @@ import {
   spokenPart,
   taskPreface,
   taskText,
+  onlyFillers,
   unfinished,
 } from "./call.js";
 
@@ -47,6 +48,18 @@ describe("unfinished", () => {
   it("does not hold a whole question that has no question mark", () => {
     expect(unfinished("Was steht heute in meinem Kalender")).toBe(false);
     expect(unfinished("Was steht heute an")).toBe(false);
+  });
+});
+
+describe("onlyFillers", () => {
+  it("is a turn of sounds and connectives, whatever punctuation it carries", () => {
+    for (const turn of ["Ähm", "Und, ähm …", "also dann", "um, and"]) {
+      expect(onlyFillers(turn)).toBe(true);
+    }
+    for (const turn of ["Ja", "Und die Mails?", "ähm nein", ""]) {
+      expect(onlyFillers(turn)).toBe(false);
+    }
+    expect(unfinished("Schau in die Fabrik, ähm.")).toBe(true);
   });
 });
 

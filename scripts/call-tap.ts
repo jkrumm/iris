@@ -47,7 +47,12 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
   let upstream: WebSocket | undefined;
 
   const record = (dir: Tapped["dir"], data: string) => {
-    const event = JSON.parse(data) as { type?: unknown; delta?: unknown; content?: unknown };
+    const event = JSON.parse(data) as {
+      type?: unknown;
+      delta?: unknown;
+      content?: unknown;
+      error?: unknown;
+    };
     const type = String(event.type);
     // The audio itself is not kept, only that the two sides talk.
     if (type === "session.output_audio.delta") return;
@@ -56,7 +61,12 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
       dir,
       type,
       delta: typeof event.delta === "string" ? event.delta : "",
-      content: typeof event.content === "string" ? event.content : "",
+      content:
+        typeof event.content === "string"
+          ? event.content
+          : event.error === undefined
+            ? ""
+            : JSON.stringify(event.error),
     });
   };
 

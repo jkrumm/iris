@@ -23,6 +23,7 @@ import {
   failedCommentary,
   languageOf,
   messagesContext,
+  onlyFillers,
   pinsContext,
   queuedCommentary,
   reasonOf,
@@ -100,6 +101,10 @@ const SETTLE_CAP = 4;
 const ANSWERED_CHARS = 100;
 /** Words that start in lower case (a German sentence starts in a capital) continue a task delegated this recently. */
 const CONTINUATION_MS = 10_000;
+/** What the server wants said waits until the caller's transcript has been quiet this long, twice as long when he stopped mid-sentence. */
+const DEFAULT_HOLD_MS = 3_000;
+/** The caller's last words kept to tell whether he stopped mid-sentence. */
+const TAIL_CHARS = 80;
 const DEFAULT_PROGRESS_GAP_MS = 3_000;
 const DEFAULT_FLUSH_MS = 1_500;
 /** A stop Hermes does not take (turn queued, run not named, request failed) is asked again this often, until the turn ends or the server stops. */
@@ -114,6 +119,14 @@ interface Task {
   queued: boolean;
   /** `Timer.now()` when the task was delegated. */
   openedAt: number;
+}
+
+/** Something to be said aloud, waiting for the caller to finish. */
+interface Held {
+  delegationId: string | null;
+  content: string;
+  /** The memo whose reply this says, so a hang-up before it was said pushes it instead. */
+  reply?: string;
 }
 
 /** The task whose Hermes turn runs and whose result the voice model has not been given. */
@@ -143,6 +156,11 @@ interface Active {
   delegating: boolean;
   /** `Timer.now()` of the caller's last words. */
   heardAt: number;
+  /** The end of what the caller has said. */
+  tail: string;
+  outbox: Held[];
+  /** A wait for the caller to finish is pending. */
+  releasing: boolean;
   /** Stores the run after a pause in the speech. */
   flushTimer: ReturnType<typeof setTimeout> | undefined;
   queue: Task[];
@@ -185,6 +203,8 @@ export function createCallService(deps: {
   agendaTimeoutMs?: number;
   /** Absent: a call starts without the pins. */
   pins?: Pick<PinService, "list"> | undefined;
+  /** Pushes a reply the call never said: its `notify` step had left it to the voice. Absent: it stays in the conversation only. */
+  pushReply?: ((memoId: string) => Promise<unknown>) | undefined;
   /** Absent: Hermes's tool steps are not forwarded. */
   progress?: Pick<ReplyProgress, "subscribe"> | undefined;
   clock: Clock;
@@ -195,6 +215,8 @@ export function createCallService(deps: {
   timer?: Timer;
   /** The least time between two progress lines to the voice model. */
   progressGapMs?: number;
+  /** How long the caller must have been quiet before anything is said aloud for the server; 0 says it at once. */
+  holdMs?: number;
   /** A speaker's run is stored as a message once it has been quiet this long, so the conversation shows it while the call goes on. */
   flushMs?: number;
 }): CallService {
@@ -205,6 +227,7 @@ export function createCallService(deps: {
   const settleTimer = deps.timer ?? systemTimer;
   const progressGapMs = deps.progressGapMs ?? DEFAULT_PROGRESS_GAP_MS;
   const flushMs = deps.flushMs ?? DEFAULT_FLUSH_MS;
+  const holdMs = deps.holdMs ?? DEFAULT_HOLD_MS;
   const listeners = new Set<CallListener>();
   let active: Active | undefined;
   let starting = false;
@@ -290,8 +313,36 @@ export function createCallService(deps: {
       log("call.send_failed", { call_id: call.record.id, type: event.type, error: String(err) });
     }
   };
-  const say = (call: Active, delegationId: string | null, content: string) =>
-    send(call, { type: "session.commentary.append", delegation_id: delegationId, content });
+  /**
+   * Says what is held once the caller is done. Commentary makes the voice speak whether or not he does, and the provider has no
+   * event that stops it over a sideband, so it is not sent while his words still come.
+   */
+  const release = (call: Active) => {
+    if (call.releasing || call.ending) return;
+    const quiet = unfinished(call.tail) ? holdMs * 2 : holdMs;
+    const wait = holdMs <= 0 ? 0 : call.heardAt + quiet - settleTimer.now();
+    if (wait <= 0) {
+      for (const held of call.outbox.splice(0)) {
+        send(call, {
+          type: "session.commentary.append",
+          delegation_id: held.delegationId,
+          content: held.content,
+        });
+      }
+      return;
+    }
+    call.releasing = true;
+    const cancel = settleTimer.after(wait, () => {
+      call.settling.delete(cancel);
+      call.releasing = false;
+      release(call);
+    });
+    call.settling.add(cancel);
+  };
+  const say = (call: Active, delegationId: string | null, content: string, reply?: string) => {
+    call.outbox.push({ delegationId, content, ...(reply !== undefined && { reply }) });
+    release(call);
+  };
   const think = (call: Active, delegationId: string | null, content: string) =>
     send(call, { type: "session.thinking.append", delegation_id: delegationId, content });
 
@@ -336,6 +387,7 @@ export function createCallService(deps: {
       if (call.answered >= ANSWERED_CHARS && !call.delegating) call.heard = "";
       call.answered = 0;
       call.heard += delta;
+      call.tail = (call.tail + delta).slice(-TAIL_CHARS);
       call.heardAt = settleTimer.now();
     }
     cancelFlush(call);
@@ -457,7 +509,7 @@ export function createCallService(deps: {
         say(call, task.delegationId, failedCommentary(call.language));
         return;
       }
-      say(call, task.delegationId, resultCommentary(reply, call.language));
+      say(call, task.delegationId, resultCommentary(reply, call.language), memoId);
     } finally {
       call.waiting = null;
       waiting.stop();
@@ -470,7 +522,7 @@ export function createCallService(deps: {
     try {
       for (let task = call.queue.shift(); task; task = call.queue.shift()) {
         if (call.ending) return;
-        if (task.queued) say(call, task.delegationId, startedCommentary(call.language));
+        if (task.queued) think(call, task.delegationId, startedCommentary(call.language));
         await runTask(call, task);
       }
     } finally {
@@ -529,6 +581,8 @@ export function createCallService(deps: {
       return;
     }
     const delegationId = typeof delegation?.id === "string" ? delegation.id : null;
+    // Empty silent context cancels the acknowledgement the provider would otherwise request, over his next words.
+    if (delegationId !== null) think(call, delegationId, "");
     call.delegating = true;
     const take = () => {
       call.delegating = false;
@@ -542,10 +596,15 @@ export function createCallService(deps: {
         say(call, delegationId, unclearCommentary(call.language));
         return;
       }
+      if (onlyFillers(text)) {
+        // He is still thinking: the sounds go in front of what he says next.
+        call.heard = `${text} `;
+        return;
+      }
       if (join(call, delegationId, text)) return;
       const queued = call.running || call.queue.length > 0;
       call.queue.push({ delegationId, text, queued, openedAt: settleTimer.now() });
-      if (queued) say(call, delegationId, queuedCommentary(call.language));
+      if (queued) think(call, delegationId, queuedCommentary(call.language));
       track(call, drain(call));
     };
     if (settleMs <= 0) return take();
@@ -593,6 +652,11 @@ export function createCallService(deps: {
           headline: callHeadline(call.language, seconds),
         }) ?? call.record;
       if (active === call) active = undefined;
+      for (const { reply } of call.outbox.splice(0)) {
+        // A turn not yet `notified` pushes by itself now the call is over.
+        if (reply === undefined || memoStore.getMemo(reply)?.state !== "notified") continue;
+        if (deps.pushReply) track(call, deps.pushReply(reply));
+      }
       log("call.ended", { call_id: record.id, reason, seconds: Math.round(seconds) });
       announce(call, record);
       return record;
@@ -694,7 +758,10 @@ export function createCallService(deps: {
         side: null,
         run: "",
         heard: "",
-        heardAt: 0,
+        heardAt: Number.NEGATIVE_INFINITY,
+        tail: "",
+        outbox: [],
+        releasing: false,
         answered: 0,
         delegating: false,
         flushTimer: undefined,

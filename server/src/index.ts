@@ -167,6 +167,10 @@ const server = await lifecycle.boot("composition", () => {
     pins,
     progress,
     clock,
+    pushReply: async (memoId) => {
+      const memo = store.getMemo(memoId);
+      if (memo) await handlers.notify?.({ memo });
+    },
   });
   calls = liveCalls;
   const posts = createPostService({

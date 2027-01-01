@@ -146,8 +146,135 @@ async function main() {
   }
 
   if (!tap) return replayCall(api);
+  if (process.argv.includes("--interrupt")) return interruptCalls(api, tap);
   await liveCall(api, tap);
   await pauseCalls(api, tap);
+}
+
+// ── Talking over the caller ──────────────────────────────────────────────────
+
+/** Made-up sentences said with pauses to think in them; the second one comes while the first one's task runs. */
+const LOOKUP = {
+  parts: ["Schau bitte mal in die Software-Factory, was denn", "wie viele Issues warten gerade?"],
+  pauses: [1_500],
+};
+const ADDED = {
+  parts: [
+    "Und ähm",
+    "ich wollte außerdem noch wissen, was",
+    "diese Woche für Iris fertig geworden ist.",
+  ],
+  pauses: [2_000, 3_000],
+};
+const INTERRUPT_RUNS = Number(process.env["SMOKE_INTERRUPT_RUNS"] ?? 5);
+/** The voice starts again after this long without a word of it. */
+const VOICE_GAP_MS = 1_200;
+/** States in which a memo's reply is there or never will be. */
+const DONE = new Set(["acted", "summarized", "notified", "failed"]);
+
+/** When the voice began to speak, out of its transcript's words. */
+const voiceStarts = (line: CallTap) =>
+  line.events
+    .filter((e) => e.type === "session.output_transcript.delta")
+    .filter((e, i, all) => i === 0 || e.at - (all[i - 1]?.at ?? 0) > VOICE_GAP_MS);
+
+async function interruptCall(api: Api, line: CallTap, audio: readonly Uint8Array[][], run: number) {
+  const call = await startCall(api);
+  const readThread = () => read<Thread>(api, `/threads/${call.conversationId}`);
+  const events = (type: string, from: number, to = Number.POSITIVE_INFINITY) =>
+    line.events.filter((e) => e.type === type && e.at >= from && e.at <= to);
+  const text = (type: string, from: number, to?: number) =>
+    events(type, from, to)
+      .map((e) => e.delta)
+      .join("")
+      .trim();
+
+  /** Says one sentence with its pauses; the window runs from its first sound to its last. */
+  const sentence = async (parts: readonly Uint8Array[], pauses: readonly number[]) => {
+    const from = Date.now();
+    let to = from;
+    for (const [i, part] of parts.entries()) {
+      to = await line.say(part);
+      const pause = pauses[i];
+      if (pause !== undefined) await Bun.sleep(pause);
+    }
+    return { from, to };
+  };
+  const settled = () =>
+    until("quiet call", async () => {
+      const last = events("session.output_transcript.delta", 0).at(-1);
+      const memos = (await readThread()).memos;
+      return last && Date.now() - last.at > QUIET_MS && memos.every((m) => DONE.has(m.state))
+        ? true
+        : undefined;
+    });
+
+  await Bun.sleep(1_000);
+  const begun = Date.now();
+  const first = await sentence(audio[0] ?? [], LOOKUP.pauses);
+  await until("delegation", () => events("session.delegation.created", begun)[0]);
+  await Bun.sleep(2_500);
+  const second = await sentence(audio[1] ?? [], ADDED.pauses);
+  await Bun.sleep(3_000);
+  await settled();
+
+  // A finished question with no pause: what the fix adds to its answer.
+  const third = await sentence(audio[2] ?? [], []);
+  const result = await until(
+    "result handed to the voice",
+    () => events("session.commentary.append", third.to)[0],
+  );
+  await settled();
+  const answered = events("session.output_transcript.delta", result.at)[0]?.at ?? result.at;
+  const reply = events("session.delegation.created", third.from)[0]?.at;
+  const ended = await api(`/calls/${call.id}/end`, { method: "POST" });
+  const record = (await ended.json()) as Detail["call"];
+
+  const inside = [first, second].map((window) => ({
+    starts: voiceStarts(line).filter((e) => e.at > window.from && e.at <= window.to),
+    told: events("session.commentary.append", window.from, window.to),
+    said: text("session.output_transcript.delta", window.from, window.to),
+  }));
+  const seconds = (ms: number) => (ms / 1000).toFixed(1);
+
+  out(`--- interrupt run ${run} ---`);
+  const errors = events("error", begun);
+  out(`provider errors: ${errors.length}`);
+  for (const e of errors) out(`  error: ${e.content}`);
+  out(`heard: ${text("session.input_transcript.delta", begun)}`);
+  for (const m of (await readThread()).messages.filter(
+    (m) => m.role === "user" && m.memoId !== call.id,
+  ))
+    out(`task:  ${m.content}`);
+  for (const [i, window] of inside.entries()) {
+    out(
+      `sentence ${i + 1}: voice starts inside ${window.starts.length}, server commentary inside ${window.told.length}; voice: ${window.said || "nothing"}`,
+    );
+    for (const e of window.told) out(`  told: ${e.content.slice(0, 120)}`);
+  }
+  out(`voice: ${text("session.output_transcript.delta", begun).slice(0, 900)}`);
+  out(
+    `finished question: delegation after ${seconds((reply ?? third.to) - third.to)} s, result handed after ${seconds(result.at - third.to)} s, spoken after ${seconds(answered - third.to)} s; call ${record.reason}`,
+  );
+  return {
+    starts: (inside[0]?.starts.length ?? 0) + (inside[1]?.starts.length ?? 0),
+    told: (inside[0]?.told.length ?? 0) + (inside[1]?.told.length ?? 0),
+  };
+}
+
+async function interruptCalls(api: Api, line: CallTap) {
+  const audio = await Promise.all(
+    [LOOKUP.parts, ADDED.parts, [LATER_QUESTION]].map((parts) =>
+      Promise.all(parts.map(async (part) => trimmed(await line.synthesize(part)))),
+    ),
+  );
+  const counts: { starts: number; told: number }[] = [];
+  for (let run = 1; run <= INTERRUPT_RUNS; run++) {
+    counts.push(await interruptCall(api, line, audio, run));
+  }
+  out(
+    `interrupt calls: ${counts.length}, voice starts inside a sentence ${counts.map((c) => c.starts).join("+")}, server commentary inside a sentence ${counts.map((c) => c.told).join("+")}`,
+  );
 }
 
 type Api = (path: string, init?: RequestInit) => Promise<Response>;

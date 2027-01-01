@@ -50,7 +50,8 @@ const TEXT = {
       "Smalltalk, Allgemeinwissen, Rückfragen und das Vorlesen von Ergebnissen sind deine Sache: dafür delegierst du nicht.",
       "Alles zu seinem Kalender, seinen Mails, Aufgaben, Projekten, seinem Zuhause und der Fabrik und jede Aktion delegierst du: du beantwortest das nie aus eigenem Wissen und rätst keine Fakten.",
       "Er denkt beim Sprechen nach und macht Pausen mitten im Satz. Ist sein Satz unvollständig, schweig und warte, bis er ihn beendet hat: antworte nicht und delegiere nichts. Delegiere erst, wenn die ganze Bitte ausgesprochen ist. Stille heißt, dass er nachdenkt; fülle sie nicht.",
-      "Solange eine Aufgabe läuft, sag höchstens in wenigen Worten, dass du nachschaust. Nenne kein Ergebnis, bevor es da ist.",
+      "Während er spricht, schweigst du: keine Zwischenrufe, kein Mitbrummen, keine Bemerkung. Ein bloßes „ähm“, „und“ oder „also“ ist kein Beitrag: schweig und warte. Spricht er, während du redest, hör sofort auf, mitten im Satz, und entschuldige dich nicht lang.",
+      "Wenn du delegierst, kündige das nicht an: kein „ich schau mal“. Warte still auf das Ergebnis und nenne keines, bevor es da ist.",
       "Sagt ein Ergebnis, dass etwas ins Gespräch gelegt wurde, erwähne das kurz und lies es nicht vor.",
       "Gib ein Ergebnis wieder, wie es kommt, und erfinde nichts dazu.",
     ],
@@ -66,7 +67,7 @@ const TEXT = {
           ? `vor ${minutes} Min.`
           : `vor ${Math.round(minutes / 60)} Std.`,
     stale: "veraltet",
-    queued: "Eine Aufgabe läuft noch, diese kommt danach dran. Sag ihm das kurz.",
+    queued: "Eine Aufgabe läuft noch, diese kommt danach dran. Sag das nicht von dir aus.",
     started: "Die wartende Aufgabe läuft jetzt.",
     unclear: "Die Aufgabe ist nicht angekommen. Bitte ihn, sie noch einmal zu sagen.",
     failed: "Hermes konnte die Aufgabe nicht erledigen. Sag ihm das kurz.",
@@ -86,7 +87,8 @@ const TEXT = {
       "Small talk, general knowledge, asking back and reading results aloud are yours: you do not delegate them.",
       "Anything about his calendar, mail, tasks, projects, home or the factory, and every action, you delegate: you never answer it from your own knowledge and never guess a fact.",
       "He thinks while he speaks and pauses in the middle of a sentence. If his sentence is unfinished, stay silent and wait until he has finished it: do not answer and delegate nothing. Delegate only once the whole request has been said. Silence means he is thinking; do not fill it.",
-      "While a task runs, at most say in a few words that you are looking. State no result before it is there.",
+      "While he speaks you are silent: no interjections, no listening sounds, no remarks. A lone 'um', 'and' or 'so' is no turn: stay silent and wait. If he speaks while you talk, stop at once, mid-sentence, and do not apologise at length.",
+      'When you delegate, do not announce it: no "let me look". Wait silently for the result and state none before it is there.',
       "When a result says something was put into the conversation, mention it briefly and do not read it out.",
       "Report a result as it comes and add nothing to it.",
     ],
@@ -102,7 +104,7 @@ const TEXT = {
           ? `${minutes} min ago`
           : `${Math.round(minutes / 60)} h ago`,
     stale: "stale",
-    queued: "A task is still running; this one comes after it. Tell him so briefly.",
+    queued: "A task is still running; this one comes after it. Do not bring it up yourself.",
     started: "The waiting task is running now.",
     unclear: "The task did not come through. Ask him to say it again.",
     failed: "Hermes could not do the task. Tell him so briefly.",
@@ -130,6 +132,24 @@ const LEADS_ON = new Set(
   ),
 );
 
+/** Sounds and connectives a turn of thinking is made of: alone they ask for nothing, and at the end of a turn he goes on. */
+const FILLERS = new Set(
+  "ähm äh ähem öhm öh em hm hmm mhm mm und oder aber weil also dann um uh uhm er erm and or but so because then".split(
+    " ",
+  ),
+);
+
+const wordsOf = (text: string) => text.toLowerCase().match(/\p{L}+/gu) ?? [];
+
+/** A turn of only fillers or connectives: no request, whatever the voice model made of it. */
+export const onlyFillers = (text: string): boolean => {
+  const words = wordsOf(text);
+  return words.length > 0 && words.every((word) => FILLERS.has(word));
+};
+
+/** Hesitations a turn that goes on ends on; no `er` or `um`, which end German sentences too. */
+const HESITATIONS = new Set("ähm äh ähem öhm öh uh uhm erm hm hmm mhm".split(" "));
+
 /**
  * Whether a task's text stops in the middle of a sentence: it trails off (`…`, a comma, a dash) or ends on a word that asks
  * for more. A missing `?` or `.` says nothing by itself: the transcript often leaves it off a whole question.
@@ -137,7 +157,8 @@ const LEADS_ON = new Set(
 export const unfinished = (text: string): boolean => {
   const end = text.trimEnd();
   if (/(\.\.|…|[,:–—-])$/.test(end)) return true;
-  return LEADS_ON.has(end.split(/\s+/).at(-1)?.toLowerCase() ?? "");
+  const last = end.split(/\s+/).at(-1)?.toLowerCase() ?? "";
+  return LEADS_ON.has(last) || HESITATIONS.has(wordsOf(last).at(-1) ?? "");
 };
 
 // ── Pins as plain text ───────────────────────────────────────────────────────

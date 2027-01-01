@@ -102,6 +102,8 @@ export function testApp(
     /** How long a speaker of a call is quiet before the run is stored as a message; default the service's. */
     callFlushMs?: number;
     callSettleMs?: number;
+    /** The server's wait for the caller to finish; default none, as a test says its words at once. */
+    callHoldMs?: number;
     /** What times the settle wait; default the host's. */
     callTimer?: Timer;
     callProgressGapMs?: number;
@@ -184,6 +186,11 @@ export function testApp(
     progress,
     clock,
     settleMs: options.callSettleMs ?? 0,
+    holdMs: options.callHoldMs ?? 0,
+    pushReply: async (memoId) => {
+      const memo = store.getMemo(memoId);
+      if (memo) await handlers.notify?.({ memo });
+    },
     ...(options.callTimer && { timer: options.callTimer }),
     progressGapMs: options.callProgressGapMs ?? 0,
     ...(options.callFlushMs !== undefined && { flushMs: options.callFlushMs }),

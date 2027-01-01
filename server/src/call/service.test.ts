@@ -78,6 +78,7 @@ function setup(
     flushMs?: number;
     settleMs?: number;
     timer?: Timer;
+    holdMs?: number;
     progressGapMs?: number;
     agenda?: Agenda;
     warmUp?: Destination["warmUp"];
@@ -98,6 +99,7 @@ function setup(
     ...(options.flushMs !== undefined && { callFlushMs: options.flushMs }),
     ...(options.settleMs !== undefined && { callSettleMs: options.settleMs }),
     ...(options.timer && { callTimer: options.timer }),
+    ...(options.holdMs !== undefined && { callHoldMs: options.holdMs }),
     ...(options.progressGapMs !== undefined && { callProgressGapMs: options.progressGapMs }),
     handlers: (store, { replyAsks, callTurns }) =>
       createStepHandlers({
@@ -177,6 +179,14 @@ const commentaries = (ctx: Setup, delegationId?: string): LiveEvent[] =>
       (delegationId === undefined || event["delegation_id"] === delegationId),
   );
 const contents = (events: LiveEvent[]) => events.map((event) => String(event["content"]));
+/** The silent context with words in it (the empty one only stops the provider's own "let me look"). */
+const thoughts = (ctx: Setup, delegationId?: string): LiveEvent[] =>
+  (ctx.fake?.sent ?? []).filter(
+    (event) =>
+      event.type === "session.thinking.append" &&
+      event["content"] !== "" &&
+      (delegationId === undefined || event["delegation_id"] === delegationId),
+  );
 
 interface ThreadBody {
   thread: { title: string };
@@ -494,9 +504,9 @@ describe("a delegation", () => {
     hear(ctx, "Was steht an?");
     delegate(ctx, "d1");
     await until(() => ctx.hermes.gates.length === 1, "the Hermes turn");
-    await until(() => ctx.fake?.sent.length === 2, "two progress lines");
+    await until(() => thoughts(ctx).length === 2, "two progress lines");
 
-    expect(ctx.fake?.sent).toEqual([
+    expect(thoughts(ctx)).toEqual([
       {
         type: "session.thinking.append",
         delegation_id: "d1",
@@ -535,16 +545,17 @@ describe("a delegation", () => {
     await until(() => ctx.hermes.gates.length === 1, "the first turn");
     hear(ctx, "Und die Mails?");
     delegate(ctx, "d2");
-    await until(() => commentaries(ctx, "d2").length === 1, "the announcement");
+    await until(() => thoughts(ctx, "d2").length === 1, "the announcement");
 
-    expect(contents(commentaries(ctx, "d2"))[0]).toContain("kommt danach dran");
+    expect(contents(thoughts(ctx, "d2"))[0]).toContain("kommt danach dran");
+    expect(commentaries(ctx)).toEqual([]);
     expect(ctx.hermes.gates).toHaveLength(1);
     expect(ctx.hermes.stopped).toEqual([]);
 
     ctx.hermes.gates[0]?.release("Zwei Termine.");
     await until(() => ctx.hermes.gates.length === 2, "the second turn");
     expect(ctx.hermes.calls()[1]?.transcript).toBe("Und die Mails?");
-    expect(contents(commentaries(ctx, "d2")).some((c) => c.includes("läuft jetzt"))).toBe(true);
+    expect(contents(thoughts(ctx, "d2")).some((c) => c.includes("läuft jetzt"))).toBe(true);
     ctx.hermes.gates[1]?.release("Keine neuen Mails.");
     await until(
       () => contents(commentaries(ctx, "d2")).some((c) => c.includes("Keine neuen Mails")),
@@ -617,7 +628,7 @@ describe("a delegation", () => {
     await until(() => ctx.hermes.gates.length === 1, "the first turn");
     hear(ctx, " und die Mails");
     delegate(ctx, "d2");
-    await until(() => commentaries(ctx, "d2").length === 1, "the announcement");
+    await until(() => thoughts(ctx, "d2").length === 1, "the announcement");
 
     expect(ctx.hermes.stopped).toEqual([]);
   });
@@ -670,7 +681,7 @@ describe("a delegation", () => {
     await until(() => ctx.hermes.gates.length === 1, "the first turn");
     hear(ctx, "Habe ich neue Mails");
     delegate(ctx, "d2");
-    await until(() => commentaries(ctx, "d2").length === 1, "the announcement");
+    await until(() => thoughts(ctx, "d2").length === 1, "the announcement");
 
     expect(ctx.hermes.stopped).toEqual([]);
   });
@@ -702,7 +713,7 @@ describe("a delegation", () => {
     await until(() => ctx.hermes.gates.length === 1, "the first turn");
     hear(ctx, "Und habe ich neue Mails");
     delegate(ctx, "d2");
-    await until(() => commentaries(ctx, "d2").length === 1, "the announcement");
+    await until(() => thoughts(ctx, "d2").length === 1, "the announcement");
     ctx.hermes.gates[0]?.release("Zwei Termine.");
     await until(() => ctx.hermes.gates.length === 2, "the second turn");
 
@@ -762,12 +773,9 @@ describe("a delegation", () => {
     hear(ctx, "Was steht an?");
     delegate(ctx, "d1");
     await until(() => ctx.hermes.gates.length === 1, "the Hermes turn");
-    await until(() => ctx.fake?.sent.length === 2, "two progress lines");
+    await until(() => thoughts(ctx).length === 2, "two progress lines");
 
-    expect(ctx.fake?.sent.map((event) => event["content"])).toEqual([
-      "Looking at the calendar",
-      "Reading mail",
-    ]);
+    expect(contents(thoughts(ctx))).toEqual(["Looking at the calendar", "Reading mail"]);
   });
 
   it("holds a progress line back for the gap after the one before it", async () => {
@@ -779,9 +787,9 @@ describe("a delegation", () => {
     hear(ctx, "Was steht an?");
     delegate(ctx, "d1");
     await until(() => ctx.hermes.gates.length === 1, "the Hermes turn");
-    await until(() => ctx.fake?.sent.length === 1, "the first progress line");
+    await until(() => thoughts(ctx).length === 1, "the first progress line");
 
-    expect(ctx.fake?.sent).toEqual([
+    expect(thoughts(ctx)).toEqual([
       {
         type: "session.thinking.append",
         delegation_id: "d1",
@@ -854,6 +862,78 @@ describe("a delegation", () => {
 
     expect(ctx.hermes.gates).toHaveLength(0);
     expect(ctx.fake?.sent).toEqual([]);
+  });
+});
+
+describe("not talking over the caller", () => {
+  it("says nothing of the server's from his first word to the settled end of his turn", async () => {
+    const timer = fakeTimer();
+    const ctx = setup({ steps: [], timer, holdMs: 3_000 });
+    await started(ctx);
+    hear(ctx, "Wie voll ist der Schuppen, ähm,");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the first turn");
+    // A clause added while the task runs, with pauses to think in it.
+    timer.advance(1_000);
+    hear(ctx, " Und ähm");
+    timer.advance(2_500);
+    hear(ctx, " ich wollte noch wissen, was");
+    ctx.hermes.gates[0]?.release("Halb voll.");
+    await ctx.runner.idle();
+    await Bun.sleep(20);
+    timer.advance(3_000);
+    hear(ctx, " der Rasenmäher macht");
+    delegate(ctx, "d2");
+    timer.advance(2_900);
+    expect(commentaries(ctx)).toEqual([]);
+
+    timer.advance(100);
+    await until(() => commentaries(ctx).length > 0, "the result once he is quiet");
+    expect(contents(commentaries(ctx))).toContain("Halb voll.");
+  });
+
+  it("pushes a result it was still holding when he hung up", async () => {
+    const timer = fakeTimer();
+    const ctx = setup({ steps: [], timer, holdMs: 3_000 });
+    const body = await started(ctx);
+    hear(ctx, "Wie voll ist der Schuppen?");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the turn");
+    ctx.hermes.gates[0]?.release("Halb voll.");
+    await ctx.runner.idle();
+    expect(ctx.pushes.calls).toEqual([]);
+
+    await end(ctx, body.id);
+    await ctx.calls.idle();
+    expect(commentaries(ctx)).toEqual([]);
+    expect(ctx.pushes.calls).toHaveLength(1);
+  });
+
+  it("starts no task for a turn of only fillers and puts them in front of the next", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    hear(ctx, "Ähm, und also");
+    delegate(ctx, "d1");
+    await Bun.sleep(20);
+    expect(ctx.hermes.gates).toHaveLength(0);
+    expect(commentaries(ctx)).toEqual([]);
+
+    hear(ctx, " wie voll ist der Schuppen?");
+    delegate(ctx, "d2");
+    await until(() => ctx.hermes.gates.length === 1, "the turn");
+    expect(ctx.hermes.calls()[0]?.transcript).toBe("Ähm, und also wie voll ist der Schuppen?");
+  });
+
+  it("cancels the provider's own acknowledgement of a delegation", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    hear(ctx, "Wie voll ist der Schuppen?");
+    delegate(ctx, "d1");
+    expect(ctx.fake?.sent[0]).toEqual({
+      type: "session.thinking.append",
+      delegation_id: "d1",
+      content: "",
+    });
   });
 });
 
@@ -1005,7 +1085,7 @@ describe("the end of a call", () => {
     await until(() => ctx.hermes.gates.length === 1, "the turn");
     hear(ctx, "Zweitens");
     delegate(ctx, "d2");
-    await until(() => commentaries(ctx, "d2").length === 1, "the announcement");
+    await until(() => thoughts(ctx, "d2").length === 1, "the announcement");
     await end(ctx, body.id);
     ctx.hermes.gates[0]?.release("Eins.");
     await ctx.runner.idle();
