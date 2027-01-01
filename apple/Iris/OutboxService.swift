@@ -373,10 +373,13 @@ nonisolated final class OutboxService: QueuedItemSource, ReplyOutbox {
 
   /// The outcome when the memo is settled one way or the other, `nil` while the outbox is still on it.
   private func settled(_ memoID: MemoID, outbox: Outbox) async -> SendOutcome? {
+    // The queue first, then the log: the uploader records a memo before the outbox drops its row, so a row that is gone
+    // means the log already has it. The other order misses a send that ends between the two reads and calls it queued.
+    // A discarded take's queued `DELETE` is not the memo: it never makes the memo "on its way".
+    let row = await outbox.queue().first(where: { $0.id == memoID && !$0.isDeletion })
     if let memo = await created.memo(id: memoID.wireID) { return .sent(memo) }
     if await created.isUnreadable(id: memoID.wireID) { return .delivered }
-    // A discarded take's queued `DELETE` is not the memo: it never makes the memo "on its way".
-    switch await outbox.queue().first(where: { $0.id == memoID && !$0.isDeletion })?.status {
+    switch row?.status {
     case .failed(nil, let reason)?: return .stalled(reason: reason ?? String(localized: "refused by the server"))
     case .failed?, nil: return .queued
     default: return nil

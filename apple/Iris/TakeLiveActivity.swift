@@ -389,14 +389,16 @@ final class TakeLiveActivityCoordinator {
   private func settle(_ memoID: MemoID, outbox: Outbox, registered: inout Bool) async -> Bool {
     guard !Task.isCancelled else { return true }
     let id = memoID.wireID
+    // The queue first, then the log: the other order misses a send that ends between the two reads, and a missing row
+    // without a memo reads as a discarded take. A queued `DELETE` of the discarded take is not the take.
+    let row = await outbox.queue().first(where: { $0.id == memoID && !$0.isDeletion })
     let sent = await created.memo(id: id) != nil
     guard !Task.isCancelled else { return true }
     if sent, !registered {
       registered = true
       await activity.memoCreated(memoID: id)
     }
-    // A queued `DELETE` of the discarded take is not the take: the activity does not wait for it.
-    guard let row = await outbox.queue().first(where: { $0.id == memoID && !$0.isDeletion }) else {
+    guard let row else {
       guard !Task.isCancelled else { return true }
       // The row also leaves the queue when the take was discarded: its memo is being deleted, there is nothing to hand over.
       if sent, await !outbox.wasDiscarded(memoID) {
