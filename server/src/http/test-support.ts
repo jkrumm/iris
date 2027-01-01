@@ -36,6 +36,7 @@ import {
   fakeSpeaker,
   fakeSpeechCache,
 } from "../ports/fakes.js";
+import type { Timer } from "../ports/clock.js";
 import type { ImageNormalizer } from "../ports/images.js";
 import { fakeOtlpExporter } from "../telemetry/fakes.js";
 import { createTelemetryRelay } from "../telemetry/relay.js";
@@ -101,6 +102,8 @@ export function testApp(
     /** How long a speaker of a call is quiet before the run is stored as a message; default the service's. */
     callFlushMs?: number;
     callSettleMs?: number;
+    /** What times the settle wait; default the host's. */
+    callTimer?: Timer;
     callProgressGapMs?: number;
     /** What a call reads its appointments from; default none. */
     callAgenda?: Agenda;
@@ -181,6 +184,7 @@ export function testApp(
     progress,
     clock,
     settleMs: options.callSettleMs ?? 0,
+    ...(options.callTimer && { timer: options.callTimer }),
     progressGapMs: options.callProgressGapMs ?? 0,
     ...(options.callFlushMs !== undefined && { flushMs: options.callFlushMs }),
   });

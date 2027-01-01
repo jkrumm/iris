@@ -15,10 +15,12 @@ import {
   fakeLiveDoor,
   fakeNotifier,
   fakeSummarizer,
+  fakeTimer,
   type FakeLiveDoor,
 } from "../ports/fakes.js";
 import type { Agenda } from "../ports/agenda.js";
 import { LiveDoorError, type LiveEvent } from "../ports/live.js";
+import type { Timer } from "../ports/clock.js";
 
 interface Gate {
   params: Parameters<Destination["deliver"]>[0];
@@ -74,6 +76,7 @@ function setup(
     steps?: string[];
     flushMs?: number;
     settleMs?: number;
+    timer?: Timer;
     progressGapMs?: number;
     agenda?: Agenda;
     warmUp?: Destination["warmUp"];
@@ -93,6 +96,7 @@ function setup(
     ...(options.agenda && { callAgenda: options.agenda }),
     ...(options.flushMs !== undefined && { callFlushMs: options.flushMs }),
     ...(options.settleMs !== undefined && { callSettleMs: options.settleMs }),
+    ...(options.timer && { callTimer: options.timer }),
     ...(options.progressGapMs !== undefined && { callProgressGapMs: options.progressGapMs }),
     handlers: (store, { replyAsks, callTurns }) =>
       createStepHandlers({
@@ -726,15 +730,17 @@ describe("a delegation", () => {
   });
 
   it("puts the last words of a question in the task when they arrive after the delegation", async () => {
-    const ctx = setup({ settleMs: 80 });
+    const timer = fakeTimer();
+    const ctx = setup({ settleMs: 80, timer });
     await started(ctx);
     hear(ctx, "Was steht morgen ");
     delegate(ctx, "d1");
     // Each part comes within the settle time of the one before it, the last one well past it after the event.
     for (const part of ["in meinem Kalender, ", "und wann beginnt ", "der erste Termin?"]) {
-      await Bun.sleep(50);
+      timer.advance(50);
       hear(ctx, part);
     }
+    timer.advance(80);
     await until(() => ctx.hermes.gates.length === 1, "the Hermes turn");
 
     expect(ctx.hermes.calls()[0]?.transcript).toBe(

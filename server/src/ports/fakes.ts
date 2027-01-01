@@ -4,7 +4,7 @@ import type { ApnsResult, ApnsTransport } from "./apns.js";
 import type { AssetStore } from "./assets.js";
 import type { AudioCombiner } from "./audio.js";
 import { imageSize, sniffImageType } from "../media/sniff.js";
-import type { Clock } from "./clock.js";
+import type { Clock, Timer } from "./clock.js";
 import type { ImageNormalizer, ImageStore, ImageType, StoredImage } from "./images.js";
 import type { DiagramRenderer, RenderedDiagram } from "./diagram.js";
 import type { Delivery, DeliveryMeta, Destination } from "./destination.js";
@@ -355,6 +355,31 @@ export function fakeDiagramRenderer(
         dark: scheme("dark"),
         ...options.result,
       };
+    },
+  };
+}
+
+/** Time that moves only by `advance`, which runs the waits that fall due, in order, each at its own time. */
+export function fakeTimer(): Timer & { advance(ms: number): void } {
+  let now = 0;
+  const waits = new Set<{ due: number; fn: () => void }>();
+  return {
+    now: () => now,
+    after(ms, fn) {
+      const wait = { due: now + ms, fn };
+      waits.add(wait);
+      return () => void waits.delete(wait);
+    },
+    advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        const [next] = [...waits].filter((w) => w.due <= end).toSorted((a, b) => a.due - b.due);
+        if (!next) break;
+        waits.delete(next);
+        now = next.due;
+        next.fn();
+      }
+      now = end;
     },
   };
 }

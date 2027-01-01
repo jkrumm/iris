@@ -5,7 +5,7 @@ import type { ReplyProgress } from "../memo/progress.js";
 import type { MemoStore } from "../memo/store.js";
 import type { PinService } from "../pin/service.js";
 import type { Agenda } from "../ports/agenda.js";
-import type { Clock } from "../ports/clock.js";
+import { systemTimer, type Clock, type Timer } from "../ports/clock.js";
 import {
   LiveDoorError,
   type LiveDoor,
@@ -135,7 +135,7 @@ interface Active {
   answered: number;
   /** A delegation whose task is not read yet. */
   delegating: boolean;
-  /** `performance.now()` of the caller's last words. */
+  /** `Timer.now()` of the caller's last words. */
   heardAt: number;
   /** Stores the run after a pause in the speech. */
   flushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -146,6 +146,8 @@ interface Active {
   lastProgressAt: number;
   lastProgress: string;
   timers: Set<ReturnType<typeof setTimeout>>;
+  /** Cancels the waits for a delegation's task. */
+  settling: Set<() => void>;
   ending: Promise<CallRecord> | null;
   /** Resolves when the call starts ending: a task waiting for Hermes stops waiting. */
   over: Promise<"ended">;
@@ -183,6 +185,8 @@ export function createCallService(deps: {
   newId?: () => string;
   /** How long the caller's transcript must be quiet after a delegation before it is read, since it can lag the event; tests set 0. */
   settleMs?: number;
+  /** What times that wait; default the host's. */
+  timer?: Timer;
   /** The least time between two progress lines to the voice model. */
   progressGapMs?: number;
   /** A speaker's run is stored as a message once it has been quiet this long, so the conversation shows it while the call goes on. */
@@ -192,6 +196,7 @@ export function createCallService(deps: {
   const agendaTimeoutMs = deps.agendaTimeoutMs ?? DEFAULT_AGENDA_MS;
   const newId = deps.newId ?? (() => crypto.randomUUID());
   const settleMs = deps.settleMs ?? DEFAULT_SETTLE_MS;
+  const settleTimer = deps.timer ?? systemTimer;
   const progressGapMs = deps.progressGapMs ?? DEFAULT_PROGRESS_GAP_MS;
   const flushMs = deps.flushMs ?? DEFAULT_FLUSH_MS;
   const listeners = new Set<CallListener>();
@@ -315,7 +320,7 @@ export function createCallService(deps: {
       if (call.answered >= ANSWERED_CHARS && !call.delegating) call.heard = "";
       call.answered = 0;
       call.heard += delta;
-      call.heardAt = performance.now();
+      call.heardAt = settleTimer.now();
     }
     cancelFlush(call);
     const timer = setTimeout(() => flushRun(call), flushMs);
@@ -512,16 +517,16 @@ export function createCallService(deps: {
     };
     if (settleMs <= 0) return take();
     // The transcript lags the event: take the task once the caller's words stop coming, but never wait on someone who talks on.
-    const latest = performance.now() + settleMs * SETTLE_CAP;
+    const latest = settleTimer.now() + settleMs * SETTLE_CAP;
     const wait = (ms: number) => {
-      const timer = setTimeout(() => {
-        call.timers.delete(timer);
-        const now = performance.now();
+      const cancel = settleTimer.after(ms, () => {
+        call.settling.delete(cancel);
+        const now = settleTimer.now();
         const due = Math.min(call.heardAt + settleMs, latest);
         if (due > now) wait(due - now);
         else take();
-      }, ms);
-      call.timers.add(timer);
+      });
+      call.settling.add(cancel);
     };
     wait(settleMs);
   };
@@ -533,6 +538,8 @@ export function createCallService(deps: {
     call.markOver();
     for (const timer of call.timers) clearTimeout(timer);
     call.timers.clear();
+    for (const cancel of call.settling) cancel();
+    call.settling.clear();
     call.ending = (async () => {
       flushRun(call);
       call.side = null;
@@ -665,6 +672,7 @@ export function createCallService(deps: {
         lastProgressAt: 0,
         lastProgress: "",
         timers: new Set(),
+        settling: new Set(),
         ending: null,
         over,
         markOver,
