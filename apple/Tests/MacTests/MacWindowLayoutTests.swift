@@ -40,13 +40,20 @@ struct MacWindowLayoutTests {
 
     var form: MacWindowLayout.Form { root.columns.layout.form }
 
-    func views<V: NSView>(_ type: V.Type) -> [V] {
-      func below(_ view: NSView) -> [V] { (view as? V).map { [$0] } ?? view.subviews.flatMap(below) }
+    /// The sidebar and the memo list: SwiftUI draws both as an `NSOutlineView`.
+    var outlines: [NSOutlineView] {
+      func below(_ view: NSView) -> [NSOutlineView] {
+        (view as? NSOutlineView).map { [$0] } ?? view.subviews.flatMap(below)
+      }
       return window.contentView.map(below) ?? []
     }
 
-    var sidebar: NSOutlineView? { views(NSOutlineView.self).first }
-    var list: NSTableView? { views(NSTableView.self).first { !($0 is NSOutlineView) } }
+    /// Gives the keyboard to the memo list and returns it: the one way to tell it from the sidebar.
+    func focusedList() async -> NSOutlineView? {
+      root.focus.ask(.list)
+      _ = await eventually { self.root.focus.pending == nil && self.window.firstResponder is NSOutlineView }
+      return window.firstResponder as? NSOutlineView
+    }
   }
 
   @Test(
@@ -109,14 +116,14 @@ struct MacWindowLayoutTests {
   func sidebarStays() async throws {
     let rig = await Rig()
     defer { rig.window.close() }
-    try #require(await eventually { rig.sidebar != nil && rig.list != nil })
-    let before = try #require(rig.sidebar)
+    let list = try #require(await rig.focusedList())
+    let before = try #require(rig.outlines.first { $0 !== list })
     rig.root.scope = .agents
-    #expect(await eventually { rig.list == nil })
-    #expect(rig.sidebar === before)
+    #expect(await eventually { !rig.outlines.contains(list) })
+    #expect(rig.outlines.contains(before))
     rig.root.scope = .chats
-    #expect(await eventually { rig.list != nil })
-    #expect(rig.sidebar === before)
+    #expect(await eventually { rig.outlines.count == 2 })
+    #expect(rig.outlines.contains(before))
   }
 
   @Test("a selected chat, the list and the keyboard survive 1,100 to 480 to 1,100")
@@ -124,17 +131,15 @@ struct MacWindowLayoutTests {
     let rig = await Rig()
     defer { rig.window.close() }
     rig.root.selectedMemoID = SampleData.hermesThreadID
-    rig.root.focus.ask(.list)
-    try #require(await eventually { rig.list != nil && rig.window.firstResponder === rig.list })
-    let list = rig.list
+    let list = try #require(await rig.focusedList())
     await rig.resize(to: 480)
     #expect(rig.root.canGoBackToChats)
     #expect(rig.root.selectedMemoID == SampleData.hermesThreadID)
-    #expect(rig.list === list && rig.window.firstResponder === list)
+    #expect(rig.outlines.contains(list) && rig.window.firstResponder === list)
     await rig.resize(to: 1100)
     #expect(!rig.root.canGoBackToChats)
     #expect(rig.root.selectedMemoID == SampleData.hermesThreadID)
-    #expect(rig.list === list && rig.window.firstResponder === list)
+    #expect(rig.outlines.contains(list) && rig.window.firstResponder === list)
   }
 
   @Test("in a narrow window a chat replaces the list, and the way back keeps it selected with its draft")
@@ -152,7 +157,7 @@ struct MacWindowLayoutTests {
     composer.text = "half a sentence"
     root.perform(.backToChats)
     #expect(!root.canGoBackToChats && root.selectedMemoID == SampleData.hermesThreadID)
-    #expect(await eventually { rig.list != nil && rig.window.firstResponder === rig.list })
+    #expect(await eventually { root.focus.pending == nil && rig.window.firstResponder is NSOutlineView })
     root.openInList(SampleData.hermesThreadID)
     #expect(root.canGoBackToChats)
     #expect(root.composer(for: model.replyThreadID).text == "half a sentence")
