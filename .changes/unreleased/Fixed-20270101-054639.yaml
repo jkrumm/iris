@@ -1,0 +1,3 @@
+kind: Fixed
+body: A take's Live Activity no longer ends early when the server's answer to it is one this app build cannot read.
+time: 2027-01-01T05:46:39.001263093Z

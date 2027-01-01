@@ -384,7 +384,8 @@ final class TakeLiveActivityCoordinator {
   }
 
   /// Where the memo stands: still on its way (`false`), or settled (`true`): on the server and handed over, stalled and
-  /// ended, or gone from the queue without ever being sent (discarded) and ended. A cancelled follower is settled and
+  /// ended, or gone from the queue without ever being sent (discarded) and ended. A server that answered in a form this build
+  /// cannot read (`unreadableMemo`) has the memo too: it is delivered, with no memo to show. A cancelled follower is settled and
   /// touches nothing.
   private func settle(_ memoID: MemoID, outbox: Outbox, registered: inout Bool) async -> Bool {
     guard !Task.isCancelled else { return true }
@@ -392,16 +393,18 @@ final class TakeLiveActivityCoordinator {
     // The queue first, then the log: the other order misses a send that ends between the two reads, and a missing row
     // without a memo reads as a discarded take. A queued `DELETE` of the discarded take is not the take.
     let row = await outbox.queue().first(where: { $0.id == memoID && !$0.isDeletion })
-    let sent = await created.memo(id: id) != nil
+    let memo = await created.memo(id: id)
+    let unreadable = await created.isUnreadable(id: id)
+    let delivered = memo != nil || unreadable
     guard !Task.isCancelled else { return true }
-    if sent, !registered {
+    if delivered, !registered {
       registered = true
       await activity.memoCreated(memoID: id)
     }
     guard let row else {
       guard !Task.isCancelled else { return true }
       // The row also leaves the queue when the take was discarded: its memo is being deleted, there is nothing to hand over.
-      if sent, await !outbox.wasDiscarded(memoID) {
+      if delivered, await !outbox.wasDiscarded(memoID) {
         await activity.update(memoID: id, Self.state(.processing, inputName: nil))
         await activity.handOverToServer(memoID: id)
       } else {

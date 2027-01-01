@@ -218,6 +218,62 @@ struct OverlappingTakeTests {
   }
 }
 
+/// A server that keeps what it is sent, then answers one step in a form this build cannot read (`unreadableMemo`): the memo is
+/// on the server, and the app has no memo to show for it.
+nonisolated private struct UnreadableAnswerClient: ForwardingAPIClient {
+  enum Step { case create, complete }
+
+  let base: FakeAPIClient
+  let step: Step
+
+  func forwardingTarget() throws -> any APIClient { base }
+
+  func createMemo(_ request: CreateMemoRequest) async throws -> Memo {
+    let memo = try await base.createMemo(request)
+    guard step == .create else { return memo }
+    throw APIError.unreadableMemo(memo.id)
+  }
+
+  func completeMemo(id: String, request: CompleteMemoRequest) async throws -> Memo {
+    let memo = try await base.completeMemo(id: id, request: request)
+    guard step == .complete else { return memo }
+    throw APIError.unreadableMemo(id)
+  }
+}
+
+@MainActor
+@Suite("Live Activity of an answer this build cannot read")
+struct UnreadableAnswerActivityTests {
+  let client = FakeAPIClient(now: { MemoFactory.now })
+
+  /// The take is sent through the one unreadable answer; its activity goes to the server, never ends as discarded.
+  private func handedOverNotEnded(answering step: UnreadableAnswerClient.Step) async throws {
+    let rig = OutboxRig(client: UnreadableAnswerClient(base: client, step: step))
+    let activity = RecordingLiveActivity()
+    let coordinator = TakeLiveActivityCoordinator(activity: activity, stack: rig.stack, created: rig.created)
+    let session = try await rig.stack.session()
+    let id = try await session.start(TakeRequest(mode: "auto", title: "Voice memo"))
+    await coordinator.begin(memoID: id, mode: .hermes, startedAt: MemoFactory.now)
+    await rig.capture.recordWithoutClock(seconds: 12)
+    _ = try await session.stop()
+    #expect(await rig.drain())
+    await coordinator.finished()
+
+    #expect(activity.handedOverIDs == [id.wireID])
+    #expect(!activity.endedIDs.contains(id.wireID), "the server has the memo: nothing ends its activity as discarded")
+  }
+
+  @Test("an unreadable answer to create is delivery: the activity is handed to the server")
+  func createAnswer() async throws {
+    try await handedOverNotEnded(answering: .create)
+  }
+
+  @Test("an unreadable answer to complete is delivery: the activity is handed to the server")
+  func completeAnswer() async throws {
+    try await handedOverNotEnded(answering: .complete)
+  }
+}
+
 @MainActor
 @Suite("Voice reply when the recorder fails")
 struct VoiceRecorderFailureTests {

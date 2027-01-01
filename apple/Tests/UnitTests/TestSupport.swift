@@ -73,7 +73,7 @@ struct OutboxRig {
 
   /// `recorder` wraps the fake recorder (a recorder whose stop hangs, say); by default the take records on the fake itself.
   init(
-    client: FakeAPIClient, store: any OutboxStore = InMemoryOutboxStore(), clock: ManualClock = ManualClock(),
+    client: any APIClient, store: any OutboxStore = InMemoryOutboxStore(), clock: ManualClock = ManualClock(),
     recorder: (FakeSegmentRecorder) -> any SegmentRecorder = { $0 }, imageDirectory: URL? = nil
   ) {
     let capture = FakeCapture(
