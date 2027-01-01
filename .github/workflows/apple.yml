@@ -9,7 +9,13 @@ on:
   # Nightly: the full UI suite, which a push or PR runs only in part (uitest job).
   schedule:
     - cron: "17 2 * * *"
+  # A hand start on master runs everything (the release gate needs such a run); on another ref it selects like a push unless `full` is set.
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run every job and UI test on a branch too (master always does)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -105,16 +111,20 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      # A push or PR compares each job with the last commit where it was green (basalt-changed, the parts are in basalt-changed.json):
+      # A push, a PR or a hand start on a branch compares each job with the last commit where it was green (basalt-changed, the parts are in basalt-changed.json):
       # a job that sees none of the changes since then is skipped. The uitest job then runs IrisTests plus the XCUITest classes whose
       # screens changed (scripts/uitest-map.json; the smoke class when nothing maps, everything when a shared file changed). With no
-      # green commit to compare with, everything runs. The nightly and workflow_dispatch run everything.
+      # green commit to compare with, everything runs. The nightly, a hand start on master and one with `full` run everything.
       - name: Select the jobs and UI tests
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          FULL: ${{ inputs.full }}
         run: |
-          if [ "${{ github.event_name }}" = push ] || [ "${{ github.event_name }}" = pull_request ]; then
+          if [ "$EVENT" = push ] || [ "$EVENT" = pull_request ] ||
+            { [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/master ] && [ "$FULL" != true ]; }; then
             base=$(bunx --no-install basalt-changed base uitest --workflow apple.yml)
             parts=$(bunx --no-install basalt-changed select --workflow apple.yml)
             if grep -qx 'uitest=false' <<<"$parts"; then
@@ -124,7 +134,7 @@ jobs:
             fi
             jobs=$(grep -E '^(check-apple|snapshots)=' <<<"$parts")
           else
-            echo "uitest subset: ${{ github.event_name }} runs the full suite" >&2
+            echo "uitest subset: $EVENT on $REF (full=$FULL) runs the full suite" >&2
             outputs=$(bun scripts/uitest-select.ts --all --outputs)
             jobs=$'check-apple=true\nsnapshots=true'
           fi

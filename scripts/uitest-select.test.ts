@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { Glob } from "bun";
-import { readdirSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   findProof,
   matcher,
@@ -287,5 +289,61 @@ describe("--outputs", () => {
     };
     expect(new Set(include.flatMap((entry) => entry.only.split(" ")))).toEqual(declaredClasses);
     expect(outputs("--all")).toEqual(everything);
+  });
+});
+
+// The shell of the uitest-select step in apple.yml, run with `bunx` and `bun` stubbed: which events select and which run everything.
+describe("the selection step of apple.yml", () => {
+  const workflow = Bun.YAML.parse(readFileSync(`${root}.github/workflows/apple.yml`, "utf8")) as {
+    jobs: { "uitest-select": { steps: { id?: string; run?: string }[] } };
+  };
+  const script = workflow.jobs["uitest-select"].steps.find((step) => step.id === "select")?.run;
+
+  /** The `bun` and `bunx` calls the step makes for one event. */
+  const calls = (env: { EVENT: string; REF: string; FULL: string }): string[] => {
+    const dir = mkdtempSync(join(tmpdir(), "apple-select-"));
+    try {
+      for (const name of ["bun", "bunx"]) {
+        writeFileSync(
+          join(dir, name),
+          `#!/bin/sh\necho "${name} $*" >>"${dir}/calls"\necho check-apple=true\n`,
+        );
+        chmodSync(join(dir, name), 0o755);
+      }
+      const run = Bun.spawnSync(["bash", "-e", "-c", script ?? "exit 1"], {
+        env: {
+          ...env,
+          PATH: `${dir}:/usr/bin:/bin`,
+          GITHUB_OUTPUT: join(dir, "output"),
+          GITHUB_STEP_SUMMARY: join(dir, "summary"),
+        },
+        stderr: "pipe",
+      });
+      expect(run.exitCode, run.stderr.toString()).toBe(0);
+      return readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  const branch = "refs/heads/feature";
+  const master = "refs/heads/master";
+  const push = () => calls({ EVENT: "push", REF: master, FULL: "" });
+
+  it("selects on a push by what changed", () => {
+    expect(push().join("\n")).toContain("basalt-changed select");
+    expect(push().join("\n")).not.toContain("--all");
+  });
+
+  it("selects on a hand start on a branch exactly as on a push", () => {
+    expect(calls({ EVENT: "workflow_dispatch", REF: branch, FULL: "false" })).toEqual(push());
+  });
+
+  it.each([
+    ["a hand start on master", { EVENT: "workflow_dispatch", REF: master, FULL: "false" }],
+    ["a full hand start on a branch", { EVENT: "workflow_dispatch", REF: branch, FULL: "true" }],
+    ["the nightly", { EVENT: "schedule", REF: master, FULL: "" }],
+  ])("runs everything on %s", (_name, env) => {
+    expect(calls(env)).toEqual(["bun scripts/uitest-select.ts --all --outputs"]);
   });
 });
