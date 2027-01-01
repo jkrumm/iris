@@ -120,6 +120,7 @@ public struct ConversationTurnList: View {
   private let stopping: Set<String>
   private let reply: ReplyControls?
   private let asks: AskControls?
+  @Environment(\.newestTurnHeight) private var newestHeight
   /// What VoiceOver was last told about the steps: shared by the working and the streaming bubble of a turn.
   @State private var announcer = StepAnnouncer()
 
@@ -182,6 +183,11 @@ public struct ConversationTurnList: View {
         // A question after an answer opens a new exchange; the line names its day the first time that day shows.
         if let titled = lines[turn.id] { ExchangeDivider(title: titled ? turn.date.map(dayTitle) : nil) }
         view(for: turn)
+      }
+      .onGeometryChange(for: CGFloat.self) {
+        $0.size.height
+      } action: { height in
+        if turn.id == turns.last?.id { newestHeight?.report(turn.id, height) }
       }
       .id(turn.id)
       .transition(.opacity)

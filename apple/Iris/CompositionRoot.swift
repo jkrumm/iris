@@ -581,6 +581,9 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
           }
         }
       }
+      if ProcessInfo.processInfo.arguments.contains(SampleData.tallAnswerArgument) {
+        await SampleData.seedTallAnswer(fakeAPI, now: sampleNow)
+      }
       if let link = launchLink {
         launchLink = nil
         router.open(link)

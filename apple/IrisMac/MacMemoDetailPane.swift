@@ -18,8 +18,6 @@ struct MacMemoDetailPane: View {
   @Environment(\.openWindow) private var openWindow
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  private static let bottom = "mac.detail.bottom"
-
   init(root: MacCompositionRoot, model: MacMemoDetailModel, player: MacAudioPlayer) {
     self.root = root
     self.player = player
@@ -27,20 +25,15 @@ struct MacMemoDetailPane: View {
   }
 
   var body: some View {
-    ScrollViewReader { proxy in
-      ScrollView {
-        content
-          .environment(\.artifactIslandBudget, artifactBudget)
-          .environment(\.openArtifact, OpenArtifactAction { openWindow(id: MacWindowID.artifact, value: $0) })
-          .frame(maxWidth: Theme.Spacing.macReadableWidth, alignment: .leading)
-          .padding(Theme.Spacing.macDetailMargin)
-          .frame(maxWidth: .infinity)
-      }
-      // A conversation opens at its newest turn; a document at its top.
-      .defaultScrollAnchor(model.isChat ? UnitPoint.bottom : UnitPoint.top, for: .initialOffset)
-      .onChange(of: model.turns.last?.id) {
-        withAnimation(reduceMotion ? nil : .smooth) { proxy.scrollTo(Self.bottom, anchor: .bottom) }
-      }
+    ConversationScroll(
+      turns: model.turns, unread: model.unread, isLoaded: model.isLoaded, isConversation: model.isChat
+    ) { window in
+      content(window)
+        .environment(\.artifactIslandBudget, artifactBudget)
+        .environment(\.openArtifact, OpenArtifactAction { openWindow(id: MacWindowID.artifact, value: $0) })
+        .frame(maxWidth: Theme.Spacing.macReadableWidth, alignment: .leading)
+        .padding(Theme.Spacing.macDetailMargin)
+        .frame(maxWidth: .infinity)
     }
     .background(Theme.Surface.background)
     .safeAreaInset(edge: .bottom, spacing: 0) { composer }
@@ -106,7 +99,7 @@ struct MacMemoDetailPane: View {
     let chats: [Int: Int]
   }
 
-  @ViewBuilder private var content: some View {
+  @ViewBuilder private func content(_ window: ConversationWindow) -> some View {
     if let memo = model.memo {
       VStack(alignment: .leading, spacing: Theme.Spacing.macSectionGap) {
         MacMemoHeader(memo: memo, totals: totals, showsError: !model.isChat)
@@ -118,7 +111,7 @@ struct MacMemoDetailPane: View {
             .accessibilityIdentifier("mac.detail.player-failure")
         }
         if model.isChat {
-          chat(memo)
+          chat(memo, window: window)
         } else {
           MacMemoSections(model: model)
         }
@@ -126,7 +119,6 @@ struct MacMemoDetailPane: View {
           Text(verbatim: failure).macFont(.body).foregroundStyle(Theme.Status.bad)
             .accessibilityIdentifier("mac.detail.failure")
         }
-        Color.clear.frame(height: 1).id(Self.bottom)
       }
     } else if model.loadFailed {
       ContentUnavailableView(
@@ -138,9 +130,10 @@ struct MacMemoDetailPane: View {
   }
 
   /// The conversation as bubbles.
-  @ViewBuilder private func chat(_ memo: Memo) -> some View {
+  @ViewBuilder private func chat(_ memo: Memo, window: ConversationWindow) -> some View {
+    if let showEarlier = window.showEarlier { EarlierMessagesButton(action: showEarlier) }
     MacConversationView(
-      turns: model.turns, onCopy: { model.copyTurn($0) }, onOpenImage: { zoomed = MacZoomedDiagram(image: $0) },
+      turns: window.turns, onCopy: { model.copyTurn($0) }, onOpenImage: { zoomed = MacZoomedDiagram(image: $0) },
       reply: MacReplyControls.make(player: player, source: { root.mediaSource }, memo: { model.memo(id: $0) }),
       asks: AskControls(
         slot: { id in model.memo(id: id).flatMap { model.asks.slot(for: $0) } },

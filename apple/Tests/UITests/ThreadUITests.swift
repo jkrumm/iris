@@ -2,12 +2,12 @@ import XCTest
 
 final class ThreadUITests: IrisUITestCase {
   @MainActor
-  private func launch() -> XCUIApplication {
+  private func launch(_ arguments: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
     // A slower fake server, so the pending turn can be seen before the answer replaces it: the running turn lasts 85 % of a
     // step (the answer streams in then). At 3 s it was gone 2.55 s after Send, before a test that first finds the sent text
     // (about 2.7 s on the mini) looked for it.
-    app.launchArguments = SampleClock.arguments + ["-IrisFakeStepMs", "6000", "-IrisUndoSeconds", "600"]
+    app.launchArguments = SampleClock.arguments + ["-IrisFakeStepMs", "6000", "-IrisUndoSeconds", "600"] + arguments
     start(app)
     XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["history.list"], timeout: 10))
     return app
@@ -18,13 +18,15 @@ final class ThreadUITests: IrisUITestCase {
     app.descendants(matching: .any)[identifier]
   }
 
+  /// A conversation can open above or below what a test looks for: an element that exists says which way it lies, else `up`.
   /// Scrolls `container` until `element` can be tapped and starts below `top` (the floating bars cover the first 156 pt of
   /// the thread, and `isHittable` does not know about them); bounded, so a missing element fails instead of hanging.
   @MainActor
   private func reveal(_ element: XCUIElement, in container: XCUIElement, up: Bool = true, below top: CGFloat = 0) {
     var attempts = 0
     while !element.isHittable || (top > 0 && element.frame.minY < top), attempts < 8 {
-      if up { container.swipeUp() } else { container.swipeDown() }
+      let swipesUp = element.exists ? element.frame.midY > container.frame.midY : up
+      if swipesUp { container.swipeUp() } else { container.swipeDown() }
       attempts += 1
     }
   }
@@ -55,6 +57,19 @@ final class ThreadUITests: IrisUITestCase {
     send.tap()
   }
 
+  /// A conversation whose newest answer is taller than the screen opens at that answer's first line, not at its end.
+  @MainActor
+  func testATallNewestAnswerOpensAtItsFirstLine() {
+    let app = launch(["-IrisFakeTallAnswer"])
+    let row = revealRow(containing: "A long answer", in: app)
+    gesture { row.tap() }
+    XCTAssertTrue(waitForPresence(element(app, "thread.view"), timeout: 10))
+    let firstLine = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS %@", "The first line of the long answer")).firstMatch
+    XCTAssertTrue(waitForPresence(firstLine, timeout: 10))
+    XCTAssertTrue(waitFor(firstLine, where: "isHittable == true"), "the answer opens at its first line")
+  }
+
   /// A preview opens its artifact full screen and closing it leaves the conversation where it was.
   @MainActor
   func testAnArtifactPreviewOpensFullScreenAndTheConversationKeepsItsPlace() {
@@ -64,7 +79,7 @@ final class ThreadUITests: IrisUITestCase {
 
     let thread = element(app, "thread.view")
     XCTAssertTrue(waitForPresence(thread, timeout: 10))
-    // The reply is taller than the screen, so the conversation opens at its end and the cards are above it.
+    // The reply is taller than the screen, so the conversation opens at its first line and the cards lie around it.
     let card = app.descendants(matching: .any).matching(identifier: "artifact.card.show").firstMatch
     reveal(card, in: thread, up: false, below: 160)
     XCTAssertTrue(waitForPresence(card, timeout: 10))

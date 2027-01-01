@@ -103,6 +103,23 @@
         }
       }
     },
+    "Earlier messages" : {
+      "comment" : "Button above a long conversation: shows older messages",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frühere Nachrichten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Earlier messages"
+          }
+        }
+      }
+    },
     "Factory document" : {
       "comment" : "Title of a factory document card with no title",
       "localizations" : {

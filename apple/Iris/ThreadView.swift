@@ -88,39 +88,29 @@ struct ThreadView: View {
   }
 
   var body: some View {
-    ScrollViewReader { proxy in
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: Theme.Spacing.turnGap) {
-          header
-          ConversationTurnList(
-            turns: model.turns, style: .phone, dayTitle: { HistoryDaySection.title(of: $0) },
-            plainText: { PlainMarkdown.text(from: $0) }, onCopy: { model.copy($0) }, canShare: true,
-            onOpenImage: { zoomed = ZoomedImage(image: $0) },
-            onDetails: { details = DetailsTarget(memoID: $0) },
-            onRetry: { id in
-              guard let memo = model.memo(id: id) else { return }
-              Task { await model.retry(makeDetail(memo)) }
-            },
-            onStop: { id in Task { await model.stop(memoID: id) } }, stopping: model.stopping,
-            reply: replyControls, asks: askControls)
-          Color.clear.frame(height: 1).id(Self.bottom)
-        }
-        .environment(\.artifactIslandBudget, artifactBudget)
-        .padding(.horizontal, Theme.Spacing.screenMargin)
-        .padding(.top, Theme.Spacing.inset)
-        .padding(.bottom, Theme.Spacing.lg)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: model.turns.map(\.id))
+    ConversationScroll(
+      turns: model.turns, unread: model.unread, isLoaded: model.isLoaded, onInteraction: { presence?.touch() }
+    ) { window in
+      VStack(alignment: .leading, spacing: Theme.Spacing.turnGap) {
+        header
+        if let showEarlier = window.showEarlier { EarlierMessagesButton(action: showEarlier) }
+        ConversationTurnList(
+          turns: window.turns, style: .phone, dayTitle: { HistoryDaySection.title(of: $0) },
+          plainText: { PlainMarkdown.text(from: $0) }, onCopy: { model.copy($0) }, canShare: true,
+          onOpenImage: { zoomed = ZoomedImage(image: $0) },
+          onDetails: { details = DetailsTarget(memoID: $0) },
+          onRetry: { id in
+            guard let memo = model.memo(id: id) else { return }
+            Task { await model.retry(makeDetail(memo)) }
+          },
+          onStop: { id in Task { await model.stop(memoID: id) } }, stopping: model.stopping,
+          reply: replyControls, asks: askControls)
       }
-      .defaultScrollAnchor(.bottom, for: .initialOffset)
-      .onScrollPhaseChange { _, phase in
-        if phase == .interacting { presence?.touch() }
-      }
-      // Sticks to the bottom while the content grows, unless the user scrolled up.
-      .defaultScrollAnchor(.bottom, for: .sizeChanges)
-      // The memo, not the turn: pending, streaming and the reply of one memo never pull a user who scrolled up.
-      .onChange(of: model.turns.last?.memoID ?? model.turns.last?.id) {
-        withAnimation(reduceMotion ? nil : .smooth) { proxy.scrollTo(Self.bottom, anchor: .bottom) }
-      }
+      .environment(\.artifactIslandBudget, artifactBudget)
+      .padding(.horizontal, Theme.Spacing.screenMargin)
+      .padding(.top, Theme.Spacing.inset)
+      .padding(.bottom, Theme.Spacing.lg)
+      .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: model.turns.map(\.id))
     }
     .accessibilityIdentifier("thread.view")
     // A tap anywhere (the reply bar included) makes a restored conversation the owner's (`TakeThreadBinding`).
@@ -233,8 +223,6 @@ struct ThreadView: View {
         onClose: { zoomed = nil })
     }
   }
-
-  private static let bottom = "thread.bottom"
 
   /// The inline player of each finished answer that can speak: the summary or the full reply, through the app's one player.
   private var replyControls: ReplyControls? {

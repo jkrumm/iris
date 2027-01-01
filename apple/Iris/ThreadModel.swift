@@ -213,6 +213,9 @@ final class ThreadModel {
     return detail?.thread.title ?? anchor.rowHeadline
   }
 
+  /// The thread is here with its unread count, or there is none to wait for.
+  var isLoaded: Bool { detail != nil || threadID == nil }
+
   /// The posts of this conversation after the read mark, as of the last load.
   var unread: Int { detail?.thread.unread ?? 0 }
 

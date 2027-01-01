@@ -228,6 +228,9 @@ final class MacMemoDetailModel {
     refreshConversation()
   }
 
+  /// The conversation is here with its unread count, or there is none to wait for.
+  var isLoaded: Bool { thread != nil || (detail != nil && (detail?.memo.threadId == nil || threadFailed)) }
+
   /// The posts after the read mark, as of the last load.
   var unread: Int { thread?.thread.unread ?? 0 }
 
