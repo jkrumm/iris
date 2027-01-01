@@ -11,7 +11,6 @@ struct MacMenuPanel: View {
   var body: some View {
     MacHomePage(root: root)
       .frame(width: Theme.Spacing.menuWidth)
-      // A question card's content is the window's conversation component: its diagrams and documents load the same way.
       .environment(\.replyImageStore, root.replyImages)
       .environment(\.artifactStore, root.artifacts)
       .environment(\.factoryConsole, root.factory.base)
