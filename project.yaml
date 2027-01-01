@@ -12,6 +12,11 @@ ciWorkflow: check.yml # the CI run `factory land` waits for; apple.yml is path-f
 checks: { fast: make check-fast, full: make check, ci: true } # a lead runs fast; CI (check.yml on ubuntu, apple.yml on hosted xcode-27) runs the full gate on the PR head
 lanes:
   apple: 8 # the Apple lane's places: a landed lead keeps its place while it waits for the hosted apple.yml run on master, so the lane needs room for those beside the leads that build; Apple builds on the mini still queue on scripts/apple-slot. Memory: a lead outside test slots peaks at 0.8 GiB (p80 of 34 attempts), and admission fits it against free memory
+# Single findings the repo keeps as they are (hygiene.waive): the pass neither files nor reopens these keys.
+hygiene:
+  waive:
+    - key: deadcode:files
+      reason: "scripts/agenda.ts is run by path, not imported: server/src/adapters/hermes.ts runs it for Hermes in a call (AGENDA_SCRIPT), and scripts/call-smoke.ts runs it too"
 signals:
   github:
     author: jkrumm # the owner's new issues come in
