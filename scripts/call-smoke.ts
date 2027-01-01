@@ -273,7 +273,7 @@ async function observedCall(api: Api, line: CallTap) {
     );
     const ended = await api(`/calls/${call.id}/end`, { method: "POST" });
     const record = (await ended.json()) as Detail["call"];
-    await printTiming(api, call.id);
+    const timing = await printTiming(api, call.id);
 
     const runs: Span[] = [];
     for (const v of heardVoice()) {
@@ -332,6 +332,7 @@ async function observedCall(api: Api, line: CallTap) {
       reason: record.reason,
       overlapMs: Math.round(overlapMs),
       inTurn: inTurn.length,
+      talkOvers: timing?.talkOvers,
       unasked: unasked.length,
       unspoken,
     };
@@ -374,9 +375,12 @@ async function interruptCalls(api: Api, line: CallTap) {
   ) => {
     const seen = await call.end();
     out(
-      `${name}: voice over his speech ${seconds(seen.overlapMs)} s, starts in his turns ${seen.inTurn}, unasked starts ${seen.unasked}, results ${seen.commentary.length} (unspoken ${seen.unspoken}), Hermes turns ${seen.tasks}, call ${seen.reason}`,
+      `${name}: voice over his speech ${seconds(seen.overlapMs)} s, starts in his turns ${seen.inTurn} (recorded talk-overs ${seen.talkOvers ?? "none"}), unasked starts ${seen.unasked}, results ${seen.commentary.length} (unspoken ${seen.unspoken}), Hermes turns ${seen.tasks}, call ${seen.reason}`,
     );
     if (seen.overlapMs > 0) faults.push(`${name}: spoke over him`);
+    if (seen.talkOvers !== seen.inTurn) {
+      faults.push(`${name}: recorded ${seen.talkOvers ?? "no"} talk-overs, heard ${seen.inTurn}`);
+    }
     if (seen.unspoken > 0) faults.push(`${name}: a result was not spoken`);
     if (seen.reason !== "client") faults.push(`${name}: ended with reason ${seen.reason}`);
     if (expectsTask && seen.commentary.length === 0) faults.push(`${name}: no result`);
@@ -465,8 +469,9 @@ const read = async <T>(api: Api, path: string) => (await (await api(path)).json(
 
 /** The figures the ended call recorded of itself. */
 async function printTiming(api: Api, callId: string) {
-  const { timing } = await read<{ timing?: unknown }>(api, `/calls/${callId}`);
+  const { timing } = await read<{ timing?: { talkOvers: number } }>(api, `/calls/${callId}`);
   out(`timing: ${timing === undefined ? "none recorded" : JSON.stringify(timing)}`);
+  return timing;
 }
 
 async function startCall(api: Api): Promise<Call> {

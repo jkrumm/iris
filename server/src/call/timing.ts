@@ -26,6 +26,12 @@ const GAP_MS = 600;
 const VOICE_GAP_MS = 1_000;
 /** The caller who goes on within this long had not finished his turn. */
 const PAUSE_MS = 2_000;
+/**
+ * The provider's times put his words late and the voice's early: a quick answer to a finished turn "begins" up to 1.2 s before
+ * his last word "ends", though it is heard after him. Only where his words go on longer than this after the voice began did the
+ * two sound at once; the audible talk-overs measured went on 2 s and more.
+ */
+const GOES_ON_MS = 1_500;
 
 const joined = (spans: readonly Span[], gap: number): Span[] => {
   const out: Span[] = [];
@@ -37,28 +43,26 @@ const joined = (spans: readonly Span[], gap: number): Span[] => {
   return out;
 };
 
+/** Whether he spoke on under the voice: `turn` is a stretch of his with the pauses he went on from. */
+const over = (turn: Span, voice: Span) =>
+  voice.start < turn.end && turn.end - Math.max(voice.start, turn.start) > GOES_ON_MS;
+
 const talkOversIn = (owner: readonly Span[], voice: readonly Span[]) => {
-  const turns = joined(owner, GAP_MS);
-  return joined(voice, VOICE_GAP_MS).filter(({ start }) =>
-    turns.some((turn, i) => {
-      if (start >= turn.start && start < turn.end) return true;
-      const next = turns[i + 1];
-      return (
-        next !== undefined &&
-        start >= turn.end &&
-        start < next.start &&
-        next.start - turn.end <= PAUSE_MS
-      );
-    }),
+  const turns = joined(owner, PAUSE_MS);
+  return joined(voice, VOICE_GAP_MS).filter((said) =>
+    turns.some((turn) => said.start >= turn.start && over(turn, said)),
   ).length;
 };
 
 const overlapIn = (owner: readonly Span[], voice: readonly Span[]) => {
-  const turns = joined(owner, GAP_MS);
+  const words = joined(owner, GAP_MS);
+  const turns = joined(owner, PAUSE_MS);
   let ms = 0;
   for (const said of joined(voice, GAP_MS)) {
-    for (const turn of turns) {
-      ms += Math.max(0, Math.min(said.end, turn.end) - Math.max(said.start, turn.start));
+    for (const turn of turns.filter((t) => over(t, said))) {
+      for (const word of words.filter((w) => w.start >= turn.start && w.end <= turn.end)) {
+        ms += Math.max(0, Math.min(said.end, word.end) - Math.max(said.start, word.start));
+      }
     }
   }
   return ms;

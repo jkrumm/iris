@@ -1382,7 +1382,7 @@ describe("how calm and how fast a call was", () => {
     const body = await started(ctx);
     timed(ctx, "input", " Schau bitte", 1000, 1600);
     // The voice begins in his pause of 900 ms and he goes on while it still speaks: 300 ms of both.
-    timed(ctx, "output", " Moment", 2000, 2800);
+    timed(ctx, "output", " Moment", 1800, 2800);
     timed(ctx, "input", " in die Factory.", 2500, 3400);
     delegate(ctx, "deleg_1");
     await until(() => (ctx.hermes.gates.length === 1 ? true : undefined), "the Hermes turn");
