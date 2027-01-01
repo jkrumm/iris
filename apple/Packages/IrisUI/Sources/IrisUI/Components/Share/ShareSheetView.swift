@@ -363,6 +363,10 @@ public struct ShareSheetView: View {
       String(
         localized: "That picture could not be read.", bundle: #bundle,
         comment: "Share sheet notice when a shared picture cannot be decoded")
+    case .notAdded:
+      String(
+        localized: "That picture could not be added.", bundle: #bundle,
+        comment: "Share sheet notice when a shared picture was not taken")
     }
   }
 }

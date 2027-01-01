@@ -176,6 +176,8 @@ struct ComposerView: View {
         localized: "A memo carries at most 6 pictures.", comment: "Composer notice when a seventh picture is added")
     case .unreadable:
       String(localized: "That picture could not be read.", comment: "Composer notice when a picture cannot be decoded")
+    case .notAdded:
+      String(localized: "That picture could not be added.", comment: "Composer notice when a picture was not taken")
     }
   }
 

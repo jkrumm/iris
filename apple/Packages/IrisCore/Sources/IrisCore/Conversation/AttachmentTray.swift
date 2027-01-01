@@ -23,6 +23,8 @@ public final class AttachmentTray {
     case limitReached
     /// The bytes are no picture Iris can read.
     case unreadable
+    /// The sink did not take it: the picture is gone and has to be added again.
+    case notAdded
   }
 
   public private(set) var pictures: [PreparedPicture] = []
@@ -59,7 +61,10 @@ public final class AttachmentTray {
       return
     }
     if let sink {
-      guard await sink.attach(prepared) else { return }
+      guard await sink.attach(prepared) else {
+        notice = .notAdded
+        return
+      }
       queued.insert(prepared.id)
     }
     pictures.append(prepared)
@@ -70,19 +75,20 @@ public final class AttachmentTray {
     await addPick(datas) { $0 }
   }
 
-  /// One pick of several items, each loaded in turn (`nil`: it gave no data). A pick with any item that could not be read ends
+  /// One pick of several items, each loaded in turn (`nil`: it gave no data). A pick with any item that did not make it in ends
   /// with that notice, which the next item's add would otherwise clear.
   public func addPick<Item>(_ items: [Item], load: @MainActor (Item) async -> Data?) async {
-    var unreadable = false
+    var failed: Notice?
     for item in items {
       guard let data = await load(item) else {
-        unreadable = true
+        failed = failed ?? .unreadable
         continue
       }
       await add(data)
-      if notice == .unreadable { unreadable = true }
+      // A refused picture is gone from the tray, so its notice wins over an unreadable item's.
+      if notice == .notAdded || (notice == .unreadable && failed == nil) { failed = notice }
     }
-    if unreadable { notice = .unreadable }
+    if let failed { notice = failed }
   }
 
   public func remove(_ id: UUID) async {

@@ -23,7 +23,7 @@ final class TakeModel {
   private(set) var sending = 0
   /// Memos that wait for the user's retry.
   private(set) var stuck = 0
-  /// A start, stop or cancel that did not go through, in words for the user.
+  /// What did not go through, in words for the user. Written through `report` only, so no message replaces another.
   var failure: String?
   /// The full take screen is up (otherwise a running take shows as the banner).
   var showsFull = false
@@ -58,6 +58,18 @@ final class TakeModel {
     let sink = TakePictureSink(controller: controller)
     pictureSink = sink
     tray.sink = sink
+    sink.onRefused = { [weak self] in self?.pictureRefused() }
+  }
+
+  /// The alert says it wherever the tray's notice is not on screen: the take minimised, ending or over, or a Transcribe take,
+  /// whose screen has no tray.
+  private func pictureRefused() {
+    guard !(isActive && !isEnding && showsFull && offersPictures) else { return }
+    reportPictureRefused()
+  }
+
+  private func reportPictureRefused() {
+    report(String(localized: "A picture could not be added to the recording.", comment: "Take failure"))
   }
 
   // MARK: What the views read
@@ -199,6 +211,8 @@ final class TakeModel {
   }
 
   func apply(_ take: TakeState) {
+    // The take screen closes with the take, and its notice with it: a stop from the Live Activity or an intent says it again.
+    if take.phase == .idle, tray.notice == .notAdded { reportPictureRefused() }
     if take.memoID != currentMemo {
       currentMemo = take.memoID
       // The pictures of the take before belong to it (queued, or deleted with it).
@@ -255,18 +269,27 @@ final class TakeModel {
   /// through an intent, with the app on screen: a failure there must not stay in the intent's result.
   func reportStartFailure(_ error: any Error) {
     if let error = error as? StartMemoError {
-      failure = String(localized: error.localizedStringResource)
+      report(String(localized: error.localizedStringResource))
       return
     }
     logger.error("take not started: \(String(describing: error), privacy: .public)")
-    failure = String(localized: "Iris could not start recording.", comment: "Take failure")
+    report(String(localized: "Iris could not start recording.", comment: "Take failure"))
   }
 
   /// Says that a take that was sent holds only what the recorder had before it gave up (the alert of `RootView`). The
   /// island's Stop and the intents hand theirs here too: the alert shows when the app is opened.
   func reportCutShort(_ result: TakeResult?) {
     guard result?.failure != nil else { return }
-    failure = RecordingWords.cutShortSent
+    report(RecordingWords.cutShortSent)
+  }
+
+  /// A take can end with more than one thing to say, and the alert is one: a second message joins the first.
+  private func report(_ message: String) {
+    guard let failure else {
+      failure = message
+      return
+    }
+    if !failure.contains(message) { self.failure = "\(failure)\n\(message)" }  // l10n:ignore two localized messages
   }
 
   /// Ends the take and sends it.
@@ -278,7 +301,7 @@ final class TakeModel {
     let opens = opensConversation
     do {
       guard let take = try await controller.stop() else {
-        failure = String(localized: "Nothing was recorded.", comment: "Take failure")
+        report(String(localized: "Nothing was recorded.", comment: "Take failure"))
         return
       }
       reportCutShort(take)
@@ -288,10 +311,10 @@ final class TakeModel {
       }
     } catch CaptureError.recordingFailed(let reason) {
       logger.error("take lost, the recorder failed: \(reason, privacy: .public)")
-      failure = String(localized: "The recording failed, so nothing was kept.", comment: "Take failure")
+      report(String(localized: "The recording failed, so nothing was kept.", comment: "Take failure"))
     } catch {
       logger.error("take not stopped: \(String(describing: error), privacy: .public)")
-      failure = String(localized: "Iris could not stop the recording.", comment: "Take failure")
+      report(String(localized: "Iris could not stop the recording.", comment: "Take failure"))
     }
   }
 
@@ -309,7 +332,7 @@ final class TakeModel {
       try await controller.cancel()
     } catch {
       logger.error("take not discarded: \(String(describing: error), privacy: .public)")
-      failure = String(localized: "Iris could not discard the recording.", comment: "Take failure")
+      report(String(localized: "Iris could not discard the recording.", comment: "Take failure"))
     }
   }
 
@@ -329,7 +352,7 @@ final class TakeModel {
       try await controller.switchInput(to: port.uid)
     } catch {
       logger.error("input not switched: \(String(describing: error), privacy: .public)")
-      failure = String(localized: "Could not switch the microphone.", comment: "Take failure")
+      report(String(localized: "Could not switch the microphone.", comment: "Take failure"))
     }
   }
 }

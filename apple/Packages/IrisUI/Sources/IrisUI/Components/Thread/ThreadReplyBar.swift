@@ -186,6 +186,10 @@ public struct ThreadReplyBar: View {
       Text(
         "That picture could not be read.", bundle: #bundle,
         comment: "Notice under the reply bar when a picture cannot be decoded")
+    case .notAdded:
+      Text(
+        "That picture could not be added.", bundle: #bundle,
+        comment: "Notice under the reply bar when a picture was not taken")
     }
   }
 

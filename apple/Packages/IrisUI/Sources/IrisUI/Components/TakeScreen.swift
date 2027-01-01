@@ -184,7 +184,7 @@ public struct TakeScreen: View {
     .frame(maxWidth: .infinity, alignment: .center)
     .overlay(alignment: .top) {
       if let notice = tray.notice {
-        (notice == .limitReached ? limitText : unreadableText)
+        text(for: notice)
           .themeFont(.footnote)
           .foregroundStyle(Theme.Status.bad)
           .offset(y: -Theme.Spacing.gutter)
@@ -192,6 +192,20 @@ public struct TakeScreen: View {
       }
     }
     .accessibilityIdentifier("take.attachments")
+  }
+
+  private func text(for notice: AttachmentTray.Notice) -> Text {
+    switch notice {
+    case .limitReached: limitText
+    case .unreadable: unreadableText
+    case .notAdded: notAddedText
+    }
+  }
+
+  private var notAddedText: Text {
+    Text(
+      "That picture could not be added.", bundle: #bundle,
+      comment: "Notice on the take screen when a picture was not taken")
   }
 
   private var limitText: Text {

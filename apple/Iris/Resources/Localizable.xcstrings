@@ -3795,6 +3795,17 @@
         }
       }
     },
+    "A picture could not be added to the recording." : {
+      "comment" : "Take failure",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Bild konnte nicht zur Aufnahme hinzugefügt werden."
+          }
+        }
+      }
+    },
     "A memo carries at most 6 pictures." : {
       "comment" : "Composer notice when a seventh picture is added",
       "localizations" : {
@@ -3802,6 +3813,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein Memo trägt höchstens 6 Bilder."
+          }
+        }
+      }
+    },
+    "That picture could not be added." : {
+      "comment" : "Composer notice when a picture was not taken",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bild konnte nicht hinzugefügt werden."
           }
         }
       }

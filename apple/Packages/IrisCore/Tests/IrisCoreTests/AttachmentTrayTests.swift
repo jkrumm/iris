@@ -67,9 +67,33 @@ struct AttachmentTrayTests {
     await tray.add(png(101))
     #expect(sink.attached.map(\.width) == [100, 101])
     #expect(tray.pictures.map(\.width) == [100])
+    #expect(tray.notice == .notAdded)
+
+    await tray.add(contentsOf: [png(102), Data("text".utf8)])
+    #expect(tray.notice == .unreadable)
+    sink.accepts = true
+    await tray.add(png(103))
+    #expect(tray.notice == nil)
+    sink.accepts = false
+    await tray.addPick([png(104)]) { $0 }
+    #expect(tray.notice == .notAdded)
+
+    // A pick keeps the refusal, whatever the items after it do.
+    for later in [Data("text".utf8), nil] {
+      tray.dismissNotice()
+      await tray.addPick([png(105), later]) { $0 }
+      #expect(tray.notice == .notAdded)
+    }
+    // The first item is refused, the second one goes in.
+    sink.refusedWidths = [106]
+    sink.accepts = true
+    await tray.addPick([png(106), png(107)]) { $0 }
+    #expect(tray.notice == .notAdded)
+    #expect(tray.pictures.map(\.width) == [100, 103, 107])
 
     if let first = tray.pictures.first { await tray.remove(first.id) }
     #expect(sink.detached.map(\.width) == [100])
+    #expect(tray.pictures.map(\.width) == [103, 107])
   }
 
   @Test("when the take is over, what its sink queued leaves; a picture it never saw stays for the next send")
@@ -88,12 +112,13 @@ struct AttachmentTrayTests {
 @MainActor
 private final class RecordingSink: AttachmentSink {
   var accepts = true
+  var refusedWidths: Set<Int> = []
   private(set) var attached: [PreparedPicture] = []
   private(set) var detached: [PreparedPicture] = []
 
   func attach(_ picture: PreparedPicture) async -> Bool {
     attached.append(picture)
-    return accepts
+    return accepts && !refusedWidths.contains(picture.width)
   }
 
   func detach(_ picture: PreparedPicture) async { detached.append(picture) }

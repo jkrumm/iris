@@ -7,13 +7,18 @@ import IrisCore
 final class TakePictureSink: AttachmentSink {
   private let controller: TakeController
   private var keys: [UUID: SegmentKey] = [:]
+  /// Told of a picture the take did not take.
+  var onRefused: () -> Void = {}
 
   init(controller: TakeController) {
     self.controller = controller
   }
 
   func attach(_ picture: PreparedPicture) async -> Bool {
-    guard let key = await controller.attachPicture(picture) else { return false }
+    guard let key = await controller.attachPicture(picture) else {
+      onRefused()
+      return false
+    }
     keys[picture.id] = key
     return true
   }

@@ -107,7 +107,14 @@ extension CaptureHandlerSuites {
       #expect(!take.offersPictures)
       await take.tray.add(TestPicture.png())
       #expect(take.tray.isEmpty, "the controller refuses the picture")
+      #expect(take.tray.notice == .notAdded)
+      #expect(take.failure != nil, "this take's screen has no tray, so the alert says it")
+      // As a take that was also cut short leaves it.
+      take.failure = RecordingWords.cutShortSent
       await take.stop()
+      #expect(await waitFor { !take.isActive })
+      #expect(take.failure?.contains(RecordingWords.cutShortSent) == true, "the earlier message stays")
+      #expect(take.failure != RecordingWords.cutShortSent, "the screen closed with its notice, so the alert says it")
     }
 
     @Test("a picture added when no take records is not taken")
@@ -117,6 +124,7 @@ extension CaptureHandlerSuites {
       let take = root.take
       await take.tray.add(TestPicture.png())
       #expect(take.tray.isEmpty, "nothing records, so the sink refuses it")
+      #expect(take.failure != nil, "no take screen to say it on, so the alert does")
     }
 
     @Test("the Transcribe start hands the transcribe mode to the controller")
