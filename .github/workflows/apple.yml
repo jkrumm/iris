@@ -142,6 +142,9 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      # Only a PR's merge waits for all shards at once (three at most). A push, the nightly and a dispatch hold two hosted Macs, not three:
+      # the account runs about five for every repo. Two, not one, because the lead and the release hooks wait for the master run.
+      max-parallel: ${{ github.event_name == 'pull_request' && 3 || 2 }}
       matrix: ${{ fromJSON(needs.uitest-select.outputs.matrix) }}
     name: uitest (${{ matrix.name }})
     steps:
