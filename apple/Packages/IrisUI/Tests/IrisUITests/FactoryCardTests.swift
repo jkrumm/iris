@@ -91,11 +91,15 @@ struct FactoryCardTests {
       window.orderFrontRegardless()
       defer { window.close() }
 
-      // The stored card asks for its file only once its view has appeared, and the view appears only while the run loop
-      // turns. So the run loop turns until the ask, at most a minute: every other suite of the package shares the main
-      // actor. Then the store's load is awaited, which returns once the loader has answered.
-      Self.spin(within: 60) { !loader.asked.isEmpty }
-      try #require(!loader.asked.isEmpty)
+      // The stored card asks for its file only once its view has appeared: the view appears while the run loop turns, and
+      // its `.task` is a main-actor job, which runs only while this test suspends. So the wait does both. It has no
+      // budget of its own, every other suite of the package shares the main actor: the time limit cancels the sleep.
+      // Then the store's load is awaited, which returns once the loader has answered.
+      while loader.asked.isEmpty {
+        hosting.layoutSubtreeIfNeeded()
+        Self.turn()
+        try await Task.sleep(for: .milliseconds(20))
+      }
       await store.load(stored.ref)
       #expect(store.phase(for: stored.ref) == .failed)
 
@@ -118,9 +122,10 @@ struct FactoryCardTests {
       RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
     }
 
-    /// Turns the run loop, where SwiftUI renders and delivers a click, until `done`, at most `seconds`.
-    private static func spin(within seconds: TimeInterval = 5, until done: () -> Bool) {
-      let deadline = Date(timeIntervalSinceNow: seconds)
+    /// Turns the run loop, where SwiftUI renders and delivers a click, until `done`, at most 5 s. No main-actor task runs
+    /// meanwhile.
+    private static func spin(until done: () -> Bool) {
+      let deadline = Date(timeIntervalSinceNow: 5)
       while !done(), Date() < deadline {
         turn()
       }
