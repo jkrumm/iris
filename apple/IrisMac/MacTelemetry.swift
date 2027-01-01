@@ -60,6 +60,11 @@ struct MacEvents {
     log.event("ui.route", ["source": .string(source), "result": .string(result)])
   }
 
+  /// `app.first_rows`: ms from the process start to the first rows of the window's list (`LaunchTiming`).
+  func firstRows(_ attributes: [String: AttributeValue]) {
+    log.event("app.first_rows", attributes)
+  }
+
   /// `mac.hotkey`: the global key was pressed.
   func hotkey() {
     log.event("mac.hotkey", memoWireID: log.currentTake?.uuidString.lowercased(), [:])

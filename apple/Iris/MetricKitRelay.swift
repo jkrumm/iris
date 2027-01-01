@@ -2,7 +2,8 @@ import Foundation
 import IrisTelemetry
 import MetricKit
 
-/// Crash, hang and CPU-exception diagnostics from MetricKit become `metrickit.crash|hang|cpu_exception` records. The system
+/// Crash, hang and CPU-exception diagnostics from MetricKit become `metrickit.crash|hang|cpu_exception` records, and on the
+/// iPhone each day's performance figures become `metrickit.daily` (`MetricKitDaily.swift`). The system
 /// delivers them on the launch after the event (a payload is up to a day behind), so they ride the relay of that launch. This is
 /// where a watchdog kill (`0x8BADF00D`) or a crash the process could not log announces itself, with no `.ips` pulled by hand.
 ///
@@ -20,6 +21,15 @@ nonisolated final class MetricKitRelay: NSObject, MXMetricManagerSubscriber, Sen
   func start() {
     MXMetricManager.shared.add(self)
   }
+
+  #if os(iOS)
+    // The performance budgets are the phone's, so the Mac does not take these.
+    nonisolated func didReceive(_ payloads: [MXMetricPayload]) {
+      for payload in payloads {
+        log.event("metrickit.daily", MetricKitRecords.daily(MetricKitDailyFigures(payload)))
+      }
+    }
+  #endif
 
   // MetricKit calls this on a background queue.
   nonisolated func didReceive(_ payloads: [MXDiagnosticPayload]) {

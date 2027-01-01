@@ -689,6 +689,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     attributes["previous.phase"] = .string(log.previousPhase)
     attributes["previous.exit"] = "unknown"
     attributes["mode"] = .string(mode == .fake ? "fake" : "production")
+    attributes.merge(LaunchTiming.shared.launchAttributes) { current, _ in current }
     log.event("app.launch", attributes)
     // The server never hears of a file in the set-aside folder: one record each, read off the main actor.
     await log.recordQuarantine(aside.recordings + aside.queueFiles)

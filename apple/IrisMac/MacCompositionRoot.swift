@@ -3,6 +3,7 @@ import CryptoKit
 import Foundation
 import IrisCapture
 import IrisCore
+import IrisTelemetry
 import IrisUI
 import Observation
 import SwiftUI
@@ -889,6 +890,12 @@ final class MacCompositionRoot {
     focusOnOpen()
   }
 
+  /// `app.first_rows`: the window's list showed its first rows.
+  func noteFirstRows(fromDisk: Bool) {
+    guard let attributes = LaunchTiming.shared.firstRows(fromDisk: fromDisk) else { return }
+    events.firstRows(attributes)
+  }
+
   /// A chat (or the New memo page) stands where the list was, in a window that shows one of the two.
   var canGoBackToChats: Bool {
     columns.layout.content(isAgents: scope == .agents, detailInFront: columns.isDetailInFront) == .detail
@@ -1267,6 +1274,8 @@ final class MacCompositionRoot {
   /// like nothing had started); a launch at login stays in the menu bar, and a first run shows the onboarding window instead.
   func launchDidFinish(loginItem: Bool) {
     launchWindowPending = MacLaunchOrigin(loginItem: loginItem).opensMainWindow(needsOnboarding: needsOnboarding)
+    // No window now: whenever the list shows later, its first rows do not time the launch.
+    if !launchWindowPending { LaunchTiming.shared.skipFirstRows() }
   }
 
   /// The label's one look at the launch: true once, when the main window is to open.

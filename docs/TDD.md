@@ -1399,7 +1399,9 @@ Packages never depend on each other except through `IrisCore`: `IrisUI` depends 
 
     | `event.name` | Attributes |
     |-|-|
-    | `app.launch` | `launch.reason` (`user`\|`background_launch`), `previous.phase` (last scene phase of the run before), `previous.exit=unknown`, `outbox.state` (`available`\|`unavailable`\|`unreadable`), `outbox.items` (only when available: never a zero for a queue that could not be read), `outbox.quarantined_files`, `mode` |
+    | `app.launch` | `launch.reason` (`user`\|`background_launch`), `previous.phase` (last scene phase of the run before), `previous.exit=unknown`, `outbox.state` (`available`\|`unavailable`\|`unreadable`), `outbox.items` (only when available: never a zero for a queue that could not be read), `outbox.quarantined_files`, `mode`, and on the iPhone `launch_ms` (ms since the process started), `prewarmed` (neither after a background launch) |
+    | `app.first_rows` | once per process, from the first History row on screen (Mac: the window's memo list): `ms` since the process started (the kernel's start time), `source` (`disk`\|`server`), `prewarmed` (iOS ran the process ahead of the tap, so `ms` includes the wait). Not sent after a background or login-item launch, or when the app left the screen or the owner went elsewhere before a row showed |
+    | `metrickit.daily` | iPhone only, once per MetricKit payload: `app.version`, `window.end`, `launch.median_ms`, `launch.p95_ms`, `resume.median_ms`, `hang.seconds`, `scroll.hitch_ms_per_s`, `memory.peak_mb`, `memory.suspended_avg_mb`, `exit.background.<reason>`. A figure the payload lacks is left out |
     | `outbox.state` | `reason=recovered`, the attributes of `app.launch`'s queue part, when a queue that launched closed or unreadable opens |
     | `store.problem` | `store` (`ask-answers`), `kind` (`unreadable`: stays and is read again\|`quarantined`: did not decode, set aside as `<name>.quarantined-<UTC stamp>.json`\|`unsaved`: could not be written) |
     | `app.lifecycle` | `scene.phase`, `reason` |
@@ -1424,6 +1426,8 @@ Packages never depend on each other except through `IrisCore`: `IrisUI` depends 
     | `metrickit.crash` / `.hang` / `.cpu_exception` | `app.version`, `window.end`, `call_stack` (innermost frames, `binary+0xoffset`), `exception.type`, `exception.code`, `signal`, `termination.reason`, `hang_ms`, `cpu_ms` |
     | `ui.screen` | `screen`, `shown` |
 
+  - **Performance budgets** (the iPhone's; written down, not enforced): 400 ms to the first rows from disk (`app.first_rows`), 10 ms of
+    scroll hitch per s, 400 MB peak memory (both `metrickit.daily`).
   - **Read it:** a take's device timeline sits next to its server timeline in HyperDX (skills `device`, `memo-debug`): the
     memo id without dashes joins them; order by `seq`, not by timestamp. A segment with `capture.segment.closed` and no
     `outbox.segment.upload` is a data-loss alarm visible while the take still runs.

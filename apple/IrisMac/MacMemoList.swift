@@ -25,6 +25,7 @@ struct MacMemoList: View {
               )
               .contextMenu { MacMemoContextMenu(actions: actions, memo: memo) }
               .task { await model.loadMoreIfNeeded(current: memo) }
+              .onAppear { reportFirstRows() }
           }
         } header: {
           Text(verbatim: section.title())
@@ -86,6 +87,10 @@ struct MacMemoList: View {
       await model.load(joins: true)
     }
     .accessibilityIdentifier("mac.list")
+  }
+
+  private func reportFirstRows() {
+    root.noteFirstRows(fromDisk: model.savedAt != nil)
   }
 
   private var actions: MacMemoActions { MacMemoActions(root: root, model: model) }

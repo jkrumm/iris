@@ -77,6 +77,10 @@ struct MacMainWindow: View {
       }
       .factoryTranscriptUnread(Binding(get: { root.factoryUnread }, set: { root.factoryUnread = $0 }))
       .macClearsTextSelection()
+      // Rows the owner has to go back to, from Agents or from one chat in a narrow window, do not time the launch.
+      .onChange(of: isListElsewhere, initial: true) { _, elsewhere in
+        if elsewhere { LaunchTiming.shared.skipFirstRows() }
+      }
       .background(MacWindowReader { root.focus.window = $0 })
       .onChange(of: root.deleteRequest?.id) { if root.deleteRequest == nil { root.focus.returnToList() } }
       .environment(\.replyImageStore, root.replyImages)
@@ -99,6 +103,8 @@ struct MacMainWindow: View {
       .accessibilityIdentifier("mac.window")
       .replyLinks()
   }
+
+  private var isListElsewhere: Bool { root.scope == .agents || root.canGoBackToChats }
 
   /// One split view for every width and every sidebar entry: a second one would build the sidebar again. Agents takes the place of the
   /// list and the memo within the detail column.

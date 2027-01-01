@@ -102,6 +102,11 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
     UNUserNotificationCenter.current().delegate = self
+    // With scenes the state here reads background on every launch; one turn of the main loop later a launch on screen has left
+    // it (measured on the iOS 27 simulator).
+    DispatchQueue.main.async {
+      if application.applicationState == .background { LaunchTiming.shared.backgroundLaunch() }
+    }
     return true
   }
 

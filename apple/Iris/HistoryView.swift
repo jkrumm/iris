@@ -40,6 +40,7 @@ struct HistoryView: View {
                 .listRowBackground(HistoryRowBackground(needsAttention: false))
                 .modifier(MemoSwipeActions(memo: memo, model: model))
                 .task { await model.loadMoreIfNeeded(current: memo) }
+                .onAppear { reportFirstRows() }
             }
           } header: {
             Text(verbatim: section.title())
@@ -147,6 +148,11 @@ struct HistoryView: View {
         model.dismissToast(id: id)
       }
     }
+  }
+
+  private func reportFirstRows() {
+    guard let attributes = LaunchTiming.shared.firstRows(fromDisk: model.savedAt != nil) else { return }
+    DeviceLog.shared.event("app.first_rows", attributes)
   }
 
   private func markSeen(_ memo: Memo) {

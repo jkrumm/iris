@@ -10,6 +10,8 @@ struct IrisApp: App {
   @Environment(\.scenePhase) private var scenePhase
 
   init() {
+    // Made here: iOS drops the prewarm marker once the launch is over.
+    _ = LaunchTiming.shared
     IntentEvents.sink = DeviceLogIntentSink()
     DeviceLog.shared.start()
     if !FakeCapture.isRequested() { MetricKitRelay.shared.start() }
@@ -85,7 +87,10 @@ struct IrisApp: App {
         root.drafts.flush()
         Task { await root.historySnapshots.flush() }
       }
-      if phase == .background { Task { await root.backgrounded() } }
+      if phase == .background {
+        LaunchTiming.shared.skipFirstRows()
+        Task { await root.backgrounded() }
+      }
       guard phase == .active else { return }
       Task { await root.foregrounded() }
       Task { await PushRegistrar.shared.foregrounded() }

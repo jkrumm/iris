@@ -259,6 +259,8 @@ targets:
       - Iris/ObservedSegmentUploader.swift
       # Crash, hang and CPU diagnostics, relayed through the Mac's own device log.
       - Iris/MetricKitRelay.swift
+      # `app.first_rows`: ms from the process start to the first rows of the list.
+      - Iris/LaunchTiming.swift
       - Iris/Intents/IntentEvents.swift
       # The Agents view: the iPhone's questions-and-pins model with its snapshot store and samples, and the artifact list's model
       # and viewer lookup are compiled in as they are.

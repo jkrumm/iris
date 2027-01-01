@@ -178,6 +178,10 @@ struct RootView: View {
       Text(verbatim: take.failure ?? "")
     }
     .task { await take.run() }
+    // Rows the owner has to go to first, or that wait for a connection to be typed in, do not time the launch.
+    .onChange(of: selection != .history || !historyPath.isEmpty || !isConfigured, initial: true) { _, elsewhere in
+      if elsewhere { LaunchTiming.shared.skipFirstRows() }
+    }
     .task { await restoreLastPlace() }
     .onChange(of: selection) { keepPlace() }
     .onChange(of: historyPath.first?.id) { _, id in
