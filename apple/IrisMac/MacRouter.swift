@@ -6,7 +6,7 @@ enum MacRoute: Equatable {
   /// `iris://memo/<id>[?focus=keyboard|voice]`.
   case conversation(ConversationLink)
   /// `iris://record?to=factory…`.
-  case record(FactoryTarget)
+  case record(FactoryTarget?)
   /// `iris://debug/shot`; `MacShots` keeps its own check.
   case shot(URL)
 

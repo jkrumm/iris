@@ -52,7 +52,7 @@ struct HeldReplyQueueTests {
 
   private func thread(_ anchor: Memo, on queue: HeldReplyQueue, drafts: DraftStore? = nil) -> ThreadModel {
     ThreadModel(
-      memo: anchor, client: client, voice: UnavailableVoiceReplyCapture(), sendText: { _, _, _ in .failed },
+      memo: anchor, client: client, voice: UnavailableVoiceReplyCapture(), sendText: { _, _, _, _ in .failed },
       now: { MemoFactory.now }, heldReplies: queue, drafts: drafts)
   }
 

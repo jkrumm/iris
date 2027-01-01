@@ -147,7 +147,7 @@ public final class FactorySends {
   /// the last of it. A memo that still has no words after the queue's 7 days is dropped, as the queue did. A file that does
   /// not decode is left where it is.
   public func sendLeftovers(
-    file: URL = FactorySends.leftoverFile, now: Date = Date(), memo: (String) async throws -> Memo
+    file: URL = FactorySends.leftoverFile, now: Date = Date(), memo: @MainActor (String) async throws -> Memo
   ) async {
     guard let data = try? Data(contentsOf: file),
       let entries = try? JSONDecoder().decode([LeftoverSend].self, from: data)

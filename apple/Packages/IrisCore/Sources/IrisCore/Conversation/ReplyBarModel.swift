@@ -230,8 +230,8 @@ public final class ReplyBarModel {
     defer { isEndingVoice = false }
     let started = await beginTask.value
     // The take is measured from the moment the microphone began: a hold released before that is too short.
-    let held = released.timeIntervalSince(recordingStartedAt ?? released)
-    let tooShort = held < Self.minimumTake
+    let length = released.timeIntervalSince(recordingStartedAt ?? released)
+    let tooShort = length < Self.minimumTake
     voiceStartedAt = nil
     recordingStartedAt = nil
     let staged = stagedForTake
