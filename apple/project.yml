@@ -77,6 +77,8 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.jkrumm.iris
             CFBundleURLSchemes: [iris]
+        # Handoff: the open conversation goes on, on the other device (ConversationActivity).
+        NSUserActivityTypes: [com.jkrumm.iris.conversation]
         # The git sha of the build, the `service.version` of every device record; the device build passes IRIS_BUILD_SHA.
         IrisBuildSHA: $(IRIS_BUILD_SHA)
         NSMicrophoneUsageDescription: Iris records your voice memos.
@@ -324,6 +326,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.jkrumm.iris.mac
             CFBundleURLSchemes: [iris]
+        NSUserActivityTypes: [com.jkrumm.iris.conversation]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jkrumm.iris.mac

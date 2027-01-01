@@ -62,6 +62,8 @@ struct IrisApp: App {
       }
       root.router.open(link)
     }
+    // Handoff from the owner's other device, on a running app and on a cold start.
+    .onContinueUserActivity(ConversationActivity.type) { root.continueActivity($0) }
     .task {
       pushDelegate.attach(router: root.router, presence: root.presence, play: { try await root.playReply(memoID: $0) })
     }

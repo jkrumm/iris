@@ -11,6 +11,18 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
   /// Set once by ``IrisMacApp``: the `iris://` URLs the system hands the app.
   @MainActor static var onOpenURLs: (([URL]) -> Void)?
 
+  /// Set once by ``IrisMacApp``: a Handoff activity; returns whether it was ours.
+  @MainActor static var onContinue: ((NSUserActivity) -> Bool)?
+
+  /// SwiftUI's `onContinueUserActivity` is reported not to fire on macOS, and the main window may be closed: this one always
+  /// answers.
+  @MainActor func application(
+    _ application: NSApplication, continue userActivity: NSUserActivity,
+    restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void
+  ) -> Bool {
+    Self.onContinue?(userActivity) ?? false
+  }
+
   @MainActor func application(_ application: NSApplication, open urls: [URL]) {
     Self.onOpenURLs?(urls)
   }
@@ -64,6 +76,7 @@ struct IrisMacApp: App {
     let shots = MacShots(root: root)
     root.router.openShot = { shots.open([$0]) }
     MacAppDelegate.onOpenURLs = { [root] urls in root.router.open(urls) }
+    MacAppDelegate.onContinue = { [root] activity in root.continueActivity(activity) }
     MacAppDelegate.onReopen = { [root] in
       // The main window is asked for in every case: SwiftUI opens it, or raises it above Settings and the other windows.
       switch MacActivationPolicy.reopenAction(mainWindowOpen: root.isWindowOpen, needsOnboarding: root.needsOnboarding)
@@ -101,14 +114,15 @@ struct IrisMacApp: App {
     // The main window: sidebar, memo list and the selected memo. Opened by the popover, a clicked banner and onboarding.
     Window(String(localized: "Iris", comment: "Main window title"), id: MacWindowID.main) {
       MacMainWindow(root: root)
+        .onContinueUserActivity(ConversationActivity.type) { root.continueActivity($0) }
     }
     .defaultSize(width: Theme.Spacing.windowWidth, height: Theme.Spacing.windowHeight)
     .windowResizability(.contentMinSize)
     .defaultLaunchBehavior(.suppressed)
     .commands { MacCommands(root: root) }
     // A URL is the app delegate's (`MacRouter`): it opens no window by itself. Every window scene declines, else SwiftUI hands the
-    // event to the next one.
-    .handlesExternalEvents(matching: [])
+    // event to the next one. This window alone takes a Handoff activity (`targetContentIdentifier`).
+    .handlesExternalEvents(matching: [ConversationActivity.type])
 
     // First launch with nothing saved, and the popover's connect prompt.
     Window(String(localized: "Welcome to Iris", comment: "Onboarding window title"), id: MacWindowID.onboarding) {

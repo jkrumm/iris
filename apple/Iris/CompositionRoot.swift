@@ -461,6 +461,13 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     ComposerModel(request: request, outbox: outbox, presets: presets, drafts: drafts, serverKey: draftServerKey)
   }
 
+  /// A conversation handed over by the owner's other device (Handoff). Held by the router until the screen can open it, so it
+  /// also works while the app is still starting.
+  func continueActivity(_ activity: NSUserActivity) {
+    guard let arrival = ConversationActivity.arrival(of: activity, serverKey: draftServerKey) else { return }
+    router.arrive(arrival)
+  }
+
   /// The server a draft typed now belongs to.
   private var draftServerKey: String? { mode == .fake ? "fake" : connection?.credentials?.serverKey }
 

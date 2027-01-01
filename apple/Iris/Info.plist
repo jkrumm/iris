@@ -43,6 +43,10 @@
 	<string>Iris attaches your latest screenshot to a memo when you allow it.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>com.jkrumm.iris.conversation</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -5,6 +5,8 @@ import IrisCore
 enum MacRoute: Equatable {
   /// `iris://memo/<id>[?focus=keyboard|voice]`.
   case conversation(ConversationLink)
+  /// Handoff brought a conversation of a server this Mac is not connected to.
+  case otherServer
   /// `iris://record?to=factory…`.
   case record(FactoryTarget?)
   /// `iris://debug/shot`; `MacShots` keeps its own check.
@@ -23,7 +25,7 @@ enum MacRoute: Equatable {
   }
 }
 
-/// The one entry for links and banner clicks. Until the menu-bar label is there to open windows (``ready()``), it holds the newest
+/// The one entry for links, banner clicks and Handoff. Until the menu-bar label is there to open windows (``ready()``), it holds the newest
 /// route: a request made earlier would be lost, so a link that starts the app would do nothing. A link may open a conversation
 /// and start a voice reply; it never sends.
 @MainActor
@@ -91,6 +93,9 @@ final class MacRouter {
       return
     }
     switch route {
+    case .otherServer:
+      root.showOtherServerNotice(source: source)
+      report(source, "other_server")
     case .record(let target):
       root.recording.record(for: target)
       report(source, "record")

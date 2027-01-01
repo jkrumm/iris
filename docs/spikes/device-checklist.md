@@ -311,3 +311,12 @@ Needs the build on the phone (`make device`), a server whose audio door reaches 
 8. Während eines Anrufs auf „Aufnahme“ tippen: eine Zeile „Du telefonierst gerade mit Hermes …“, keine Aufnahme.
 9. Flugmodus einschalten und anrufen: „Kein Netz …“. Mikrofon in den iPhone-Einstellungen für Iris ausschalten und anrufen: Zeile zum Mikrofon.
 10. Auflegen (roter Hörer): Iris zeigt die Unterhaltung mit dem Anruf als Eintrag „Anruf, m:ss Min.“ und dem Gesagten als Nachrichten.
+
+## Handoff between iPhone and Mac (needs two real devices)
+
+Tests prove what each app writes into the activity and does with one it is handed. The hop itself, and whether the Dock offers a menu bar app at all, are unproven: both need the owner's iPhone and Mac on one Apple account with Handoff and Bluetooth on.
+
+| Row | Step | Expected | Status |
+|-|-|-|-|
+| H-1 | Open a conversation on the iPhone, look at the Mac's Dock (and the app switcher, ⌘Tab) | Iris is offered; a click opens that conversation, with the app running and quit | **UNVERIFIED** |
+| H-2 | Select a conversation in the Mac window, open the app switcher on the iPhone | Iris is offered at the bottom; a tap opens that conversation, with the app running and quit | **UNVERIFIED** |

@@ -364,6 +364,14 @@ final class ThreadModel {
     return ([anchor] + sentMemos).first { $0.id == id }
   }
 
+  // MARK: Handoff
+
+  /// The conversation as the other device can open it; nil while the server does not have its memo (it waits in the outbox).
+  var handoff: ConversationActivity? {
+    guard let draftServer, memo(id: anchor.id)?.isOutgoing != true else { return nil }
+    return ConversationActivity(memoID: anchor.id, serverKey: draftServer)
+  }
+
   // MARK: Outbox
 
   /// Reads the thread's messages that are still in the outbox: one that appeared shows, a refused one says so, one that

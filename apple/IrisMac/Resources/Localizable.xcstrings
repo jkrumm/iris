@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "This conversation is on another server." : {
+      "comment" : "Toast when Handoff brings a conversation of a server this Mac is not connected to",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Unterhaltung liegt auf einem anderen Server."
+          }
+        }
+      }
+    },
     "Bigger" : {
       "comment" : "Menu bar: larger text",
       "localizations" : {

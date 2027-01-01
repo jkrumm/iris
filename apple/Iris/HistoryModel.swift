@@ -842,6 +842,11 @@ final class HistoryModel {
     toast = HistoryToast(kind: .error, message: message)
   }
 
+  /// Something that happened outside the list and changed nothing here, said as the info toast.
+  func showNotice(_ message: String) {
+    toast = HistoryToast(kind: .info, message: message)
+  }
+
   /// A refusal the screen knows without asking the server (a name already taken): said as the error toast.
   func showError(_ message: String) {
     toast = HistoryToast(kind: .error, message: message)

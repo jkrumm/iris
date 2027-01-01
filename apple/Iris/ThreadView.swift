@@ -10,6 +10,7 @@ import SwiftUI
 /// `memo.updated` event), and the reply replaces the pending turn with a short fade.
 struct ThreadView: View {
   @State private var model: ThreadModel
+  @State private var isOnScreen = false
   @State private var zoomed: ZoomedImage?
   @State private var details: DetailsTarget?
   /// The shared speech player and media routes, through the detail model the app builds for the anchor: what the answers' play
@@ -201,6 +202,7 @@ struct ThreadView: View {
       await model.read(after: readDelay)
     }
     .onAppear {
+      isOnScreen = true
       model.reclaimHeld()
       if voice == nil { voice = makeDetail(model.anchor) }
     }
@@ -213,7 +215,12 @@ struct ThreadView: View {
     .onChange(of: PresenceKey(threadID: model.threadID, memoIDs: model.memoIDs), initial: true) {
       presence?.show(anchorID: model.anchor.id, threadID: model.threadID, memoIDs: model.memoIDs)
     }
+    // The owner's other device offers this conversation while it is on screen; leaving ends the offer.
+    .userActivity(ConversationActivity.type, isActive: isOnScreen && model.handoff != nil) { activity in
+      model.handoff?.write(to: activity)
+    }
     .onDisappear {
+      isOnScreen = false
       stopReplyStartedHere()
       presence?.hide(anchorID: model.anchor.id)
       // A picture viewer or the camera over the conversation is not leaving it.

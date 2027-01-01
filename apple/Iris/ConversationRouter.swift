@@ -11,6 +11,8 @@ final class ConversationRouter {
   struct Request: Equatable, Identifiable {
     let id: Int
     let link: ConversationLink
+    /// Where it came from, for the log: `handoff`; nil for a link or a notification.
+    var source: String?
   }
 
   /// A conversation ready to push: the memo and the focus its screen applies once.
@@ -72,10 +74,24 @@ final class ConversationRouter {
     self.log = log
   }
 
-  func open(_ link: ConversationLink) {
+  func open(_ link: ConversationLink, source: String? = nil) {
     counter += 1
-    pending = Request(id: counter, link: link)
+    pending = Request(id: counter, link: link, source: source)
     hasRouted = true
+  }
+
+  /// What another device handed over (Handoff): its conversation opens like a link, one of another server is only named.
+  func arrive(_ arrival: ConversationActivity.Arrival) {
+    switch arrival {
+    case .open(let link):
+      open(link, source: "handoff")
+    case .otherServer:
+      announce(
+        String(
+          localized: "This conversation is on another server.",
+          comment: "Banner when Handoff brings a conversation of a server this device is not connected to"))
+      log("ui.route", ["source": "handoff", "opened": false, "reason": "other_server"])
+    }
   }
 
   /// Opens the conversation of a memo this device just created, without reading it first: the server may not have it yet.
@@ -146,7 +162,11 @@ final class ConversationRouter {
       routedFocus = (memo.id, request.link.focus)
       focusRevision += 1
     }
-    log("ui.route", ["memo": .string(memo.id), "focus": .string(request.link.focus.rawValue), "opened": true])
+    var route: [String: AttributeValue] = [
+      "memo": .string(memo.id), "focus": .string(request.link.focus.rawValue), "opened": true,
+    ]
+    if let source = request.source { route["source"] = .string(source) }
+    log("ui.route", route)
     return Opened(memo: memo, focus: request.link.focus)
   }
 

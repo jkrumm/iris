@@ -197,7 +197,12 @@ struct MacMainWindow: View {
   @ViewBuilder private var detail: some View {
     if let id = root.selectedMemoID {
       // A new id is a new memo: the pane and its model start over.
-      MacMemoDetailPane(root: root, model: root.detailModel(for: id), player: root.windowPlayer)
+      let model = root.detailModel(for: id)
+      MacMemoDetailPane(root: root, model: model, player: root.windowPlayer)
+        // The owner's other device offers the selected conversation; the New memo page and Agents offer none.
+        .userActivity(ConversationActivity.type, isActive: root.handoff(for: model) != nil) { activity in
+          root.handoff(for: model)?.write(to: activity)
+        }
         .id(id)
     } else {
       MacNewMemoPage(root: root)

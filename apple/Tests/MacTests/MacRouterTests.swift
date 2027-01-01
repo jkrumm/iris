@@ -51,6 +51,39 @@ struct MacRouterTests {
     #expect(root.selectedMemoID == "two" && root.windowRequest == 1)
   }
 
+  private func activity(serverKey: String) -> NSUserActivity {
+    let activity = NSUserActivity(activityType: ConversationActivity.type)
+    ConversationActivity(memoID: "one", serverKey: serverKey).write(to: activity)
+    return activity
+  }
+
+  @Test("a Handoff activity opens the conversation, also when it started the app")
+  func handoff() {
+    let root = makeRoot(ready: false)
+    #expect(root.continueActivity(activity(serverKey: "fake")))
+    #expect(root.selectedMemoID == nil)
+    root.router.ready()
+    #expect(root.selectedMemoID == "one" && root.windowRequest == 1)
+    #expect(log.results == ["handoff:opened"])
+  }
+
+  @Test("a Handoff activity of another server opens the window and says so, no conversation")
+  func handoffOfAnotherServer() {
+    let root = makeRoot(ready: false)
+    #expect(root.continueActivity(activity(serverKey: "ffffff")))
+    root.router.ready()
+    #expect(root.selectedMemoID == nil && root.windowRequest == 1)
+    #expect(root.windowHistory.toast?.message == "This conversation is on another server.")
+    #expect(log.results == ["handoff:other_server"])
+  }
+
+  @Test("another activity is not taken")
+  func foreignActivity() {
+    let root = makeRoot()
+    #expect(!root.continueActivity(NSUserActivity(activityType: "com.example.other")))
+    #expect(log.results.isEmpty)
+  }
+
   @Test("from Agents the list comes back")
   func leavesAgents() {
     let root = makeRoot()

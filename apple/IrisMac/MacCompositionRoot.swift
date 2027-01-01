@@ -964,6 +964,39 @@ final class MacCompositionRoot {
     showMainWindow(source: source)
   }
 
+  // MARK: Handoff
+
+  /// The server a conversation on this Mac belongs to, as the other device compares it.
+  private var activityServerKey: String? { mode == .fake ? "fake" : connection.credentials?.serverKey }
+
+  /// The conversation of `model` as the other device can open it; nil while the server does not have its memo (it waits in
+  /// the outbox).
+  func handoff(for model: MacMemoDetailModel) -> ConversationActivity? {
+    guard isWindowOpen, let activityServerKey, model.memo?.isOutgoing != true else { return nil }
+    return ConversationActivity(memoID: model.memoID, serverKey: activityServerKey)
+  }
+
+  /// A conversation handed over by the owner's other device. The router holds it until the app can open windows, so it also
+  /// works while the app is still starting. False for an activity that is not ours.
+  @discardableResult
+  func continueActivity(_ activity: NSUserActivity) -> Bool {
+    switch ConversationActivity.arrival(of: activity, serverKey: activityServerKey) {
+    case .open(let link): router.open(.conversation(link), source: "handoff")
+    case .otherServer: router.open(.otherServer, source: "handoff")
+    case nil: return false
+    }
+    return true
+  }
+
+  /// Opens (or raises) the main window and says that the handed conversation is elsewhere.
+  func showOtherServerNotice(source: String) {
+    showMainWindow(source: source)
+    windowHistory.showNotice(
+      String(
+        localized: "This conversation is on another server.",
+        comment: "Toast when Handoff brings a conversation of a server this Mac is not connected to"))
+  }
+
   /// The Dock tile's badge: the conversations with posts nobody has read, nothing at zero.
   func updateDockBadge() {
     let count = history.unreadChats
