@@ -71,6 +71,19 @@ struct ArtifactDocumentStyleTests {
     #expect(ArtifactSchemeHandler.documentPolicy.contains("img-src data:"))
   }
 
+  @Test(
+    "The served document gets a viewport unless it names one, with and without a pre.chart",
+    arguments: ["<p>x</p>", #"<h1>T</h1><pre class="chart">{}</pre>"#])
+  func servedViewport(fragment: String) {
+    let added = #"<meta name="viewport" content="width=device-width, initial-scale=1">"#
+    let served = ArtifactDocumentStyle.served(fragment).html
+    #expect(served.components(separatedBy: added).count == 2)
+    let own = #"<meta name="viewport" content="width=500">"# + fragment
+    let kept = ArtifactDocumentStyle.served(own).html
+    #expect(kept.contains(#"content="width=500""#))
+    #expect(!kept.contains(added))
+  }
+
   @Test("A document without a pre.chart is answered with documentPolicy exactly and no script")
   func noChart() throws {
     let plain = [
@@ -80,7 +93,9 @@ struct ArtifactDocumentStyleTests {
     for html in plain {
       let answer = ArtifactSchemeHandler.answer(for: URL(string: "iris-artifact://doc/page"), document: html)
       #expect(answer.headers["Content-Security-Policy"] == ArtifactSchemeHandler.documentPolicy, "\(html)")
-      #expect(answer.body == Data(ArtifactDocumentStyle.inject(html, css: try Self.stylesheet()).utf8), "\(html)")
+      let styled = ArtifactDocumentStyle.inject(
+        html, css: try Self.stylesheet(), extraHead: ArtifactDocumentStyle.viewport(for: html))
+      #expect(answer.body == Data(styled.utf8), "\(html)")
     }
   }
 

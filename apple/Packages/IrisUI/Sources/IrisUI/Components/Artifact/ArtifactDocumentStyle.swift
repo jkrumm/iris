@@ -22,10 +22,11 @@ enum ArtifactDocumentStyle {
     var nonce: String?
   }
 
-  /// The stylesheet in front of the head content. The island's bridge sets the `--iris-*` variables on `<html>` itself, so
+  /// The stylesheet in front of the head content, with a viewport when the document names none: without one a phone lays the
+  /// page out at desktop width and shrinks it. The island's bridge sets the `--iris-*` variables on `<html>` itself, so
   /// none are written here. A document with a `<pre class="chart">` also gets the bundled renderer, which draws it.
   static func served(_ html: String, locale: Locale = .current) -> Served {
-    let styled = stylesheet.map { inject(html, css: $0) } ?? html
+    let styled = stylesheet.map { inject(html, css: $0, extraHead: viewport(for: html)) } ?? html
     guard hasChart(html) else { return Served(html: styled) }
     var generator = SystemRandomNumberGenerator()
     let bytes = (0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
@@ -65,10 +66,15 @@ enum ArtifactDocumentStyle {
     guard let stylesheet else { return html }
     let head = [
       html.contains(/<meta[^>]+charset/.ignoresCase()) ? nil : #"<meta charset="utf-8">"#,
-      html.contains(/<meta[^>]+name\s*=\s*["']?viewport/.ignoresCase())
-        ? nil : #"<meta name="viewport" content="width=device-width, initial-scale=1">"#,
+      viewport(for: html),
     ].compactMap { $0 }.joined()
     return inject(html, css: variables + stylesheet, extraHead: head)
+  }
+
+  /// The `<meta>` that fits the page to the screen's width; empty when the document names its own viewport.
+  static func viewport(for html: String) -> String {
+    html.contains(/<meta[^>]+name\s*=\s*["']?viewport/.ignoresCase())
+      ? "" : #"<meta name="viewport" content="width=device-width, initial-scale=1">"#
   }
 
   /// The variables of the light scheme, and the dark ones under `prefers-color-scheme`.

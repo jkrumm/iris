@@ -55,6 +55,13 @@ html[data-bare] .card {
   border-radius: 0;
 }
 
+/* The Card's lit rim is drawn apart from its shadow, in ::after: it goes with the frame. */
+.show-board::after,
+.show-callout::after,
+html[data-bare] .card::after {
+  display: none;
+}
+
 .card-title {
   margin: 0 0 var(--iris-space-sm, 8px);
   font-size: var(--iris-text-md, 15px);
