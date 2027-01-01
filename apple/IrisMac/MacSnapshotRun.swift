@@ -98,6 +98,7 @@
       root.fakeTake?.setMicrophones(Microphones(inputs: [FakeAudioDeviceDirectory.builtIn, long], current: long))
       await writeRecordingPanel(as: "recording-longmic")
       await writeRefusedPanel()
+      await writePanelWithoutPreview()
       await writeArtifactScreens()
       await writeAgents()
       await writeAskPanel()
@@ -1016,6 +1017,26 @@
       try? await Task.sleep(for: .seconds(1))
       await write(windowTitled: "Iris refused snapshot", as: "recording-refused", chrome: false)
       window.close()
+    }
+
+    /// A take on a Mac without a model for the language: the panel has no row of words.
+    private func writePanelWithoutPreview() async {
+      let model = RecordingPanelModel(
+        engine: FakeTakeEngine(), permission: FakeMicrophonePermission(), isConfigured: { true })
+      model.toggle()
+      await model.settled()
+      let hosting = NSHostingView(rootView: RecordingPanelView(model: model).padding(20))
+      hosting.frame = NSRect(origin: .zero, size: hosting.fittingSize)
+      let window = Self.standaloneWindow(
+        contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false)
+      window.title = "Iris silent snapshot"
+      window.contentView = hosting
+      window.orderFrontRegardless()
+      try? await Task.sleep(for: .seconds(1))
+      await write(windowTitled: "Iris silent snapshot", as: "recording-nopreview", chrome: false)
+      window.close()
+      model.cancel()
+      await model.settled()
     }
 
     /// A speaking voice: quiet, a phrase, a pause, a louder phrase.

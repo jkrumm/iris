@@ -12,6 +12,8 @@ struct MacCaptureStack {
   let service: OutboxService
   let engine: CaptureTakeEngine
   let created: CreatedMemoLog
+  /// The on-device preview of the running take over the recorder's tap; `nil` without a recorder.
+  let preview: LivePreviewSource?
   private let client: ReconfigurableAPIClient
   private let epoch: ConnectionEpoch
 
@@ -59,6 +61,6 @@ struct MacCaptureStack {
       stack: stack, service: OutboxService(stack: stack, created: created),
       engine: CaptureTakeEngine(
         stack: stack, routes: routes, levels: recorder?.levels ?? AsyncStream { $0.finish() }, created: created),
-      created: created, client: client, epoch: epoch)
+      created: created, preview: recorder.map { .speech(tap: $0, log: log) }, client: client, epoch: epoch)
   }
 }

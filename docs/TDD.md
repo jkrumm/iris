@@ -995,7 +995,7 @@ run shows nothing and never blocks or fails a take.
   replaces, final text is appended (the last 600 characters are kept), an error clears the preview and it stays off for that take. `TakeModel` starts it with the take
   (`starting`, `recording`, `paused`; not for a thread's hold-to-talk) and ends it at `stopping`, `idle`, `failed`; `TakeController` carries the `LivePreviewSource`
   (tap + engine + locale), `nil` means no preview. The view is IrisUI's `LiveTranscript` (settled text primary, still-changing text secondary, the newest lines
-  in view; nothing in the compact banner).
+  in view; nothing in the compact banner). The Mac's recording panel draws its own two lines from the same `LiveTranscriptText` (`docs/mac-app.md`).
 - **Language:** the device's (`Locale.current`), mapped with `SpeechTranscriber.supportedLocale(equivalentTo:)`; German is never assumed. **Available** means:
   `SpeechTranscriber.isAvailable`, the locale is supported, and it is in `SpeechTranscriber.installedLocales` (compared by BCP-47 identifier). **The app never starts a
   model download** (no `AssetInstallationRequest`): a missing model is just no preview. (Apple documents `AssetInventory.status` as advisory; one report has it say

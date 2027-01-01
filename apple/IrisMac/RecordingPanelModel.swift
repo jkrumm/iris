@@ -80,6 +80,9 @@ final class RecordingPanelModel {
 
   static let waveformBars = 48
 
+  /// The words the recognizer on this Mac hears while the take records. Display only; nothing in the take waits for it.
+  let preview: LivePreviewModel
+
   @ObservationIgnored private let engine: any TakeEngine
   @ObservationIgnored private let permission: any MicrophonePermission
   @ObservationIgnored private let isConfigured: () -> Bool
@@ -109,8 +112,10 @@ final class RecordingPanelModel {
   init(
     engine: any TakeEngine, permission: any MicrophonePermission, isConfigured: @escaping () -> Bool,
     isUnreadable: @escaping () -> Bool = { false },
-    startDeadline: Duration = .seconds(15), permissionDeadline: Duration = .seconds(60), presets: PresetStore? = nil
+    startDeadline: Duration = .seconds(15), permissionDeadline: Duration = .seconds(60), presets: PresetStore? = nil,
+    preview source: LivePreviewSource? = nil, log: DeviceLog = DeviceLog.shared
   ) {
+    preview = LivePreviewModel(source: source, log: log)
     self.engine = engine
     self.permission = permission
     self.isConfigured = isConfigured
@@ -318,6 +323,7 @@ final class RecordingPanelModel {
       phase = .recording(since: startedAt)
       follow()
       loadMicrophones()
+      startPreview()
     case .failed(let failure):
       phase = .failed(failure)
     case .cancelled:
@@ -337,6 +343,18 @@ final class RecordingPanelModel {
     Self.logger.info("take start cancelled")
     abandonStart(operation)
     phase = .idle
+  }
+
+  /// The preview of the take that just started, off the intent's path like the microphone list: asking for the take's id may
+  /// wait. Owned by the take (`following`), so a take that ended meanwhile starts none.
+  private func startPreview() {
+    let engine = engine
+    following.append(
+      Task { [weak self] in
+        let id = await engine.memoID().flatMap(MemoID.init(uuidString:))
+        guard !Task.isCancelled, let self, let id, isRecording else { return }
+        preview.begin(memo: id)
+      })
   }
 
   /// The microphone list of a take that just started, off the intent's path: a call that hangs costs the list, not the take.
@@ -466,6 +484,7 @@ final class RecordingPanelModel {
   private func unfollow() {
     for task in following { task.cancel() }
     following = []
+    preview.end()
     level = 0
   }
 

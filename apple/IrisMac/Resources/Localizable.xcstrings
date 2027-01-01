@@ -1613,6 +1613,16 @@
         }
       }
     },
+    "Live transcript" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live-Mitschrift"
+          }
+        }
+      }
+    },
     "Microphone" : {
       "localizations" : {
         "de" : {

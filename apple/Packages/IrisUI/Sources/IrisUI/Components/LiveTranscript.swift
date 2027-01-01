@@ -11,6 +11,22 @@ public struct LiveTranscriptText: Sendable, Equatable {
     self.finalized = finalized
     self.volatile = volatile
   }
+
+  /// Settled text then volatile text, one flowing paragraph (a space between the two only when both exist), the volatile
+  /// part in `volatileInk`.
+  public func paragraph(volatileInk: Color) -> Text {
+    var settled = AttributedString(finalized)
+    settled.foregroundColor = Theme.Ink.primary
+    guard !volatile.isEmpty else { return Text(settled) }
+    var changing = AttributedString((finalized.isEmpty ? "" : " ") + volatile)
+    changing.foregroundColor = volatileInk
+    return Text(settled + changing)
+  }
+
+  /// The same words as one value for VoiceOver.
+  public var spoken: String {
+    [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ")
+  }
 }
 
 /// The on-device transcript of the take as it is spoken (round 2, R5): settled text in primary ink, still-changing text in
@@ -27,7 +43,7 @@ public struct LiveTranscript: View {
 
   public var body: some View {
     ScrollView {
-      transcript
+      text.paragraph(volatileInk: Theme.Ink.muted)
         .themeFont(.body)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -42,24 +58,9 @@ public struct LiveTranscript: View {
         localized: "Live transcript", bundle: #bundle,
         comment: "VoiceOver name of the take screen's live transcript, the words shown as they are spoken")
     )
-    .accessibilityValue(spoken)
+    .accessibilityValue(text.spoken)
     .accessibilityAddTraits(.updatesFrequently)
     .accessibilityIdentifier("take.preview")
-  }
-
-  /// Settled text then volatile text, one flowing paragraph (a space between the two only when both exist).
-  private var transcript: Text {
-    var settled = AttributedString(text.finalized)
-    settled.foregroundColor = Theme.Ink.primary
-    guard !text.volatile.isEmpty else { return Text(settled) }
-    let separator = text.finalized.isEmpty ? "" : " "
-    var volatile = AttributedString(separator + text.volatile)
-    volatile.foregroundColor = Theme.Ink.muted
-    return Text(settled + volatile)
-  }
-
-  private var spoken: String {
-    [text.finalized, text.volatile].filter { !$0.isEmpty }.joined(separator: " ")
   }
 
   @ScaledMetric(relativeTo: .body) private var lineHeight = 24

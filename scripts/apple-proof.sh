@@ -42,7 +42,7 @@ MAC_EXPECTED=(menu menu-dark window-all window-all-dark window-shell window-shel
   window-library-favorites-dark window-library-archive window-library-archive-dark artifact-cards artifact-cards-dark artifact-viewer
   artifact-viewer-dark window-thread-failed window-details-transcript window-details-transcript-dark window-conversation window-conversation-dark
   window-toolbar-detail-conversation window-toolbar-detail-conversation-dark window-toolbar-detail-transcript window-toolbar-detail-transcript-dark
-  window-transcript-pane window-transcript-pane-dark recording-longmic agents agents-dark
+  window-transcript-pane window-transcript-pane-dark recording-longmic recording-nopreview agents agents-dark
   window-700 window-700-dark window-480-chat window-480-chat-dark window-480-list window-480-list-dark window-480-agents window-480-agents-dark
   ask-empty ask-continue ask-busy ask-answered ask-answered-dark ask-queued ask-failed ask-not-set-up)
 

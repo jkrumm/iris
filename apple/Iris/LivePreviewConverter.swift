@@ -13,8 +13,11 @@ nonisolated final class LivePreviewConverter {
   /// The first conversion failure is recorded, later ones are not: one buffer in a row of them says as much as a thousand.
   private var reported = false
 
-  init(target: AVAudioFormat) {
+  private let log: DeviceLog
+
+  init(target: AVAudioFormat, log: DeviceLog = DeviceLog.shared) {
     self.target = target
+    self.log = log
   }
 
   /// `nil` for audio that cannot be converted (nothing to hear, a format the system will not convert): the preview skips it,
@@ -87,6 +90,6 @@ nonisolated final class LivePreviewConverter {
       attributes["error.domain"] = .string(error.domain)
       attributes["error.code"] = .int(error.code)
     }
-    DeviceLog.shared.event("preview.convert_failed", severity: .warn, attributes)
+    log.event("preview.convert_failed", severity: .warn, attributes)
   }
 }

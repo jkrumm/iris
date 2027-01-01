@@ -22,14 +22,20 @@ struct RecordingPanelView: View {
       case .starting: progress(String(localized: "Starting…", comment: "Recording panel while the microphone comes up"))
       case .stopping: progress(String(localized: "Saving…", comment: "Recording panel while the take is closed"))
       case .recording(let since):
-        if let receiver = model.receiverName {
-          Text("To \(receiver)", comment: "Who gets the words; the argument is a chat")
-            .themeFont(.footnote)
-            .foregroundStyle(Theme.Ink.secondary)
-            .lineLimit(1)
-            .accessibilityIdentifier("mac.recording.receiver")
+        // One card: the chrome below applies to each child of the group.
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+          if let receiver = model.receiverName {
+            Text("To \(receiver)", comment: "Who gets the words; the argument is a chat")
+              .themeFont(.footnote)
+              .foregroundStyle(Theme.Ink.secondary)
+              .lineLimit(1)
+              .accessibilityIdentifier("mac.recording.receiver")
+          }
+          recording(since: since)
+          if !model.preview.finalized.isEmpty || !model.preview.volatile.isEmpty {
+            PreviewLines(text: LiveTranscriptText(finalized: model.preview.finalized, volatile: model.preview.volatile))
+          }
         }
-        recording(since: since)
       case .failed(let failure): message(for: failure)
       }
     }
@@ -251,6 +257,43 @@ struct RecordingPanelView: View {
       return
     }
     NSWorkspace.shared.open(url)
+  }
+}
+
+/// What the recognizer on this Mac hears: two lines of a fixed height with the newest words in view, settled words in the
+/// primary ink and the rest secondary. One element for VoiceOver, which is not told when it changes.
+private struct PreviewLines: View {
+  let text: LiveTranscriptText
+
+  var body: some View {
+    // Two lines of the text's own font give the height; a longer transcript is cut at the top.
+    Text(verbatim: "A\nA")
+      .macFont(.body)
+      // The panel is proposed its current height, which would squeeze this to one line.
+      .fixedSize(horizontal: false, vertical: true)
+      .hidden()
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .overlay {
+        GeometryReader { box in
+          text.paragraph(volatileInk: Theme.Ink.secondary)
+            .macFont(.body)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: box.size.width, alignment: .leading)
+            // At least the two lines, so a single line sits at the top; longer words keep their own height and the
+            // last lines show.
+            .frame(minHeight: box.size.height, alignment: .topLeading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(height: box.size.height, alignment: .bottomLeading)
+        }
+      }
+      .clipped()
+      .transaction { $0.animation = nil }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(
+        String(localized: "Live transcript", comment: "VoiceOver name of the words heard while a take records")
+      )
+      .accessibilityValue(text.spoken)
+      .accessibilityIdentifier("mac.recording.preview")
   }
 }
 

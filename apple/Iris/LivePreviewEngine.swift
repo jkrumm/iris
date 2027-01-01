@@ -28,9 +28,9 @@ nonisolated struct LivePreviewSource: Sendable {
   /// The take's language: the device's (the server's transcript language is its own business and stays the truth).
   var locale: @Sendable () -> Locale = { .current }
 
-  /// The production recognizer over `tap`.
-  static func speech(tap: any PreviewTap) -> LivePreviewSource {
-    LivePreviewSource(tap: tap, engine: SpeechAnalyzerPreviewEngine())
+  /// The production recognizer over `tap`, with its records on `log`.
+  static func speech(tap: any PreviewTap, log: DeviceLog = DeviceLog.shared) -> LivePreviewSource {
+    LivePreviewSource(tap: tap, engine: SpeechAnalyzerPreviewEngine(log: log))
   }
 
   /// The scripted recognizer of `-IrisFakeCapture`, fed by the fake recorder's silent tap.

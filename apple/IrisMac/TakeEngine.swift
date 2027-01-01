@@ -193,19 +193,21 @@ final class CaptureTakeEngine: TakeEngine {
 }
 
 /// A scripted engine for tests and `-IrisFakeData`: no microphone, no outbox.
-final class FakeTakeEngine: TakeEngine, @unchecked Sendable {
+final class FakeTakeEngine: TakeEngine, PreviewTap, @unchecked Sendable {
   static let microphones = Microphones(
     inputs: [FakeAudioDeviceDirectory.builtIn, FakeAudioDeviceDirectory.usb], current: FakeAudioDeviceDirectory.builtIn)
 
   private let levelFeed = Broadcast<Float>()
   private let failureFeed = Broadcast<Void>()
   private let changeFeed = Broadcast<Microphones>()
+  private let audioFeed = Broadcast<PreviewAudio>()
   private let lock = NSLock()
   private var state = State()
 
   private struct State {
     var mics = FakeTakeEngine.microphones
     var running = false
+    var memoID: String?
     var startedAt = Date(timeIntervalSince1970: 0)
     var startError: (any Error)?
     var startHangs = false
@@ -247,7 +249,21 @@ final class FakeTakeEngine: TakeEngine, @unchecked Sendable {
   func releaseMicrophones() { lock.withLock { state.microphonesGate }?.release() }
   func failStop(with error: (any Error)?) { lock.withLock { state.stopError = error } }
   func endStop(with end: TakeEnd) { lock.withLock { state.end = end } }
-  func level(_ value: Float) { levelFeed.yield(value) }
+  /// A level from the "microphone", with the slice of audio it stands for on the preview tap.
+  func level(_ value: Float) {
+    levelFeed.yield(value)
+    audioFeed.yield(PreviewAudio(samples: [0], sampleRate: 16_000))
+  }
+  func openPreview() async -> AsyncStream<PreviewAudio> { audioFeed.subscribe(buffer: 128) }
+  /// The scripted recognizer over this engine's audio: what `-IrisFakeData` hears, more than the panel's two lines hold.
+  var previewSource: LivePreviewSource {
+    let more: [FakeLivePreviewEngine.Step] = [
+      .final("Then ask whether Friday afternoon still works for everyone."),
+      .final("If it does, book the small room and write down who is coming."),
+      .volatile("and send the notes"),
+    ]
+    return .fake(tap: self, engine: FakeLivePreviewEngine(script: FakeLivePreviewEngine.demo + more))
+  }
   func fail() { failureFeed.yield(()) }
   func setMicrophones(_ mics: Microphones) {
     lock.withLock { state.mics = mics }
@@ -256,7 +272,7 @@ final class FakeTakeEngine: TakeEngine, @unchecked Sendable {
 
   var levels: AsyncStream<Float> { levelFeed.subscribe() }
   func failures() -> AsyncStream<Void> { failureFeed.subscribe() }
-  func memoID() async -> String? { "fake-take" }
+  func memoID() async -> String? { lock.withLock { state.memoID } }
   func microphones() async -> Microphones {
     await lock.withLock { state.microphonesGate }?.wait()
     return lock.withLock { state.mics }
@@ -277,6 +293,7 @@ final class FakeTakeEngine: TakeEngine, @unchecked Sendable {
     return try lock.withLock {
       if let error = state.startError { throw error }
       state.running = true
+      state.memoID = UUID().uuidString.lowercased()
       state.startedAt = Date()
       return state.startedAt
     }

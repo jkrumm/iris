@@ -357,7 +357,7 @@ final class MacCompositionRoot {
     recording = RecordingPanelModel(
       engine: engine, permission: permission ?? (isFake ? FakeMicrophonePermission() : SystemMicrophonePermission()),
       isConfigured: { isFake || connection.credentials != nil }, isUnreadable: { connection.isUnreadable },
-      presets: presets)
+      presets: presets, preview: capture?.preview ?? fakeTake?.previewSource, log: log)
     let takeHotkey: any TakeHotkey = hotkey ?? (isFake ? FakeTakeHotkey() : KeyboardShortcutsHotkey())
     recordingPanel = RecordingPanelController(model: recording, shortcut: { takeHotkey.shortcutDescription })
     let queue: any QueuedItemSource

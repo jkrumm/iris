@@ -285,6 +285,12 @@ targets:
       - Iris/SampleAgents.swift
       - Iris/ArtifactGalleryModel.swift
       - Iris/ArtifactViewerLookup.swift
+      # The words heard while a take records: the iPhone's preview model, recognizer port and its adapters.
+      - Iris/LivePreviewModel.swift
+      - Iris/LivePreviewEngine.swift
+      - Iris/LivePreviewSpeechEngine.swift
+      - Iris/LivePreviewConverter.swift
+      - Iris/FakeLivePreviewEngine.swift
     # Developer ID, not the App Store: no App Sandbox (Sparkle swaps the bundle in place, the microphone is the Hardened Runtime
     # audio-input entitlement). Nothing reads the App Group on the Mac, and a Developer ID app would need a profile for it.
     entitlements:
