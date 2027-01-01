@@ -5,10 +5,13 @@ import SwiftUI
 /// The main window's sidebar: Agents, Chats, Favorites and Archive. A selection narrows the list column through the
 /// root's scope; which kind of memo the list shows is the switch above the list (``MacListHeader``).
 struct MacSidebar: View {
-  @Bindable var root: MacCompositionRoot
+  let root: MacCompositionRoot
+  /// It lies over a narrow window: it has the keyboard, and a choice closes it.
+  var isOver = false
+  @FocusState private var focused: Bool
 
   var body: some View {
-    List(selection: $root.scope) {
+    List(selection: Binding(get: { root.scope }, set: { if let scope = $0 { root.choose(scope) } })) {
       row(
         .agents, String(localized: "Agents", comment: "Sidebar item: questions and pinned cards from agents"),
         "questionmark.bubble",
@@ -34,6 +37,8 @@ struct MacSidebar: View {
         help: String(localized: "Show the memos you archived", comment: "Tooltip of the sidebar's Archive"))
     }
     .listStyle(.sidebar)
+    .focused($focused)
+    .onAppear { if isOver { focused = true } }
     .macShellList(Theme.Surface.panel)
     .safeAreaInset(edge: .bottom, spacing: 0) { footer }
     .accessibilityIdentifier("mac.sidebar")
@@ -64,6 +69,8 @@ struct MacSidebar: View {
     }
     .badge(badge.map { Text(verbatim: $0) })
     .tag(scope)
+    // The list reports no choice for the entry that is already selected.
+    .simultaneousGesture(TapGesture().onEnded { root.choose(scope) }, isEnabled: isOver)
     .macTip(MacTip(title, help))
     .accessibilityIdentifier("mac.sidebar.\(String(describing: scope))")
   }

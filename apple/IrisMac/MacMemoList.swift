@@ -19,6 +19,10 @@ struct MacMemoList: View {
           ForEach(section.memos) { memo in
             MacMemoListRow(root: root, memo: memo)
               .tag(memo.rowID)
+              // In a window that shows the list alone, a click on the chat that is still selected opens it again.
+              .simultaneousGesture(
+                TapGesture().onEnded { root.openInList(memo.rowID) }, isEnabled: root.columns.layout.form == .single
+              )
               .contextMenu { MacMemoContextMenu(actions: actions, memo: memo) }
               .task { await model.loadMoreIfNeeded(current: memo) }
           }
@@ -60,7 +64,7 @@ struct MacMemoList: View {
     )
     .searchFocused($searchFocused)
     .takesKeyboard(.search, from: root.focus, focused: $searchFocused)
-    .onChange(of: searchFocused) { if !searchFocused { root.focus.returnToList() } }
+    .onChange(of: searchFocused) { if searchFocused { root.columns.showList() } else { root.focus.returnToList() } }
     .takesKeyboard(.list, from: root.focus, focused: $focused)
     .onDeleteCommand { if let memo = selected ?? root.openRow(in: model) { actions.requestDelete(memo) } }
     .onKeyPress(.space) {

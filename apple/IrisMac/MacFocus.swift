@@ -18,6 +18,8 @@ final class MacFocus {
   @ObservationIgnored weak var window: NSWindow?
   /// The key window's keyboard is in an editable text: the menu's Command-Delete leaves the key to it.
   private(set) var isEditingText = false
+  /// The field of the detail column has the keyboard.
+  @ObservationIgnored var isComposing = false
   @ObservationIgnored private var textWatch: (any NSObjectProtocol)?
 
   /// Follows the key window's keyboard. A window posts an update after each event, the one moment AppKit offers for it.

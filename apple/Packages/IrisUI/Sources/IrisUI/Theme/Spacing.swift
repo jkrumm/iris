@@ -76,6 +76,12 @@ extension Theme.Spacing {
   public static let windowListMin: CGFloat = 300
   public static let windowListIdeal: CGFloat = 340
   public static let windowDetailMin: CGFloat = 420
+  /// The main window's least width, and the list and the least detail while the window is too narrow for the sidebar beside them.
+  public static let windowMinWidth: CGFloat = 480
+  public static let windowListNarrow: CGFloat = 260
+  public static let windowDetailNarrow: CGFloat = 380
+  /// How wide the divider between list and detail is to the pointer.
+  public static let windowDividerGrip: CGFloat = 9
   /// The main window's opening size.
   public static let windowWidth: CGFloat = 1100
   public static let windowHeight: CGFloat = 720

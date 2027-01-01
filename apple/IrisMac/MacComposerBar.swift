@@ -48,6 +48,8 @@ struct MacComposerBar: View {
     .background(Theme.Surface.background)
     .overlay(alignment: .top) { Divider().overlay(Theme.Surface.hairline) }
     .takesKeyboard(.composer, memoID: conversation?.memoID, from: root.focus, focused: $focused)
+    .onChange(of: focused) { root.focus.isComposing = focused }
+    .onDisappear { root.focus.isComposing = false }
     .onChange(of: conversationPreset, initial: true) { model.conversationPreset = conversationPreset }
     .accessibilityIdentifier("mac.composer")
   }

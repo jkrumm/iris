@@ -1,6 +1,50 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Back to Chats" : {
+      "comment" : "Menu bar and toolbar: from a chat to the list in a narrow window",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück zu Chats"
+          }
+        }
+      }
+    },
+    "Show or hide the sidebar" : {
+      "comment" : "Tooltip of the toolbar's sidebar button",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Seitenleiste ein- oder ausblenden"
+          }
+        }
+      }
+    },
+    "Show the list again" : {
+      "comment" : "Tooltip of the toolbar's way back from a chat to the list",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Liste wieder zeigen"
+          }
+        }
+      }
+    },
+    "Toggle Sidebar" : {
+      "comment" : "Menu bar and toolbar: shows or hides the sidebar",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seitenleiste ein-/ausblenden"
+          }
+        }
+      }
+    },
     "Ask Iris" : {
       "comment" : "Menu bar and Settings: the ask panel",
       "localizations" : {

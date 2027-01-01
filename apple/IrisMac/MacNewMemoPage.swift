@@ -16,6 +16,7 @@ struct MacNewMemoPage: View {
         Text("What should Iris do?", comment: "Title of the New memo page")
           .macFont(.title, weight: .semibold)
           .foregroundStyle(Theme.Ink.primary)
+          .multilineTextAlignment(.center)
         Text(verbatim: hint)
           .macFont(.body)
           .foregroundStyle(Theme.Ink.muted)

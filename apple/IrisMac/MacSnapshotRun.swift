@@ -280,7 +280,32 @@
       await write(windowTitled: Self.mainTitle, as: "window-filtered")
       root.scope = .chats
       await writeTranscribeAndFilter()
+      await writeNarrowWindow()
       await writeNewMemo()
+    }
+
+    /// The main window at the widths below the full form: the list or the chat alone, both without the sidebar, and Agents.
+    private func writeNarrowWindow() async {
+      let height = Theme.Spacing.windowHeight
+      func pictures(_ name: String) async {
+        try? await Task.sleep(for: .seconds(1))
+        await writeLight(windowTitled: Self.mainTitle, as: name)
+        await writeDark(windowTitled: Self.mainTitle, as: "\(name)-dark")
+      }
+      root.selectedMemoID = replyMemoID
+      resize(windowTitled: Self.mainTitle, width: 700, height: height)
+      await pictures("window-700")
+      resize(windowTitled: Self.mainTitle, width: Theme.Spacing.windowMinWidth, height: height)
+      await pictures("window-480-chat")
+      root.backToChats()
+      await pictures("window-480-list")
+      await root.seedSampleAgents()
+      await root.loadAgents()
+      root.scope = .agents
+      await pictures("window-480-agents")
+      root.scope = .chats
+      resize(windowTitled: Self.mainTitle, width: Theme.Spacing.windowWidth, height: height)
+      try? await Task.sleep(for: .seconds(1))
     }
 
     /// The sidebar and toolbar in the states the shell changes: the server not reachable (the connection line appears), then back

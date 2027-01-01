@@ -29,12 +29,16 @@ struct MacListHeader: View {
 
   private var scopeSwitch: some View {
     let title = String(localized: "Show", comment: "Accessibility label of the list's Chats, Transcripts, All switch")
-    return Picker(title, selection: Binding(get: { model.filters.scope }, set: { model.select(scope: $0) })) {
+    let picker = Picker(title, selection: Binding(get: { model.filters.scope }, set: { model.select(scope: $0) })) {
       ForEach(HistoryScope.allCases, id: \.self) { scope in
         Text(verbatim: scope.title).tag(scope)
       }
     }
-    .pickerStyle(.segmented)
+    // The narrow list is too small for three segments in a language with long words: a menu instead of cut titles.
+    return ViewThatFits(in: .horizontal) {
+      picker.pickerStyle(.segmented)
+      picker.pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
+    }
     .labelsHidden()
     .macTip(
       MacTip(

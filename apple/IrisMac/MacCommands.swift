@@ -60,6 +60,8 @@ struct MacCommandState: Equatable {
   var isRefreshing = false
   /// A text field of the key window has the keyboard: Command-Delete is the field's.
   var isEditingText = false
+  /// A narrow window shows a chat in the place of the list.
+  var canGoBack = false
   var chat: Chat?
 }
 
@@ -69,6 +71,7 @@ enum MacCommand: CaseIterable {
   case newMemo, askIris, transcribe
   case find
   case chats, transcripts, all, agents, refresh
+  case backToChats, toggleSidebar
   case reply, replyByVoice
   case playReply, playRecording, continueRecording
   case copyReply, copyTranscript, sendToFactory
@@ -79,7 +82,7 @@ enum MacCommand: CaseIterable {
     switch self {
     case .newMemo, .askIris, .transcribe: .file
     case .find: .edit
-    case .chats, .transcripts, .all, .agents, .refresh: .view
+    case .chats, .transcripts, .all, .agents, .refresh, .backToChats, .toggleSidebar: .view
     default: .chat
     }
   }
@@ -89,7 +92,7 @@ enum MacCommand: CaseIterable {
     switch self {
     case .newMemo, .askIris, .transcribe, .find, .chats, .transcripts, .all, .agents, .reply, .replyByVoice: 0
     case .refresh, .playReply, .playRecording, .continueRecording: 1
-    case .copyReply, .copyTranscript, .sendToFactory: 2
+    case .copyReply, .copyTranscript, .sendToFactory, .backToChats, .toggleSidebar: 2
     case .favorite, .done, .archive: 3
     case .details, .retry, .delete: 4
     }
@@ -105,6 +108,8 @@ enum MacCommand: CaseIterable {
     case .all: MacCommandKey(character: "3")
     case .agents: MacCommandKey(character: "4")
     case .refresh: MacCommandKey(character: "r")
+    case .backToChats: MacCommandKey(character: "[")
+    case .toggleSidebar: MacCommandKey(character: "s", modifiers: [.command, .control])
     case .reply: MacCommandKey(character: "l")
     case .replyByVoice: MacCommandKey(character: "r", modifiers: [.command, .shift])
     case .playReply: MacCommandKey(character: "p", modifiers: [.command, .option])
@@ -132,6 +137,10 @@ enum MacCommand: CaseIterable {
     case .all: HistoryScope.all.title
     case .agents: String(localized: "Agents", comment: "Sidebar item: questions and pinned cards from agents")
     case .refresh: String(localized: "Refresh", comment: "The refresh button")
+    case .backToChats:
+      String(localized: "Back to Chats", comment: "Menu bar and toolbar: from a chat to the list in a narrow window")
+    case .toggleSidebar:
+      String(localized: "Toggle Sidebar", comment: "Menu bar and toolbar: shows or hides the sidebar")
     case .reply: String(localized: "Reply", comment: "Menu bar: puts the keyboard into the reply field")
     case .replyByVoice:
       String(localized: "Reply by Voice", comment: "Menu bar: records a spoken reply in the conversation")
@@ -171,6 +180,8 @@ enum MacCommand: CaseIterable {
     case .find, .agents: return state.isConfigured && state.isWindowOpen
     case .chats, .transcripts, .all: return state.isConfigured && state.isWindowOpen && !state.isSearching
     case .refresh: return state.isConfigured && state.isWindowOpen && !state.isRefreshing
+    case .backToChats: return state.isWindowOpen && state.canGoBack
+    case .toggleSidebar: return state.isWindowOpen
     default: break
     }
     guard state.isConfigured, state.isWindowOpen, let chat = state.chat else { return false }
@@ -204,7 +215,8 @@ extension MacCompositionRoot {
   var commandState: MacCommandState {
     var state = MacCommandState(
       isConfigured: isConfigured, isWindowOpen: isWindowOpen, isSearching: windowHistory.filters.isSearching,
-      isRecording: recording.isRecording, isRefreshing: isRefreshing, isEditingText: focus.isEditingText)
+      isRecording: recording.isRecording, isRefreshing: isRefreshing, isEditingText: focus.isEditingText,
+      canGoBack: canGoBackToChats)
     guard let (model, memo, row) = openChat else { return state }
     state.chat = MacCommandState.Chat(
       canReply: model.isChat && model.replyThreadID != nil,
@@ -233,12 +245,15 @@ extension MacCompositionRoot {
       toggleTranscribe()
     case .find:
       leaveAgents()
+      columns.showList()
       focus.ask(.search)
     case .chats: show(listed: .chats)
     case .transcripts: show(listed: .transcripts)
     case .all: show(listed: .all)
     case .agents: scope = .agents
     case .refresh: Task { await refresh() }
+    case .backToChats: backToChats()
+    case .toggleSidebar: toggleSidebar()
     case .reply, .replyByVoice, .playReply, .playRecording, .continueRecording, .copyReply, .copyTranscript,
       .sendToFactory, .favorite, .done, .archive, .details, .retry, .delete:
       performOnChat(command)
@@ -251,6 +266,7 @@ extension MacCompositionRoot {
 
   private func show(listed: HistoryScope) {
     leaveAgents()
+    columns.showList()
     windowHistory.select(scope: listed)
   }
 
@@ -275,12 +291,16 @@ extension MacCompositionRoot {
     case .favorite: actions.toggleFavorite(row)
     case .done: actions.toggleDone(row)
     case .archive: actions.toggleArchived(row)
-    case .details: model.isShowingDetails.toggle()
+    case .details:
+      columns.showDetail()
+      model.isShowingDetails.toggle()
     case .retry:
       // As a plain tap on the iPhone: from the step that failed.
       if let step = model.retrySteps.last { Task { await model.retry(from: step) } }
     case .delete: actions.requestDelete(row)
-    case .newMemo, .askIris, .transcribe, .find, .chats, .transcripts, .all, .agents, .refresh: break
+    case .newMemo, .askIris, .transcribe, .find, .chats, .transcripts, .all, .agents, .refresh, .backToChats,
+      .toggleSidebar:
+      break
     }
   }
 

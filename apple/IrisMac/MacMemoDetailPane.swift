@@ -179,8 +179,8 @@ struct MacMemoDetailPane: View {
   @ToolbarContentBuilder private var toolbar: some ToolbarContent {
     if let memo = liveMemo {
       let bar = MacDetailToolbar(root: root, model: model, player: player, memo: memo, row: listRow)
-      ToolbarItemGroup(placement: .primaryAction) { bar.primary }
-      ToolbarItemGroup(placement: .primaryAction) { bar.flags }
+      ToolbarItemGroup(placement: .primaryAction) { bar.primary }.macLeavesToolbarFirst()
+      ToolbarItemGroup(placement: .primaryAction) { bar.flags }.macLeavesToolbarFirst()
     }
   }
 }

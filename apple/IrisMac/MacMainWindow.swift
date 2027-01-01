@@ -2,22 +2,33 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// The main window "Iris": sidebar (``MacSidebar``), the memo list and the selected memo, in a native three-column
-/// `NavigationSplitView`. The window has a list model of its own (``MacCompositionRoot/windowHistory``), so its filters and search
+/// The main window "Iris": sidebar (``MacSidebar``), the memo list and the selected memo, in one native `NavigationSplitView` whose
+/// detail column holds the list and the memo (``MacListAndDetail``); ``MacWindowLayout`` says what shows at which width. The window has a list model of its own (``MacCompositionRoot/windowHistory``), so its filters and search
 /// never change the popover's home list.
 struct MacMainWindow: View {
   @Bindable var root: MacCompositionRoot
   @Environment(\.controlActiveState) private var activeState
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private var columns: MacWindowColumns { root.columns }
 
   var body: some View {
     split
       .navigationTitle(String(localized: "Iris", comment: "Main window title"))
       .navigationSubtitle(subtitle)
-      .frame(
-        minWidth: Theme.Spacing.windowSidebarMin + Theme.Spacing.windowListMin + Theme.Spacing.windowDetailMin,
-        minHeight: 480
-      )
+      .overlay(alignment: .leading) { sidebarOver }
+      .animation(reduceMotion ? nil : .snappy, value: columns.isSidebarOver)
+      .frame(minWidth: Theme.Spacing.windowMinWidth, minHeight: 480)
+      .onGeometryChange(for: MacWindowLayout.self) {
+        MacWindowLayout(width: $0.size.width)
+      } action: {
+        root.windowResized(to: $0)
+      }
       .toolbar {
+        ToolbarItem(placement: .navigation) { sidebarButton }
+        if root.canGoBackToChats {
+          ToolbarItem(placement: .navigation) { backButton }.macStaysInToolbar()
+        }
         ToolbarItem(placement: .navigation) {
           Button(
             String(localized: "New memo", comment: "Main window toolbar: opens the New memo page"),
@@ -36,8 +47,10 @@ struct MacMainWindow: View {
           )
           .accessibilityIdentifier("mac.toolbar.new-memo")
         }
+        .macStaysInToolbar()
         ToolbarItem(placement: .navigation) { MacTranscribeButton(root: root).macToolbarInk() }
         ToolbarItem(placement: .primaryAction) { MacRefreshControl(root: root, bindsKey: false).macToolbarInk() }
+          .macLeavesToolbarFirst()
         if let updater = root.updater {
           ToolbarItem(placement: .primaryAction) { UpdateBadge(updater: updater) }
         }
@@ -74,7 +87,7 @@ struct MacMainWindow: View {
       .onChange(of: activeState, initial: true) { root.isMainWindowFront = activeState == .key }
       .onAppear {
         root.windowDidAppear()
-        root.focusOnOpen()
+        root.windowAsksForKeyboard()
         root.noteWindow("main", "open")
       }
       .onDisappear {
@@ -87,33 +100,84 @@ struct MacMainWindow: View {
       .replyLinks()
   }
 
-  /// The Agents view takes the place of the list and the memo: two columns, the sidebar and one wide pane.
-  @ViewBuilder private var split: some View {
-    if root.scope == .agents {
-      NavigationSplitView {
-        sidebar
-      } detail: {
+  /// One split view for every width and every sidebar entry: a second one would build the sidebar again. Agents takes the place of the
+  /// list and the memo within the detail column.
+  private var split: some View {
+    NavigationSplitView(
+      columnVisibility: Binding(
+        get: { columns.layout.form == .full && columns.isSidebarVisible ? .all : .detailOnly },
+        set: { columns.splitMoved(to: $0) })
+    ) {
+      MacSidebar(root: root)
+        .navigationSplitViewColumnWidth(
+          min: Theme.Spacing.windowSidebarMin,
+          ideal: min(Theme.Spacing.windowSidebarIdeal, columns.layout.sidebarMax), max: columns.layout.sidebarMax
+        )
+        // The window's own button also opens the sidebar over a narrow window.
+        .toolbar(removing: .sidebarToggle)
+    } detail: {
+      if root.scope == .agents {
         MacAgentsView(root: root)
-      }
-    } else {
-      NavigationSplitView {
-        sidebar
-      } content: {
-        MacMemoList(root: root, model: root.windowHistory, player: root.windowPlayer)
-          .navigationSplitViewColumnWidth(
-            min: Theme.Spacing.windowListMin, ideal: Theme.Spacing.windowListIdeal,
-            max: Theme.Spacing.windowListIdeal + 120)
-      } detail: {
-        detail
+      } else {
+        MacListAndDetail(columns: columns) {
+          MacMemoList(root: root, model: root.windowHistory, player: root.windowPlayer)
+        } detail: {
+          detail
+        }
       }
     }
   }
 
-  private var sidebar: some View {
-    MacSidebar(root: root)
-      .navigationSplitViewColumnWidth(
-        min: Theme.Spacing.windowSidebarMin, ideal: Theme.Spacing.windowSidebarIdeal,
-        max: Theme.Spacing.windowSidebarIdeal + 40)
+  /// The sidebar of a window too narrow to hold it: over the content until an entry is chosen, a click beside it or Escape.
+  @ViewBuilder private var sidebarOver: some View {
+    if columns.isSidebarOver {
+      ZStack(alignment: .leading) {
+        Color.black.opacity(0.12)
+          .ignoresSafeArea()
+          .contentShape(.rect)
+          .onTapGesture { root.toggleSidebar() }
+          .accessibilityHidden(true)
+          .transition(.opacity)
+        MacSidebar(root: root, isOver: true)
+          .frame(width: Theme.Spacing.windowSidebarIdeal)
+          .background(Theme.Surface.panel)
+          .overlay(alignment: .trailing) { Theme.Surface.border.frame(width: 1).ignoresSafeArea() }
+          .onExitCommand { root.toggleSidebar() }
+          .transition(.move(edge: .leading))
+      }
+    }
+  }
+
+  private var sidebarButton: some View {
+    let title = MacCommand.toggleSidebar.title(in: MacCommandState())
+    return Button(title, systemImage: "sidebar.leading") { root.toggleSidebar() }
+      .macToolbarInk()
+      .macTip(
+        MacTip(
+          title, String(localized: "Show or hide the sidebar", comment: "Tooltip of the toolbar's sidebar button"),
+          shortcut: MacCommand.toggleSidebar.key?.symbol)
+      )
+      .accessibilityIdentifier("mac.toolbar.sidebar")
+  }
+
+  /// The way back from a chat to the list while the window shows one at a time.
+  private var backButton: some View {
+    Button {
+      root.backToChats()
+    } label: {
+      Label(
+        String(localized: "Chats", comment: "History switch: the conversations"), systemImage: "chevron.backward"
+      )
+      .labelStyle(.titleAndIcon)
+    }
+    .macToolbarInk()
+    .macTip(
+      MacTip(
+        MacCommand.backToChats.title(in: MacCommandState()),
+        String(localized: "Show the list again", comment: "Tooltip of the toolbar's way back from a chat to the list"),
+        shortcut: MacCommand.backToChats.key?.symbol)
+    )
+    .accessibilityIdentifier("mac.toolbar.back")
   }
 
   @ViewBuilder private var detail: some View {

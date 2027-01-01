@@ -77,8 +77,14 @@ final class MacCompositionRoot {
   }
   /// The memo the main window shows in its detail column; nil until one is selected.
   var selectedMemoID: String? {
-    didSet { focus.selectionChanged(to: selectedMemoID) }
+    didSet {
+      focus.selectionChanged(to: selectedMemoID)
+      guard oldValue != selectedMemoID else { return }
+      if selectedMemoID == nil { columns.showList() } else { columns.showDetail() }
+    }
   }
+  /// What the main window shows at its width.
+  let columns: MacWindowColumns
   /// Requests for the main window's keyboard.
   let focus = MacFocus()
   /// The main window's one player: its toolbar, its list and the Chat menu drive it.
@@ -214,6 +220,8 @@ final class MacCompositionRoot {
   @ObservationIgnored private var quickAnswerFollowing: Task<Void, Never>?
   /// The main window is on screen: its list takes the mirrored events.
   private(set) var isWindowOpen = false
+  /// The window appeared before its width was known.
+  @ObservationIgnored private var opensWithKeyboard = false
   private var following: Task<Void, Never>?
   /// The last queued action per memo; the next one waits for it.
   private var queues: [String: (token: UUID, task: Task<Void, Never>)] = [:]
@@ -234,6 +242,7 @@ final class MacCompositionRoot {
     drafts: DraftStore? = nil
   ) {
     updater = updateEngine.map(Updater.init(engine:))
+    columns = MacWindowColumns(defaults: arguments.contains(Self.fakeDataArgument) ? nil : .standard)
     // A demo run (`-IrisDemoServer`, `DemoConnection`) is the production composition on a connection held in memory.
     let demoStore = DemoConnection.store(arguments: arguments)
     whatsNew = arguments.contains(Self.fakeDataArgument) || demoStore != nil ? .inactive : .production()
@@ -788,20 +797,73 @@ final class MacCompositionRoot {
 
   /// Puts the keyboard into the field of what the window shows: the open conversation's reply or the New memo page's.
   func focusComposer() {
+    columns.showDetail()
     focus.ask(.composer, memoID: selectedMemoID)
   }
 
-  /// The main window came up: the New memo page starts in its field, else the list has the keyboard. A request made before
-  /// (New memo, a banner) stands.
+  /// The main window came up: the New memo page starts in its field, else the list has the keyboard, as it has in a window that shows
+  /// one of the two. A request made before (New memo, a banner) stands.
   func focusOnOpen() {
     guard focus.pending == nil else { return }
-    if selectedMemoID == nil { focusComposer() } else { focus.ask(.list) }
+    if selectedMemoID == nil, columns.layout.form != .single { focusComposer() } else { focus.ask(.list) }
+  }
+
+  /// The main window appeared. Who gets its keyboard depends on its width, which may not be known yet.
+  func windowAsksForKeyboard() {
+    if columns.isMeasured { focusOnOpen() } else { opensWithKeyboard = true }
+  }
+
+  func windowResized(to layout: MacWindowLayout) {
+    let keepsDetail = selectedMemoID != nil || focus.isComposing || focus.pending?.target == .composer
+    columns.resized(to: layout, keepsDetail: keepsDetail)
+    guard opensWithKeyboard else { return }
+    opensWithKeyboard = false
+    focusOnOpen()
+  }
+
+  /// A chat (or the New memo page) stands where the list was, in a window that shows one of the two.
+  var canGoBackToChats: Bool {
+    columns.layout.content(isAgents: scope == .agents, detailInFront: columns.isDetailInFront) == .detail
+  }
+
+  /// The list again; the chat stays selected.
+  func backToChats() {
+    columns.showList()
+    focus.ask(.list)
+  }
+
+  /// A row of the list was clicked while the window shows the list alone.
+  func openInList(_ rowID: String) {
+    selectedMemoID = rowID
+    columns.showDetail()
+  }
+
+  /// An entry of the sidebar was chosen.
+  func choose(_ scope: MacLibraryScope) {
+    self.scope = scope
+    columns.showList()
+    guard columns.isSidebarOver else { return }
+    columns.closeSidebar()
+    if scope != .agents { focus.ask(.list) }
+  }
+
+  func toggleSidebar() {
+    let wasOver = columns.isSidebarOver
+    columns.toggleSidebar()
+    guard !columns.isSidebarOver else { return }
+    if !wasOver || scope == .agents {
+      focus.returnToList()
+    } else if canGoBackToChats {
+      focusComposer()
+    } else {
+      focus.ask(.list)
+    }
   }
 
   /// Escape in the field: the list takes the keyboard. On the New memo page with an empty list the field keeps it.
   func leaveComposer() {
     if selectedMemoID == nil, windowHistory.memos.isEmpty { return }
-    focus.ask(.list)
+    backToChats()
   }
 
   /// The server's copy of a memo.
@@ -1116,7 +1178,9 @@ final class MacCompositionRoot {
   /// The conversation the global key continues: the one open in the main window while that window is the key window. Nil
   /// otherwise (a new memo), and for a memo with no Hermes session.
   var frontConversationThreadID: String? {
-    guard isMainWindowFront, let id = selectedMemoID, let open = detailCache, open.memoID == id else { return nil }
+    guard isMainWindowFront, isDetailShown, let id = selectedMemoID, let open = detailCache, open.memoID == id else {
+      return nil
+    }
     return open.replyThreadID
   }
 
@@ -1263,9 +1327,14 @@ final class MacCompositionRoot {
     return list.row(for: memo)
   }
 
+  /// The selected chat is on screen: not while a narrow window shows the list instead.
+  private var isDetailShown: Bool { columns.layout.form != .single || columns.isDetailInFront }
+
   /// The conversation of `threadID` is open in the main window while that window is the key one.
   func isShowing(thread threadID: String?) -> Bool {
-    guard let threadID, isMainWindowFront, let id = selectedMemoID, let open = detailCache, open.memoID == id else {
+    guard let threadID, isMainWindowFront, isDetailShown, let id = selectedMemoID, let open = detailCache,
+      open.memoID == id
+    else {
       return false
     }
     return open.memo?.threadId == threadID
