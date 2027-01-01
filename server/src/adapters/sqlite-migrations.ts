@@ -462,4 +462,8 @@ export const MIGRATIONS: readonly string[] = [
   `ALTER TABLE memos ADD COLUMN to_json TEXT;
    ALTER TABLE memos ADD COLUMN sent_chat_json TEXT;
    ALTER TABLE memos ADD COLUMN chat_told_at TEXT;`,
+  // The call's warm-up turn: `pending` from the start, `done` once it ended, with its estimated cost (NULL when none is known).
+  // NULL: the call sent none, or is older than this.
+  `ALTER TABLE calls ADD COLUMN warm_up TEXT;
+   ALTER TABLE calls ADD COLUMN warm_up_cost_usd REAL;`,
 ];

@@ -6,7 +6,7 @@ import { migrate } from "./sqlite.js";
 
 const AT = "2026-12-30T20:41:33.630Z";
 
-function seeded() {
+function seeded({ warmUp = false } = {}) {
   const db = new Database(":memory:");
   migrate(db);
   const store = createSqliteCallStore({ db });
@@ -18,6 +18,7 @@ function seeded() {
     title: "Anruf",
     headline: "Anruf läuft",
     sessionId: "live-1",
+    warmUp,
     at: AT,
   });
   return {
@@ -33,15 +34,26 @@ function seeded() {
     },
     step(memoId: string, step: string, status: string, costUsd: number | null) {
       db.query(
-        "INSERT INTO memo_steps (memo_id, step, status, started_at, cost_usd) VALUES (?, ?, ?, ?, ?)",
-      ).run(memoId, step, status, AT, costUsd);
+        `INSERT INTO memo_steps (memo_id, step, status, started_at, finished_at, cost_usd)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(memoId, step, status, AT, AT, costUsd);
     },
     setState(memoId: string, state: string) {
       db.query("UPDATE memos SET state = ? WHERE id = ?").run(state, memoId);
     },
-    read() {
-      const { voiceUsd, turns } = store.costs("call-1");
-      return callCost(voiceUsd, turns);
+    /** Read ten seconds after the call's end, or as much later as asked. */
+    read(afterMs = 10_000) {
+      return callCost(store.costs("call-1"), new Date(Date.parse(AT) + afterMs));
+    },
+    end() {
+      store.end({
+        id: "call-1",
+        at: AT,
+        reason: "client",
+        seconds: 60,
+        costUsd: 0.1,
+        headline: "Anruf, 1:00 Min.",
+      });
     },
   };
 }
@@ -68,37 +80,59 @@ describe("a call's cost, read from its turns", () => {
 
     expect(ctx.read()).toEqual({
       voiceUsd: 0.1075,
-      hermesUsd: 0.201,
-      totalUsd: 0.3085,
+      hermesUsd: 0.202,
+      totalUsd: 0.3095,
       complete: false,
       turns: 3,
-      incompleteTurns: 2,
+      incompleteTurns: 1,
+      unknownParts: 1,
     });
 
     // t2 ends after the call: its summary lands and its memo is notified.
     ctx.step("t2", "summarize", "done", 0.002);
     ctx.setState("t2", "notified");
-    expect(ctx.read()).toMatchObject({
-      hermesUsd: 0.253,
-      totalUsd: 0.3605,
-      complete: false,
-      incompleteTurns: 1,
-    });
-
-    ctx.db
-      .query("UPDATE memo_steps SET cost_usd = 0.01 WHERE memo_id = 't3' AND step = 'act'")
-      .run();
     expect(ctx.read()).toEqual({
       voiceUsd: 0.1075,
-      hermesUsd: 0.264,
-      totalUsd: 0.3715,
+      hermesUsd: 0.254,
+      totalUsd: 0.3615,
       complete: true,
       turns: 3,
       incompleteTurns: 0,
+      unknownParts: 1,
     });
   });
 
-  it("keeps a purged turn as unknown, so the call stays incomplete", () => {
+  it("completes a call with a warm-up, a stopped turn and a failed summary", () => {
+    const ctx = seeded({ warmUp: true });
+    ctx.turn("stopped", "notified");
+    ctx.step("stopped", "act", "done", 0.04);
+    ctx.step("stopped", "summarize", "done", 0.001);
+    ctx.turn("unsummarized", "notified");
+    ctx.step("unsummarized", "act", "done", 0.2);
+    ctx.step("unsummarized", "summarize", "failed", null);
+    ctx.end();
+    expect(ctx.read()).toMatchObject({ hermesUsd: 0.241, complete: false, unknownParts: 1 });
+
+    ctx.store.settleWarmUp("call-1", 0.056);
+    expect(ctx.read()).toEqual({
+      voiceUsd: 0.1,
+      hermesUsd: 0.297,
+      totalUsd: 0.397,
+      complete: true,
+      turns: 2,
+      incompleteTurns: 0,
+      unknownParts: 1,
+    });
+  });
+
+  it("counts a warm-up that never reports as unknown a minute after the call", () => {
+    const ctx = seeded({ warmUp: true });
+    ctx.end();
+    expect(ctx.read()).toMatchObject({ complete: false, unknownParts: 0 });
+    expect(ctx.read(60_000)).toMatchObject({ totalUsd: 0.1, complete: true, unknownParts: 1 });
+  });
+
+  it("settles a purged turn as unknown", () => {
     const ctx = seeded();
     ctx.turn("t1", "notified");
     ctx.step("t1", "act", "done", 0.2);
@@ -117,9 +151,10 @@ describe("a call's cost, read from its turns", () => {
       voiceUsd: 0.1,
       hermesUsd: 0,
       totalUsd: 0.1,
-      complete: false,
+      complete: true,
       turns: 1,
-      incompleteTurns: 1,
+      incompleteTurns: 0,
+      unknownParts: 1,
     });
   });
 
@@ -135,6 +170,7 @@ describe("a call's cost, read from its turns", () => {
       complete: false,
       turns: 1,
       incompleteTurns: 0,
+      unknownParts: 0,
     });
   });
 });

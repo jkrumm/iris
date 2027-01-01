@@ -1,6 +1,6 @@
 import type { ThreadMessage } from "../memo/memo.js";
 import type { CallLanguage, CallReason, Exchange } from "./call.js";
-import type { TurnCost } from "./cost.js";
+import type { CallCostInput } from "./cost.js";
 
 /** One call: the conversation it is in, how it began and, once it ended, how long it ran and why it stopped. */
 export interface CallRecord {
@@ -44,6 +44,8 @@ export interface CallStore {
     title: string;
     headline: string;
     sessionId: string;
+    /** A warm-up turn was sent for this call, whose cost `settleWarmUp` brings. */
+    warmUp: boolean;
     at: string;
   }): CallRecord;
   get(id: string): CallRecord | null;
@@ -62,8 +64,10 @@ export interface CallStore {
     costUsd: number | null;
     headline: string;
   }): CallRecord | null;
-  /** The voice's cost (null until the call ends, or when the door reported none) and each Hermes turn the call started, oldest first. */
-  costs(callId: string): { voiceUsd: number | null; turns: TurnCost[] };
+  /** What the call's cost is derived from; its Hermes turns oldest first. */
+  costs(callId: string): CallCostInput;
+  /** The call's warm-up turn ended; null: what it cost is not known. */
+  settleWarmUp(callId: string, costUsd: number | null): void;
   addTask(params: { memoId: string; callId: string; preface: string | null; at: string }): void;
   taskOf(memoId: string): CallTask | null;
 }

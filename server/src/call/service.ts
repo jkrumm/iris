@@ -5,6 +5,7 @@ import type { ReplyProgress } from "../memo/progress.js";
 import type { MemoStore } from "../memo/store.js";
 import type { PinService } from "../pin/service.js";
 import type { Agenda } from "../ports/agenda.js";
+import type { Destination } from "../ports/destination.js";
 import { systemTimer, type Clock, type Timer } from "../ports/clock.js";
 import {
   LiveDoorError,
@@ -178,7 +179,7 @@ export function createCallService(deps: {
   memos: Pick<MemoService, "createTextMemo" | "getThread" | "stop" | "subscribe">;
   memoStore: Pick<MemoStore, "getMemo">;
   /** `Destination.warmUp`, sent at every call start and never waited for; absent: none. */
-  warmUp?: ((signal: AbortSignal) => Promise<void>) | undefined;
+  warmUp?: Destination["warmUp"] | undefined;
   /** Absent: a call starts without the appointments, and every calendar question is Hermes'. */
   agenda?: Agenda | undefined;
   agendaTimeoutMs?: number;
@@ -212,17 +213,27 @@ export function createCallService(deps: {
   /** Gives up the warm-up turns still running when the server drains. */
   const warming = new AbortController();
 
-  /** Wakes an idle Hermes while the call is set up, so the first task does not pay for it; its failure is a log line. */
-  const warmHermes = () => {
+  /**
+   * Wakes an idle Hermes while the call is set up, so the first task does not pay for it; its failure is a log line. Resolves with
+   * what the turn cost (null when not known); undefined when there is nothing to warm.
+   */
+  const warmHermes = (): Promise<number | null> | undefined => {
     if (!deps.warmUp) return;
     const since = performance.now();
     const ms = () => Math.round(performance.now() - since);
     const work = deps.warmUp(warming.signal).then(
-      () => log("call.warmed_up", { ms: ms() }),
-      (err: unknown) => log("call.warm_up_failed", { ms: ms(), error: String(err) }),
+      ({ costUsd }) => {
+        log("call.warmed_up", { ms: ms(), cost_usd: costUsd });
+        return costUsd ?? null;
+      },
+      (err: unknown) => {
+        log("call.warm_up_failed", { ms: ms(), error: String(err) });
+        return null;
+      },
     );
     lingering.add(work);
     void work.finally(() => lingering.delete(work));
+    return work;
   };
 
   /** Asks the door to close a session nobody holds a record of; a failure is the door's caps' to settle. */
@@ -643,7 +654,7 @@ export function createCallService(deps: {
       if (thread && thread.thread.kind === "transcript") {
         throw new MemoError("conflict", "a transcript cannot be continued by a call");
       }
-      warmHermes();
+      const warmedUp = warmHermes();
       const instructions = sessionInstructions({
         language,
         agenda: await agendaBlock(language),
@@ -725,10 +736,17 @@ export function createCallService(deps: {
           title: callTitle(language),
           headline: callHeadline(language, null),
           sessionId: session.id,
+          warmUp: warmedUp !== undefined,
           at: call.record.startedAt,
         });
       } catch (err) {
         return abandon(err);
+      }
+      if (warmedUp) {
+        track(
+          call,
+          warmedUp.then((costUsd) => store.settleWarmUp(id, costUsd)),
+        );
       }
       active = call;
       const backlog = call.backlog ?? [];
@@ -771,8 +789,7 @@ export function createCallService(deps: {
     get(id) {
       const call = store.get(id);
       if (!call) throw new MemoError("not_found", `call ${id} not found`);
-      const { voiceUsd, turns } = store.costs(id);
-      return { call, messages: store.messages(id), cost: callCost(voiceUsd, turns) };
+      return { call, messages: store.messages(id), cost: callCost(store.costs(id), now()) };
     },
 
     liveCount: () => (active || starting ? 1 : 0),

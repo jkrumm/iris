@@ -1,3 +1,4 @@
+import type { CallCost } from "./cost.js";
 import { describe, expect, it } from "bun:test";
 import { until } from "basalt-server/test";
 import { createHermesDestination, systemMessage, WARM_UP_MESSAGE } from "../adapters/hermes.js";
@@ -153,6 +154,7 @@ interface CallBody {
 interface DetailBody {
   call: CallBody;
   messages: { role: string; content: string }[];
+  cost: CallCost;
 }
 const detail = async (ctx: Setup, id: string) =>
   (await (await call(ctx.app, { path: `/v1/calls/${id}` })).json()) as DetailBody;
@@ -190,7 +192,7 @@ interface ThreadBody {
 const thread = async (ctx: Setup, id: string) =>
   (await (await call(ctx.app, { path: `/v1/threads/${id}` })).json()) as ThreadBody;
 
-/** The real Hermes adapter over a fake gateway that records its requests; the warm-up's chat turn answers `status`. */
+/** The real Hermes adapter over a fake gateway that records its requests; the warm-up's chat turn answers `status` and reports its usage. */
 function warmingHermes(status = 200) {
   const requests: { method: string; path: string; body: Record<string, unknown> }[] = [];
   const doFetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -200,7 +202,15 @@ function warmingHermes(status = 200) {
     requests.push({ method, path: pathname, body });
     if (method === "DELETE") return new Response("{}");
     if (pathname === "/api/sessions") return new Response("{}", { status: 201 });
-    return new Response("event: done\ndata: {}\n\n", { status });
+    if (method === "GET") {
+      const session = { model: "claude-haiku-5-5", api_call_count: 1 };
+      return Response.json({ object: "hermes.session", session });
+    }
+    const usage = { input_tokens: 40_000, output_tokens: 1_000, total_tokens: 41_000 };
+    return new Response(
+      `event: run.completed\ndata: ${JSON.stringify({ usage })}\n\nevent: done\ndata: {}\n\n`,
+      { status },
+    );
   }) as typeof fetch;
   const hermes = createHermesDestination({
     baseUrl: "http://hermes.test",
@@ -226,6 +236,7 @@ describe("the warm-up turn of a call start", () => {
         path: `/api/sessions/${id}/chat/stream`,
         body: { message: WARM_UP_MESSAGE, system_message: systemMessage("call") },
       },
+      { method: "GET", path: `/api/sessions/${id}`, body: {} },
       { method: "DELETE", path: `/api/sessions/${id}`, body: {} },
     ]);
     // No memo, no message and no push: the call's own entry is all there is.
@@ -234,6 +245,11 @@ describe("the warm-up turn of a call start", () => {
     expect(entry.messages).toEqual([]);
     expect(ctx.pushes.calls).toEqual([]);
     await end(ctx, body.id);
+    // 40k input and 1k output at the Haiku rates, in the call's cost.
+    const { cost } = await detail(ctx, body.id);
+    expect(cost.hermesUsd).toBe(0.0045);
+    // The fake door reported no voice cost.
+    expect(cost).toMatchObject({ complete: true, turns: 0, voiceUsd: null, unknownParts: 1 });
   });
 
   it("changes nothing about the call when Hermes refuses the turn, and still deletes the session", async () => {

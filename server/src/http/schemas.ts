@@ -887,8 +887,9 @@ export const CallMessage = t.Object({
 });
 
 /**
- * What the call cost, derived at read (docs/http-api.md **Calls**): the voice, the Hermes turns it started and both together. `complete`
- * is false while the call is live or a turn's cost is not known, and then the total holds what is known.
+ * What the call cost, derived at read (docs/http-api.md **Calls**): the voice, Hermes (its turns and the warm-up) and both together.
+ * `complete` is false while the call is live or a part is still to come. `unknownParts` above zero: a part will never be known and
+ * counts as zero.
  */
 export const CallCost = t.Object({
   voiceUsd: Nullable(t.Number()),
@@ -897,6 +898,7 @@ export const CallCost = t.Object({
   complete: t.Boolean(),
   turns: Int,
   incompleteTurns: Int,
+  unknownParts: Int,
 });
 
 export const CallDetail = t.Object({

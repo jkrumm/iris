@@ -169,7 +169,8 @@ public struct CallMessage: Codable, Hashable, Sendable {
 }
 
 /// What a call cost (`cost` of `GET /v1/calls/:id`), in USD: the voice, the Hermes turns it started and both together. `complete`
-/// is false while the call is live or a turn's cost is not known; `totalUsd` is null only while the voice's cost is.
+/// is false while the call is live or a part is still to come; `totalUsd` is null only while it is live. With `unknownParts` above
+/// zero a part will never be known and counts as zero.
 public struct CallCost: Codable, Hashable, Sendable {
   public var voiceUsd: Double?
   public var hermesUsd: Double
@@ -177,9 +178,12 @@ public struct CallCost: Codable, Hashable, Sendable {
   public var complete: Bool
   public var turns: Int
   public var incompleteTurns: Int
+  /// Parts whose cost will never be known: above zero the total is a lower bound.
+  public var unknownParts: Int
 
   public init(
-    voiceUsd: Double?, hermesUsd: Double, totalUsd: Double?, complete: Bool, turns: Int, incompleteTurns: Int
+    voiceUsd: Double?, hermesUsd: Double, totalUsd: Double?, complete: Bool, turns: Int, incompleteTurns: Int,
+    unknownParts: Int = 0
   ) {
     self.voiceUsd = voiceUsd
     self.hermesUsd = hermesUsd
@@ -187,10 +191,11 @@ public struct CallCost: Codable, Hashable, Sendable {
     self.complete = complete
     self.turns = turns
     self.incompleteTurns = incompleteTurns
+    self.unknownParts = unknownParts
   }
 
   private enum CodingKeys: String, CodingKey {
-    case voiceUsd, hermesUsd, totalUsd, complete, turns, incompleteTurns
+    case voiceUsd, hermesUsd, totalUsd, complete, turns, incompleteTurns, unknownParts
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -201,6 +206,7 @@ public struct CallCost: Codable, Hashable, Sendable {
     try container.encode(complete, forKey: .complete)
     try container.encode(turns, forKey: .turns)
     try container.encode(incompleteTurns, forKey: .incompleteTurns)
+    try container.encode(unknownParts, forKey: .unknownParts)
   }
 }
 

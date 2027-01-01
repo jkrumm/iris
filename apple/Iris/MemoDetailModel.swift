@@ -117,9 +117,9 @@ final class MemoDetailModel {
 
   // MARK: Call
 
-  /// The call's total only once it is complete.
+  /// The call's total only once it is complete and exact: the header and the footer have no room to say "at least".
   private var finalCallTotalUsd: Double? {
-    guard let callCost, callCost.complete else { return nil }
+    guard let callCost, callCost.complete, callCost.unknownParts == 0 else { return nil }
     return callCost.totalUsd
   }
 
@@ -128,7 +128,9 @@ final class MemoDetailModel {
     guard let callCost else { return nil }
     return MemoDetailsContent.CallCostLines(
       voice: callCost.voiceUsd.map { StepText.dollars($0) }, hermes: StepText.dollars(callCost.hermesUsd),
-      hermesIsPartial: callCost.incompleteTurns > 0, total: finalCallTotalUsd.map { StepText.dollars($0) })
+      hermesIsPartial: !callCost.complete,
+      total: (callCost.complete ? callCost.totalUsd : nil).map { StepText.dollars($0) },
+      totalIsLowerBound: callCost.unknownParts > 0)
   }
 
   /// A call's entry in its conversation has the call's id and no steps: its cost comes from the call. A failed read keeps what is

@@ -22,6 +22,7 @@
     "totalUsd": null,
     "complete": false,
     "turns": 0,
+    "unknownParts": 0,
     "incompleteTurns": 0
   }
 }

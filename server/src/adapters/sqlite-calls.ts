@@ -41,7 +41,7 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
   };
 
   const begin = db.transaction((params: Parameters<CallStore["begin"]>[0]): CallRecord => {
-    const { id, device, language, threadId, title, headline, sessionId, at } = params;
+    const { id, device, language, threadId, title, headline, sessionId, warmUp, at } = params;
     const thread = threadId ?? id;
     // The thread row first: the search index reads its title when the memo lands.
     if (threadId === null) {
@@ -61,8 +61,9 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
     ).run(id, device, at, JSON.stringify({ headline, detail: "", spoken: "" }), thread, at, at);
     inheritFavorite(db, { id, threadId: threadId ?? undefined });
     db.query(
-      `INSERT INTO calls (memo_id, device, language, state, door_session, started_at) VALUES (?, ?, ?, 'live', ?, ?)`,
-    ).run(id, device, language, sessionId, at);
+      `INSERT INTO calls (memo_id, device, language, state, door_session, warm_up, started_at)
+       VALUES (?, ?, ?, 'live', ?, ?, ?)`,
+    ).run(id, device, language, sessionId, warmUp ? "pending" : null, at);
     const record = get(id);
     if (!record) throw new Error("the call row was not stored");
     return record;
@@ -140,10 +141,16 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
     },
 
     costs(callId) {
-      const voice = db
-        .query<{ cost_usd: number | null }, [string]>(
-          "SELECT cost_usd FROM calls WHERE memo_id = ?",
-        )
+      const call = db
+        .query<
+          {
+            cost_usd: number | null;
+            warm_up: string | null;
+            warm_up_cost_usd: number | null;
+            ended_at: string | null;
+          },
+          [string]
+        >("SELECT cost_usd, warm_up, warm_up_cost_usd, ended_at FROM calls WHERE memo_id = ?")
         .get(callId);
       // LEFT JOIN on the memo: a task whose memo is gone stays counted, with no state, so the total says it is incomplete.
       const rows = db
@@ -154,10 +161,11 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
             step: string | null;
             status: string | null;
             cost_usd: number | null;
+            finished_at: string | null;
           },
           [string]
         >(
-          `SELECT t.memo_id, m.state AS memo_state, s.step, s.status, s.cost_usd
+          `SELECT t.memo_id, m.state AS memo_state, s.step, s.status, s.cost_usd, s.finished_at
            FROM call_tasks t
            LEFT JOIN memos m ON m.id = t.memo_id
            LEFT JOIN memo_steps s ON s.memo_id = t.memo_id AND s.step IN ('act', 'summarize')
@@ -172,10 +180,29 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
           turns.push(turn);
         }
         if (row.step !== null && row.status !== null) {
-          turn.steps.push({ step: row.step, status: row.status, costUsd: row.cost_usd });
+          turn.steps.push({
+            step: row.step,
+            status: row.status,
+            costUsd: row.cost_usd,
+            finishedAt: row.finished_at,
+          });
         }
       }
-      return { voiceUsd: voice?.cost_usd ?? null, turns };
+      return {
+        endedAt: call?.ended_at ?? null,
+        voiceUsd: call?.cost_usd ?? null,
+        warmUp: call?.warm_up
+          ? { done: call.warm_up === "done", costUsd: call.warm_up_cost_usd }
+          : null,
+        turns,
+      };
+    },
+
+    settleWarmUp(callId, costUsd) {
+      db.query("UPDATE calls SET warm_up = 'done', warm_up_cost_usd = ? WHERE memo_id = ?").run(
+        costUsd,
+        callId,
+      );
     },
 
     addTask({ memoId, callId, preface, at }) {

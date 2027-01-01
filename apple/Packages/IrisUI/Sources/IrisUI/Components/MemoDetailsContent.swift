@@ -25,16 +25,21 @@ public struct MemoDetailsContent: View {
     /// Nil while the server does not know the voice's cost.
     public let voice: String?
     public let hermes: String
-    /// A turn's cost is still missing, so `hermes` is only what is known.
+    /// A cost is still to come, so `hermes` is only what is known.
     public let hermesIsPartial: Bool
     /// Nil while the total is not complete: it is never shown as final before that.
     public let total: String?
+    /// A part of the cost will never be known, so `total` is the least the call cost.
+    public let totalIsLowerBound: Bool
 
-    public init(voice: String?, hermes: String, hermesIsPartial: Bool, total: String?) {
+    public init(
+      voice: String?, hermes: String, hermesIsPartial: Bool, total: String?, totalIsLowerBound: Bool = false
+    ) {
       self.voice = voice
       self.hermes = hermes
       self.hermesIsPartial = hermesIsPartial
       self.total = total
+      self.totalIsLowerBound = totalIsLowerBound
     }
   }
 
@@ -139,7 +144,13 @@ public struct MemoDetailsContent: View {
             : Text(verbatim: callCost.hermes))
         costLine(
           "total", Text("Total", bundle: #bundle, comment: "Details of a call: label of the whole cost"),
-          callCost.total.map { Text(verbatim: $0) }
+          callCost.total.map {
+            callCost.totalIsLowerBound
+              ? Text(
+                "at least \($0)", bundle: #bundle,
+                comment: "Details of a call: the total while a part of the cost can never be known, the amount is data")
+              : Text(verbatim: $0)
+          }
             ?? Text("Not complete yet", bundle: #bundle, comment: "Details of a call: the total is not final"))
       }
       .detailFont(.subheadline, mac: .body)

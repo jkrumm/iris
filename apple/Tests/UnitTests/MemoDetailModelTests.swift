@@ -349,6 +349,20 @@ struct MemoDetailModelTests {
     #expect(detail.totalValue(now: MemoFactory.now) == nil)
   }
 
+  @Test("a total that is only a lower bound is marked in the lines and left out of the header and footer")
+  func lowerBoundCallCost() async throws {
+    let detail = try await endedCall(
+      cost: CallCost(
+        voiceUsd: 0.1075, hermesUsd: 0.399, totalUsd: 0.5065, complete: true, turns: 2, incompleteTurns: 0,
+        unknownParts: 1))
+    await detail.load()
+    let lines = try #require(detail.callCostLines)
+    #expect(lines.total == StepText.dollars(0.5065))
+    #expect(lines.totalIsLowerBound)
+    #expect(detail.totalCostUsd == nil)
+    #expect(detail.totalValue(now: MemoFactory.now) == nil)
+  }
+
   @Test("copy puts the reply on the pasteboard without its markdown")
   func copiesTheReplyAsPlainText() async {
     let pasteboard = FakePasteboard()

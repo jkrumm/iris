@@ -102,6 +102,9 @@
         "turns": {
           "type": "integer"
         },
+        "unknownParts": {
+          "type": "integer"
+        },
         "voiceUsd": {
           "anyOf": [
             {
@@ -119,7 +122,8 @@
         "totalUsd",
         "complete",
         "turns",
-        "incompleteTurns"
+        "incompleteTurns",
+        "unknownParts"
       ],
       "type": "object"
     },

@@ -171,6 +171,13 @@ const AssistantCompleted = z.object({
   partial: z.boolean(),
   interrupted: z.boolean(),
 });
+// Every way a turn ends names its usage: a stopped one ends `run.cancelled`, an unfinished one `run.failed` (hermes-agent
+// `_handle_session_chat_stream`, `run.{status}`).
+const RUN_END_EVENTS: ReadonlySet<string> = new Set([
+  "run.completed",
+  "run.cancelled",
+  "run.failed",
+]);
 // The cache and call counts are optional: the session stream's `usage` carries only the three token totals today (hermes-agent
 // `_finish_turn_result`), the run stream's also the cache counts (`api_server_runs.py` `_USAGE_FIELDS`).
 const RunCompleted = z.object({
@@ -303,6 +310,22 @@ async function failureMessage(res: Response, signal: AbortSignal, memoId: string
     ...(text !== null && { body_chars: text.length }),
   });
   return code;
+}
+
+type RunUsage = z.infer<typeof RunCompleted>["usage"];
+
+const tokensOf = (runUsage: RunUsage) =>
+  runUsage
+    ? {
+        inputTokens: runUsage.input_tokens,
+        outputTokens: runUsage.output_tokens,
+        totalTokens: runUsage.total_tokens,
+      }
+    : undefined;
+
+/** The usage a turn's closing frame reports; null or undefined when it reports none. */
+function runUsageOf(frame: SseFrame): RunUsage {
+  return RunCompleted.safeParse(parseData(frame)).data?.usage;
 }
 
 /** The message of an `error` frame; a frame that cannot be read is told by a code and its length, never its data. */
@@ -449,7 +472,10 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
   const sessionUrl = (sessionId: string, path = "") =>
     new URL(`/api/sessions/${encodeURIComponent(sessionId)}${path}`, opts.baseUrl).toString();
 
-  /** Sends the warm-up message and reads the turn to its end, under the same idle limit as a memo's turn. */
+  /**
+   * Sends the warm-up message, reads the turn to its end (under the same idle limit as a memo's turn) and returns what it cost. The
+   * session is read here, before it is deleted.
+   */
   async function runWarmUpTurn(sessionId: string, signal: AbortSignal) {
     const idle = new AbortController();
     const timer = setTimeout(() => idle.abort(), idleMs);
@@ -463,11 +489,32 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
       await res.body?.cancel();
       throw new Error(`hermes warm-up turn failed: ${res.status}`);
     }
+    let runUsage: RunUsage;
+    let sawDone = false;
     for await (const frame of readSseFrames(res.body, { idleMs })) {
       if (frame.event === "error") throw new Error("hermes warm-up turn ended in an error");
-      if (frame.event === "done") return;
+      if (RUN_END_EVENTS.has(frame.event)) runUsage = runUsageOf(frame);
+      if (frame.event === "done") {
+        sawDone = true;
+        break;
+      }
     }
-    throw new Error("hermes warm-up stream ended without done");
+    if (!sawDone) throw new Error("hermes warm-up stream ended without done");
+    // A new session: its totals are this turn's.
+    const after = await readTurnTotals({
+      doFetch,
+      baseUrl: opts.baseUrl,
+      sessionId,
+      headers,
+      before: NO_TURNS,
+    });
+    const { costUsd } = turnAccounting({
+      usage: tokensOf(runUsage),
+      runUsage,
+      before: NO_TURNS,
+      after,
+    });
+    return costUsd === undefined ? {} : { costUsd };
   }
 
   /** Not bound to the turn's signal: a turn given up still takes its session with it. */
@@ -493,7 +540,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
       await res.body?.cancel();
       if (res.status !== 201) throw new Error(`hermes warm-up session failed: ${res.status}`);
       try {
-        await runWarmUpTurn(sessionId, signal);
+        return await runWarmUpTurn(sessionId, signal);
       } finally {
         // Its own failure is told apart and never hides the turn's.
         await deleteWarmUpSession(sessionId).catch((err: unknown) => {
@@ -642,8 +689,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
         clearTimeout(timer);
 
         let reply: { content: string; interrupted: boolean } | null = null;
-        let usage: { inputTokens: number; outputTokens: number; totalTokens: number } | undefined;
-        let runUsage: z.infer<typeof RunCompleted>["usage"];
+        let runUsage: RunUsage;
         let sawFrame = false;
         let sawToken = false;
         let sawDone = false;
@@ -688,17 +734,8 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
                 live.text += delta.data.delta;
                 progress({ type: "text", delta: delta.data.delta });
               }
-            } else if (frame.event === "run.completed") {
-              const completed = RunCompleted.safeParse(parseData(frame));
-              const u = completed.success ? completed.data.usage : null;
-              if (u) {
-                runUsage = u;
-                usage = {
-                  inputTokens: u.input_tokens,
-                  outputTokens: u.output_tokens,
-                  totalTokens: u.total_tokens,
-                };
-              }
+            } else if (RUN_END_EVENTS.has(frame.event)) {
+              runUsage = runUsageOf(frame) ?? runUsage;
             } else if (frame.event === "tool.started") {
               const started = ToolStarted.safeParse(parseData(frame));
               if (started.success) {
@@ -758,6 +795,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
           headers,
           before,
         });
+        const usage = tokensOf(runUsage);
         const turn = turnAccounting({ usage, runUsage, before, after });
         span.setAttributes(turn.spanAttributes);
         if (after === null && usage) {

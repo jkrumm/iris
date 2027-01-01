@@ -122,6 +122,23 @@
         }
       }
     },
+    "at least %@" : {
+      "comment" : "Details of a call: the total while a part of the cost can never be known, the amount is data",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mindestens %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At least %@"
+          }
+        }
+      }
+    },
     "Choose chat" : {
       "localizations" : {
         "de" : {

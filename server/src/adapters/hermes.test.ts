@@ -362,11 +362,11 @@ describe("hermes destination", () => {
   });
 
   /** A turn whose frames the test sends one by one. */
-  function liveTurn(stop: () => Response) {
+  function liveTurn(stop: () => Response, opts: { sessions?: Record<string, unknown>[] } = {}) {
     const encoder = new TextEncoder();
     let stream!: ReadableStreamDefaultController<Uint8Array>;
     const body = new ReadableStream<Uint8Array>({ start: (c) => void (stream = c) });
-    const hermes = fakeHermes({ chat: () => new Response(body, { status: 200 }), stop });
+    const hermes = fakeHermes({ chat: () => new Response(body, { status: 200 }), stop, ...opts });
     let seen = () => {};
     const send = (...frames: string[]) => {
       for (const f of frames) stream.enqueue(encoder.encode(f));
@@ -389,10 +389,10 @@ describe("hermes destination", () => {
       );
       await read;
     };
-    const interrupt = () => {
+    const interrupt = (usage?: Record<string, number>) => {
       send(
         completed("Operation interrupted.", { interrupted: true, partial: true }),
-        frame("run.cancelled", { interrupted: true }),
+        frame("run.cancelled", { interrupted: true, ...(usage && { usage }) }),
         done,
       );
       stream.close();
@@ -412,6 +412,18 @@ describe("hermes destination", () => {
     expect(turn.calls.at(-1)?.url).toBe("http://127.0.0.1:1234/v1/runs/r1/stop");
     expect(turn.calls.at(-1)?.init.method).toBe("POST");
     expect(await turn.destination.stop(MEMO_ID)).toBe("not_running");
+  });
+
+  it("prices a stopped turn from the usage of run.cancelled", async () => {
+    const turn = liveTurn(() => Response.json({ run_id: "r1", status: "stopping" }), {
+      sessions: [{ id: MEMO_ID, model: "claude-haiku-5-5", api_call_count: 1 }],
+    });
+    await turn.stream2();
+    await turn.destination.stop(MEMO_ID);
+    turn.interrupt({ input_tokens: 40_000, output_tokens: 1_000, total_tokens: 41_000 });
+    const delivery = await turn.delivery;
+    expect(delivery.stopped).toBe(true);
+    expect(delivery.costUsd).toBe(0.0045);
   });
 
   it("is not running when Hermes refuses the stop, and a completed reply stays a normal one", async () => {

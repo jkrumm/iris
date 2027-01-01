@@ -1,0 +1,3 @@
+kind: Fixed
+body: Call totals now include the start-of-call preparation and stopped turns, no longer stay at "Not complete yet" after a stop or failed summary, and show "At least" when part can never be known.
+time: 2027-01-01T13:50:53.617577+01:00
