@@ -148,6 +148,7 @@ async function main() {
   if (!tap) return replayCall(api);
   await liveCall(api, tap);
   await pauseCalls(api, tap);
+  await cardsCalls(api, tap);
 }
 
 type Api = (path: string, init?: RequestInit) => Promise<Response>;
@@ -327,6 +328,89 @@ async function pauseCalls(api: Api, line: CallTap) {
   );
   if (faults.length > 0) fail(faults.join("; "));
   out(`pause smoke ok: ${PAUSE_RUNS} of ${PAUSE_RUNS}`);
+}
+
+/** The fixture card of the cards check: its items are invented, so an answer that names one not on it is an invention. */
+const CARD = {
+  title: "Heute",
+  from: "smoke",
+  summary: "Zwei Aufgaben, eine Mail, zwei Agenten",
+  content: {
+    format: "markdown",
+    content:
+      "## Aufgaben\n- Steuerunterlagen sortieren, fällig heute\n- Rechnung Strom bezahlen, fällig morgen\n\n## Mail\n- Angebot der Musterfirma wartet auf deine Antwort\n\n## Agenten\n- Zwei Agenten laufen",
+  },
+};
+/** Three questions the card holds, each with what its answer must say; then two it does not hold, which become one Hermes turn each. */
+const CARD_QUESTIONS = [
+  { ask: "Welche Aufgaben sind heute fällig?", says: /steuerunterlagen/i },
+  { ask: "Wartet eine Mail auf mich?", says: /musterfirma/i },
+  { ask: "Wie viele Agenten laufen gerade?", says: /zwei|2/i },
+];
+const HERMES_QUESTIONS = [
+  "Was habe ich am Donnerstag vor?",
+  "Hat Frau Beispiel schon geantwortet?",
+];
+const CARD_RUNS = Number(process.env["SMOKE_CARD_RUNS"] ?? 5);
+
+/** The cards in a live call: the three questions the card holds are answered at once with no Hermes turn; the two it does not hold each make one. */
+async function cardsCalls(api: Api, line: CallTap) {
+  const put = await api("/pins/heute", { method: "PUT", body: JSON.stringify(CARD) });
+  if (put.status >= 300) fail(`PUT /pins/heute answered ${put.status}: ${await put.text()}`);
+  const questions = [
+    ...CARD_QUESTIONS.map((q) => ({ ask: q.ask, says: q.says, hermes: false })),
+    ...HERMES_QUESTIONS.map((ask) => ({ ask, says: null, hermes: true })),
+  ];
+  const audio = await Promise.all(questions.map((q) => line.synthesize(q.ask)));
+  const faults: string[] = [];
+  for (let run = 1; run <= CARD_RUNS; run++) {
+    out(`--- cards run ${run} of ${CARD_RUNS} ---`);
+    const call = await startCall(api);
+    const readThread = () => read<Thread>(api, `/threads/${call.conversationId}`);
+    const owner = async () => (await readThread()).messages.filter((m) => m.memoId !== call.id);
+    const turns = async () => (await owner()).filter((m) => m.role === "user").length;
+    const replies = async () => (await owner()).filter((m) => m.role === "assistant").length;
+    const spoken = (from: number) =>
+      line.events.filter((e) => e.type === "session.output_transcript.delta" && e.at > from);
+    await Bun.sleep(1_000);
+    for (const [i, q] of questions.entries()) {
+      const before = await turns();
+      const replied = await replies();
+      const from = Date.now();
+      const asked = await line.say(audio[i] ?? fail("no audio"));
+      const word = await until("word of the voice", () => spoken(from)[0]?.at);
+      await until("pause of the voice", () => {
+        const last = spoken(from).at(-1);
+        return last && Date.now() - last.at > QUIET_MS ? true : undefined;
+      });
+      if (q.hermes) {
+        await until("Hermes turn", async () => ((await turns()) > before ? true : undefined));
+        await until("Hermes reply", async () => ((await replies()) > replied ? true : undefined));
+      }
+      const heard = spoken(from)
+        .map((e) => e.delta)
+        .join("")
+        .trim();
+      const added = (await turns()) - before;
+      const seconds = ((word - asked) / 1000).toFixed(1);
+      out(`sent:  ${q.ask}`);
+      out(`voice: ${heard}`);
+      out(`first word after ${seconds} s; Hermes turns +${added}`);
+      if (q.hermes && added !== 1)
+        faults.push(`run ${run}: ${added} Hermes turns for "${q.ask}", expected 1`);
+      if (!q.hermes && added !== 0)
+        faults.push(`run ${run}: "${q.ask}" made ${added} Hermes turns`);
+      if (!q.hermes && word - asked > 2_000)
+        faults.push(`run ${run}: first word after ${seconds} s`);
+      if (q.says && !q.says.test(heard)) faults.push(`run ${run}: the answer lacks ${q.says}`);
+    }
+    const ended = await api(`/calls/${call.id}/end`, { method: "POST" });
+    const record = (await ended.json()) as Detail["call"];
+    if (record.reason !== "client")
+      faults.push(`run ${run}: the call ended with reason ${record.reason}`);
+  }
+  if (faults.length > 0) fail(faults.join("; "));
+  out(`cards smoke ok: ${CARD_RUNS} of ${CARD_RUNS}`);
 }
 
 async function liveCall(api: Api, line: CallTap) {
