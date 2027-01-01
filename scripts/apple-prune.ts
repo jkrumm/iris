@@ -48,10 +48,11 @@ if (!(keep >= 0))
 const found = list(worktrees)
   .map((name) => join(worktrees, name))
   .flatMap((checkout) => {
-    const dirs = buildDirs(checkout);
-    if (dirs.length === 0) return [];
     const current = basename(checkout) === basename(here) && dirname(here) === worktrees;
+    let dirs: string[] = [];
     try {
+      dirs = buildDirs(checkout);
+      if (dirs.length === 0) return [];
       const size = dirs.reduce((sum, dir) => sum + kib(dir), 0);
       return [{ checkout, dirs, current, size, built: Math.max(...dirs.map(builtAt)) }];
     } catch (error) {
@@ -65,7 +66,8 @@ const found = list(worktrees)
 /** Removes a worktree's build output. False when it stays: in use, or the check or the removal failed. */
 function trim({ checkout, dirs, size }: (typeof found)[number]) {
   try {
-    if (busy(checkout)) return false;
+    // No dirs: they could not even be listed, so nothing is removed.
+    if (dirs.length === 0 || busy(checkout)) return false;
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
     console.log(
       `apple-prune: ${basename(checkout)}: ${(size / 1024 / 1024).toFixed(1)} GiB of build output removed`,

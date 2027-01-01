@@ -89,6 +89,14 @@ it("counts a worktree it could not remove against the budget", () => {
   }
 });
 
+it("trims the others when one cannot be listed", () => {
+  mkdirSync(join(repo, wt("unlisted"), "apple"), { recursive: true });
+  writeFileSync(join(repo, wt("unlisted"), "apple/Packages"), "not a directory");
+  const older = checkout(wt("older"), 2);
+  prune(".", 0);
+  expect(older()).toEqual([false, false]);
+});
+
 it("keeps a worktree a process works in", async () => {
   const used = checkout(wt("used"), 2);
   const proc = Bun.spawn(["bash", "-c", "sleep 30; true", join(repo, wt("used"), "apple", "x")]);
