@@ -4,8 +4,8 @@ import os
 
 /// Flushes the buffer to the server through a `TelemetryTransport`.
 ///
-/// Triggers are explicit (`flush`, `flushOnLaunch`) plus `run()`, a loop that flushes every
-/// `interval` on the injected clock. A failed send puts the data back, counts a failure and doubles the loop's wait
+/// Triggers are explicit (`flush`, `flushOnLaunch`) plus `run()`, a loop that flushes
+/// `interval` on the injected clock after something is waiting in the buffer, and sleeps not at all while nothing is. A failed send puts the data back, counts a failure and doubles the loop's wait
 /// (capped at `maxBackoff`) until a send succeeds. Nothing here throws to callers, and recording never waits on a
 /// flush: the buffer is a separate actor.
 public actor RelayExporter {
@@ -132,9 +132,11 @@ public actor RelayExporter {
     await flush()
   }
 
-  /// The periodic loop. Runs until the surrounding task is cancelled; the caller owns that task.
+  /// The loop: wait for something to send, then `interval`, then flush. Runs until the surrounding task is cancelled; the caller owns that task.
   public func run() async {
     while !Task.isCancelled {
+      await buffer.untilPending()
+      if Task.isCancelled { return }
       do {
         try await clock.sleep(for: delayBeforeNextFlush)
       } catch {

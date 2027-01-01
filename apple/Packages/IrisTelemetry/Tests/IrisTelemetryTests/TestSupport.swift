@@ -148,12 +148,23 @@ actor RecordingTransport: TelemetryTransport {
   private(set) var attempts = 0
   private var failuresRemaining: Int
 
+  private var watchers: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+
   init(failures: Int = 0) {
     failuresRemaining = failures
   }
 
+  /// Suspends until `count` sends were tried.
+  func untilAttempted(_ count: Int) async {
+    if attempts >= count { return }
+    await withCheckedContinuation { watchers.append((count, $0)) }
+  }
+
   func send(_ batch: TelemetryBatch) async throws {
     attempts += 1
+    let ready = watchers.filter { attempts >= $0.count }
+    watchers.removeAll { attempts >= $0.count }
+    for watcher in ready { watcher.continuation.resume() }
     if failuresRemaining > 0 {
       failuresRemaining -= 1
       throw TestError.down

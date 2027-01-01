@@ -11,6 +11,8 @@ private final class ScriptedPresenceSystem: PresenceSystem {
     var idle: TimeInterval = 5
     var locked = false
     var canNotify = true
+    /// Idle time that moves with a clock, in place of the fixed one.
+    var idleNow: (@Sendable () -> TimeInterval)?
   }
   private let state = Mutex(State())
 
@@ -22,7 +24,9 @@ private final class ScriptedPresenceSystem: PresenceSystem {
     }
   }
 
-  func secondsSinceLastInput() -> TimeInterval { state.withLock { $0.idle } }
+  func type(_ idleNow: @escaping @Sendable () -> TimeInterval) { state.withLock { $0.idleNow = idleNow } }
+
+  func secondsSinceLastInput() -> TimeInterval { state.withLock { $0.idleNow?() ?? $0.idle } }
   func isScreenLocked() -> Bool { state.withLock { $0.locked } }
   func mayShowNotifications() async -> Bool { state.withLock { $0.canNotify } }
 }
@@ -30,6 +34,79 @@ private final class ScriptedPresenceSystem: PresenceSystem {
 private final class TestClock {
   var at: Date
   init(_ at: Date) { self.at = at }
+}
+
+/// A clock the test moves, counting the sleeps asked of it.
+private final class SleepClock: Clock {
+  struct Instant: InstantProtocol {
+    var offset = Duration.zero
+
+    func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }
+    func duration(to other: Instant) -> Duration { other.offset - offset }
+    static func < (lhs: Instant, rhs: Instant) -> Bool { lhs.offset < rhs.offset }
+  }
+
+  private struct State {
+    var now = Instant()
+    var asked = 0
+    var sleepers: [UUID: (deadline: Instant, wake: CheckedContinuation<Void, any Error>)] = [:]
+    var cancelled: Set<UUID> = []
+    var watchers: [CheckedContinuation<Void, Never>] = []
+  }
+
+  private let state = Mutex(State())
+
+  var now: Instant { state.withLock { $0.now } }
+  var minimumResolution: Duration { .zero }
+  var asked: Int { state.withLock { $0.asked } }
+
+  func sleep(until deadline: Instant, tolerance: Duration?) async throws {
+    let id = UUID()
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { (wake: CheckedContinuation<Void, any Error>) in
+        let watchers = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+          if state.cancelled.remove(id) != nil {
+            wake.resume(throwing: CancellationError())
+            return []
+          }
+          state.asked += 1
+          state.sleepers[id] = (deadline, wake)
+          defer { state.watchers = [] }
+          return state.watchers
+        }
+        for watcher in watchers { watcher.resume() }
+      }
+    } onCancel: {
+      let sleeper = state.withLock { state in
+        if let found = state.sleepers.removeValue(forKey: id) { return Optional(found.wake) }
+        state.cancelled.insert(id)
+        return nil
+      }
+      sleeper?.resume(throwing: CancellationError())
+    }
+  }
+
+  /// Waits for a sleeper and moves the time to its deadline; returns how far that was.
+  @discardableResult
+  func wakeNext() async -> Duration {
+    await withCheckedContinuation { (parked: CheckedContinuation<Void, Never>) in
+      let isParked = state.withLock { state in
+        if !state.sleepers.isEmpty { return true }
+        state.watchers.append(parked)
+        return false
+      }
+      if isParked { parked.resume() }
+    }
+    let (wait, wake) = state.withLock { state -> (Duration, [CheckedContinuation<Void, any Error>]) in
+      guard let next = state.sleepers.values.map(\.deadline).min() else { return (.zero, []) }
+      let wait = state.now.duration(to: next)
+      state.now = next
+      let due = state.sleepers.filter { $0.value.deadline <= next }.map(\.key)
+      return (wait, due.compactMap { state.sleepers.removeValue(forKey: $0)?.wake })
+    }
+    for sleeper in wake { sleeper.resume() }
+    return wait
+  }
 }
 
 @MainActor
@@ -49,6 +126,87 @@ struct MacPresenceReporterTests {
   /// What the reporter logged: `report ok`, `clear ok`, `report transport -1001`.
   private final class Records {
     var all: [String] = []
+  }
+
+  private func running(enabled: Bool = true) -> (MacPresenceReporter, ScriptedPresenceSystem, FakeAPIClient, SleepClock)
+  {
+    let system = ScriptedPresenceSystem()
+    let api = FakeAPIClient()
+    let clock = SleepClock()
+    let start = start
+    let reporter = MacPresenceReporter(
+      system: system, client: { api }, isEnabled: { enabled },
+      now: { start.addingTimeInterval(Double(clock.now.offset.components.seconds)) }, clock: clock)
+    return (reporter, system, api, clock)
+  }
+
+  /// Runs the loop through one hour of the clock and counts the sleeps it asked for.
+  private func sleepsInAnHour(_ clock: SleepClock) async -> Int {
+    var passed = Duration.zero
+    var sleeps = 0
+    while passed < .seconds(3600) {
+      passed += await clock.wakeNext()
+      sleeps += 1
+    }
+    return sleeps
+  }
+
+  @Test(
+    "an hour at the Mac asks for at most 60 sleeps and keeps reporting", .timeLimit(.minutes(1)),
+    arguments: [1, 5, 60, 119])
+  func hourPresent(inputEvery: Int) async {
+    let (reporter, system, api, clock) = running()
+    system.type { Double(clock.now.offset.components.seconds % Int64(inputEvery)) }
+    reporter.start()
+    #expect(await sleepsInAnHour(clock) <= 60)
+    #expect(await presences(api).count >= 30)
+    reporter.stop()
+  }
+
+  @Test("an idle hour asks for at most 30 sleeps", .timeLimit(.minutes(1)))
+  func hourIdle() async {
+    let (reporter, system, api, clock) = running()
+    system.set(idle: 600)
+    reporter.start()
+    #expect(await sleepsInAnHour(clock) <= 30)
+    #expect(await presences(api).isEmpty)
+    reporter.stop()
+  }
+
+  @Test("a locked Mac asks for no sleep, and unlock reports at once", .timeLimit(.minutes(1)))
+  func lockAndUnlock() async {
+    let (reporter, system, api, clock) = running()
+    reporter.start()
+    await clock.wakeNext()
+    system.set(locked: true)
+    reporter.suspend()
+    let asked = clock.asked
+
+    // A wake before the unlock ends again at once.
+    reporter.resume()
+    await reporter.loop?.value
+    #expect(clock.asked == asked)
+    let before = await presences(api)
+    #expect(before.last == .some(nil))
+
+    system.set(locked: false)
+    reporter.resume()
+    await clock.wakeNext()
+    #expect(await presences(api).count == before.count + 1)
+    #expect(await presences(api).last != .some(nil))
+    reporter.stop()
+  }
+
+  @Test("with the switch off an unlock starts nothing", .timeLimit(.minutes(1)))
+  func unlockSwitchedOff() async {
+    let (reporter, _, api, clock) = running(enabled: false)
+    reporter.start()
+    await reporter.loop?.value
+    reporter.resume()
+    await reporter.loop?.value
+    #expect(clock.asked == 0)
+    #expect(await presences(api).isEmpty)
+    reporter.stop()
   }
 
   @Test("logs the first success after a start, a clear or a failure, and every failure and clear")

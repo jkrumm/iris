@@ -106,21 +106,24 @@ struct RelayExporterTests {
     let transport = RecordingTransport()
     let (exporter, buffer) = makeExporter(transport: transport, clock: clock)
     let loop = Task { await exporter.run() }
-    await clock.untilSleeping()
     await buffer.record(span: Fixtures.span(1))
+    await clock.untilSleeping()
 
     await clock.advance(by: .seconds(9))
     #expect(await transport.attempts == 0)
 
     await clock.advance(by: .seconds(1))
-    await clock.untilSleeping()
+    await transport.untilAttempted(1)
+    // Join the loop's flush: a record made while it runs would go out in the same flight.
+    await exporter.flush()
     #expect(Fixtures.spanNames(await transport.batches) == [["span.1"]])
 
     await buffer.record(span: Fixtures.span(2))
-    await clock.advance(by: .seconds(10))
     await clock.untilSleeping()
+    await clock.advance(by: .seconds(10))
+    await transport.untilAttempted(2)
     #expect(Fixtures.spanNames(await transport.batches) == [["span.1"], ["span.2"]])
-    #expect(await clock.requestedSleeps == [.seconds(10), .seconds(10), .seconds(10)])
+    #expect(await clock.requestedSleeps == [.seconds(10), .seconds(10)])
 
     loop.cancel()
     await loop.value
@@ -131,8 +134,8 @@ struct RelayExporterTests {
     let transport = RecordingTransport(failures: 2)
     let (exporter, buffer) = makeExporter(transport: transport, clock: clock)
     let loop = Task { await exporter.run() }
-    await clock.untilSleeping()
     await buffer.record(span: Fixtures.span(1))
+    await clock.untilSleeping()
 
     await clock.advance(by: .seconds(10))
     await clock.untilSleeping()
@@ -145,10 +148,11 @@ struct RelayExporterTests {
     #expect(await buffer.pendingCount == 1)
 
     await clock.advance(by: .seconds(40))
-    await clock.untilSleeping()
+    await transport.untilAttempted(3)
+    await exporter.flush()
     #expect(Fixtures.spanNames(await transport.batches) == [["span.1"]])
     #expect(await buffer.pendingCount == 0)
-    #expect(await clock.requestedSleeps == [.seconds(10), .seconds(20), .seconds(40), .seconds(10)])
+    #expect(await clock.requestedSleeps == [.seconds(10), .seconds(20), .seconds(40)])
 
     loop.cancel()
     await loop.value
@@ -179,9 +183,37 @@ struct RelayExporterTests {
     await loop.value
   }
 
+  @Test func anEmptyBufferAsksForNoSleepAndALaterRecordIsSentWithinTheInterval() async {
+    let clock = ManualClock()
+    let transport = RecordingTransport()
+    let (exporter, buffer) = makeExporter(transport: transport, clock: clock)
+    let loop = Task { await exporter.run() }
+
+    await clock.advance(by: .seconds(3600))
+    #expect(await clock.requestedSleeps.isEmpty)
+
+    await buffer.record(span: Fixtures.span(1))
+    await clock.untilSleeping()
+    await clock.advance(by: .seconds(10))
+    await transport.untilAttempted(1)
+    #expect(Fixtures.spanNames(await transport.batches) == [["span.1"]])
+    #expect(await clock.requestedSleeps == [.seconds(10)])
+
+    loop.cancel()
+    await loop.value
+  }
+
+  @Test func cancellingTheLoopStopsItWhileItWaitsForARecord() async {
+    let (exporter, _) = makeExporter(transport: RecordingTransport())
+    let loop = Task { await exporter.run() }
+    loop.cancel()
+    await loop.value
+  }
+
   @Test func cancellingTheLoopStopsItWhileSleeping() async {
     let clock = ManualClock()
-    let (exporter, _) = makeExporter(transport: RecordingTransport(), clock: clock)
+    let (exporter, buffer) = makeExporter(transport: RecordingTransport(), clock: clock)
+    await buffer.record(span: Fixtures.span(1))
     let loop = Task { await exporter.run() }
     await clock.untilSleeping()
     loop.cancel()

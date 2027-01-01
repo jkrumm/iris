@@ -33,7 +33,9 @@ nonisolated struct SystemPresence: PresenceSystem {
 /// Tells the server while this Mac is in use, so the iPhone stays quiet for replies (PUT /v1/devices/presence).
 ///
 /// Active means: the last input is under idleLimit old, the screen is unlocked and banners may show. While active it reports an
-/// activeUntil activeFor ahead, at most every reportEvery; the server counts at most five minutes of it. It clears the report at
+/// activeUntil activeFor ahead, at most every reportEvery; the server counts at most five minutes of it. Its loop sleeps until the
+/// next report is due or the idle limit can be reached, looks every idleEvery while idle, and does not run while the Mac is locked
+/// or asleep: unlock and wake start it again. It clears the report at
 /// once on lock, sleep and quit (the quit is best effort: the process may end first, then the time simply runs out), when the
 /// person turns the switch off, and when the Mac goes idle. The Mac registers as a device on each connection, switch on or off (platform macos, no token), which
 /// the server needs to accept presence.
@@ -47,7 +49,8 @@ final class MacPresenceReporter {
   nonisolated static let idleLimit: TimeInterval = 120
   /// How far ahead one report says the Mac is active; longer than reportEvery so a late report leaves no gap.
   nonisolated static let activeFor: TimeInterval = 180
-  nonisolated static let pollEvery: Duration = .seconds(20)
+  /// How often it looks while there is nothing to report: a return after idling without a lock has no event without a permission.
+  nonisolated static let idleEvery: TimeInterval = 120
 
   nonisolated static func isEnabled(_ defaults: UserDefaults = .standard) -> Bool {
     defaults.object(forKey: defaultsKey) as? Bool ?? true
@@ -58,6 +61,7 @@ final class MacPresenceReporter {
   private let deviceName: String
   private let isEnabled: () -> Bool
   private let now: () -> Date
+  private let clock: any Clock<Duration>
   private let report: (_ action: String, _ ok: Bool, _ error: String?) -> Void
 
   /// The server holds an active report of ours.
@@ -68,10 +72,12 @@ final class MacPresenceReporter {
   /// Bumped by a connection change: an answer of the earlier server sets nothing.
   private var connection = 0
   private var lastAttempt: Date?
-  /// When a registration last failed: the next one waits reportEvery, not the 20 s look.
+  /// When a registration last failed: the next one waits reportEvery, however soon the next look is.
   private var lastRegisterFailure: Date?
   private var tail: Task<Void, Never>?
-  private var loop: Task<Void, Never>?
+  /// Readable so a test can wait for it to end.
+  private(set) var loop: Task<Void, Never>?
+  private var started = false
   private var observers: [(center: NotificationCenter, token: any NSObjectProtocol)] = []
 
   /// - Parameter client: the current connection's client; nil without a saved connection.
@@ -79,44 +85,91 @@ final class MacPresenceReporter {
     system: any PresenceSystem = SystemPresence(), client: @escaping () -> (any APIClient)?,
     deviceName: String = MacRegisteringClient.deviceName,
     isEnabled: @escaping () -> Bool = { MacPresenceReporter.isEnabled() },
-    now: @escaping () -> Date = Date.init, report: @escaping (String, Bool, String?) -> Void = { _, _, _ in }
+    now: @escaping () -> Date = Date.init, clock: any Clock<Duration> = ContinuousClock(),
+    report: @escaping (String, Bool, String?) -> Void = { _, _, _ in }
   ) {
     self.system = system
     self.client = client
     self.deviceName = deviceName
     self.isEnabled = isEnabled
     self.now = now
+    self.clock = clock
     self.report = report
   }
 
-  /// Polls while the app runs and clears on lock, sleep and quit.
+  /// Looks while the Mac is in use, clears on lock, sleep and quit and starts again on unlock and wake.
   func start() {
-    guard loop == nil else { return }
-    loop = Task { [weak self] in
-      while !Task.isCancelled {
-        await self?.tick()
-        try? await Task.sleep(for: Self.pollEvery)
+    guard !started else { return }
+    started = true
+    let workspace = NSWorkspace.shared.notificationCenter
+    let distributed = DistributedNotificationCenter.default()
+    observe(workspace, NSWorkspace.willSleepNotification) { $0.suspend() }
+    observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.suspend() }
+    observe(distributed, Notification.Name("com.apple.screenIsLocked")) { $0.suspend() }
+    observe(NotificationCenter.default, NSApplication.willTerminateNotification) { $0.suspend() }
+    observe(workspace, NSWorkspace.didWakeNotification) { $0.resume() }
+    observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.resume() }
+    observe(distributed, Notification.Name("com.apple.screenIsUnlocked")) { $0.resume() }
+    restartLoop()
+  }
+
+  private func observe(
+    _ center: NotificationCenter, _ name: Notification.Name,
+    _ action: @escaping @MainActor (MacPresenceReporter) -> Void
+  ) {
+    let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated {
+        if let self { action(self) }
       }
     }
-    let clearing: [(NotificationCenter, Notification.Name)] = [
-      (NSWorkspace.shared.notificationCenter, NSWorkspace.willSleepNotification),
-      (NSWorkspace.shared.notificationCenter, NSWorkspace.screensDidSleepNotification),
-      (DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsLocked")),
-      (NotificationCenter.default, NSApplication.willTerminateNotification),
-    ]
-    for (center, name) in clearing {
-      let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-        MainActor.assumeIsolated { self?.clearSoon() }
-      }
-      observers.append((center, token))
-    }
+    observers.append((center, token))
   }
 
   func stop() {
+    started = false
     loop?.cancel()
     loop = nil
     for (center, token) in observers { center.removeObserver(token) }
     observers = []
+  }
+
+  /// Lock, sleep of the Mac or its screens, quit: nothing looks until `resume`, and a standing report is taken back.
+  func suspend() {
+    loop?.cancel()
+    loop = nil
+    Task { await clear() }
+  }
+
+  /// Unlock or wake: a report at once. With the switch off nothing starts; a screen that is still locked ends the loop after
+  /// its first look.
+  func resume() {
+    guard started, isEnabled() else { return }
+    lastAttempt = nil
+    restartLoop()
+  }
+
+  private func restartLoop() {
+    loop?.cancel()
+    loop = Task { [weak self, clock] in
+      while !Task.isCancelled {
+        await self?.tick()
+        guard !Task.isCancelled, let wait = self?.nextLook() else { return }
+        guard (try? await clock.sleep(for: wait)) != nil else { return }
+      }
+    }
+  }
+
+  /// How long after a look the next one is due; nil when only an event (unlock, wake, the switch, a new connection) can
+  /// change anything.
+  private func nextLook() -> Duration? {
+    let idleWait = Duration.seconds(Self.idleEvery)
+    // With the switch off only the registration is left to do.
+    guard isEnabled() else { return registered || client() == nil ? nil : idleWait }
+    guard !system.isScreenLocked() else { return nil }
+    let idle = system.secondsSinceLastInput()
+    guard let last = lastAttempt, idle < Self.idleLimit else { return idleWait }
+    let reportDue = last.addingTimeInterval(Self.reportEvery).timeIntervalSince(now())
+    return .seconds(max(1, min(reportDue, Self.idleLimit - idle)))
   }
 
   /// The saved connection changed: the new server knows nothing of this Mac yet, and holds no report of ours.
@@ -127,12 +180,21 @@ final class MacPresenceReporter {
     reportLogged = false
     lastAttempt = nil
     lastRegisterFailure = nil
-    Task { await tick() }
+    lookNow()
   }
 
   /// The switch in Settings moved: a report is cleared at once when it went off, sent at once when it went on.
   func settingChanged() {
-    Task { await tick() }
+    lookNow()
+  }
+
+  /// A look out of turn; the loop, if there is one, is timed from it.
+  private func lookNow() {
+    if started {
+      restartLoop()
+    } else {
+      Task { await tick() }
+    }
   }
 
   /// One look: register once per connection, then report when active (and the last report is old enough), clear when a report stands
@@ -183,10 +245,6 @@ final class MacPresenceReporter {
   /// Takes the report back now (lock, sleep, quit).
   func clear() async {
     await serialized { [self] in await clearReport() }
-  }
-
-  private func clearSoon() {
-    Task { await clear() }
   }
 
   private func isActive() async -> Bool {

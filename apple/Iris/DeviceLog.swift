@@ -14,7 +14,7 @@ import os
 /// first dot of the event name) **and** one telemetry record, relayed to `POST /v1/telemetry` (TDD §8) so a device run can
 /// be read in HyperDX without the owner narrating it. `docs/TDD.md` §8 lists the records and their attributes.
 ///
-/// Records are buffered through the crash file (``TelemetryBootstrap``), flushed at launch, every 10 s, and when the app
+/// Records are buffered through the crash file (``TelemetryBootstrap``), flushed at launch, 10 s after a record waits, and when the app
 /// goes to the background. A singleton on purpose: intents, notification handlers and the audio adapters have no
 /// composition root to be handed one by, and the first event can come before the app's scene exists.
 nonisolated final class DeviceLog: Sendable {
@@ -105,7 +105,7 @@ nonisolated final class DeviceLog: Sendable {
     events.setAmbient("server.id", url.map { .string(TelemetryBootstrap.serverID($0)) })
   }
 
-  /// Starts the relay: sends what a killed run left in the crash file, then flushes every 10 s for the life of the process.
+  /// Starts the relay: sends what a killed run left in the crash file, then flushes 10 s after something is recorded, for the life of the process.
   func start() {
     // Owned by the process: the relay loop ends with it.
     Task {
@@ -120,7 +120,7 @@ nonisolated final class DeviceLog: Sendable {
     await exporter.flush()
   }
 
-  /// ``flush()`` that gives up after `budget`: what is not sent stays in the crash file for the next launch or the next 10 s tick.
+  /// ``flush()`` that gives up after `budget`: what is not sent stays in the crash file for the next launch or the next flush.
   /// The background-task assertion rides on this, so a send that never answers cannot hold it.
   func flush(within budget: Duration) async {
     await withTaskGroup(of: Void.self) { group in

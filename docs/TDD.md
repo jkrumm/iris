@@ -1331,7 +1331,7 @@ Packages never depend on each other except through `IrisCore`: `IrisUI` depends 
   - No metrics per memo: durations and cost are on the `memo.<step>` spans (`cost_usd`, `audio_seconds`) and in `memo_steps`;
     the Hermes adapter logs `hermes.meta_invalid{memo_id, reason}` when a reply has no valid `iris` block.
 - **Clients:** `IrisTelemetry` buffers logs (in memory plus a file
-  for crash survival) and flushes batches to `POST /v1/telemetry` every 10 s,
+  for crash survival) and flushes batches to `POST /v1/telemetry` 10 s after something is waiting (an empty buffer sleeps nothing),
   on background, and on launch.
   - The server re-emits them as OTLP with `service.name=iris-ios|iris-macos`,
     `device.name` and `service.version` (the app version) as resource attributes.
@@ -1364,7 +1364,7 @@ Packages never depend on each other except through `IrisCore`: `IrisUI` depends 
     `IRIS_BUILD_SHA` (a git sha when the build passes one, otherwise `dev`), `device.name` the phone. The console line has the same name as its category
     prefix: subsystem `com.jkrumm.iris`, category = the part before the first dot.
   - **Delivery:** records are written to the crash file (`FileTelemetryStore`, Application Support) as they are recorded, sent at
-    launch (what a killed run left), every 10 s, and on background under a background-task assertion.
+    launch (what a killed run left), 10 s after a record is buffered, and on background under a background-task assertion.
     - A record is in the file before it is acknowledged, so a kill loses only the events still queued in memory (microseconds).
     - The stored queue of the last run is loaded before the first new record is numbered: no reused `seq`, and no acknowledgement
       deleting an older record.

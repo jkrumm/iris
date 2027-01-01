@@ -55,6 +55,8 @@ public actor TelemetryBuffer {
   private var hasAttempted = false
   /// The recovery attempt running now; a second caller waits for it.
   private var recovery: Task<Void, Never>?
+  /// Who waits in `untilPending`.
+  private var pendingWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
 
   public init(capacity: Int, store: any TelemetryStore = InMemoryTelemetryStore()) {
     self.capacity = max(1, capacity)
@@ -74,6 +76,22 @@ public actor TelemetryBuffer {
     await enqueue(.log(log))
   }
 
+  /// Returns once something is waiting to be sent, at once if it already is, or when the calling task is cancelled.
+  func untilPending() async {
+    guard pending.isEmpty else { return }
+    let id = UUID()
+    let (filled, continuation) = AsyncStream<Void>.makeStream()
+    pendingWaiters[id] = continuation
+    defer { pendingWaiters[id] = nil }
+    for await _ in filled {}
+  }
+
+  private func signalPending() {
+    guard !pending.isEmpty else { return }
+    for waiter in pendingWaiters.values { waiter.finish() }
+    pendingWaiters = [:]
+  }
+
   /// Removes and returns up to `max` of the oldest entries and resets the dropped counter into the result. The
   /// entries stay in the store until `acknowledge`; call `requeue` instead when delivery failed.
   public func drain(max limit: Int) -> TelemetryDrain {
@@ -91,6 +109,7 @@ public actor TelemetryBuffer {
     pending.insert(contentsOf: drain.items, at: 0)
     droppedCount += drain.dropped
     enforceCapacity()
+    signalPending()
   }
 
   /// Marks a drain as delivered and removes it from the store.
@@ -154,6 +173,7 @@ public actor TelemetryBuffer {
     newestDroppedSequence = 0
     recovered = true
     enforceCapacity()
+    signalPending()
     await trimStoreIfNeeded()
   }
 
@@ -170,6 +190,7 @@ public actor TelemetryBuffer {
     nextSequence += 1
     pending.append(item)
     enforceCapacity()
+    signalPending()
     // Memory only until the store has been read (and `recovered` never goes back to false, so this holds below).
     guard recovered else { return }
     do {

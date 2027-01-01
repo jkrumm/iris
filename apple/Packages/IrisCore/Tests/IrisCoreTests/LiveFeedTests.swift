@@ -125,12 +125,52 @@ struct LiveFeedTests {
     streams.opened[0].yield(.ready)
     #expect(await eventually { feed.isLive })
     clock.advance(by: .seconds(5))
-    #expect(await eventually { !clock.waits.isEmpty })
-    #expect(streams.polls == 1)
+    #expect(await eventually { feed.parkedPollers == 1 })
+    #expect(streams.polls == 1 && clock.waits.isEmpty)
     running.cancel()
     polling.cancel()
     await running.value
     await polling.value
+  }
+
+  @Test("a live stream asks for no sleep, and a lost one is polled every five seconds again")
+  func noSleepWhileLive() async {
+    let feed = LiveFeed(clock: clock)
+    let streams = Streams()
+    let running = streams.follow(feed)
+    #expect(await eventually { streams.opened.count == 1 })
+    streams.opened[0].yield(.ready)
+    #expect(await eventually { feed.isLive })
+    let polling = streams.poll(feed)
+    #expect(await eventually { feed.parkedPollers == 1 })
+    clock.advance(by: .seconds(3600))
+    #expect(clock.waits.isEmpty && streams.polls == 0)
+
+    streams.opened[0].finish(throwing: APIError.transport(.networkConnectionLost))
+    #expect(await eventually { clock.waits == [.seconds(3), .seconds(5)] })
+    clock.advance(by: .seconds(5))
+    #expect(await eventually { streams.polls == 1 })
+    polling.cancel()
+    running.cancel()
+    await polling.value
+    await running.value
+  }
+
+  @Test("cancelling a poller that waits out a live stream ends it")
+  func cancelWhileLive() async {
+    let feed = LiveFeed(clock: clock)
+    let streams = Streams()
+    let running = streams.follow(feed)
+    #expect(await eventually { streams.opened.count == 1 })
+    streams.opened[0].yield(.ready)
+    #expect(await eventually { feed.isLive })
+    let polling = streams.poll(feed)
+    #expect(await eventually { feed.parkedPollers == 1 })
+    polling.cancel()
+    await polling.value
+    #expect(feed.parkedPollers == 0)
+    running.cancel()
+    await running.value
   }
 
   @Test("an event stream that says nothing for 25 s fails as timed out", .timeLimit(.minutes(1)))

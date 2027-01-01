@@ -24,8 +24,13 @@ public final class LiveFeed {
   @ObservationIgnored private var cancelAttempt: (() -> Void)?
   /// The newest `run`: an older one that is still unwinding leaves the state alone.
   @ObservationIgnored private var runs = 0
+  /// The pollers waiting out a live stream.
+  @ObservationIgnored private var liveWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
   private let retryDelay: Duration
   private let clock: any Clock<Duration>
+
+  /// Pollers parked on a live stream, for tests.
+  var parkedPollers: Int { liveWaiters.count }
 
   public init(retryDelay: Duration = .seconds(3), clock: any Clock<Duration> = ContinuousClock()) {
     self.retryDelay = retryDelay
@@ -88,13 +93,19 @@ public final class LiveFeed {
     guard run == runs else { return }
     phase = .idle
     isLive = false
+    wakePollers()
   }
 
-  /// Every `interval` while no stream is live and `isVisible` says someone looks, `poll`.
+  /// Every `interval` while no stream is live and `isVisible` says someone looks, `poll`. While a stream is live nothing
+  /// sleeps: the loop waits until it is gone.
   public func pollWhileDown(
     every interval: Duration = .seconds(5), isVisible: () -> Bool, poll: () async -> Void
   ) async {
     while !Task.isCancelled {
+      if isLive {
+        await untilNotLive()
+        continue
+      }
       guard (try? await clock.sleep(for: interval)) != nil else { return }
       if !isLive, isVisible() { await poll() }
     }
@@ -109,6 +120,21 @@ public final class LiveFeed {
   private func drop() {
     isLive = false
     if downSince == nil { downSince = Date() }
+    wakePollers()
+  }
+
+  /// Returns once `isLive` turned false, or when the calling task is cancelled.
+  private func untilNotLive() async {
+    let id = UUID()
+    let (ended, continuation) = AsyncStream<Void>.makeStream()
+    liveWaiters[id] = continuation
+    defer { liveWaiters[id] = nil }
+    for await _ in ended {}
+  }
+
+  private func wakePollers() {
+    for waiter in liveWaiters.values { waiter.finish() }
+    liveWaiters = [:]
   }
 
   /// One cancellable step of `run`: cancelled with it, or alone by `reconnect()`.

@@ -12,16 +12,18 @@ struct MacRefreshControl: View {
 
   var body: some View {
     HStack(spacing: Theme.Spacing.snug) {
-      TimelineView(.periodic(from: .now, by: 1)) { context in
-        let freshness = MacFreshness(
-          downSince: root.history.feed.downSince, link: root.history.link, freshAsOf: root.history.freshAsOf,
-          now: context.date)
-        if let label = freshness.label {
-          Text(verbatim: label)
-            .macFont(.caption)
-            .foregroundStyle(Theme.Ink.faint)
-            .monospacedDigit()
-            .accessibilityIdentifier("mac.freshness")
+      // Only while the stream is down: connected there is no line, and nothing to redraw every second.
+      if let downSince = root.history.feed.downSince {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+          let freshness = MacFreshness(
+            downSince: downSince, link: root.history.link, freshAsOf: root.history.freshAsOf, now: context.date)
+          if let label = freshness.label {
+            Text(verbatim: label)
+              .macFont(.caption)
+              .foregroundStyle(Theme.Ink.faint)
+              .monospacedDigit()
+              .accessibilityIdentifier("mac.freshness")
+          }
         }
       }
       Button {
