@@ -102,7 +102,43 @@
       await writeArtifactScreens()
       await writeAgents()
       await writeAskPanel()
+      await writeReceiver()
       finish()
+    }
+
+    /// The conversation pane of a conversation that came from a factory chat, light and dark: the composer's first line says who
+    /// gets the words. Last, because it changes the sample conversation.
+    private func writeReceiver() async {
+      guard let fake = root.fakeAPI else { return }
+      await fake.setChats(true)
+      await root.factory.refreshAddress()
+      do {
+        try await fake.markFromChat(memoID: SampleData.hermesThreadID)
+      } catch {
+        problems.add("window-receiver: the sample conversation could not be marked as from a chat")
+        return
+      }
+      let model = root.detailModel(for: SampleData.hermesThreadID)
+      await model.load()
+      for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
+        let size = NSSize(width: 560, height: 640)
+        let host = NSHostingView(
+          rootView: MacMemoDetailPane(root: root, model: model, player: MacAudioPlayer())
+            .tint(Theme.Accent.fill)
+            .environment(\.replyImageStore, root.replyImages)
+            .environment(\.artifactStore, root.artifacts)
+            .frame(width: size.width, height: size.height))
+        host.appearance = NSAppearance(named: appearance)
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = Self.standaloneWindow(
+          contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView = host
+        window.orderFrontRegardless()
+        try? await Task.sleep(for: .seconds(2))
+        await write(window, as: "window-receiver\(suffix)", chrome: false)
+        window.close()
+      }
     }
 
     /// Writes `FAILED.txt` when a picture of this run had a problem, then quits.

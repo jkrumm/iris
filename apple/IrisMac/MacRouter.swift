@@ -132,9 +132,11 @@ final class MacRouter {
     guard memo.mode == .hermes, let threadID = memo.threadId else {
       return report(source, "no_thread")
     }
+    let receiver = await root.linkReceiver(for: memo, in: threadID)
+    guard current == generation else { return }
     switch root.recording.phase {
     case .idle, .failed:
-      root.recording.start(mode: .hermes, threadID: threadID)
+      root.recording.start(mode: .hermes, threadID: threadID, receiver: receiver)
       report(source, "voice")
     case .starting, .recording, .stopping:
       report(source, "take_running")

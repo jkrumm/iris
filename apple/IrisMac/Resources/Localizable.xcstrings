@@ -1,6 +1,61 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Switch who gets the reply (⇧⌘H)" : {
+      "comment" : "Tooltip of the composer's receiver line",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empfänger der Antwort wechseln (⇧⌘H)"
+          }
+        }
+      }
+    },
+    "Reply…" : {
+      "comment" : "Composer placeholder when the reply goes to a chat",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antworten…"
+          }
+        }
+      }
+    },
+    "Send to the chat" : {
+      "comment" : "Composer: sends the text to the chat named above the field",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An den Chat senden"
+          }
+        }
+      }
+    },
+    "Send the text to the chat as your reply" : {
+      "comment" : "Tooltip of the composer's send to a chat",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den Text als Antwort an den Chat senden"
+          }
+        }
+      }
+    },
+    "Switch Recipient" : {
+      "comment" : "Menu bar: the reply goes to the chat or to Hermes",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empfänger wechseln"
+          }
+        }
+      }
+    },
     "This conversation is on another server." : {
       "comment" : "Toast when Handoff brings a conversation of a server this Mac is not connected to",
       "localizations" : {

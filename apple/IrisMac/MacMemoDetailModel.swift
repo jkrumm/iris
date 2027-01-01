@@ -54,6 +54,8 @@ final class MacMemoDetailModel {
   /// The memos whose Stop was tapped and whose turn has not ended yet.
   private(set) var stopping: Set<String> = []
   private(set) var loadFailed = false
+  /// The user switched the composer's receiver line to Hermes; a switch back clears it.
+  var choseHermes = false
   /// The toolbar's Details popover is open. A model per memo means it closes when the selection moves.
   var isShowingDetails = false
   /// The text last copied, until the confirmation timer ends it; the button reads "Copied" meanwhile.
@@ -143,6 +145,9 @@ final class MacMemoDetailModel {
 
   /// Per chat the posts came from, the message reading this conversation marks there.
   var chatReadMarks: [Int: Int] { conversationMemos.chatReadMarks }
+
+  /// The chat of the newest turn that came from or went to one.
+  var latestChat: MemoChat? { conversationMemos.latestChat }
 
   // MARK: Questions
 

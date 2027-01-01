@@ -4,6 +4,12 @@ import IrisCore
 import Observation
 import os
 
+/// The chat a spoken reply goes to instead of Hermes, and its name as the panel shows it.
+struct VoiceReceiver: Equatable {
+  let to: MemoReceiver
+  let name: String
+}
+
 /// The state machine behind the floating recording panel: what a take on the Mac looks like from the hotkey and the panel's
 /// buttons. It decides nothing about audio; the ``TakeEngine`` does, so every path here runs on fakes.
 ///
@@ -73,8 +79,10 @@ final class RecordingPanelModel {
   /// Told the id of a take a link started for a chat and its `to`; answers the chat's name. Without a `to` the take is a
   /// plain transcript that asks for the chat once it has its words.
   @ObservationIgnored var onFactoryTake: ((String, MemoReceiver?) async -> String?)?
-  /// Who gets the words of the take, when a link named a chat.
+  /// The chat that gets the words of the take, when a link or a conversation's composer named one.
   private(set) var receiverName: String?
+  /// The take names a factory chat, which runs no model.
+  private(set) var isToChat = false
   /// Told the id of a take that was discarded.
   @ObservationIgnored var onDiscard: ((String) -> Void)?
 
@@ -135,7 +143,7 @@ final class RecordingPanelModel {
   var presetCatalog: PresetCatalog { presets?.catalog ?? PresetCatalog() }
 
   /// The chip is for a take Hermes answers while it records; a Transcribe take runs no model and a server without presets offers none.
-  var offersPreset: Bool { isRecording && mode != .transcribe && !presetCatalog.isEmpty }
+  var offersPreset: Bool { isRecording && mode != .transcribe && !isToChat && !presetCatalog.isEmpty }
 
   var shownPreset: ModelPreset? { presetCatalog.shown(chosen: preset) }
 
@@ -165,17 +173,17 @@ final class RecordingPanelModel {
   /// The hotkey: start a Hermes take when idle (or when a message is up), stop when recording; nothing while a start or stop
   /// runs.
   /// A `threadID` continues that conversation by voice (the key pressed in a conversation); nil starts a new memo.
-  func toggle(threadID: String? = nil) {
+  func toggle(threadID: String? = nil, receiver: VoiceReceiver? = nil) {
     onCommand?("hotkey")
-    run(mode: .hermes, threadID: threadID)
+    run(mode: .hermes, threadID: threadID, receiver: receiver)
   }
 
   /// The popover's buttons: start a take in `mode` when idle (or when a message is up), stop when recording (either button
   /// stops the running take, whatever its mode); nothing while a start or stop runs.
   /// A `threadID` binds the take to that conversation (the composer's microphone in a thread).
-  func toggle(mode: MemoMode, threadID: String? = nil) {
+  func toggle(mode: MemoMode, threadID: String? = nil, receiver: VoiceReceiver? = nil) {
     onCommand?("panel")
-    run(mode: mode, threadID: threadID)
+    run(mode: mode, threadID: threadID, receiver: receiver)
   }
 
   /// `iris://record?to=factory…`: a Transcribe take whose words go to that chat. A take that runs is left alone: its words
@@ -196,20 +204,25 @@ final class RecordingPanelModel {
 
   /// A link's voice reply: a take in `mode`, bound to `threadID`. Unlike ``toggle(mode:threadID:)`` it leaves a take that runs
   /// alone, so a link never ends or sends one.
-  func start(mode: MemoMode, threadID: String?) {
+  func start(mode: MemoMode, threadID: String?, receiver: VoiceReceiver? = nil) {
     onCommand?("link")
     perform { model in
       switch model.phase {
-      case .idle, .failed: await model.begin(mode: mode, threadID: threadID)
+      case .idle, .failed: await model.begin(mode: mode, threadID: threadID, receiver: receiver)
       case .starting, .recording, .stopping: break
       }
     }
   }
 
-  private func run(mode: MemoMode, threadID: String?) {
+  private func begin(mode: MemoMode, threadID: String?, receiver: VoiceReceiver?) async {
+    await begin(mode: mode, threadID: threadID, to: receiver?.to.outbox)
+    if isRecording { receiverName = receiver?.name }
+  }
+
+  private func run(mode: MemoMode, threadID: String?, receiver: VoiceReceiver?) {
     perform { model in
       switch model.phase {
-      case .idle, .failed: await model.begin(mode: mode, threadID: threadID)
+      case .idle, .failed: await model.begin(mode: mode, threadID: threadID, receiver: receiver)
       case .recording: await model.finish()
       case .starting, .stopping: break
       }
@@ -304,6 +317,7 @@ final class RecordingPanelModel {
     }
     cancelRequested = false
     receiverName = nil
+    isToChat = to != nil
     self.mode = mode
     preset = nil
     phase = .starting

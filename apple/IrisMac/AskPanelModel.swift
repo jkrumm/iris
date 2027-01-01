@@ -148,7 +148,7 @@ final class AskPanelModel {
   func talk() {
     guard !root.recording.isVisible else { return }
     close()
-    root.talk(in: continues?.threadID)
+    root.recording.toggle(mode: .hermes, threadID: continues?.threadID)
   }
 
   func close() { onClose() }

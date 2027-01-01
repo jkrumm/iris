@@ -218,6 +218,7 @@ final class FakeTakeEngine: TakeEngine, PreviewTap, @unchecked Sendable {
     var calls: [String] = []
     var startedModes: [MemoMode] = []
     var startedThreadIDs: [String?] = []
+    var startedReceivers: [OutboxReceiver?] = []
     var presets: [String?] = []
   }
 
@@ -234,6 +235,9 @@ final class FakeTakeEngine: TakeEngine, PreviewTap, @unchecked Sendable {
 
   /// The thread each `start` was bound to, in order (nil: a take of its own).
   var startedThreadIDs: [String?] { lock.withLock { state.startedThreadIDs } }
+
+  /// The factory chat of each `start`, in order (nil: Hermes).
+  var startedReceivers: [OutboxReceiver?] { lock.withLock { state.startedReceivers } }
 
   /// Script hooks.
   func failStart(with error: (any Error)?) { lock.withLock { state.startError = error } }
@@ -280,10 +284,15 @@ final class FakeTakeEngine: TakeEngine, PreviewTap, @unchecked Sendable {
   func microphoneChanges() -> AsyncStream<Microphones> { changeFeed.subscribe() }
 
   func start(mode: MemoMode, threadID: String?) async throws -> Date {
+    try await start(mode: mode, threadID: threadID, to: nil)
+  }
+
+  func start(mode: MemoMode, threadID: String?, to: OutboxReceiver?) async throws -> Date {
     let (hangs, gate) = lock.withLock {
       state.calls.append("start")
       state.startedModes.append(mode)
       state.startedThreadIDs.append(threadID)
+      state.startedReceivers.append(to)
       return (state.startHangs, state.startGate)
     }
     await gate?.wait()

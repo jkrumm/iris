@@ -6,7 +6,8 @@ import SwiftUI
 /// button, and a microphone that starts a Hermes take (in a conversation, a take that continues it). Return sends, Shift-Return
 /// starts a new line at the caret, Command-Return always sends, Command-L (the Chat menu's Reply) focuses the field and Escape
 /// gives the keyboard to the list. The field takes the keyboard only when asked (``MacFocus``), never because a chat was selected. A new memo can
-/// go to Hermes or be only transcribed (the send is a menu); a reply into a conversation goes to Hermes. What the outbox says (a refusal, "queued") and the length near the server's limit show above the field.
+/// go to Hermes or be only transcribed (the send is a menu); a reply into a conversation goes to Hermes, or, in one
+/// that came from a factory chat, to who its first line names. What the outbox says (a refusal, "queued") and the length near the server's limit show above the field.
 struct MacComposerBar: View {
   let root: MacCompositionRoot
   @Bindable var model: ComposerModel
@@ -19,13 +20,15 @@ struct MacComposerBar: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.hair) {
+      receiverRow
       notes
-      presetRow
+      // A chat runs no model and takes no pictures.
+      if chat == nil { presetRow }
       AttachmentStrip(
         pictures: model.tray.pictures, preparing: model.tray.preparing,
         onRemove: { id in Task { await model.tray.remove(id) } })
       HStack(alignment: .bottom, spacing: Theme.Spacing.macComposerGap) {
-        attach
+        if chat == nil { attach }
         microphone
         field
         send
@@ -52,6 +55,29 @@ struct MacComposerBar: View {
     .onDisappear { root.focus.isComposing = false }
     .onChange(of: conversationPreset, initial: true) { model.conversationPreset = conversationPreset }
     .accessibilityIdentifier("mac.composer")
+  }
+
+  // MARK: Receiver
+
+  /// Nil for the New memo page and wherever there is nobody to switch to.
+  private var target: ReplyTarget? {
+    conversation.map { root.replyTarget(for: $0) }.flatMap { $0.isOffered ? $0 : nil }
+  }
+
+  /// The chat the reply goes to; nil is Hermes.
+  private var chat: MemoChat? { target?.chat }
+
+  @ViewBuilder private var receiverRow: some View {
+    if let conversation, let target {
+      ReceiverLine(
+        receiver: .init(
+          chat: target.chat?.title,
+          onSwitch: target.canSwitch ? { conversation.choseHermes.toggle() } : nil)
+      )
+      .irisMacFont(.caption, weight: .semibold)
+      .help(String(localized: "Switch who gets the reply (⇧⌘H)", comment: "Tooltip of the composer's receiver line"))
+      .accessibilityIdentifier("mac.composer.receiver")
+    }
   }
 
   // MARK: Model
@@ -84,6 +110,7 @@ struct MacComposerBar: View {
 
   private var placeholder: String {
     if let reason = connectionReason { return reason }
+    if chat != nil { return String(localized: "Reply…", comment: "Composer placeholder when the reply goes to a chat") }
     return model.threadId == nil
       ? String(localized: "What should Iris do?", comment: "Composer placeholder")
       : String(localized: "Reply to Hermes…", comment: "Composer placeholder when continuing a conversation")
@@ -197,18 +224,8 @@ struct MacComposerBar: View {
       }
     }
     .disabled(!model.canSend || !root.isConfigured)
-    .macTip(
-      MacTip(
-        String(localized: "Send to Hermes", comment: "Composer: sends the text to Hermes"),
-        model.threadId == nil
-          ? String(localized: "Send the text to Hermes as a new memo", comment: "Tooltip of the composer's send")
-          : String(
-            localized: "Send the text to Hermes as your reply",
-            comment: "Tooltip of the composer's send in a conversation"),
-        shortcut: "↩",
-        disabledBecause: sendUnavailableReason)
-    )
-    .accessibilityLabel(Text("Send to Hermes", comment: "Composer: sends the text to Hermes"))
+    .macTip(MacTip(sendTitle, sendSentence, shortcut: "↩", disabledBecause: sendUnavailableReason))
+    .accessibilityLabel(Text(verbatim: sendTitle))
     .accessibilityIdentifier("mac.composer.send")
     .background {
       // The guaranteed key: a multi-line field may keep Return for itself.
@@ -217,6 +234,24 @@ struct MacComposerBar: View {
         .opacity(0)
         .accessibilityHidden(true)
     }
+  }
+
+  private var sendTitle: String {
+    chat == nil
+      ? String(localized: "Send to Hermes", comment: "Composer: sends the text to Hermes")
+      : String(localized: "Send to the chat", comment: "Composer: sends the text to the chat named above the field")
+  }
+
+  private var sendSentence: String {
+    if chat != nil {
+      return String(
+        localized: "Send the text to the chat as your reply", comment: "Tooltip of the composer's send to a chat")
+    }
+    return model.threadId == nil
+      ? String(localized: "Send the text to Hermes as a new memo", comment: "Tooltip of the composer's send")
+      : String(
+        localized: "Send the text to Hermes as your reply",
+        comment: "Tooltip of the composer's send in a conversation")
   }
 
   private var sendUnavailableReason: String? {

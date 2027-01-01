@@ -37,6 +37,7 @@ struct MacCommandState: Equatable {
   /// The chat open in the main window's detail column.
   struct Chat: Equatable {
     var canReply = false
+    var canSwitchReceiver = false
     var canReadReply = false
     var isReadingReply = false
     var hasRecording = false
@@ -74,7 +75,7 @@ enum MacCommand: CaseIterable {
   case chats, transcripts, all, agents, refresh
   case backToChats, toggleSidebar
   case biggerText, smallerText, actualTextSize
-  case reply, replyByVoice
+  case reply, replyByVoice, switchReceiver
   case playReply, playRecording, continueRecording
   case copyReply, copyTranscript, sendToFactory
   case favorite, done, archive
@@ -94,7 +95,9 @@ enum MacCommand: CaseIterable {
   /// The group within its menu; a divider separates two groups.
   var group: Int {
     switch self {
-    case .newMemo, .askIris, .transcribe, .find, .chats, .transcripts, .all, .agents, .reply, .replyByVoice: 0
+    case .newMemo, .askIris, .transcribe, .find, .chats, .transcripts, .all, .agents, .reply, .replyByVoice,
+      .switchReceiver:
+      0
     case .refresh, .playReply, .playRecording, .continueRecording: 1
     case .copyReply, .copyTranscript, .sendToFactory, .backToChats, .toggleSidebar: 2
     case .favorite, .done, .archive, .biggerText, .smallerText, .actualTextSize: 3
@@ -116,6 +119,7 @@ enum MacCommand: CaseIterable {
     case .toggleSidebar: MacCommandKey(character: "s", modifiers: [.command, .control])
     case .reply: MacCommandKey(character: "l")
     case .replyByVoice: MacCommandKey(character: "r", modifiers: [.command, .shift])
+    case .switchReceiver: MacCommandKey(character: "h", modifiers: [.command, .shift])
     case .playReply: MacCommandKey(character: "p", modifiers: [.command, .option])
     case .copyReply: MacCommandKey(character: "c", modifiers: [.command, .shift])
     case .favorite: MacCommandKey(character: "d")
@@ -154,6 +158,8 @@ enum MacCommand: CaseIterable {
     case .reply: String(localized: "Reply", comment: "Menu bar: puts the keyboard into the reply field")
     case .replyByVoice:
       String(localized: "Reply by Voice", comment: "Menu bar: records a spoken reply in the conversation")
+    case .switchReceiver:
+      String(localized: "Switch Recipient", comment: "Menu bar: the reply goes to the chat or to Hermes")
     case .playReply:
       chat?.isReadingReply == true
         ? String(localized: "Stop Reply", comment: "Menu bar: stops the spoken reply")
@@ -200,6 +206,7 @@ enum MacCommand: CaseIterable {
     guard state.isConfigured, state.isWindowOpen, let chat = state.chat else { return false }
     return switch self {
     case .reply, .replyByVoice: chat.canReply
+    case .switchReceiver: chat.canSwitchReceiver
     case .playReply: chat.canReadReply
     case .playRecording: chat.hasRecording
     case .continueRecording: chat.canContinue && !state.isRecording
@@ -231,8 +238,11 @@ extension MacCompositionRoot {
       isRecording: recording.isRecording, isRefreshing: isRefreshing, isEditingText: focus.isEditingText,
       canGoBack: canGoBackToChats, textStep: textSize.step)
     guard let (model, memo, row) = openChat else { return state }
+    let canReply = model.isChat && model.replyThreadID != nil
+    let target = replyTarget(for: model)
     state.chat = MacCommandState.Chat(
-      canReply: model.isChat && model.replyThreadID != nil,
+      canReply: canReply,
+      canSwitchReceiver: canReply && target.isOffered && target.canSwitch,
       canReadReply: mediaSource.speech(for: memo, variant: .summary) != nil,
       isReadingReply: windowPlayer.isReplyCurrent(memo.id),
       hasRecording: mediaSource.audio(for: memo) != nil,
@@ -271,8 +281,8 @@ extension MacCompositionRoot {
     case .biggerText: textSize.set(textSize.step + 1)
     case .smallerText: textSize.set(textSize.step - 1)
     case .actualTextSize: textSize.set(MacTextScale.standardStep)
-    case .reply, .replyByVoice, .playReply, .playRecording, .continueRecording, .copyReply, .copyTranscript,
-      .sendToFactory, .favorite, .done, .archive, .details, .retry, .delete:
+    case .reply, .replyByVoice, .switchReceiver, .playReply, .playRecording, .continueRecording, .copyReply,
+      .copyTranscript, .sendToFactory, .favorite, .done, .archive, .details, .retry, .delete:
       performOnChat(command)
     }
   }
@@ -293,6 +303,7 @@ extension MacCompositionRoot {
     switch command {
     case .reply: focusComposer()
     case .replyByVoice: talk(in: model.replyThreadID)
+    case .switchReceiver: model.choseHermes.toggle()
     case .playReply:
       if windowPlayer.isReplyCurrent(memo.id) {
         windowPlayer.stop()

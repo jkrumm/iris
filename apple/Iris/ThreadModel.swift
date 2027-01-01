@@ -606,19 +606,20 @@ final class ThreadModel {
 
   // MARK: Receiver
 
-  /// The chat of the newest turn that came from or went to one.
-  private var latestChat: MemoChat? { memos.last(where: { $0.chat != nil })?.chat }
+  private var replyTarget: ReplyTarget {
+    ReplyTarget(
+      offersChats: factory?.offersChats == true, latestChat: memos.latestChat,
+      hasPictures: replyBar.tray.count > 0 || replyBar.tray.preparing > 0, choseHermes: choseHermes)
+  }
 
   /// Whether the reply bar says who gets the words: a server that takes `to`, and a chat here to switch to.
-  var offersReceiver: Bool { factory?.offersChats == true && latestChat != nil }
+  var offersReceiver: Bool { replyTarget.isOffered }
 
   /// Pictures go only to Hermes, so a reply that holds some cannot go to the chat.
-  var canSwitchReceiver: Bool { replyBar.tray.count == 0 && replyBar.tray.preparing == 0 }
+  var canSwitchReceiver: Bool { replyTarget.canSwitch }
 
   /// The chat the next reply goes to; `nil` is Hermes. What the bar shows is what goes out.
-  var receiverChat: MemoChat? { replyBar.voiceStartedAt == nil ? nextReceiver : takeChat }
-
-  private var nextReceiver: MemoChat? { offersReceiver && canSwitchReceiver && !choseHermes ? latestChat : nil }
+  var receiverChat: MemoChat? { replyBar.voiceStartedAt == nil ? replyTarget.chat : takeChat }
 
   /// The receiver of the take that records, as it was when the take began: the take empties the tray, which decides it.
   private var takeChat: MemoChat?

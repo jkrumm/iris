@@ -959,7 +959,24 @@ extension FakeAPIClient: CallAPI {
   /// Answers like the server: one live call at a time (409), a conversation that is not there is a 404, and an offer's call gets an
   /// answer. The fake's conversation of a new call is the call's own id.
   public func setCallsOffered(_ offered: Bool) {
-    capabilitiesAnswer = Capabilities(calls: offered, factory: capabilitiesAnswer.factory)
+    capabilitiesAnswer.calls = offered
+  }
+
+  /// Marks the newest turn of `memoID`'s conversation as come from a factory chat.
+  public func markFromChat(memoID: String) throws {
+    guard let threadID = memos[memoID]?.memo.threadId, var thread = threads[threadID] ?? storedThread(id: threadID),
+      let newest = thread.memos.indices.last
+    else { throw notFound("no conversation") }
+    let id = thread.memos[newest].id
+    let chat = MemoChat(number: 12, message: 1, title: "Ship", url: "https://example.com/chats/12")
+    thread.memos[newest].chat = chat
+    memos[id]?.memo.chat = chat
+    threads[threadID] = thread
+  }
+
+  /// Whether the server takes a factory chat as a memo's receiver (`to`).
+  public func setChats(_ offered: Bool) {
+    capabilitiesAnswer.chats = offered
   }
 
   /// The address of the factory's Console the server names; nil for a server that knows none.

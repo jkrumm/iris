@@ -120,7 +120,13 @@ public struct ThreadReplyBar: View {
           .padding(.horizontal, Theme.Spacing.sm)
           .transition(.opacity)
       }
-      if let receiver { receiverLine(receiver) }
+      if let receiver {
+        // Fixed while a take records: the take has its receiver already.
+        ReceiverLine(receiver: receiver, isFixed: isRecording)
+          .themeFont(.footnote, weight: .semibold)
+          .padding(.horizontal, Theme.Spacing.sm)
+          .accessibilityIdentifier("thread.reply.receiver")
+      }
       GlassEffectContainer(spacing: Theme.Spacing.barGap) {
         HStack(spacing: Theme.Spacing.barGap) {
           if isLockedRecording {
@@ -166,36 +172,6 @@ public struct ThreadReplyBar: View {
       began = false
       isCancelling = false
     }
-  }
-
-  // MARK: Receiver
-
-  /// "To <chat>" or "To Hermes"; a tap switches. Fixed while a take records: the take has its receiver already.
-  private func receiverLine(_ receiver: Receiver) -> some View {
-    Button {
-      receiver.onSwitch?()
-    } label: {
-      HStack(spacing: Theme.Spacing.xs) {
-        Group {
-          if let chat = receiver.chat {
-            Text("To \(chat)", bundle: #bundle, comment: "Who gets a reply; the argument is a chat's title")
-          } else {
-            Text("To Hermes", bundle: #bundle, comment: "Who gets a reply")
-          }
-        }
-        .lineLimit(1)
-        if receiver.onSwitch != nil {
-          Image(systemName: "chevron.down").imageScale(.small).accessibilityHidden(true)
-        }
-      }
-      .themeFont(.footnote, weight: .semibold)
-      .foregroundStyle(Theme.Ink.secondary)
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .disabled(receiver.onSwitch == nil || isRecording)
-    .padding(.horizontal, Theme.Spacing.sm)
-    .accessibilityIdentifier("thread.reply.receiver")
   }
 
   // MARK: Idle

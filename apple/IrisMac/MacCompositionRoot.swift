@@ -8,6 +8,7 @@ import IrisUI
 import Observation
 import SwiftUI
 import Synchronization
+import os
 
 /// The tabs of the Settings scene.
 enum MacSettingsTab: Hashable {
@@ -575,7 +576,8 @@ final class MacCompositionRoot {
     hotkeyListening = Task { [weak self] in
       for await _ in presses {
         self?.events.hotkey()
-        self?.recording.toggle(threadID: self?.frontConversationThreadID)
+        let threadID = self?.frontConversationThreadID
+        self?.recording.toggle(threadID: threadID, receiver: self?.voiceReceiver(in: threadID))
       }
     }
     let askPresses = askHotkey.presses
@@ -687,15 +689,21 @@ final class MacCompositionRoot {
     let client: @Sendable () -> URLSessionAPIClient? = {
       connection.credentials.map { URLSessionAPIClient(baseURL: $0.serverURL, bearerToken: $0.token) }
     }
+    // The fake's answer stays in memory: a fake launch must not write the app's remembered capability.
+    var fakeOffersChats = false
     return FactorySends(
       address: {
-        if let fake { return (try? await fake.capabilities())?.factory.flatMap(URL.init(string:)) }
+        if let fake {
+          let answer = try? await fake.capabilities()
+          fakeOffersChats = answer?.chats == true
+          return answer?.factory.flatMap(URL.init(string:))
+        }
         return await address.resolve {
           guard let server = client() else { throw APIError.unauthorized }
           return try await server.capabilities()
         }
       },
-      offersChats: { fake == nil && address.offersChats })
+      offersChats: { fake == nil ? address.offersChats : fakeOffersChats })
   }
 
   /// Fetches the factory's address, and sends what the queue of an earlier version still held.
@@ -1191,6 +1199,14 @@ final class MacCompositionRoot {
   func send(_ model: ComposerModel, through conversation: MacMemoDetailModel) async {
     // A second Return during the lookup or the send: what was typed stays in the field.
     guard !model.isTextHeld, !model.isSending else { return }
+    // Words for a chat are no answer to a question Hermes asked.
+    if let to = replyTarget(for: conversation).to {
+      model.receiver = to
+      // The composer lives on: its next send says its receiver again.
+      defer { model.receiver = nil }
+      await sendTyped(model, mode: .hermes)
+      return
+    }
     let text = model.text
     model.show("", before: text)
     switch await conversation.answer(text) {
@@ -1272,9 +1288,52 @@ final class MacCompositionRoot {
 
   // MARK: Voice
 
+  /// Who gets a reply typed or spoken into `conversation`: what its composer says.
+  func replyTarget(for conversation: MacMemoDetailModel) -> ReplyTarget {
+    replyTarget(
+      threadID: conversation.replyThreadID, latestChat: conversation.latestChat,
+      choseHermes: conversation.choseHermes)
+  }
+
+  private func replyTarget(threadID: String?, latestChat: MemoChat?, choseHermes: Bool) -> ReplyTarget {
+    let tray = threadID.map { composer(for: $0).tray }
+    return ReplyTarget(
+      offersChats: factory.offersChats, latestChat: latestChat,
+      hasPictures: (tray?.count ?? 0) > 0 || (tray?.preparing ?? 0) > 0, choseHermes: choseHermes)
+  }
+
+  /// The receiver of a link's voice reply, whose conversation the window only just asked for: read from the server, so the
+  /// take does not go out before the composer could say who gets it. A thread that cannot be read leaves the memo's own chat,
+  /// which is what the composer shows then.
+  func linkReceiver(for memo: Memo, in threadID: String) async -> VoiceReceiver? {
+    var memos = [memo]
+    do {
+      memos = try await api.thread(id: threadID).memos
+    } catch {
+      Logger(subsystem: "com.jkrumm.iris", category: "detail")
+        .error("thread read for a link failed: \(logDescription(of: error), privacy: .public)")
+    }
+    let open = detailCache?.memoID == memo.id ? detailCache : nil
+    return Self.voiceReceiver(
+      replyTarget(threadID: threadID, latestChat: memos.latestChat, choseHermes: open?.choseHermes ?? false))
+  }
+
+  private static func voiceReceiver(_ target: ReplyTarget) -> VoiceReceiver? {
+    guard let to = target.to, let chat = target.chat else { return nil }
+    return VoiceReceiver(to: to, name: chat.title)
+  }
+
+  /// The chat a take that continues `threadID` goes to, when that is the open conversation and its composer names one.
+  private func voiceReceiver(in threadID: String?) -> VoiceReceiver? {
+    guard let threadID, let open = detailCache, open.memoID == selectedMemoID, open.replyThreadID == threadID else {
+      return nil
+    }
+    return Self.voiceReceiver(replyTarget(for: open))
+  }
+
   /// The composer's microphone: a Hermes take; in a conversation (`threadID`) the memo continues it.
   func talk(in threadID: String?) {
-    recording.toggle(mode: .hermes, threadID: threadID)
+    recording.toggle(mode: .hermes, threadID: threadID, receiver: voiceReceiver(in: threadID))
   }
 
   /// The main window's Transcribe action: a transcript-only take, the same one as the popover's button, with the recording
