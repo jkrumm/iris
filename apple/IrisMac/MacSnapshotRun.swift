@@ -1009,9 +1009,19 @@
       updateEngine?.status = .upToDate
       try? await Task.sleep(for: .seconds(1))
       await writeSettingsWindow(as: "settings-general")
+      await setLoginItem(true)
+      await writeSettingsWindow(as: "settings-general-approval")
+      await setLoginItem(false)
       updateEngine?.status = .available(version: "0.3.2", build: "820")
       try? await Task.sleep(for: .seconds(1))
       await writeSettingsWindow(as: "settings-general-update")
+    }
+
+    /// The fake login item changes as from System Settings, and the row reads it when the app becomes active.
+    private func setLoginItem(_ enabled: Bool) async {
+      _ = try? root.loginItem?.setEnabled(enabled)
+      NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+      try? await Task.sleep(for: .seconds(1))
     }
 
     /// The Recording tab's other states of the speech model (`settings-recording` shows the missing one).

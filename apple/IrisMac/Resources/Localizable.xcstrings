@@ -1557,16 +1557,6 @@
         }
       }
     },
-    "Could not change the login item." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Anmeldeobjekt konnte nicht geändert werden."
-          }
-        }
-      }
-    },
     "Could not delete the memo" : {
       "localizations" : {
         "de" : {
@@ -1884,16 +1874,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Journal"
-          }
-        }
-      }
-    },
-    "Launch Iris at login" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Iris beim Anmelden starten"
           }
         }
       }

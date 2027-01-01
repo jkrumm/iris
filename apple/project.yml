@@ -51,6 +51,10 @@ packages:
   WebRTC:
     url: https://github.com/stasel/WebRTC.git
     exactVersion: 159.0.0
+  # The Mac takes `BasaltApp` (the login item) itself: the revision is the one of Packages/IrisUI/Package.swift.
+  BasaltSwift:
+    url: https://github.com/jkrumm/basalt-swift
+    revision: 830b201a4b29b4c2b898077259707bbbffba935c
   # The Mac's updater (TDD §5 "Updates"). 2.9.6 fixed a local privilege escalation, so never below it. Pinned exactly: the release script runs tools beside the update key; it takes
   # `generate_appcast` / `sign_update` from this package's artifact bundle, so tools and framework always match.
   Sparkle:
@@ -347,6 +351,8 @@ targets:
         # A stable Apple Development identity keeps TCC grants across rebuilds (TDD §5); injected per build.
         ENABLE_HARDENED_RUNTIME: YES
     dependencies:
+      - package: BasaltSwift
+        product: BasaltApp
       - package: IrisCore
       - package: IrisCapture
       - package: IrisUI

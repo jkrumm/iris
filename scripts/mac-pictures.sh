@@ -23,7 +23,7 @@ MAC_EXPECTED=(menu menu-dark window-all window-all-dark window-shell window-shel
   window-steps window-streaming window-filtered window-new window-composer window-sent tooltip-icon tooltip-icon-dark tooltip-disabled
   tooltip-disabled-dark tooltip-shortcut tooltip-shortcut-dark tooltip-long-de tooltip-long-de-dark window-answered window-transcript
   settings-connection settings-connection-dark settings-connection-unreadable settings-recording settings-recording-downloading settings-recording-failed settings-recording-ready
-  settings-recording-unsupported settings-general settings-general-update window-list-loading window-list-offline window-unreachable window-update
+  settings-recording-unsupported settings-general settings-general-approval settings-general-update window-list-loading window-list-offline window-unreachable window-update
   sidebar-connected sidebar-unreachable sidebar-unreadable onboarding recording recording-refused window-toolbar-transcribe window-toolbar-transcribe-dark
   window-toolbar-stop window-toolbar-stop-dark window-filter window-filter-dark window-filter-active window-library-chats window-library-chats-dark
   window-library-transcripts window-library-transcripts-dark window-library-all window-library-all-dark window-library-favorites

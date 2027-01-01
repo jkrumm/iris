@@ -1,4 +1,5 @@
 import AppKit
+import BasaltApp
 import CryptoKit
 import Foundation
 import IrisCapture
@@ -40,6 +41,9 @@ final class MacCompositionRoot {
   }
 
   let mode: Mode
+  /// "Launch at login" (Settings, General). Nil in the app a person runs: the package's row then takes the system's item.
+  /// Fake runs, pictures and tests get one in memory, which waits for approval once switched on, and never register the app.
+  let loginItem: (any LoginItem)?
   /// The popover's memo list (always unfiltered: the newest memos) of the current connection; a
   /// connection change replaces it, so nothing of the old server stays.
   private(set) var history: HistoryModel
@@ -259,7 +263,8 @@ final class MacCompositionRoot {
     historySnapshots: HistorySnapshotStore? = nil,
     drafts: DraftStore? = nil,
     places: (any LastPlaceStore)? = nil,
-    whatsNew: WhatsNewPresenter? = nil
+    whatsNew: WhatsNewPresenter? = nil,
+    loginItem: (any LoginItem)? = nil
   ) {
     updater = updateEngine.map(Updater.init(engine:))
     columns = MacWindowColumns(defaults: arguments.contains(Self.fakeDataArgument) ? nil : .standard)
@@ -271,6 +276,13 @@ final class MacCompositionRoot {
     // A caller with its own credential store is a test: it keeps nothing in the real defaults either.
     let keepsNothing = isSample || credentials != nil
     self.places = places ?? (keepsNothing ? InMemoryLastPlaceStore() : UserDefaultsLastPlaceStore())
+    if let loginItem {
+      self.loginItem = loginItem
+    } else if keepsNothing {
+      self.loginItem = InMemoryLoginItem(registered: .requiresApproval)
+    } else {
+      self.loginItem = nil
+    }
     // Only the app a person runs takes the media keys.
     windowPlayer = MacAudioPlayer(nowPlaying: keepsNothing ? FakeMacNowPlaying() : SystemMacNowPlaying())
     sampleNow = SampleData.now(arguments: arguments)

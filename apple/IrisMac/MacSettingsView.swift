@@ -1,7 +1,7 @@
 import AppKit
+import BasaltApp
 import IrisUI
 import KeyboardShortcuts
-import ServiceManagement
 import SwiftUI
 
 /// The Settings scene (⌘,): a native tabbed window with grouped forms. Connection (server URL, device token, test and save),
@@ -18,7 +18,7 @@ struct MacSettingsView: View {
         MacRecordingForm(root: root)
       }
       Tab(String(localized: "General", comment: "Settings tab"), systemImage: "gearshape", value: .general) {
-        MacGeneralForm(updater: root.updater, presence: root.presence)
+        MacGeneralForm(updater: root.updater, presence: root.presence, loginItem: root.loginItem)
       }
     }
     .frame(width: Theme.Spacing.macSettingsWidth, height: Theme.Spacing.macSettingsHeight)
@@ -288,27 +288,25 @@ struct MacLiveWordsSection: View {
   }
 }
 
-/// Launch at login (`SMAppService.mainApp`) and Quit.
+/// Launch at login, the quiet iPhone, the version and its updates, and Quit.
 struct MacGeneralForm: View {
   /// Nil under `-IrisFakeData`: no "Check for Updates…".
   let updater: Updater?
   /// Nil under `-IrisFakeData`: the switch still shows, nothing reports.
   let presence: MacPresenceReporter?
+  /// The root's: nil is the system's own, a fake never registers the app.
+  let loginItem: (any LoginItem)?
   @AppStorage(MacPresenceReporter.defaultsKey) private var keepPhoneQuiet = true
-  @State private var launchAtLogin = Self.isLoginItem
-  @State private var failed = false
   @State private var showsHistory = false
 
   var body: some View {
     Form {
       Section {
-        Toggle(String(localized: "Launch Iris at login", comment: "Settings toggle"), isOn: $launchAtLogin)
-          .onChange(of: launchAtLogin) { _, wanted in setLaunchAtLogin(wanted) }
-          .accessibilityIdentifier("mac.settings.login")
-      } footer: {
-        if failed {
-          Text("Could not change the login item.", comment: "Settings: the login item could not be set")
-            .foregroundStyle(Theme.Status.bad)
+        // The package's row: the switch shows what macOS says, read again on appear and when the app becomes active.
+        if let loginItem {
+          LoginItemRow(loginItem)
+        } else {
+          LoginItemRow()
         }
       }
       .macSettingsRow()
@@ -357,29 +355,5 @@ struct MacGeneralForm: View {
     }
     .macSettingsPane()
     .sheet(isPresented: $showsHistory) { MacWhatsNewHistorySheet() }
-  }
-
-  /// Registered counts as on while macOS still waits for the owner's approval, so turning it off unregisters.
-  private static var isLoginItem: Bool {
-    switch SMAppService.mainApp.status {
-    case .enabled, .requiresApproval: true
-    default: false
-    }
-  }
-
-  private func setLaunchAtLogin(_ wanted: Bool) {
-    // The revert after a failure changes the toggle again: nothing to do when it already matches the system.
-    guard wanted != Self.isLoginItem else { return }
-    failed = false
-    do {
-      if wanted {
-        try SMAppService.mainApp.register()
-      } else {
-        try SMAppService.mainApp.unregister()
-      }
-    } catch {
-      failed = true
-      launchAtLogin = Self.isLoginItem
-    }
   }
 }

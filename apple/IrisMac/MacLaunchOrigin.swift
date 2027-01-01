@@ -2,7 +2,7 @@ import AppKit
 import CoreServices
 
 /// How the app was started. The system tells a login item from a launch by the user in the "open application" event it
-/// sends: a login launch carries the property `lgit`. (Not device-verified for `SMAppService.mainApp` on macOS 26; if the
+/// sends: a login launch carries the property `lgit`. (Not device-verified for the app's own login item on macOS 26; if the
 /// system stops sending it, every launch counts as the user's and the window opens at login too.)
 enum MacLaunchOrigin: Equatable {
   /// The user started Iris (Dock, Spotlight, Finder, `open`).
