@@ -65,10 +65,15 @@ struct MacAccessibilityTests {
 
   @Test("the recording panel's controls have names and room to be clicked")
   func recordingPanelWalk() async throws {
+    let presets = PresetStore(
+      client: FakeAPIClient(),
+      cache: InMemoryPresetCache(
+        PresetCatalog(items: [ModelPreset(id: "standard", label: "Standard", detail: "Everyday", isDefault: true)])))
     let model = RecordingPanelModel(
-      engine: FakeTakeEngine(), permission: FakeMicrophonePermission(), isConfigured: { true })
+      engine: FakeTakeEngine(), permission: FakeMicrophonePermission(), isConfigured: { true }, presets: presets)
     model.toggle()
     await model.settled()
+    try #require(model.offersPreset, "the model chip is part of the walk")
     try await check(RecordingPanelView(model: model), width: 480, height: 320)
     model.cancel()
     await model.settled()
@@ -104,6 +109,21 @@ struct MacAccessibilityTests {
     try #require(await eventually { root.focus.pending == nil })
     root.focus.returnToList()
     try #require(await eventually { hosted.window.firstResponder is NSTableView }, "the list has the keyboard")
+    // SwiftUI puts the list's identifier on it only once the tree is read, and the focus is compared by that name too.
+    try #require(await eventually { element("mac.list", in: hosted.window) != nil }, "the list is named")
+  }
+
+  /// The element with this identifier in the window, as VoiceOver finds it.
+  private func element(_ identifier: String, in window: NSWindow?) -> NSObject? {
+    accessibilityTree(below: window?.contentView)
+      .first { accessibilityRead("accessibilityIdentifier", of: $0) as? String == identifier }
+  }
+
+  /// Presses the control the way VoiceOver does, once it is there.
+  private func press(_ identifier: String, in window: @escaping @MainActor () -> NSWindow?) async throws {
+    try #require(await eventually { element(identifier, in: window()) != nil }, "\(identifier) is there")
+    let control = try #require(element(identifier, in: window()))
+    _ = control.perform(#selector(NSAccessibilityProtocol.accessibilityPerformPress))
   }
 
   @Test("the focus returns after the delete question")
@@ -137,6 +157,62 @@ struct MacAccessibilityTests {
       #expect(await eventually { hosted.window.attachedSheet != nil }, "the picker is up")
     } close: {
       root.factoryRequest = nil
+      #expect(await eventually { hosted.window.attachedSheet == nil })
+    }
+  }
+
+  @Test("the focus returns after the diagram zoom")
+  func focusAfterDiagram() async throws {
+    let root = await loadedRoot()
+    let hosted = await mainWindow(root)
+    defer { hosted.close() }
+    try await enterList(hosted, root)
+    root.selectedMemoID = SampleData.chatThreadID
+    await root.detailModel(for: SampleData.chatThreadID).load()
+    try await focusReturns(in: hosted) {
+      try await press("thread.diagram") { hosted.window }
+      #expect(await eventually { hosted.window.attachedSheet != nil }, "the diagram is up")
+    } close: {
+      try await press("mac.diagram.close") { hosted.window.attachedSheet }
+      #expect(await eventually { hosted.window.attachedSheet == nil })
+    }
+  }
+
+  @Test("the focus returns after the filter popover")
+  func focusAfterFilter() async throws {
+    let root = await loadedRoot()
+    let hosted = await mainWindow(root)
+    defer { hosted.close() }
+    try await enterList(hosted, root)
+    let isUp: @MainActor () -> Bool = { !(hosted.window.childWindows ?? []).isEmpty }
+    try await focusReturns(in: hosted) {
+      try await press("mac.list.filter") { hosted.window }
+      #expect(await eventually { isUp() }, "the popover is up")
+    } close: {
+      try await press("mac.list.filter") { hosted.window }
+      #expect(await eventually { !isUp() })
+    }
+  }
+
+  @Test("the focus returns after the What's new sheet")
+  func focusAfterWhatsNew() async throws {
+    let root = await loadedRoot()
+    let general = MacGeneralForm(
+      updater: root.updater, presence: root.presence, loginItem: InMemoryLoginItem(.requiresApproval))
+    let hosted = HostedView(
+      general.environment(\.basaltDensity, .desktop), width: Theme.Spacing.macSettingsWidth,
+      height: Theme.Spacing.macSettingsHeight)
+    defer { hosted.close() }
+    try await hosted.settle(for: .seconds(1))
+    // Nothing in a Form takes the keyboard by itself; give it to the launch-at-login switch.
+    func switches(_ view: NSView) -> [NSSwitch] { (view as? NSSwitch).map { [$0] } ?? view.subviews.flatMap(switches) }
+    let toggle = try #require(hosted.window.contentView.map(switches)?.first)
+    try #require(hosted.window.makeFirstResponder(toggle), "a switch has the keyboard")
+    try await focusReturns(in: hosted) {
+      try await press("mac.settings.whatsnew") { hosted.window }
+      #expect(await eventually { hosted.window.attachedSheet != nil }, "the history is up")
+    } close: {
+      try await press("mac.whatsnew.history.done") { hosted.window.attachedSheet }
       #expect(await eventually { hosted.window.attachedSheet == nil })
     }
   }

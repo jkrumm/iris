@@ -33,6 +33,7 @@ struct MacWhatsNewHistorySheet: View {
       .padding(Theme.Spacing.md)
     }
     .frame(width: Theme.Spacing.macWhatsNewWidth, height: Theme.Spacing.macWhatsNewHeight)
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("mac.whatsnew.history")
   }
 }

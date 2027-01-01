@@ -61,9 +61,10 @@ struct MacMemoDetailPane: View {
       if hasNoField, root.focus.take(.composer, memoID: model.memoID) { root.focus.ask(.list) }
     }
     .onChange(of: model.isShowingDetails) { if !model.isShowingDetails { root.focus.returnToList() } }
-    .sheet(item: $zoomed) { item in
-      MacDiagramSheet(image: item.image, onClose: { zoomed = nil })
-    }
+    .sheet(
+      item: $zoomed, onDismiss: { root.focus.returnToList() },
+      content: { item in MacDiagramSheet(image: item.image, onClose: { zoomed = nil }) }
+    )
     .accessibilityIdentifier("mac.detail")
   }
 

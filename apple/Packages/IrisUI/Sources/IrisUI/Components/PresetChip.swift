@@ -34,22 +34,46 @@ public struct PresetChip: View {
   }
 
   public var body: some View {
-    Menu {
-      ForEach(options) { option in
-        Button {
-          onSelect(option.preset.id)
-        } label: {
-          // A second Text is the item's subtitle; the image is its leading icon, here the check of the one in use.
-          if option.isSelected {
-            Image(systemName: "checkmark")
-              .accessibilityLabel(
-                Text("Selected", bundle: #bundle, comment: "VoiceOver label of the check on the chosen model"))
+    #if os(macOS)
+      // A titled menu stands in for the chip: on macOS 27 a label put on a menu with a drawn label does not reach VoiceOver.
+      chip
+        .accessibilityRepresentation {
+          Menu(
+            String(
+              localized: "Model", bundle: #bundle, comment: "VoiceOver label of the chip that picks the model of a memo"
+            )
+          ) {
+            menuItems
           }
-          Text(verbatim: option.preset.label)
-          Text(verbatim: option.preset.detail)
+          .accessibilityValue(Text(verbatim: current.label))
         }
-        .accessibilityIdentifier("\(identifier).option")
+        .accessibilityIdentifier(identifier)
+    #else
+      chip
+    #endif
+  }
+
+  @ViewBuilder private var menuItems: some View {
+    ForEach(options) { option in
+      Button {
+        onSelect(option.preset.id)
+      } label: {
+        // A second Text is the item's subtitle; the image is its leading icon, here the check of the one in use.
+        if option.isSelected {
+          Image(systemName: "checkmark")
+            .accessibilityLabel(
+              Text("Selected", bundle: #bundle, comment: "VoiceOver label of the check on the chosen model"))
+        }
+        Text(verbatim: option.preset.label)
+        Text(verbatim: option.preset.detail)
       }
+      .accessibilityIdentifier("\(identifier).option")
+    }
+  }
+
+  private var chip: some View {
+    Menu {
+      menuItems
     } label: {
       label
     }
@@ -101,7 +125,8 @@ public struct PresetChip: View {
         .padding(.vertical, Theme.Spacing.xs)
         .background(isAboveDefault ? Theme.Accent.tint.opacity(0.14) : Theme.Surface.subtle, in: .capsule)
         .overlay { Capsule().strokeBorder(Theme.Surface.border, lineWidth: isAboveDefault ? 0 : 0.5) }
-        .contentShape(.capsule)
+        .frame(minHeight: Theme.Spacing.macHitTarget)
+        .contentShape(.rect)
     }
   }
 

@@ -45,6 +45,8 @@ struct MacMemoList: View {
       }
     }
     .focused($focused)
+    // Before the inset and the overlay: after them it would replace the identifiers of their buttons.
+    .accessibilityIdentifier("mac.list")
     .listStyle(.inset)
     .macShellList(Theme.Surface.background)
     .environment(\.defaultMinListRowHeight, Theme.Spacing.macRowMinHeight * max(1, textScale))
@@ -89,7 +91,6 @@ struct MacMemoList: View {
       }
       await model.load(joins: true)
     }
-    .accessibilityIdentifier("mac.list")
   }
 
   private func reportFirstRows() {

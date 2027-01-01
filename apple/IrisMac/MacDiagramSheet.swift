@@ -23,6 +23,7 @@ struct MacDiagramSheet: View {
     .padding(Theme.Spacing.lg)
     .frame(width: Theme.Spacing.macSheetWidth, height: Theme.Spacing.macSheetHeight)
     .background(Theme.Surface.background)
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("mac.diagram")
   }
 }

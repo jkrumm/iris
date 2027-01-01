@@ -116,6 +116,8 @@ extension Theme.Spacing {
   public static let macDot: CGFloat = 7
   /// The side of the Copy button that shows on a transcript row while the pointer is over it.
   public static let macRowCopySize: CGFloat = 18
+  /// The least a control is tall to the pointer (the Mac's hit target).
+  public static let macHitTarget: CGFloat = 24
   /// The Agents view (plan exhibit E of Issue 7783): the questions in a column of at most this width, the pins beside it from
   /// `macPinsMin` up to `macPinsMax` wide, and below it when the window cannot hold both.
   public static let macAgentsColumn: CGFloat = 640

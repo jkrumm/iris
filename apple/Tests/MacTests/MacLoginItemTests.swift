@@ -32,15 +32,10 @@ struct MacLoginItemTests {
     }
 
     var texts: [String] {
-      func below(_ element: Any) -> [String] {
-        guard let object = element as? NSObject else { return [] }
-        func read(_ name: String) -> Any? {
-          object.responds(to: Selector(name)) ? object.value(forKey: name) : nil
-        }
-        let own = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { read($0) as? String }
-        return own + ((read("accessibilityChildren") as? [Any]) ?? []).flatMap(below)
+      accessibilityTree(below: window.contentView).flatMap { object in
+        ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"]
+          .compactMap { accessibilityRead($0, of: object) as? String }
       }
-      return window.contentView.map(below) ?? []
     }
 
     /// The first switch of the form: launch at login.
