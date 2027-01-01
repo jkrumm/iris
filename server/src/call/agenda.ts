@@ -48,10 +48,18 @@ const dayKey = (at: Date, timeZone: string) =>
     day: "2-digit",
   }).format(at);
 
-/** The `count` day keys from today on. */
-function dayKeys(now: Date, count: number, timeZone: string): string[] {
-  // Noon of today's date, so a clock change never skips or repeats a day.
-  const noon = Date.parse(`${dayKey(now, timeZone)}T12:00:00Z`);
+/** Noon of a `YYYY-MM-DD` day, so a clock change never skips or repeats one. */
+const noonOf = (day: string) => Date.parse(`${day}T12:00:00Z`);
+
+/** A `YYYY-MM` month as its first day key and how many days it has. */
+export function monthSpan(month: string): { first: string; days: number } {
+  const [year = 0, number = 0] = month.split("-").map(Number);
+  return { first: `${month}-01`, days: new Date(Date.UTC(year, number, 0)).getUTCDate() };
+}
+
+/** The `count` day keys from `first` on. */
+function dayKeys(first: string, count: number): string[] {
+  const noon = noonOf(first);
   return Array.from({ length: count }, (_, i) =>
     new Date(noon + i * DAY_MS).toISOString().slice(0, 10),
   );
@@ -68,12 +76,13 @@ function covers(event: Appointment, day: string, timeZone: string): boolean {
   return dayKey(start, timeZone) <= day && day <= dayKey(last, timeZone);
 }
 
-/** One block per day from today: a heading and a line per appointment, all-day ones first, then by start. */
+/** One block per day from `first` (today without one): a heading and a line per appointment, all-day ones first, then by start. */
 export function agendaDays(params: {
   appointments: readonly Appointment[];
   now: Date;
   days: number;
   language: CallLanguage;
+  first?: string | undefined;
   timeZone?: string | undefined;
   perDay?: number | undefined;
 }): string {
@@ -98,10 +107,13 @@ export function agendaDays(params: {
   };
   const order = (event: Appointment) => (event.allDay ? 0 : Date.parse(event.start));
 
-  return dayKeys(now, days, timeZone)
-    .map((day, i) => {
-      const name = date.format(new Date(`${day}T12:00:00Z`));
-      const head = i === 0 ? `${t.today}, ${name}` : i === 1 ? `${t.tomorrow}, ${name}` : name;
+  const today = dayKey(now, timeZone);
+  const [, tomorrow] = dayKeys(today, 2);
+  return dayKeys(params.first ?? today, days)
+    .map((day) => {
+      const name = date.format(noonOf(day));
+      const head =
+        day === today ? `${t.today}, ${name}` : day === tomorrow ? `${t.tomorrow}, ${name}` : name;
       const events = appointments
         .filter((event) => covers(event, day, timeZone))
         .toSorted((a, b) => order(a) - order(b));
@@ -118,16 +130,18 @@ export function agendaDays(params: {
     .join("\n");
 }
 
-/** The appointments of the `days` days from today. The query starts a day early: an all-day one is dated, not timed. */
+/** The appointments of the `days` days from `first` (today without one). The query starts a day early: an all-day one is dated, not timed. */
 export function readAgenda(params: {
   agenda: Agenda;
   now: Date;
   days: number;
+  first?: string | undefined;
   signal?: AbortSignal;
 }): Promise<Appointment[]> {
-  const { agenda, now, days, signal } = params;
+  const { agenda, now, days, first, signal } = params;
+  const start = first === undefined ? now.getTime() : noonOf(first);
   return agenda.read({
-    from: new Date(now.getTime() - DAY_MS),
+    from: new Date(start - DAY_MS),
     days: days + 2,
     ...(signal && { signal }),
   });

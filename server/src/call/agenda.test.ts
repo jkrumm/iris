@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { Appointment } from "../ports/agenda.js";
-import { agendaContext, agendaDays } from "./agenda.js";
+import { agendaContext, agendaDays, monthSpan } from "./agenda.js";
 
 const timeZone = "Europe/Berlin";
 // Tuesday 23:30 in Berlin, so "today" is not the UTC date of the evening before.
@@ -32,6 +32,26 @@ describe("agendaDays", () => {
       "- 09:00–09:30 Early (Arbeit)",
       "- 16:00–17:00 Late (Arbeit)",
     ]);
+  });
+
+  it("lists a whole month from its first day, naming today only where it falls", () => {
+    const span = monthSpan("2026-07");
+    const july = [event("Visit", "2026-07-31", "2026-08-01", true)];
+    const lines = agendaDays({ appointments: july, now, language: "de", timeZone, ...span }).split(
+      "\n",
+    );
+    expect(lines[0]).toBe("Mittwoch, 1. Juli:");
+    expect(lines.slice(-2)).toEqual(["Freitag, 31. Juli:", "- ganztägig Visit (Arbeit)"]);
+    expect(monthSpan("2028-02").days).toBe(29);
+    const march = agendaDays({
+      appointments,
+      now,
+      language: "de",
+      timeZone,
+      ...monthSpan("2026-03"),
+    });
+    expect(march).toContain("Heute, Montag, 9. März:");
+    expect(march).toContain("Morgen, Dienstag, 10. März:");
   });
 
   it("says how many it left out", () => {

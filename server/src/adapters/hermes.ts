@@ -104,7 +104,7 @@ const AGENDA_SCRIPT = join(import.meta.dir, "../../../scripts/agenda.ts");
 const IRIS_CALL_SYSTEM_MESSAGE = [
   "This turn comes from Iris: the owner is on a live voice call, and the message is a task its voice model took from him (German or English, speech-to-text errors likely). Follow the iris skill, which is already loaded in your system prompt, and its call reference, then end your reply with exactly one ```iris block.",
   "He is waiting. For these lookups run the command in your first step: load no other skill for them, read no --help, and if you load the call reference, do it in that same step.",
-  `- Appointments, work and private, any day from today on: \`bun ${AGENDA_SCRIPT} N\` lists N days from today in local time (2 = today and tomorrow).`,
+  `- Appointments, work and private: \`bun ${AGENDA_SCRIPT} N\` lists N days from today in local time (2 = today and tomorrow, at most 56), \`bun ${AGENDA_SCRIPT} YYYY-MM\` a whole month, however far off. For a month or any day further off run the month form once, and no other calendar command.`,
   "- Tasks: `argo productivity get-ticktick-projects`, then `argo productivity get-ticktick-projects-by-project-id-data --projectId <id>` (the inbox id is `inbox`).",
   "- Mail that needs him: `argo mail topics --needsMe true --order recent`.",
   "Mode: call",
