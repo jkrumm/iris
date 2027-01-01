@@ -279,7 +279,8 @@
       root.selectedMemoID = threadMemoID
       try? await Task.sleep(for: .seconds(2))
       await write(windowTitled: Self.mainTitle, as: "window-thread")
-      // The diagram of the first answer has been fetched by now.
+      // The diagram of the first answer has been fetched by now. The conversation opens at its end, so the diagram is above.
+      scrollConversationToTop()
       try? await Task.sleep(for: .seconds(2))
       await write(windowTitled: Self.mainTitle, as: "window-chat-mermaid")
       // The conversation: Previous and Next between its answers.
@@ -1175,6 +1176,19 @@
 
     private func writeDark(_ window: NSWindow, as name: String, chrome: Bool = true) async {
       await write(window, as: name, appearance: .darkAqua, chrome: chrome)
+    }
+
+    /// The widest scroll view of the main window is the conversation (the sidebar and the list are narrower).
+    private func scrollConversationToTop() {
+      func scrollViews(in view: NSView) -> [NSScrollView] {
+        (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+      }
+      guard
+        let content = NSApp.windows.first(where: { $0.title == Self.mainTitle && $0.isVisible })?.contentView,
+        let conversation = scrollViews(in: content).max(by: { $0.frame.width < $1.frame.width })
+      else { return Self.logger.error("no conversation to scroll") }
+      conversation.contentView.scroll(to: NSPoint(x: 0, y: -conversation.contentInsets.top))
+      conversation.reflectScrolledClipView(conversation.contentView)
     }
 
     private func resize(windowTitled title: String, width: CGFloat, height: CGFloat) {
