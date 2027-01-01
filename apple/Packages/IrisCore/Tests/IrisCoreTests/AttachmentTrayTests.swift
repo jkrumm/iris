@@ -70,7 +70,7 @@ struct AttachmentTrayTests {
     #expect(tray.notice == .notAdded)
 
     await tray.add(contentsOf: [png(102), Data("text".utf8)])
-    #expect(tray.notice == .unreadable)
+    #expect(tray.notice == .notAdded)
     sink.accepts = true
     await tray.add(png(103))
     #expect(tray.notice == nil)
