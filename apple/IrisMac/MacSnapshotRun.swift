@@ -1056,27 +1056,28 @@
     }
 
     private func writeLight(_ window: NSWindow, as name: String) async {
-      let before = window.appearance
-      window.appearance = NSAppearance(named: .aqua)
-      try? await Task.sleep(for: .seconds(1))
-      await write(window, as: name)
-      window.appearance = before
+      await write(window, as: name, appearance: .aqua)
+    }
+
+    /// A scene window's picture in one appearance, switched on the app: a change of the window's own appearance is not redrawn into the
+    /// window server's picture of a SwiftUI scene window, so the light and the dark picture come out the same.
+    private func write(_ window: NSWindow, as name: String, appearance: NSAppearance.Name, chrome: Bool = true) async {
+      let before = NSApp.appearance
+      NSApp.appearance = NSAppearance(named: appearance)
+      try? await Task.sleep(for: .seconds(2))
+      await write(window, as: name, chrome: chrome)
+      NSApp.appearance = before
       try? await Task.sleep(for: .milliseconds(500))
     }
 
-    /// The same window in the dark appearance (the system's stays as it was), after a moment for the views to redraw.
+    /// The same window in the dark appearance (the system's stays as it was).
     private func writeDark(windowTitled title: String, as name: String, chrome: Bool = true) async {
       guard let window = NSApp.windows.first(where: { $0.title == title && $0.isVisible }) else { return }
       await writeDark(window, as: name, chrome: chrome)
     }
 
     private func writeDark(_ window: NSWindow, as name: String, chrome: Bool = true) async {
-      let before = window.appearance
-      window.appearance = NSAppearance(named: .darkAqua)
-      try? await Task.sleep(for: .seconds(2))
-      await write(window, as: name, chrome: chrome)
-      window.appearance = before
-      try? await Task.sleep(for: .milliseconds(500))
+      await write(window, as: name, appearance: .darkAqua, chrome: chrome)
     }
 
     private func resize(windowTitled title: String, width: CGFloat, height: CGFloat) {
