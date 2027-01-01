@@ -23,7 +23,7 @@ struct MacMemoListRow: View {
               .accessibilityHidden(true)
           }
           Text(verbatim: memo.listHeadline)
-            .irisMacFont(.body, weight: memo.hasUnreadPosts ? .bold : .semibold)
+            .macFont(.body, weight: memo.hasUnreadPosts ? .bold : .semibold)
             .macRowInk(Theme.Ink.primary)
             .lineLimit(2)
         }
@@ -31,7 +31,7 @@ struct MacMemoListRow: View {
           MacRowStatusMark(memo: memo)
           Text(verbatim: memo.macRowMeta.text).lineLimit(1)
         }
-        .irisMacFont(.caption)
+        .macFont(.caption)
         .macRowInk(Theme.Ink.muted)
       }
       Spacer(minLength: 0)
@@ -59,7 +59,7 @@ struct MacMemoListRow: View {
         }
         .frame(height: memo.macRowCopyText == nil ? nil : Theme.Spacing.macRowCopySize)
       }
-      .irisMacFont(.caption)
+      .macFont(.caption)
       .macRowInk(Theme.Ink.muted)
     }
     .opacity(memo.done ? 0.6 : 1)

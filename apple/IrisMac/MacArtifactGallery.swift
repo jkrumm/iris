@@ -64,12 +64,12 @@ struct MacArtifactGallery: View {
       VStack(alignment: .leading, spacing: Theme.Spacing.macRowLineGap) {
         if let conversation = item.threadTitle {
           Text(verbatim: conversation)
-            .irisMacFont(.caption)
+            .macFont(.caption)
             .foregroundStyle(Theme.Ink.primary)
             .lineLimit(2)
         }
         Text(verbatim: item.createdAt.formatted(.relative(presentation: .named)))
-          .irisMacFont(.caption)
+          .macFont(.caption)
           .foregroundStyle(Theme.Ink.muted)
       }
       .padding(.horizontal, Theme.Spacing.hair)

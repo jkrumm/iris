@@ -13,7 +13,7 @@ let package = Package(
   ],
   dependencies: [
     .package(path: "../IrisCore"),
-    .package(url: "https://github.com/jkrumm/basalt-swift", revision: "e1daf626326e8d9ebeec4bb47d1f5fe7fca5126d"),
+    .package(url: "https://github.com/jkrumm/basalt-swift", revision: "dd462b770736c4b41320966f09cba80a20f9db5c"),
     .package(url: "https://github.com/pointfreeco/swift-snapshot-testing", exact: "1.19.7"),
     .package(url: "https://github.com/gonzalezreal/textual", exact: "0.5.0"),
   ],

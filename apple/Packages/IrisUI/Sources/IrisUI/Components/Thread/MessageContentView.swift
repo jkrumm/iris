@@ -225,7 +225,7 @@ struct MarkdownBlockView: View {
       .textual.textSelection(.enabled)
       .textual.paragraphStyle(IrisParagraphStyle())
       .textual.listItemSpacing(IrisParagraphStyle.listItemSpacing)
-      .irisThemeFont(textRole)
+      .themeFont(textRole)
       .foregroundStyle(Theme.Ink.primary)
       .frame(maxWidth: .infinity, alignment: .leading)
   }

@@ -47,7 +47,7 @@ public struct MarkdownTableView: View {
       GridRow {
         ForEach(Array(table.headers.enumerated()), id: \.offset) { column, header in
           cell(header, column: column)
-            .irisThemeFont(.caption, weight: .semibold)
+            .themeFont(.caption, weight: .semibold)
             .foregroundStyle(Theme.Ink.muted)
         }
       }
@@ -56,7 +56,7 @@ public struct MarkdownTableView: View {
         GridRow {
           ForEach(Array(row.enumerated()), id: \.offset) { column, value in
             cell(value, column: column)
-              .irisThemeFont(.footnote)
+              .themeFont(.footnote)
               .foregroundStyle(Theme.Ink.primary)
           }
         }

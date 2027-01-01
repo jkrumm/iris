@@ -50,7 +50,7 @@ public struct MermaidImageView: View {
           } icon: {
             Image(systemName: "arrow.clockwise")
           }
-          .irisThemeFont(.footnote)
+          .themeFont(.footnote)
           .foregroundStyle(Theme.Ink.muted)
         }
         .buttonStyle(.plain)

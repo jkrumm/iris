@@ -136,16 +136,16 @@ public struct ArtifactPreviewCard: View {
   private var head: some View {
     HStack(spacing: Theme.Spacing.snug) {
       Image(systemName: ArtifactGlyph.symbolName(for: asset))
-        .irisThemeFont(.footnote)
+        .themeFont(.footnote)
         .foregroundStyle(Theme.Ink.muted)
         .accessibilityHidden(true)
       Text(verbatim: ArtifactLabels.title(for: asset))
-        .irisThemeFont(.subheadline, weight: .semibold)
+        .themeFont(.subheadline, weight: .semibold)
         .foregroundStyle(Theme.Ink.primary)
         .lineLimit(1)
       Spacer(minLength: Theme.Spacing.snug)
       Image(systemName: asset.isFactoryCard ? "arrow.up.right.square" : "arrow.up.left.and.arrow.down.right")
-        .irisThemeFont(.caption)
+        .themeFont(.caption)
         .foregroundStyle(Theme.Ink.faint)
         .accessibilityHidden(true)
     }
@@ -162,7 +162,7 @@ public struct ArtifactPreviewCard: View {
 
   private var factoryContent: some View {
     Text("Opens in the Console", bundle: #bundle, comment: "Under the title of a factory document card")
-      .irisThemeFont(.caption)
+      .themeFont(.caption)
       .foregroundStyle(Theme.Ink.muted)
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, Theme.Spacing.cardInsetHorizontal)
@@ -187,7 +187,7 @@ public struct ArtifactPreviewCard: View {
         ProgressView().frame(maxWidth: .infinity)
       } else {
         Image(systemName: "exclamationmark.triangle")
-          .irisThemeFont(.title3)
+          .themeFont(.title3)
           .foregroundStyle(Theme.Ink.faint)
           .frame(maxWidth: .infinity)
           .accessibilityHidden(true)
@@ -216,14 +216,14 @@ public struct ArtifactPreviewCard: View {
     VStack(alignment: .leading, spacing: Theme.Spacing.hair) {
       if let excerpt {
         Text(verbatim: excerpt)
-          .irisThemeFont(.footnote)
+          .themeFont(.footnote)
           .foregroundStyle(Theme.Ink.secondary)
           .lineLimit(2)
           .multilineTextAlignment(.leading)
           .accessibilityIdentifier("artifact.excerpt")
       }
       Text(verbatim: ArtifactLabels.detail(for: asset))
-        .irisThemeFont(.caption)
+        .themeFont(.caption)
         .foregroundStyle(Theme.Ink.muted)
     }
     .frame(maxWidth: .infinity, alignment: .leading)

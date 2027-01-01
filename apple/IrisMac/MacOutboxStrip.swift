@@ -57,12 +57,12 @@ struct MacOutboxStrip: View {
           .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: Theme.Spacing.hair) {
           Text(verbatim: Self.title(count: model.waiting.count, stalled: model.stalled.count))
-            .irisThemeFont(.subheadline, weight: .medium)
+            .themeFont(.subheadline, weight: .medium)
             .foregroundStyle(Theme.Ink.primary)
             .accessibilityIdentifier("mac.outbox.title")
           if let reason = Self.reason(of: model.stalled.first) {
             Text(verbatim: reason)
-              .irisThemeFont(.footnote)
+              .themeFont(.footnote)
               .foregroundStyle(Theme.Ink.muted)
               .lineLimit(2)
               .accessibilityIdentifier("mac.outbox.reason")
@@ -107,7 +107,7 @@ struct MacOutboxStrip: View {
           }
         }
         .buttonStyle(.borderless)
-        .irisThemeFont(.footnote, weight: .medium)
+        .themeFont(.footnote, weight: .medium)
       }
     }
   }
@@ -117,7 +117,7 @@ struct MacOutboxStrip: View {
       Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.Status.warn)
       Text(verbatim: text).frame(maxWidth: .infinity, alignment: .leading)
     }
-    .irisThemeFont(.footnote)
+    .themeFont(.footnote)
     .foregroundStyle(Theme.Ink.secondary)
     .accessibilityIdentifier(id)
   }

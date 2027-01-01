@@ -244,13 +244,13 @@ public struct ConversationTurnList: View {
     switch delivery {
     case .waiting:
       Text("Sending…", bundle: #bundle, comment: "Under a message the server does not have yet")
-        .irisThemeFont(.footnote)
+        .themeFont(.footnote)
         .foregroundStyle(Theme.Ink.muted)
         .accessibilityIdentifier("thread.turn.sending")
     case .notSent(let reason):
       VStack(alignment: .trailing, spacing: Theme.Spacing.sm) {
         Text("Not sent", bundle: #bundle, comment: "Under a message the server refused")
-          .irisThemeFont(.footnote)
+          .themeFont(.footnote)
           .foregroundStyle(Theme.Status.bad)
           .accessibilityHint(Text(verbatim: reason))
           .accessibilityIdentifier("thread.turn.notSent")
@@ -293,12 +293,12 @@ public struct ConversationTurnList: View {
     switch style.failedText {
     case .callout:
       Text(verbatim: message)
-        .irisThemeFont(.callout)
+        .themeFont(.callout)
         .foregroundStyle(Theme.Status.bad)
         .accessibilityIdentifier(style.failedIdentifier)
     case .macBody:
       Text(verbatim: message)
-        .irisMacFont(.body)
+        .macFont(.body)
         .foregroundStyle(Theme.Status.bad)
         .textSelection(.enabled)
         .accessibilityIdentifier(style.failedIdentifier)
@@ -341,7 +341,7 @@ public struct ConversationTurnList: View {
       } icon: {
         Image(systemName: "arrow.clockwise")
       }
-      .irisThemeFont(.footnote, weight: .semibold)
+      .themeFont(.footnote, weight: .semibold)
     }
     .buttonStyle(.bordered)
     .buttonBorderShape(.capsule)
@@ -359,7 +359,7 @@ public struct ConversationTurnList: View {
         } icon: {
           Image(systemName: "stop.fill")
         }
-        .irisThemeFont(.footnote, weight: .semibold)
+        .themeFont(.footnote, weight: .semibold)
       }
       .buttonStyle(.bordered)
       .buttonBorderShape(.capsule)

@@ -61,7 +61,7 @@ struct MacListHeader: View {
           Text(verbatim: filterCount.formatted()).monospacedDigit()
         }
       }
-      .irisMacFont(.body)
+      .macFont(.body)
     }
     .popover(isPresented: $isFilterOpen, arrowEdge: .bottom) {
       MacListFilter(root: root).frame(width: Theme.Spacing.windowSidebarIdeal)

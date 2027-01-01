@@ -52,7 +52,7 @@ struct ClampedText: View {
                 comment: "Expands a long transcript that is folded to its gist or its first lines")
             }
           }
-          .irisThemeFont(.footnote, weight: .semibold)
+          .themeFont(.footnote, weight: .semibold)
           .foregroundStyle(Theme.Accent.tint)
           .frame(minHeight: Theme.Spacing.tapTarget, alignment: .leading)
           .contentShape(.rect)
@@ -67,16 +67,16 @@ struct ClampedText: View {
     if let shownGist {
       VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
         Text("Summary", bundle: #bundle, comment: "Label over the short gist a long transcript is folded to")
-          .irisThemeFont(.caption, weight: .semibold)
+          .themeFont(.caption, weight: .semibold)
           .foregroundStyle(Theme.Ink.secondary)
         Text(verbatim: shownGist)
-          .irisThemeFont(role)
+          .themeFont(role)
           .foregroundStyle(Theme.Ink.primary)
           .accessibilityIdentifier("thread.turn.gist")
       }
     } else {
       Text(verbatim: text)
-        .irisThemeFont(role)
+        .themeFont(role)
         .foregroundStyle(Theme.Ink.primary)
         .textSelection(.enabled)
         .lineLimit(isExpanded ? nil : lineLimit)
@@ -87,11 +87,11 @@ struct ClampedText: View {
   private var measures: some View {
     ZStack {
       Text(verbatim: text)
-        .irisThemeFont(role)
+        .themeFont(role)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { fullHeight = $0 }
       Text(verbatim: text)
-        .irisThemeFont(role)
+        .themeFont(role)
         .lineLimit(lineLimit)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { clampedHeight = $0 }

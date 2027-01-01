@@ -33,7 +33,7 @@ struct MacMemoSections: View {
     if let detail = memo.summary?.detail, !detail.isEmpty {
       MacSection(String(localized: "Summary", comment: "Section label of the summary")) {
         Text(verbatim: detail)
-          .irisMacFont(.body)
+          .macFont(.body)
           .lineSpacing(Theme.Spacing.macLineSpacing)
           .foregroundStyle(Theme.Ink.secondary)
           .textSelection(.enabled)
@@ -54,7 +54,7 @@ struct MacMemoSections: View {
           : String(localized: "Copy", comment: "Detail: copies the section as plain text"),
         systemImage: copied ? "checkmark" : "doc.on.doc"
       )
-      .irisMacFont(.caption)
+      .macFont(.caption)
       .textCase(nil)
     }
     .buttonStyle(.borderless)
@@ -75,7 +75,7 @@ struct MacMemoSections: View {
           VStack(alignment: .leading, spacing: Theme.Spacing.macSectionGap) {
             ForEach(parts) { part in
               Text(verbatim: part.transcript ?? "")
-                .irisMacFont(.body)
+                .macFont(.body)
                 .lineSpacing(Theme.Spacing.macLineSpacing)
                 .foregroundStyle(Theme.Ink.primary)
                 .textSelection(.enabled)
@@ -103,7 +103,7 @@ struct MacSection<Accessory: View, Content: View>: View {
     VStack(alignment: .leading, spacing: Theme.Spacing.macLabelGap) {
       HStack(spacing: Theme.Spacing.snug) {
         Text(verbatim: title)
-          .irisMacFont(.caption, weight: .semibold)
+          .macFont(.caption, weight: .semibold)
           .textCase(.uppercase)
           .foregroundStyle(Theme.Ink.muted)
           .accessibilityAddTraits(.isHeader)

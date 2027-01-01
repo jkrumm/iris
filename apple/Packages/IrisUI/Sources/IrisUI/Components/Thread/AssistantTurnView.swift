@@ -89,7 +89,7 @@ public struct AssistantTurnView<Footer: View>: View {
           if let recap, !recap.isEmpty { ActivityRecapView(recap: recap, compact: compactSteps) }
           if isStopped {
             Text("Stopped", bundle: #bundle, comment: "Quiet line above an answer the user stopped")
-              .irisThemeFont(compactSteps ? .caption : .footnote)
+              .themeFont(compactSteps ? .caption : .footnote)
               .foregroundStyle(Theme.Ink.muted)
               .accessibilityIdentifier("thread.turn.stopped")
           }
@@ -113,7 +113,7 @@ public struct AssistantTurnView<Footer: View>: View {
   /// "Berichte · 09:30" above a post's bubble: who sent it and when.
   private func senderLine(_ name: String) -> some View {
     Text(verbatim: time.isEmpty ? name : "\(name) · \(time)")
-      .irisThemeFont(.caption, weight: .semibold)
+      .themeFont(.caption, weight: .semibold)
       .foregroundStyle(Theme.Ink.muted)
       .padding(.horizontal, Theme.Spacing.bubbleCaptionInset)
       .accessibilityIdentifier("thread.turn.sender")
@@ -125,7 +125,7 @@ public struct AssistantTurnView<Footer: View>: View {
         Text(verbatim: title).lineLimit(1)
         Image(systemName: "arrow.up.right").accessibilityHidden(true)
       }
-      .irisThemeFont(.caption)
+      .themeFont(.caption)
     }
     .padding(.horizontal, Theme.Spacing.bubbleCaptionInset)
     .accessibilityIdentifier("thread.turn.chat")

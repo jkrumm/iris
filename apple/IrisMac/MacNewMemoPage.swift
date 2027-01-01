@@ -14,11 +14,11 @@ struct MacNewMemoPage: View {
           .foregroundStyle(Theme.Accent.tint)
           .accessibilityHidden(true)
         Text("What should Iris do?", comment: "Title of the New memo page")
-          .irisMacFont(.title, weight: .semibold)
+          .macFont(.title, weight: .semibold)
           .foregroundStyle(Theme.Ink.primary)
           .multilineTextAlignment(.center)
         Text(verbatim: hint)
-          .irisMacFont(.body)
+          .macFont(.body)
           .foregroundStyle(Theme.Ink.muted)
           .multilineTextAlignment(.center)
       }

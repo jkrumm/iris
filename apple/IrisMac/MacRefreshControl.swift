@@ -19,7 +19,7 @@ struct MacRefreshControl: View {
             downSince: downSince, link: root.history.link, freshAsOf: root.history.freshAsOf, now: context.date)
           if let label = freshness.label {
             Text(verbatim: label)
-              .irisMacFont(.caption)
+              .macFont(.caption)
               .foregroundStyle(Theme.Ink.faint)
               .monospacedDigit()
               .accessibilityIdentifier("mac.freshness")

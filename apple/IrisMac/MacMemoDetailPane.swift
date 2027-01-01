@@ -106,7 +106,7 @@ struct MacMemoDetailPane: View {
         FactorySendRow(sends: root.factory, memo: memo)
         if let failure = player.failure, player.failedMemoID == memo.id {
           Label(failure, systemImage: "speaker.slash")
-            .irisMacFont(.body)
+            .macFont(.body)
             .foregroundStyle(Theme.Status.bad)
             .accessibilityIdentifier("mac.detail.player-failure")
         }
@@ -116,7 +116,7 @@ struct MacMemoDetailPane: View {
           MacMemoSections(model: model)
         }
         if let failure = model.failure {
-          Text(verbatim: failure).irisMacFont(.body).foregroundStyle(Theme.Status.bad)
+          Text(verbatim: failure).macFont(.body).foregroundStyle(Theme.Status.bad)
             .accessibilityIdentifier("mac.detail.failure")
         }
       }
@@ -147,7 +147,7 @@ struct MacMemoDetailPane: View {
         String(localized: "Could not load the conversation", comment: "Detail: a thread could not be read"),
         systemImage: "exclamationmark.triangle"
       )
-      .irisMacFont(.body)
+      .macFont(.body)
       .foregroundStyle(Theme.Status.warn)
       .accessibilityIdentifier("mac.detail.conversation-error")
     }
@@ -195,7 +195,7 @@ private struct MacMemoHeader: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.macHeaderGap) {
       Text(verbatim: memo.rowHeadline)
-        .irisMacFont(.title, weight: .semibold)
+        .macFont(.title, weight: .semibold)
         .foregroundStyle(Theme.Ink.primary)
         .fixedSize(horizontal: false, vertical: true)
         .textSelection(.enabled)
@@ -205,10 +205,10 @@ private struct MacMemoHeader: View {
           .accessibilityIdentifier("mac.detail.kind")
         Text(verbatim: metadata).lineLimit(1)
       }
-      .irisMacFont(.caption)
+      .macFont(.caption)
       .foregroundStyle(Theme.Ink.muted)
       if showsError, memo.state == .failed, let error = memo.error {
-        Text(verbatim: error).irisMacFont(.body).foregroundStyle(Theme.Status.bad)
+        Text(verbatim: error).macFont(.body).foregroundStyle(Theme.Status.bad)
           .textSelection(.enabled)
       }
     }

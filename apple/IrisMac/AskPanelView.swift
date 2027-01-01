@@ -189,7 +189,7 @@ struct AskPanelView: View {
         Spacer(minLength: 0)
         Text(verbatim: "⇥").foregroundStyle(Theme.Ink.faint).accessibilityHidden(true)
       }
-      .irisMacFont(.caption, weight: isOn ? .semibold : .regular)
+      .macFont(.caption, weight: isOn ? .semibold : .regular)
       .foregroundStyle(isOn ? Theme.Accent.tint : Theme.Ink.muted)
       .padding(.horizontal, Theme.Spacing.snug)
       .frame(height: Theme.Spacing.askPanelChatHeight)
@@ -233,7 +233,7 @@ struct AskPanelView: View {
 
   private func line(_ text: String, color: Color, identifier: String) -> some View {
     Text(verbatim: text)
-      .irisMacFont(.caption)
+      .macFont(.caption)
       .foregroundStyle(color)
       .fixedSize(horizontal: false, vertical: true)
       .padding(.horizontal, Theme.Spacing.snug)
@@ -300,7 +300,7 @@ struct AskPanelView: View {
         Text(verbatim: title).foregroundStyle(Theme.Ink.secondary)
         Text(verbatim: key).foregroundStyle(Theme.Ink.faint).accessibilityHidden(true)
       }
-      .irisMacFont(.caption)
+      .macFont(.caption)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)

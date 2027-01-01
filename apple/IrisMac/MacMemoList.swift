@@ -31,7 +31,7 @@ struct MacMemoList: View {
           }
         } header: {
           Text(verbatim: section.title())
-            .irisMacFont(.caption, weight: .semibold)
+            .macFont(.caption, weight: .semibold)
             .textCase(.uppercase)
             .foregroundStyle(Theme.Ink.muted)
         }

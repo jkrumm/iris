@@ -67,7 +67,7 @@ struct ChatBubble<Content: View, Footer: View>: View {
         bubble
         if !time.isEmpty {
           Text(verbatim: time)
-            .irisThemeFont(.caption)
+            .themeFont(.caption)
             .foregroundStyle(Theme.Ink.faint)
             .padding(.horizontal, Theme.Spacing.bubbleCaptionInset)
         }

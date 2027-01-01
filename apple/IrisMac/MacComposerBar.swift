@@ -74,7 +74,7 @@ struct MacComposerBar: View {
           chat: target.chat?.title,
           onSwitch: target.canSwitch ? { conversation.choseHermes.toggle() } : nil)
       )
-      .irisMacFont(.caption, weight: .semibold)
+      .macFont(.caption, weight: .semibold)
       .help(String(localized: "Switch who gets the reply (⇧⌘H)", comment: "Tooltip of the composer's receiver line"))
       .accessibilityIdentifier("mac.composer.receiver")
     }
@@ -292,13 +292,13 @@ struct MacComposerBar: View {
   @ViewBuilder private var notes: some View {
     if let failure = model.failure {
       Text(verbatim: failure)
-        .irisMacFont(.caption)
+        .macFont(.caption)
         .foregroundStyle(Theme.Status.bad)
         .accessibilityIdentifier("mac.composer.error")
     }
     if let notice = model.tray.notice {
       Text(verbatim: notice.macText)
-        .irisMacFont(.caption)
+        .macFont(.caption)
         .foregroundStyle(Theme.Status.bad)
         .accessibilityIdentifier("mac.composer.attachments.notice")
     }
@@ -307,13 +307,13 @@ struct MacComposerBar: View {
         "Queued. It is sent as soon as the server answers.",
         comment: "Note under the composer after a memo went to the outbox"
       )
-      .irisMacFont(.caption)
+      .macFont(.caption)
       .foregroundStyle(Theme.Ink.muted)
       .accessibilityIdentifier("mac.composer.queued")
     }
     if showsCounter {
       Text(verbatim: counter)
-        .irisMacFont(.caption)
+        .macFont(.caption)
         .foregroundStyle(model.isOverLimit ? Theme.Status.bad : Theme.Ink.muted)
         .accessibilityIdentifier("mac.composer.counter")
     }

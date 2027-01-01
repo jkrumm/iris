@@ -82,7 +82,7 @@ The Chat entries act on the open chat and are off without one, without a connect
 
 ## Text size
 
-macOS has no system text size for an app like this one, so Iris applies its own: View, Bigger and Smaller, in the steps of `MacTextScale` (0.9, 1, 1.1, 1.25, 1.4), kept as `macTextStep` (`MacTextSize`; not under the fakes). The main window, with its Details and Filter popovers, and the ask panel set `\.macTextScale`; the menu-bar popover, Settings, the recording panel and the tooltips do not, and the artifact viewer keeps its own size. A view that should follow uses `irisMacFont`, or `irisThemeFont` where the iPhone draws it too (both `IrisUI/Theme/MacTextScale.swift`), never a fixed font. List rows grow by the scale and never go below 44 pt.
+macOS has no system text size for an app like this one, so Iris applies its own: View, Bigger and Smaller, in the steps of `MacTextScale` (0.9, 1, 1.1, 1.25, 1.4), kept as `macTextStep` (`MacTextSize`; not under the fakes). The main window, with its Details and Filter popovers, and the ask panel set `\.macTextScale`; the menu-bar popover, Settings, the recording panel and the tooltips do not, and the artifact viewer keeps its own size. A view that should follow uses basalt-swift's `macFont`, or `themeFont` where the iPhone draws it too, never a fixed font. List rows grow by the scale and never go below 44 pt.
 
 ## Posts
 

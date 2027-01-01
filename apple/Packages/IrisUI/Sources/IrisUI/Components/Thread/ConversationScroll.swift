@@ -17,7 +17,7 @@ public struct EarlierMessagesButton: View {
   public var body: some View {
     Button(action: action) {
       Text("Earlier messages", bundle: #bundle, comment: "Button above a long conversation: shows older messages")
-        .irisThemeFont(.footnote, weight: .semibold)
+        .themeFont(.footnote, weight: .semibold)
     }
     .buttonStyle(.bordered)
     .buttonBorderShape(.capsule)

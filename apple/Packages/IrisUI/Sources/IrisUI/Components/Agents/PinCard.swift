@@ -97,7 +97,7 @@ public struct PinCard: View {
 
   private var title: some View {
     Text(verbatim: pin.title)
-      .irisThemeFont(.callout, weight: .semibold)
+      .themeFont(.callout, weight: .semibold)
       .foregroundStyle(Theme.Ink.primary)
   }
 
@@ -115,7 +115,7 @@ public struct PinCard: View {
         Text(verbatim: ageText).foregroundStyle(Theme.Ink.muted)
       }
     }
-    .irisThemeFont(.caption)
+    .themeFont(.caption)
   }
 
   /// The same text as a String for VoiceOver, in the system language (a `Text` follows the view's locale instead).
@@ -139,7 +139,7 @@ public struct PinCard: View {
     } label: {
       reach {
         Image(systemName: "arrow.up.left.and.arrow.down.right")
-          .irisThemeFont(.caption, weight: .semibold)
+          .themeFont(.caption, weight: .semibold)
           .foregroundStyle(Theme.Ink.faint)
       }
     }
@@ -161,12 +161,12 @@ public struct PinCard: View {
           .frame(width: Theme.Spacing.toneDot, height: Theme.Spacing.toneDot)
           .accessibilityHidden(true)
         Text(verbatim: pin.title)
-          .irisThemeFont(.callout, weight: .semibold)
+          .themeFont(.callout, weight: .semibold)
           .foregroundStyle(Theme.Ink.primary)
           .lineLimit(1)
         if let summary = pin.summary {
           Text(verbatim: summary)
-            .irisThemeFont(.callout)
+            .themeFont(.callout)
             .foregroundStyle(Theme.Ink.secondary)
             .lineLimit(1)
         }
@@ -185,7 +185,7 @@ public struct PinCard: View {
 
   private var chevron: some View {
     Image(systemName: isCollapsed ? "chevron.down" : "chevron.up")
-      .irisThemeFont(.caption, weight: .semibold)
+      .themeFont(.caption, weight: .semibold)
       .foregroundStyle(Theme.Ink.faint)
       .accessibilityHidden(true)
   }

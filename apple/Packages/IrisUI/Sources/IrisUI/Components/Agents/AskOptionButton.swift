@@ -88,19 +88,19 @@ public struct AskOptionButton: View {
           "Really delete?", bundle: #bundle,
           comment: "A destructive answer of a question, tapped once: asks again before it sends"
         )
-        .irisThemeFont(.callout, weight: .semibold)
+        .themeFont(.callout, weight: .semibold)
         Text(verbatim: option.label)
-          .irisThemeFont(.footnote)
+          .themeFont(.footnote)
           .foregroundStyle(foreground.opacity(0.85))
       } else {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
           Text(verbatim: option.label)
-            .irisThemeFont(.callout, weight: .semibold)
+            .themeFont(.callout, weight: .semibold)
           if option.recommended { recommendedChip }
         }
         if let detail = option.detail {
           Text(verbatim: detail)
-            .irisThemeFont(.footnote)
+            .themeFont(.footnote)
             .foregroundStyle(isFilled ? foreground : Theme.Ink.secondary)
         }
       }
@@ -122,7 +122,7 @@ public struct AskOptionButton: View {
       } icon: {
         Image(systemName: "clock")
       }
-      .irisThemeFont(.caption, weight: .semibold)
+      .themeFont(.caption, weight: .semibold)
       .foregroundStyle(foreground.opacity(0.85))
     case .idle, .confirming, .dimmed:
       EmptyView()
@@ -132,7 +132,7 @@ public struct AskOptionButton: View {
   /// The key that picks the option, as a small outlined cap.
   private func keyCap(_ number: Int) -> some View {
     Text(verbatim: "\(number)")
-      .irisThemeFont(.footnote, weight: .semibold)
+      .themeFont(.footnote, weight: .semibold)
       .monospacedDigit()
       .foregroundStyle(foreground.opacity(0.85))
       .frame(minWidth: Theme.Spacing.lg)
@@ -147,7 +147,7 @@ public struct AskOptionButton: View {
   /// "Empfohlen" as a chip right of the title (plan exhibits A and E): a capsule in the row's ink at low strength.
   private var recommendedChip: some View {
     recommendedWord
-      .irisThemeFont(.caption, weight: .semibold)
+      .themeFont(.caption, weight: .semibold)
       .foregroundStyle(foreground)
       .padding(.horizontal, Theme.Spacing.sm)
       .padding(.vertical, Theme.Spacing.xs)

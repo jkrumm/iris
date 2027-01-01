@@ -20,17 +20,17 @@ public struct AskRow: View {
       HStack(spacing: Theme.Spacing.sm) {
         VStack(alignment: .leading, spacing: Theme.Spacing.rowLineGap) {
           Text(verbatim: ask.question)
-            .irisThemeFont(.callout, weight: .semibold)
+            .themeFont(.callout, weight: .semibold)
             .foregroundStyle(Theme.Ink.primary)
             .fixedSize(horizontal: false, vertical: true)
           detail
-            .irisThemeFont(.footnote)
+            .themeFont(.footnote)
             .foregroundStyle(Theme.Ink.muted)
         }
         .multilineTextAlignment(.leading)
         Spacer(minLength: Theme.Spacing.sm)
         Image(systemName: "chevron.right")
-          .irisThemeFont(.caption, weight: .semibold)
+          .themeFont(.caption, weight: .semibold)
           .foregroundStyle(Theme.Ink.faint)
           .accessibilityHidden(true)
       }

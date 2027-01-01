@@ -158,7 +158,7 @@ struct ArtifactFallbackView: View {
         } icon: {
           Image(systemName: "arrow.clockwise")
         }
-        .irisThemeFont(.footnote)
+        .themeFont(.footnote)
         .foregroundStyle(Theme.Ink.muted)
         .frame(minHeight: Theme.Spacing.tapTarget, alignment: .leading)
         .contentShape(.rect)

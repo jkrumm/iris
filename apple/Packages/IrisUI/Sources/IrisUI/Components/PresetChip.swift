@@ -68,7 +68,7 @@ public struct PresetChip: View {
     switch style {
     case .glass:
       content
-        .irisThemeFont(.subheadline, weight: .medium)
+        .themeFont(.subheadline, weight: .medium)
         .foregroundStyle(foreground)
         .padding(.horizontal, Theme.Spacing.lg)
         .frame(height: 40)
@@ -81,7 +81,7 @@ public struct PresetChip: View {
         }
     case .quiet:
       content
-        .irisThemeFont(.footnote, weight: .medium)
+        .themeFont(.footnote, weight: .medium)
         .foregroundStyle(foreground)
         .padding(.horizontal, Theme.Spacing.chipInsetHorizontal)
         .frame(minHeight: Theme.Spacing.chipHeight)
@@ -91,7 +91,7 @@ public struct PresetChip: View {
         .contentShape(.rect)
     case .mac:
       content
-        .irisMacFont(.caption, weight: .medium)
+        .macFont(.caption, weight: .medium)
         .foregroundStyle(foreground)
         .padding(.horizontal, Theme.Spacing.chipInsetHorizontal)
         .padding(.vertical, Theme.Spacing.xs)

@@ -63,7 +63,7 @@ struct MacSidebar: View {
     _ scope: MacLibraryScope, _ title: String, _ systemImage: String, help: String, badge: String? = nil
   ) -> some View {
     Label {
-      Text(verbatim: title).irisMacFont(.body).macRowInk(Theme.Ink.primary)
+      Text(verbatim: title).macFont(.body).macRowInk(Theme.Ink.primary)
     } icon: {
       Image(systemName: systemImage).macRowInk(Theme.Ink.secondary)
     }
@@ -95,7 +95,7 @@ struct MacSidebar: View {
         .frame(width: Theme.Spacing.macDot, height: Theme.Spacing.macDot)
         .accessibilityHidden(true)
       Text(verbatim: status.title)
-        .irisMacFont(.caption)
+        .macFont(.caption)
         .foregroundStyle(Theme.Ink.muted)
         .macTip(status.hint.map { MacTip(status.title, $0) })
       Spacer(minLength: 0)
@@ -118,7 +118,7 @@ struct MacKeychainNotice: View {
           .frame(width: Theme.Spacing.macDot, height: Theme.Spacing.macDot)
           .accessibilityHidden(true)
         Text(verbatim: MacConnectionStatus.unreadableTitle)
-          .irisMacFont(.caption)
+          .macFont(.caption)
           .foregroundStyle(Theme.Status.bad)
           .fixedSize(horizontal: false, vertical: true)
       }

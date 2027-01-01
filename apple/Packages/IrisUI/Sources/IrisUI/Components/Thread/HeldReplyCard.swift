@@ -27,13 +27,13 @@ public struct HeldReplyCard: View {
           "To \(reply.receiver) · sends in \(left) s", bundle: #bundle,
           comment: "Card of a spoken reply; the chat's title and the seconds left"
         )
-        .irisThemeFont(.footnote, weight: .semibold)
+        .themeFont(.footnote, weight: .semibold)
         .foregroundStyle(Theme.Ink.primary)
         .lineLimit(1)
       }
       if let words = reply.words {
         Text(verbatim: words)
-          .irisThemeFont(.callout)
+          .themeFont(.callout)
           .foregroundStyle(Theme.Ink.secondary)
           .lineLimit(3)
           .truncationMode(.head)
