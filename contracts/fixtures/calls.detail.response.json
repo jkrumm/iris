@@ -15,5 +15,13 @@
       "content": "Wie sieht mein Tag aus?",
       "createdAt": "2026-12-19T21:04:20.000Z"
     }
-  ]
+  ],
+  "cost": {
+    "voiceUsd": null,
+    "hermesUsd": 0,
+    "totalUsd": null,
+    "complete": false,
+    "turns": 0,
+    "incompleteTurns": 0
+  }
 }

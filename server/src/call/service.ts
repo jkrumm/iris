@@ -35,6 +35,7 @@ import {
   type CallLanguage,
   type CallReason,
 } from "./call.js";
+import { type CallCost, callCost } from "./cost.js";
 import type { CallMessage, CallRecord, CallStore } from "./store.js";
 
 /** The frame a client sees on `GET /events`: the call's state and, while Hermes works, the line of what it is doing. */
@@ -76,7 +77,7 @@ export interface CallService {
   }): Promise<StartedCall>;
   /** Ends a call; repeatable (the stored record again). 404 for an unknown call. */
   end(id: string): Promise<CallRecord>;
-  get(id: string): { call: CallRecord; messages: CallMessage[] };
+  get(id: string): { call: CallRecord; messages: CallMessage[]; cost: CallCost };
   /** 1 while a call is on or starting: what /health counts as busy, so a restart waits. */
   liveCount(): number;
   readonly turns: CallTurns;
@@ -722,7 +723,8 @@ export function createCallService(deps: {
     get(id) {
       const call = store.get(id);
       if (!call) throw new MemoError("not_found", `call ${id} not found`);
-      return { call, messages: store.messages(id) };
+      const { voiceUsd, turns } = store.costs(id);
+      return { call, messages: store.messages(id), cost: callCost(voiceUsd, turns) };
     },
 
     liveCount: () => (active || starting ? 1 : 0),

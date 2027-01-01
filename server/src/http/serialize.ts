@@ -1,4 +1,5 @@
 import type { Ask } from "../ask/ask.js";
+import type { CallCost } from "../call/cost.js";
 import type { CallEvent, StartedCall } from "../call/service.js";
 import type { CallMessage, CallRecord } from "../call/store.js";
 import { kindOf, type PinView } from "../pin/pin.js";
@@ -254,9 +255,11 @@ export const startedCallJson = ({ record, answer, limits }: StartedCall) => ({
 export const callDetailJson = ({
   call,
   messages,
+  cost,
 }: {
   call: CallRecord;
   messages: CallMessage[];
+  cost: CallCost;
 }) => ({
   call: callJson(call),
   messages: messages.map((message) => ({
@@ -264,6 +267,7 @@ export const callDetailJson = ({
     content: message.content,
     createdAt: message.createdAt,
   })),
+  cost,
 });
 
 export const callEventJson = (event: CallEvent) => ({

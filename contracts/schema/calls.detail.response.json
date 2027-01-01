@@ -78,6 +78,51 @@
       ],
       "type": "object"
     },
+    "cost": {
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "hermesUsd": {
+          "type": "number"
+        },
+        "incompleteTurns": {
+          "type": "integer"
+        },
+        "totalUsd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turns": {
+          "type": "integer"
+        },
+        "voiceUsd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "voiceUsd",
+        "hermesUsd",
+        "totalUsd",
+        "complete",
+        "turns",
+        "incompleteTurns"
+      ],
+      "type": "object"
+    },
     "messages": {
       "items": {
         "properties": {
@@ -107,7 +152,8 @@
   },
   "required": [
     "call",
-    "messages"
+    "messages",
+    "cost"
   ],
   "title": "calls.detail.response",
   "type": "object"

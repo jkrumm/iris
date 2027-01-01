@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { CallLanguage, CallReason } from "../call/call.js";
 import type { CallMessage, CallRecord, CallStore } from "../call/store.js";
+import type { TurnCost } from "../call/cost.js";
 import type { ThreadMessage } from "../memo/memo.js";
 import { inheritFavorite } from "./sqlite.js";
 
@@ -136,6 +137,45 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
           content: row.content,
           createdAt: row.created_at,
         }));
+    },
+
+    costs(callId) {
+      const voice = db
+        .query<{ cost_usd: number | null }, [string]>(
+          "SELECT cost_usd FROM calls WHERE memo_id = ?",
+        )
+        .get(callId);
+      // LEFT JOIN on the memo: a task whose memo is gone stays counted, with no state, so the total says it is incomplete.
+      const rows = db
+        .query<
+          {
+            memo_id: string;
+            memo_state: string | null;
+            step: string | null;
+            status: string | null;
+            cost_usd: number | null;
+          },
+          [string]
+        >(
+          `SELECT t.memo_id, m.state AS memo_state, s.step, s.status, s.cost_usd
+           FROM call_tasks t
+           LEFT JOIN memos m ON m.id = t.memo_id
+           LEFT JOIN memo_steps s ON s.memo_id = t.memo_id AND s.step IN ('act', 'summarize')
+           WHERE t.call_id = ? ORDER BY t.created_at, t.memo_id`,
+        )
+        .all(callId);
+      const turns: TurnCost[] = [];
+      for (const row of rows) {
+        let turn = turns[turns.length - 1];
+        if (turn?.memoId !== row.memo_id) {
+          turn = { memoId: row.memo_id, memoState: row.memo_state ?? "", steps: [] };
+          turns.push(turn);
+        }
+        if (row.step !== null && row.status !== null) {
+          turn.steps.push({ step: row.step, status: row.status, costUsd: row.cost_usd });
+        }
+      }
+      return { voiceUsd: voice?.cost_usd ?? null, turns };
     },
 
     addTask({ memoId, callId, preface, at }) {

@@ -25,5 +25,13 @@
       "content": "Du hast heute zwei Termine, die Übersicht steht im Gespräch.",
       "createdAt": "2026-12-19T21:04:39.000Z"
     }
-  ]
+  ],
+  "cost": {
+    "voiceUsd": 0.0842,
+    "hermesUsd": 0.0396,
+    "totalUsd": 0.1238,
+    "complete": true,
+    "turns": 2,
+    "incompleteTurns": 0
+  }
 }

@@ -168,14 +168,52 @@ public struct CallMessage: Codable, Hashable, Sendable {
   }
 }
 
-/// `GET /v1/calls/:id`: the call and its own speech, in order.
+/// What a call cost (`cost` of `GET /v1/calls/:id`), in USD: the voice, the Hermes turns it started and both together. `complete`
+/// is false while the call is live or a turn's cost is not known; `totalUsd` is null only while the voice's cost is.
+public struct CallCost: Codable, Hashable, Sendable {
+  public var voiceUsd: Double?
+  public var hermesUsd: Double
+  public var totalUsd: Double?
+  public var complete: Bool
+  public var turns: Int
+  public var incompleteTurns: Int
+
+  public init(
+    voiceUsd: Double?, hermesUsd: Double, totalUsd: Double?, complete: Bool, turns: Int, incompleteTurns: Int
+  ) {
+    self.voiceUsd = voiceUsd
+    self.hermesUsd = hermesUsd
+    self.totalUsd = totalUsd
+    self.complete = complete
+    self.turns = turns
+    self.incompleteTurns = incompleteTurns
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case voiceUsd, hermesUsd, totalUsd, complete, turns, incompleteTurns
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(voiceUsd, forKey: .voiceUsd)
+    try container.encode(hermesUsd, forKey: .hermesUsd)
+    try container.encode(totalUsd, forKey: .totalUsd)
+    try container.encode(complete, forKey: .complete)
+    try container.encode(turns, forKey: .turns)
+    try container.encode(incompleteTurns, forKey: .incompleteTurns)
+  }
+}
+
+/// `GET /v1/calls/:id`: the call, its own speech in order, and what it cost (`cost` is absent from an older server's answer).
 public struct CallDetail: Codable, Hashable, Sendable {
   public var call: VoiceCall
   public var messages: [CallMessage]
+  public var cost: CallCost?
 
-  public init(call: VoiceCall, messages: [CallMessage] = []) {
+  public init(call: VoiceCall, messages: [CallMessage] = [], cost: CallCost? = nil) {
     self.call = call
     self.messages = messages
+    self.cost = cost
   }
 }
 

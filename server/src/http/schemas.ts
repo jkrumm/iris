@@ -886,7 +886,24 @@ export const CallMessage = t.Object({
   createdAt: t.String(),
 });
 
-export const CallDetail = t.Object({ call: Call, messages: t.Array(CallMessage) });
+/**
+ * What the call cost, derived at read (docs/http-api.md **Calls**): the voice, the Hermes turns it started and both together. `complete`
+ * is false while the call is live or a turn's cost is not known, and then the total holds what is known.
+ */
+export const CallCost = t.Object({
+  voiceUsd: Nullable(t.Number()),
+  hermesUsd: t.Number(),
+  totalUsd: Nullable(t.Number()),
+  complete: t.Boolean(),
+  turns: Int,
+  incompleteTurns: Int,
+});
+
+export const CallDetail = t.Object({
+  call: Call,
+  messages: t.Array(CallMessage),
+  cost: CallCost,
+});
 
 export const CallIdParams = t.Object({ id: t.String({ minLength: 1, maxLength: 64 }) });
 
