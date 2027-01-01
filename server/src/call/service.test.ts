@@ -1410,7 +1410,9 @@ describe("how calm and how fast a call was", () => {
     const ctx = setup();
     const body = await started(ctx);
     timed(ctx, "input", " Wie spät ist es?", 1000, 2000);
-    timed(ctx, "output", " Kurz nach acht.", 2300, 3100);
+    // A blank delta after his last word is no speech, so a voice that begins with it is not over him.
+    timed(ctx, "input", " ", 2000, 2200);
+    timed(ctx, "output", " Kurz nach acht.", 2000, 3100);
     timed(ctx, "input", " Danke.", 6000, 6400);
     await end(ctx, body.id);
 

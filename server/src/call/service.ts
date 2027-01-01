@@ -409,8 +409,10 @@ export function createCallService(deps: {
   const hear = (call: Active, side: "owner" | "voice", event: LiveEvent) => {
     const delta = event["delta"];
     if (typeof delta !== "string" || delta === "") return;
-    const span = spanOf(event);
-    call.timing.spoke(side, span);
+    // The provider sends blank deltas after a speaker's last word: they are no speech to time.
+    const said = delta.trim() !== "";
+    const span = said ? spanOf(event) : null;
+    if (said) call.timing.spoke(side, span);
     if (call.side !== side) {
       flushRun(call);
       call.side = side;
