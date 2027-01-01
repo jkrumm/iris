@@ -159,12 +159,12 @@ public final class FactorySends {
       case .sent, .refused, .expired: continue
       }
       let fresh = now.timeIntervalSince(entry.since) < 7 * 24 * 60 * 60
-      var text = entry.text
-      if text == nil {
+      var known = entry.text
+      if known == nil {
         do {
           let found = try await memo(entry.memoID)
           if found.isDeleted { continue }
-          text = found.transcript
+          known = found.transcript
         } catch APIError.server(status: 404, body: _) {
           // Still in the outbox, or gone.
         } catch {
@@ -172,7 +172,7 @@ public final class FactorySends {
           continue
         }
       }
-      guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      guard let text = known, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
         if fresh { left.append(entry) }
         continue
       }

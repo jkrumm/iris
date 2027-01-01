@@ -287,8 +287,8 @@ final class RecordingPanelModel {
   private func nameReceiver(_ receiver: MemoReceiver?, of id: String) {
     guard case .recording(let since) = phase else { return }
     Task {
-      let name = await onFactoryTake?(id, receiver)
-      if case .recording(since) = phase { receiverName = name ?? nil }
+      let name = await self.onFactoryTake?(id, receiver)
+      if case .recording(since) = self.phase { self.receiverName = name ?? nil }
     }
   }
 
