@@ -122,12 +122,17 @@ test("a pre.chart draws its chart while the document's own scripts stay off", as
   await expect(page.locator(".iris-chart")).toHaveCount(1);
 });
 
-test("the chart renderer's stylesheet leaves the document's own look alone", async ({ page }) => {
+test("the chart renderer's stylesheet leaves the document's own look alone", async ({
+  context,
+}) => {
+  // Each look is the first load of its own page: Chromium's first layout can set a line with bold text 1 px taller than a
+  // later load of the same page, so two loads in one page are not comparable.
   const looks = async (url: string) => {
+    const page = await context.newPage();
     await page.goto(url);
     await page.waitForLoadState("load");
     await page.evaluate(() => document.fonts.ready);
-    return page.evaluate(() =>
+    const found = await page.evaluate(() =>
       [...document.querySelectorAll("body, body *")].map((el) => {
         const computed = getComputedStyle(el);
         const names = [
@@ -149,6 +154,8 @@ test("the chart renderer's stylesheet leaves the document's own look alone", asy
         return `${el.tagName} ${names.map((n) => `${n}:${computed.getPropertyValue(n)}`).join(";")}`;
       }),
     );
+    await page.close();
+    return found;
   };
   for (const name of ["report", "doc-legacy"]) {
     expect(await looks(`/doc/${name}?charts=1`), name).toEqual(await looks(`/doc/${name}`));
