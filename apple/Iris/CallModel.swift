@@ -79,6 +79,9 @@ final class CallModel: CallSystemHandler {
   @ObservationIgnored private var media: (any CallMedia)?
   /// The last call's media: the system deactivates the audio session after the call has ended, and that still has to reach it.
   @ObservationIgnored private var closedMedia: (any CallMedia)?
+  /// The media of a hang-up, muted and still open until the server has the end: closed sooner, the provider's close of the
+  /// session reaches the server first and the call is recorded as the provider's.
+  @ObservationIgnored private var leavingMedia: (any CallMedia)?
   @ObservationIgnored private var call: VoiceCall?
   @ObservationIgnored private var limits: CallLimits?
   @ObservationIgnored private var callUUID: UUID?
@@ -189,6 +192,8 @@ final class CallModel: CallSystemHandler {
       return
     }
     reset()
+    // The audio session is one: the last call's media closes before this call's takes it.
+    closeLeaving()
     // An earlier call's words are not this call's: the intent reads `failure` to say whether this one started.
     failure = nil
     phase = .connecting
@@ -407,16 +412,26 @@ final class CallModel: CallSystemHandler {
     } while refreshAgain
   }
 
-  /// Ends the call on every path, once, and at once: the media, the system's call, the screen, the capture claim and the
+  /// Ends the call on every path, once, and at once: the microphone, the system's call, the screen, the capture claim and the
   /// words. Nothing here suspends, so no other end and no new call can come in between. The server's end and the conversation
-  /// follow in `settle`, which touches nothing of the model's state.
+  /// follow in `settle`. The media closes here, except on the owner's hang-up of a server call (`leavingMedia`).
   private func finish(_ ending: Ending) {
     guard phase != .idle else { return }
     epoch += 1
     pollTask?.cancel()
     timeoutTask?.cancel()
     mediaTask?.cancel()
-    media?.close()
+    let isHangUp =
+      switch ending {
+      case .user, .system: call != nil
+      case .server, .failure: false
+      }
+    if isHangUp {
+      media?.setMuted(true)
+      leavingMedia = media
+    } else {
+      media?.close()
+    }
     closedMedia = media
     if let callUUID, systemStarted {
       switch ending {
@@ -450,7 +465,12 @@ final class CallModel: CallSystemHandler {
       record?.state = .ended
       record?.reason = reason
     case .user, .system, .failure:
-      if let started { record = await endOnServer(started) }
+      if let started {
+        let leaving = leavingMedia
+        record = await endOnServer(started)
+        // A newer call has closed it already, and closing it again would switch that call's audio off.
+        if leaving === leavingMedia { closeLeaving() }
+      }
     }
     log(
       "call.end",
@@ -460,6 +480,11 @@ final class CallModel: CallSystemHandler {
     case .user, .system, .server:
       if let record { await openConversation(record.conversationId) { [weak self] in self?.epoch == ended } }
     }
+  }
+
+  private func closeLeaving() {
+    leavingMedia?.close()
+    leavingMedia = nil
   }
 
   /// Tells the server the call is over and waits at most `endTimeout` for its record, for the conversation's sake (its entry

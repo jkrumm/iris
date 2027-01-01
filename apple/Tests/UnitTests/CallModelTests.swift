@@ -116,7 +116,7 @@ struct CallModelTests {
 
     #expect(rig.model.phase == .idle && !rig.model.showsFull && rig.model.failure == nil)
     #expect(rig.system.log.contains("end"))
-    #expect(rig.media.isClosed)
+    #expect(await waitForCondition { rig.media.isClosed })
     // The server is told after the screen is gone; the conversation opens once it has answered.
     await waitForCondition { !rig.opened.ids.isEmpty }
     let calls = await rig.api.calls
@@ -459,6 +459,74 @@ struct CallModelTests {
     #expect(await waitForCondition { !opened.ids.isEmpty })
     #expect(await waitForCondition { await api.cancelled != nil })
     #expect(await api.cancelled == false)
+  }
+
+  @Test("a hang-up mutes at once and closes the media only when the server has the end", arguments: [false, true])
+  func hangUpClosesTheMediaAfterTheServer(fromSystem: Bool) async throws {
+    let rig = rig()
+    await rig.model.start()
+    #expect(await waitForCondition { rig.model.phase == .live })
+    let gate = await rig.api.hold(.endCall)
+
+    if fromSystem { rig.model.systemEnded() } else { await rig.model.end() }
+    #expect(await waitUntilHeld(gate))
+    #expect(rig.media.isMuted)
+    #expect(!rig.media.isClosed, "a close now would reach the server as the provider's end")
+
+    gate.release()
+    #expect(await waitForCondition { rig.media.isClosed })
+  }
+
+  @Test("a hung server holds the media of a hang-up open only for the end timeout")
+  func hangUpClosesTheMediaAfterTheTimeout() async throws {
+    let rig = rig()
+    await rig.model.start()
+    #expect(await waitForCondition { rig.model.phase == .live })
+    let gate = await rig.api.hold(.endCall)
+
+    await rig.model.end()
+    #expect(await waitForCondition { rig.media.isClosed })
+    gate.release()
+  }
+
+  @Test("a lost connection closes the media at once")
+  func dropClosesTheMediaAtOnce() async throws {
+    let rig = rig()
+    await rig.model.start()
+    #expect(await waitForCondition { rig.model.phase == .live })
+    let gate = await rig.api.hold(.endCall)
+
+    rig.media.lose()
+    #expect(await waitForCondition { rig.model.phase == .idle })
+    #expect(rig.media.isClosed)
+    gate.release()
+  }
+
+  @Test("a new call closes the media a hang-up still holds open, before it takes the audio")
+  func newCallClosesTheLeavingMedia() async throws {
+    let api = FakeAPIClient()
+    let medias = [FakeCallMedia(connectsAfter: .milliseconds(20)), FakeCallMedia(connectsAfter: .milliseconds(20))]
+    var made = 0
+    let model = CallModel(
+      api: api, system: FakeCallSystem(),
+      makeMedia: {
+        defer { made += 1 }
+        return medias[made]
+      }, isConfigured: { true }, requestPermission: { true }, isRecording: { false }, log: { _, _ in },
+      endTimeout: .seconds(30))
+    await model.start()
+    #expect(await waitForCondition { model.phase == .live })
+    let gate = await api.hold(.endCall)
+    await model.end()
+    #expect(await waitUntilHeld(gate))
+    #expect(!medias[0].isClosed)
+
+    await model.start()
+
+    #expect(medias[0].isClosed)
+    #expect(!medias[1].isClosed)
+    gate.release()
+    await model.end()
   }
 
   @Test("the system's deactivation after the end still reaches the closed media")
