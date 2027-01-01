@@ -4,8 +4,8 @@ import SwiftUI
 
 /// The reading style of a generated HTML document. The web build emits one stylesheet (`web/src/doc/document.css`, bundled as
 /// `document.css`) that the page nests under its Markdown too, so both formats read the same: 17 px text, a 68 character line,
-/// tables that turn into records on a phone, figures with captions. Every selector in it sits inside `:where()`, so a document's own CSS
-/// always wins; the host only puts it in front of the document's head content.
+/// tables that turn into records on a phone, figures with captions, on basalt-ui's tokens and prose. Its selectors sit in `:where()`
+/// (the tokens are `:root` variables), so a document's own CSS wins; the host only puts it in front of the document's head content.
 enum ArtifactDocumentStyle {
   static let file = "document.css"
   static let elementID = "iris-doc"

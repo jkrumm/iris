@@ -78,6 +78,9 @@ struct ArtifactDocumentStyleTests {
     #expect(file.contains(try Self.stylesheet()))
     #expect(file.contains("@media (prefers-color-scheme: dark)"))
     #expect(file.contains("color-scheme: light dark"))
+    // basalt-ui's tokens travel with the file, and it asks for nothing outside itself.
+    #expect(file.contains("--basalt-ink:"))
+    #expect(!file.contains("url("))
     #expect(file.contains("--iris-ink: \(ArtifactTheme.variables(for: .light)["--iris-ink"] ?? "-")"))
     #expect(file.contains("--iris-ink: \(ArtifactTheme.variables(for: .dark)["--iris-ink"] ?? "-")"))
     #expect(file.contains("name=\"viewport\""))

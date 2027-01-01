@@ -1,10 +1,12 @@
 /*
- * The Iris document stylesheet: one reading style for Markdown and HTML documents.
+ * The Iris document stylesheet, over basalt-ui's own: the build puts tokens.css and prose.css in front of it, with the prose's
+ * `.basalt-prose` as `body` (web/vite.config.ts, documentStyles). This file holds what Iris adds for a phone: the reading size, the
+ * measure, headings, records, and the classes a document may use.
  * Every selector sits inside :where(), so it has no specificity and a document's own CSS always wins.
  * Only the body sets the text colour, so a heading or a table inside a document's own coloured block keeps the colour it inherits.
- * It reads the host's --iris-* variables (fallbacks are the light values) and --iris-doc-scale (text size, 1 by default).
+ * --iris-doc-scale is the text size (1 by default). basalt's sizes are rem, which that scale cannot reach, so sizes here are em.
  * HTML: the host puts it before the document's own head content. Markdown: the page nests it under .markdown, where :where(body)
- * becomes the container itself (web/vite.config.ts, documentStyles).
+ * becomes the container itself.
  */
 
 :where(html) {
@@ -18,7 +20,7 @@
   margin: 0 auto;
   padding: var(--iris-space-md, 12px) var(--iris-doc-inset-x, var(--iris-space-lg, 16px))
     var(--iris-space-xl, 24px);
-  color: var(--iris-ink, #262629);
+  color: var(--basalt-ink);
   font-family: var(--iris-font-body, -apple-system, system-ui, sans-serif);
   font-size: calc(17px * var(--iris-doc-scale, 1));
   line-height: 1.5;
@@ -26,10 +28,12 @@
   hyphens: manual;
 }
 
-/* Text */
+/* Text: basalt's prose has no h1, and its headings name a web font this page does not load. */
 
 :where(h1, h2, h3, h4, h5, h6) {
   margin: 1.6em 0 0.5em;
+  font-family: inherit;
+  font-stretch: normal;
   font-weight: 600;
   line-height: 1.25;
   text-wrap: balance;
@@ -67,83 +71,24 @@
   margin-top: 0;
 }
 
-:where(p, ul, ol, dl, blockquote, pre, table, figure) {
-  margin: 0 0 1em;
-}
-
-:where(ul, ol) {
-  padding-left: 1.4em;
-}
-
-:where(li) {
-  margin: 0.25em 0;
-}
-
-:where(li > ul, li > ol) {
-  margin: 0.25em 0 0;
-}
-
-:where(li > p) {
-  margin-bottom: 0.25em;
-}
-
-:where(a) {
-  color: var(--iris-accent, #4374a6);
-  text-underline-offset: 0.15em;
-}
-
-:where(strong, b) {
-  font-weight: 600;
-}
-
 :where(small) {
   font-size: 0.85em;
 }
 
-:where(hr) {
-  margin: 2em 0;
-  border: 0;
-  border-top: 1px solid var(--iris-hairline, #e8e8ec);
-}
-
 :where(.lead) {
-  color: var(--iris-ink-2, #404043);
+  color: var(--basalt-ink-muted);
   font-size: 1.18em;
   line-height: 1.45;
 }
 
-:where(dt) {
-  font-weight: 600;
-}
-
-:where(dd) {
-  margin: 0 0 0.5em;
-}
-
-/* Quotes and code */
-
-:where(blockquote) {
-  padding: 0.1em 0 0.1em 1em;
-  border-left: 3px solid var(--iris-border, #dedee2);
-}
-
-:where(blockquote > :last-child) {
-  margin-bottom: 0;
-}
-
 :where(code, kbd, samp) {
-  padding: 0.1em 0.35em;
-  background: var(--iris-subtle, #f2f2f6);
-  border-radius: var(--iris-radius-fine, 4px);
   font-family: var(--iris-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 0.88em;
 }
 
+/* Nothing scrolls inside the page: a long line of code wraps. */
 :where(pre) {
-  padding: 0.8em 1em;
-  background: var(--iris-subtle, #f2f2f6);
-  border: 1px solid var(--iris-hairline, #e8e8ec);
-  border-radius: var(--iris-radius-ctrl, 6px);
+  overflow: visible;
   font-size: 0.88em;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -151,26 +96,17 @@
 }
 
 :where(pre code) {
-  padding: 0;
-  background: none;
-  border-radius: 0;
   font-size: 1em;
 }
 
 /* Figures */
 
-:where(img, svg, video) {
-  max-width: 100%;
-  height: auto;
-}
-
 :where(img) {
-  border-radius: var(--iris-radius-ctrl, 6px);
+  border-radius: var(--basalt-radius-ctrl);
 }
 
-:where(figure) {
-  margin: 1.25em 0;
-  padding: 0;
+:where(p img) {
+  display: inline;
 }
 
 :where(figure > img, figure > svg) {
@@ -179,11 +115,14 @@
 }
 
 :where(figcaption) {
-  margin-top: 0.5em;
-  color: var(--iris-muted, #525255);
   font-size: 0.85em;
   line-height: 1.4;
   text-align: center;
+}
+
+:where([data-footnotes]) {
+  font-size: 0.85em;
+  line-height: 1.5;
 }
 
 /* Tables: a table while its columns fit, stacked records on a phone (a cell's data-label names its column) */
@@ -192,20 +131,22 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 0.9em;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
 
 :where(th, td) {
-  padding: 0.5em 0.6em;
-  border-bottom: 1px solid var(--iris-hairline, #e8e8ec);
-  text-align: left;
   vertical-align: top;
 }
 
 :where(th) {
-  border-bottom-color: var(--iris-border, #dedee2);
   font-size: 0.85em;
-  font-weight: 600;
+  text-align: left;
+}
+
+/* The outer cells sit on the text's edge, so a tinted head would end mid-air. */
+:where(thead th) {
+  background: none;
 }
 
 :where(th:first-child, td:first-child) {
@@ -223,54 +164,39 @@
 :where(caption) {
   caption-side: bottom;
   padding-top: 0.5em;
-  color: var(--iris-muted, #525255);
+  color: var(--basalt-ink-muted);
   font-size: 0.85em;
   text-align: left;
 }
 
-/* Tones: data-tone sets --tone for the callout bar and the badge */
+/* Tones: data-tone sets --tone for the callout and the badge */
 
 :where([data-tone]) {
-  --tone: var(--iris-status-neutral, #71717a);
+  --tone: var(--basalt-ink-muted);
 }
 
 :where([data-tone="info"]) {
-  --tone: var(--iris-accent, #4374a6);
+  --tone: var(--basalt-info);
 }
 
 :where([data-tone="success"]) {
-  --tone: var(--iris-status-good, #2c7549);
+  --tone: var(--basalt-good);
 }
 
 :where([data-tone="warning"]) {
-  --tone: var(--iris-status-warn, #8f5c00);
+  --tone: var(--basalt-warn);
 }
 
 :where([data-tone="danger"]) {
-  --tone: var(--iris-status-bad, #b43f3d);
+  --tone: var(--basalt-bad);
 }
 
 :where(.callout) {
-  position: relative;
-  margin: 0 0 1em;
-  padding: 0.75em 1em 0.75em calc(1em + 3px);
-  overflow: hidden;
-  background: color-mix(
-    in srgb,
-    var(--tone, var(--iris-accent, #4374a6)) 10%,
-    var(--iris-panel, #f6f6fa)
-  );
-  border: 1px solid
-    color-mix(in srgb, var(--tone, var(--iris-accent, #4374a6)) 28%, var(--iris-border, #dedee2));
-  border-radius: var(--iris-radius-card, 10px);
-}
-
-:where(.callout)::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  background: var(--tone, var(--iris-accent, #4374a6));
+  margin: var(--basalt-rhythm-2) 0 0;
+  padding: 0.75em 1em;
+  background: color-mix(in srgb, var(--tone, var(--basalt-info)) 10%, var(--basalt-card-face));
+  border: 1px solid color-mix(in srgb, var(--tone, var(--basalt-info)) 28%, transparent);
+  border-radius: var(--basalt-radius-card);
 }
 
 :where(.callout > :first-child) {
@@ -284,11 +210,9 @@
 :where(.badge) {
   display: inline-block;
   padding: 0.05em 0.6em;
-  background: color-mix(in srgb, var(--tone, var(--iris-status-neutral, #71717a)) 14%, transparent);
-  border: 1px solid
-    color-mix(in srgb, var(--tone, var(--iris-status-neutral, #71717a)) 32%, transparent);
-  border-radius: 999px;
-  color: var(--tone, var(--iris-muted, #525255));
+  background: color-mix(in srgb, var(--tone, var(--basalt-ink-muted)) 12%, transparent);
+  border-radius: var(--basalt-radius-chip);
+  color: var(--tone, var(--basalt-ink-muted));
   font-size: 0.78em;
   font-weight: 600;
   line-height: 1.5;
@@ -302,26 +226,28 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5em), 1fr));
   gap: 0.75em;
-  margin: 0 0 1em;
+  margin: var(--basalt-rhythm-2) 0 0;
   padding: 0;
 }
 
 :where(.facts > div) {
   min-width: 0;
   padding: 0.7em 0.85em;
-  background: var(--iris-panel, #f6f6fa);
-  border: 1px solid var(--iris-border, #dedee2);
-  border-radius: var(--iris-radius-card, 10px);
+  background: var(--basalt-card-face);
+  border: 1px solid var(--basalt-hairline);
+  border-radius: var(--basalt-radius-card);
 }
 
 :where(.facts dt) {
-  color: var(--iris-muted, #525255);
+  margin: 0;
+  color: var(--basalt-ink-muted);
   font-size: 0.8em;
   font-weight: 500;
 }
 
 :where(.facts dd) {
   margin: 0.15em 0 0;
+  color: var(--basalt-ink);
   font-size: 1.35em;
   font-weight: 600;
   line-height: 1.2;
@@ -334,7 +260,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr));
   gap: 0.75em;
-  margin: 0 0 1em;
+  margin: var(--basalt-rhythm-2) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -343,9 +269,9 @@
   min-width: 0;
   margin: 0;
   padding: 0.85em 1em;
-  background: var(--iris-panel, #f6f6fa);
-  border: 1px solid var(--iris-border, #dedee2);
-  border-radius: var(--iris-radius-card, 10px);
+  background: var(--basalt-card-face);
+  border: 1px solid var(--basalt-hairline);
+  border-radius: var(--basalt-radius-card);
 }
 
 :where(.cards > * > :first-child) {
@@ -359,6 +285,10 @@
 :where(.cards h2, .cards h3, .cards h4) {
   margin: 0 0 0.3em;
   font-size: 1.05em;
+}
+
+:where(.callout:first-child, .facts:first-child, .cards:first-child) {
+  margin-top: 0;
 }
 
 /* A phone: a table whose cells carry data-label turns into records, the first cell is the record's title. A table without labels stays a table. */
@@ -383,7 +313,7 @@
 
   :where(table:has([data-label]) tr) {
     padding: 0.8em 0;
-    border-bottom: 1px solid var(--iris-hairline, #e8e8ec);
+    border-bottom: 1px solid var(--basalt-hairline);
   }
 
   :where(table:has([data-label]) tbody tr:first-child) {
@@ -409,7 +339,7 @@
     content: attr(data-label);
     flex: none;
     max-width: 45%;
-    color: var(--iris-muted, #525255);
+    color: var(--basalt-ink-muted);
     font-size: 0.85em;
     text-align: left;
   }

@@ -35,7 +35,11 @@ function documentPage(name: string, scheme: string): Response {
     (_, picture: string) =>
       `data:image/svg+xml;base64,${readFileSync(join(webRoot, "fixtures", `${picture}.svg`)).toString("base64")}`,
   );
-  const body = injectDocumentStyle(page, `:root { color-scheme: ${scheme}; ${variables} }\n${css}`);
+  // The bridge also names the scheme on <html>, which basalt-ui's tokens read.
+  const body = injectDocumentStyle(
+    page,
+    `:root { color-scheme: ${scheme}; ${variables} }\n${css}`,
+  ).replace(/<html(?=[\s>])/i, `<html data-theme="${scheme}"`);
   return new Response(body, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",

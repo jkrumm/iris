@@ -1,0 +1,9 @@
+/*
+ * basalt-ui's stylesheet for the parts this page draws. vite.config.ts (basaltSheet) drops its web fonts (Iris keeps the host's)
+ * and adds a @source line per module those parts run, so Tailwind emits their classes and no others from the library.
+ */
+@import "basalt-ui/tailwind.css";
+
+@source not "../tests";
+@source not "../fixtures";
+@source not "../scripts";

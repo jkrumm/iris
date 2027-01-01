@@ -1,3 +1,4 @@
+import { Card } from "basalt-ui/ui/card";
 import type { BlockSpec, ShowSpec } from "../spec";
 import { CalloutView } from "./Callout";
 import { ChartView } from "./Chart";
@@ -42,11 +43,9 @@ function Body({ spec }: { spec: ShowSpec }) {
 export function ShowArtifact({ spec }: { spec: ShowSpec }) {
   const title = spec.title;
   return (
-    <section
-      className={`card show-${spec.type}${spec.type === "callout" ? ` tone-${spec.tone}` : ""}`}
-    >
+    <Card fill={false} className={`card show-${spec.type}`} render={<section />}>
       {title ? <h2 className="card-title">{title}</h2> : null}
       <Body spec={spec} />
-    </section>
+    </Card>
   );
 }

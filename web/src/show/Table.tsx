@@ -1,7 +1,9 @@
+import { Status } from "basalt-ui/ui/status";
+import { Table, TableBody, TableCell, TableHead, TableRow } from "basalt-ui/ui/table";
 import { useLayoutEffect, useRef } from "react";
 import { messages, wordsFor } from "../messages";
 import { splitStatus, type Cell, type TableSpec } from "../spec";
-import { formatNumber, Time, ToneMark, toneClass, useFormat } from "./format";
+import { formatNumber, PART_TONE, Time, useFormat } from "./format";
 
 /** A column narrower than this reads as a squeezed one: below it the rows become records. */
 const MIN_COLUMN_PX = 96;
@@ -48,10 +50,13 @@ function Value({
     const status = splitStatus(cell);
     if (status) {
       return (
-        <span className={`cell-status ${toneClass(status.tone)}`}>
-          <ToneMark tone={status.tone} />
-          {status.label}
-        </span>
+        <>
+          {/* Status takes text alone, so the tone's word for a screen reader stands before it. */}
+          <span className="sr-only">{wordsFor(locale).tone[status.tone]}: </span>
+          <Status tone={PART_TONE[status.tone]} size="sm">
+            {status.label}
+          </Status>
+        </>
       );
     }
   }
@@ -74,36 +79,36 @@ export function TableView({ spec }: { spec: TableSpec }) {
   );
   return (
     <div className="table-wrap" ref={wrap}>
-      <table className="table">
+      <Table className="table">
+        {/* A plain thead: the part's own header sticks, and nothing in this page may. */}
         <thead>
-          <tr>
+          <TableRow>
             {spec.columns.map((column, index) => (
-              <th key={index} className={numeric[index] ? "num" : undefined}>
+              <TableHead key={index} numeric={numeric[index]}>
                 {column}
-              </th>
+              </TableHead>
             ))}
-          </tr>
+          </TableRow>
         </thead>
-        <tbody>
+        <TableBody>
           {spec.rows.map((row, rowIndex) => (
-            <tr key={rowIndex}>
+            <TableRow key={rowIndex}>
               {row.map((cell, index) => (
-                <td
+                <TableCell
                   key={index}
-                  className={[numeric[index] ? "num" : "", cell === null ? "empty" : ""]
-                    .filter(Boolean)
-                    .join(" ")}
+                  numeric={numeric[index]}
+                  className={cell === null ? "empty" : ""}
                 >
                   <span className="cell-label">{spec.columns[index]}</span>
                   <span className="cell-value">
                     <Value cell={cell} kind={kinds?.[index]} numeric={numeric[index] === true} />
                   </span>
-                </td>
+                </TableCell>
               ))}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   );
 }

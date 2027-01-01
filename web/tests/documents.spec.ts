@@ -143,6 +143,47 @@ test("Markdown tables carry their column labels and a titled picture is a figure
   });
 });
 
+test("the six document classes take basalt-ui's surfaces and tones in both schemes", async ({
+  page,
+}) => {
+  const seen: string[] = [];
+  for (const scheme of ["light", "dark"] as Scheme[]) {
+    await openDocument(page, "report", scheme);
+    // A token's value as the browser computes a colour, so the checks follow basalt-ui's palette.
+    const token = (name: string) =>
+      page.evaluate((property) => {
+        const probe = document.createElement("span");
+        probe.style.color = `var(${property})`;
+        document.body.append(probe);
+        const { color } = getComputedStyle(probe);
+        probe.remove();
+        return color;
+      }, name);
+    const muted = await token("--basalt-ink-muted");
+    const face = await token("--basalt-card-face");
+    seen.push(face);
+
+    expect(await style(page, ".lead", "color")).toEqual({ color: muted });
+    expect(await style(page, ".facts", "display")).toEqual({ display: "grid" });
+    expect(await style(page, ".facts > div", "background-color", "border-radius")).toEqual({
+      "background-color": face,
+      "border-radius": "14px",
+    });
+    expect(await style(page, ".cards > *", "background-color")).toEqual({
+      "background-color": face,
+    });
+    expect(await style(page, ".callout", "border-radius")).toEqual({ "border-radius": "14px" });
+    expect(await style(page, '.badge[data-tone="success"]', "color")).toEqual({
+      color: await token("--basalt-good"),
+    });
+    expect(await style(page, "figcaption", "text-align", "color")).toEqual({
+      "text-align": "center",
+      color: muted,
+    });
+  }
+  expect(new Set(seen).size).toBe(2);
+});
+
 // Baselines are Linux renders (make web-snapshots); other hosts skip the comparison (WEB_VISUAL=0).
 test.describe("screenshots", () => {
   test.skip(!visual, "visual baselines are Linux-only (WEB_VISUAL=0)");

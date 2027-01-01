@@ -1,6 +1,6 @@
 /* Tokens only: the host sets the --iris-* variables on <html>; fallbacks are the light values. */
 
-/* basalt-ui's charts read its tokens (imported before this sheet): the page's fonts and card surface in their place. */
+/* basalt-ui's parts read its tokens (basalt.css, imported before this sheet): the page's fonts and card surface in their place. */
 :root {
   --basalt-font-sans: var(--iris-font-body, -apple-system, system-ui, sans-serif);
   --basalt-font-mono: var(--iris-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -34,26 +34,21 @@ body {
   container-type: inline-size;
 }
 
-/* Cards */
+/* Cards: basalt-ui's Card. Its shadow would be cut at the WebView's edges, so a hairline stands in for it. */
 
 .card {
-  display: flow-root;
-  padding: var(--iris-space-md, 12px);
-  background: var(--iris-panel, #f6f6fa);
-  border: 1px solid var(--iris-border, #dedee2);
-  border-radius: var(--iris-radius-card, 10px);
+  border: 1px solid var(--basalt-hairline);
+  box-shadow: none;
 }
 
-/* A board is the one card's content: its own card would be a card in a card */
-.show-board {
-  padding: 0;
-  background: none;
-  border: 0;
-  border-radius: 0;
+.card > * {
+  min-width: 0;
 }
 
-/* A host that draws the card itself (a pin) or shows the content full screen sets data-bare on <html>: the content stays, the page's own frame goes. A lone callout keeps its tint and bar. */
-html[data-bare] .card:not(.show-callout) {
+/* A board and a lone callout bring their own surfaces: a card around them would be a card in a card. A host that draws the card itself (a pin) or shows the content full screen sets data-bare on <html>: the content stays, the page's own frame goes. */
+.show-board,
+.show-callout,
+html[data-bare] .card {
   padding: 0;
   background: none;
   border: 0;
@@ -93,7 +88,7 @@ html[data-bare] .card:not(.show-callout) {
   border: 0;
 }
 
-/* Tones: one `tone-*` class sets --tone for the dot, the meter and the callout bar inside it. */
+/* Tones: one `tone-*` class sets --tone for the dot and a meter's note inside it. */
 
 .tone-neutral {
   --tone: var(--iris-status-neutral, #71717a);
@@ -131,21 +126,26 @@ html[data-bare] .card:not(.show-callout) {
   width: 100%;
 }
 
+/* basalt-ui's Table keeps a cell on one line, scrolls its own wrapper and lights a row on hover; here cells wrap, nothing scrolls and no row is a target. */
 .table {
-  width: 100%;
-  table-layout: auto;
-  border-collapse: collapse;
   font-size: var(--iris-text-sm, 13px);
   overflow-wrap: normal;
   word-break: normal;
 }
 
+.table tr {
+  height: auto;
+}
+
+.table tbody tr:hover {
+  background: none;
+}
+
 .table th,
 .table td {
   padding: var(--iris-space-sm, 8px);
-  text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid var(--iris-hairline, #e8e8ec);
+  white-space: normal;
 }
 
 .table th:first-child,
@@ -159,21 +159,11 @@ html[data-bare] .card:not(.show-callout) {
 }
 
 .table tbody tr:last-child td {
-  border-bottom: 0;
   padding-bottom: 0;
 }
 
 .table th {
   padding-top: 0;
-  color: var(--iris-muted, #525255);
-  font-size: var(--iris-text-xs, 12px);
-  font-weight: 600;
-  border-bottom-color: var(--iris-border, #dedee2);
-}
-
-.table .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 
 .table td.empty {
@@ -182,15 +172,6 @@ html[data-bare] .card:not(.show-callout) {
 
 .cell-label {
   display: none;
-}
-
-.cell-status {
-  display: inline-flex;
-  align-items: baseline;
-}
-
-.cell-status .dot {
-  align-self: center;
 }
 
 .table-wrap[data-layout="records"] .table {
@@ -282,159 +263,60 @@ html[data-bare] .card:not(.show-callout) {
   overflow: visible;
 }
 
-/* Stat */
+/* Stat: basalt-ui's tiles. A cell cuts its title and its line under the figure to one line and this page has nothing to expand them, so both wrap. */
 
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--iris-space-lg, 16px) var(--iris-space-md, 12px);
+[data-slot="stat-cell"] :is([data-slot="stat-caption"], [data-slot="stat-foot"]) {
+  height: auto;
 }
 
-/* Three tiles share one row: a third on its own row wastes the space a board's card is short of. */
-.stat-grid[data-count="3"] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-@container (min-width: 480px) {
-  .stat-grid {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  }
-}
-
-.stat-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+[data-slot="stat-cell"] :is([data-slot="stat-caption"], [data-slot="stat-foot"]) p {
+  white-space: normal;
   overflow-wrap: anywhere;
   hyphens: manual;
 }
 
-.stat-value {
-  order: -1;
-  font-size: var(--iris-text-h1, 26px);
-  font-weight: 600;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
+/* Meters: one table, so the meters of all rows start and end at the same edge */
+
+.meters tr {
+  height: auto;
 }
 
-.stat-unit {
-  color: var(--iris-muted, #525255);
-  font-size: var(--iris-text-sm, 13px);
-  font-weight: 500;
+.meters tbody tr:hover {
+  background: none;
 }
 
-.stat-label {
-  color: var(--iris-muted, #525255);
-  font-size: var(--iris-text-sm, 13px);
+.meters th,
+.meters td {
+  padding: var(--iris-space-xs, 4px) var(--iris-space-md, 12px) var(--iris-space-xs, 4px) 0;
+  white-space: normal;
 }
 
-.stat-meter {
-  display: flex;
-  align-items: center;
-  gap: var(--iris-space-sm, 8px);
-  margin-top: var(--iris-space-xs, 4px);
+.meters :is(th, td):last-child {
+  padding-right: 0;
 }
 
-.meter-track {
-  flex: 1;
-  height: 6px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--iris-border, #dedee2);
+.meters[data-form="progress"] :is(th, td) {
+  padding-block: var(--iris-space-sm, 8px);
 }
 
-.meter-fill {
-  height: 100%;
-  border-radius: 3px;
-  background: var(--tone, var(--iris-accent, #4374a6));
+.meters thead th {
+  padding-top: 0;
 }
 
-.meter-text {
-  flex: none;
-  color: var(--iris-muted, #525255);
-  font-size: var(--iris-text-xs, 12px);
-  font-variant-numeric: tabular-nums;
-}
-
-.stat-delta {
-  margin-top: 2px;
-  font-size: var(--iris-text-xs, 12px);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.stat-delta.good {
-  color: var(--iris-status-good, #2c7549);
-}
-
-.stat-delta.bad {
-  color: var(--iris-status-bad, #b43f3d);
-}
-
-.stat-delta.flat {
-  color: var(--iris-status-neutral, #71717a);
-}
-
-.stat-time {
-  color: var(--iris-faint, #656569);
-  font-size: var(--iris-text-xs, 12px);
-}
-
-.stat-hint {
-  color: var(--iris-faint, #656569);
-  font-size: var(--iris-text-micro, 11px);
-}
-
-/* Meters: rows on one grid, so the meters of all rows start and end at the same edge */
-
-.meters {
-  display: grid;
-  grid-template-columns: minmax(0, max-content) repeat(var(--cells, 1), minmax(0, 1fr));
-  column-gap: var(--iris-space-md, 12px);
-}
-
-.meters[data-timed] {
-  grid-template-columns: minmax(0, max-content) repeat(var(--cells, 1), minmax(0, 1fr)) max-content;
-}
-
-.meters[data-form="progress"] {
-  grid-template-columns: minmax(0, 1fr) repeat(var(--cells, 1), minmax(0, 0.7fr));
-}
-
-.meters[data-form="progress"][data-timed] {
-  grid-template-columns: minmax(0, 1fr) repeat(var(--cells, 1), minmax(0, 0.7fr)) max-content;
-}
-
-.meters-row {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: center;
-  min-height: 30px;
-}
-
-.meters[data-form="progress"] .meters-row {
-  min-height: 44px;
-  border-top: 1px solid var(--iris-hairline, #e8e8ec);
-}
-
-.meters[data-form="progress"] .meters-row:first-child {
-  border-top: 0;
-}
-
-.meters-head {
-  min-height: 0;
-  padding-bottom: 2px;
-  color: var(--iris-muted, #525255);
-  font-size: var(--iris-text-xs, 12px);
-}
-
-.meters-label {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+.meters .meters-label {
+  color: var(--iris-ink, #262629);
+  font-size: var(--iris-text-md, 15px);
+  font-weight: 400;
+  text-align: left;
   overflow-wrap: anywhere;
+}
+
+.meters td:not(.meters-time) {
+  width: calc(60% / var(--cells, 1));
+}
+
+.meters[data-form="progress"] td:not(.meters-time) {
+  width: calc(40% / var(--cells, 1));
 }
 
 .meters-name {
@@ -444,6 +326,7 @@ html[data-bare] .card:not(.show-callout) {
 }
 
 .meters-note {
+  display: block;
   color: var(--tone, var(--iris-muted, #525255));
   font-size: var(--iris-text-sm, 13px);
 }
@@ -452,14 +335,18 @@ html[data-bare] .card:not(.show-callout) {
   display: flex;
   align-items: center;
   gap: var(--iris-space-sm, 8px);
+}
+
+.meters-cell > :first-child {
+  flex: 1;
   min-width: 0;
 }
 
-.meters-cell .meter-text {
+.meter-text {
   min-width: 4ch;
-  color: var(--iris-ink, #262629);
   font-size: var(--iris-text-sm, 13px);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
@@ -472,8 +359,7 @@ html[data-bare] .card:not(.show-callout) {
   font-size: var(--iris-text-sm, 13px);
 }
 
-.meters-time {
-  justify-content: flex-end;
+.meters .meters-time {
   color: var(--iris-muted, #525255);
   font-size: var(--iris-text-sm, 13px);
   font-variant-numeric: tabular-nums;
@@ -602,49 +488,9 @@ html[data-bare] .card:not(.show-callout) {
   color: var(--iris-muted, #525255);
 }
 
-/* Callout: the card of a lone callout carries the bar and the tint; inside a board the block does */
-
-.callout {
-  display: block;
-}
-
-.show-callout,
-.board-block .callout {
-  position: relative;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--tone) 10%, var(--iris-panel, #f6f6fa));
-}
-
-.show-callout::before,
-.board-block .callout::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  background: var(--tone);
-}
-
-.show-callout {
-  padding-left: calc(var(--iris-space-md, 12px) + 3px);
-  border-color: color-mix(in srgb, var(--tone) 28%, var(--iris-border, #dedee2));
-}
-
-.board-block .callout {
-  padding: var(--iris-space-sm, 8px) var(--iris-space-md, 12px) var(--iris-space-sm, 8px)
-    calc(var(--iris-space-md, 12px) + 3px);
-  border-radius: var(--iris-radius-ctrl, 6px);
-}
-
-.callout-tone {
-  color: var(--tone);
-  font-size: var(--iris-text-xs, 12px);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
+/* Callout: basalt-ui's, which brings the tint and the tone's glyph; the body keeps its line breaks */
 
 .callout-body {
-  margin-top: var(--iris-space-xs, 4px);
   font-size: var(--iris-text-md, 15px);
   overflow-wrap: anywhere;
   hyphens: manual;

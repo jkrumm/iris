@@ -426,7 +426,11 @@ final class ArtifactIsland {
     """
     (() => {
       const root = document.documentElement;
-      const apply = (vars) => { for (const key in vars) root.style.setProperty(key, vars[key]); };
+      const apply = (vars) => {
+        for (const key in vars) root.style.setProperty(key, vars[key]);
+        // basalt-ui's tokens pick their scheme by this attribute.
+        if (vars["color-scheme"]) root.setAttribute("data-theme", vars["color-scheme"]);
+      };
       apply(\(variables));
       apply({ "--iris-doc-scale": \(scale) });
       \(bare || scrollable ? "root.setAttribute(\"data-bare\", \"\");" : "")

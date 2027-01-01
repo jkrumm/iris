@@ -1,24 +1,22 @@
+import { Meter } from "basalt-ui/ui/meter";
+import { Table, TableBody, TableCell, TableHead, TableRow } from "basalt-ui/ui/table";
 import type { CSSProperties } from "react";
 import { wordsFor } from "../messages";
 import type { MeterCell, MeterRow, MetersSpec } from "../spec";
-import { ToneMark, formatDistance, formatInstant, toneClass, useFormat } from "./format";
+import { formatDistance, formatInstant, PART_TONE, toneClass, ToneMark, useFormat } from "./format";
 
-function Cell({ cell, label }: { cell: MeterCell; label: string }) {
+function Value({ cell, row }: { cell: MeterCell; row: MeterRow }) {
   if (!("value" in cell)) return <div className="meters-cell meters-cell-text">{cell.text}</div>;
-  const fraction = Math.min(1, Math.max(0, cell.value));
   return (
     <div className="meters-cell">
-      <div
-        className="meter-track"
-        role="meter"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={1}
-        aria-valuenow={fraction}
-        aria-valuetext={cell.text}
-      >
-        <div className="meter-fill" style={{ width: `${fraction * 100}%` }} />
-      </div>
+      <Meter
+        bare
+        sentence={row.label}
+        value={Math.min(1, Math.max(0, cell.value))}
+        max={1}
+        tone={row.tone ? PART_TONE[row.tone] : "accent"}
+        format={() => cell.text}
+      />
       <span className="meter-text">{cell.text}</span>
     </div>
   );
@@ -27,7 +25,7 @@ function Cell({ cell, label }: { cell: MeterCell; label: string }) {
 function Label({ row }: { row: MeterRow }) {
   const { locale } = useFormat();
   return (
-    <div className="meters-label" role="rowheader">
+    <TableHead scope="row" className="meters-label">
       <span className="meters-name">
         {row.tone && !row.note ? <ToneMark tone={row.tone} /> : null}
         {row.label}
@@ -38,7 +36,7 @@ function Label({ row }: { row: MeterRow }) {
           {row.note}
         </span>
       ) : null}
-    </div>
+    </TableHead>
   );
 }
 
@@ -46,58 +44,60 @@ function Distance({ instant }: { instant: string | undefined }) {
   const clock = useFormat();
   const text = instant === undefined ? null : formatDistance(instant, clock);
   return (
-    <div className="meters-cell meters-time" role="cell">
+    <TableCell className="meters-time">
       {instant !== undefined && text !== null ? (
         <time dateTime={instant} title={formatInstant(instant, clock).title}>
           {text}
         </time>
       ) : null}
-    </div>
+    </TableCell>
   );
 }
 
 /**
- * Rows of meters on one grid, so the cells of every row line up. With `columns` a head line names them (the usage form); without,
+ * Rows of meters in one table, so the cells of every row line up. With `columns` a head line names them (the usage form); without,
  * each row is a progress row: its label with a quiet note under it, then the meter. A time is the last column, short ("6 Tg.").
  */
 export function MetersView({ spec }: { spec: MetersSpec }) {
-  const cells = spec.rows[0]?.cells.length ?? 1;
   const timed = spec.rows.some((row) => row.time !== undefined);
-  const style = { "--cells": cells } as CSSProperties;
   return (
-    <div
+    <Table
       className="meters"
+      style={{ "--cells": spec.rows[0]?.cells.length ?? 1 } as CSSProperties}
       data-form={spec.columns ? "columns" : "progress"}
-      data-timed={timed ? "" : undefined}
-      style={style}
-      role="table"
       aria-label={spec.title}
     >
       {spec.columns ? (
-        <div className="meters-row meters-head" role="row">
-          <div />
-          {spec.columns.map((column, index) => (
-            <div
-              key={index}
-              role="columnheader"
-              className={
-                timed && index === (spec.columns?.length ?? 0) - 1 ? "meters-time" : undefined
-              }
-            >
-              {column}
-            </div>
-          ))}
-        </div>
+        // A plain thead: the part's own header sticks, and nothing in this page may.
+        <thead>
+          <TableRow>
+            <TableHead />
+            {spec.columns.map((column, index) => (
+              <TableHead
+                key={index}
+                className={
+                  timed && index === (spec.columns?.length ?? 0) - 1 ? "meters-time" : undefined
+                }
+              >
+                {column}
+              </TableHead>
+            ))}
+          </TableRow>
+        </thead>
       ) : null}
-      {spec.rows.map((row, rowIndex) => (
-        <div className={`meters-row ${toneClass(row.tone)}`} role="row" key={rowIndex}>
-          <Label row={row} />
-          {row.cells.map((cell, index) => (
-            <Cell cell={cell} label={row.label} key={index} />
-          ))}
-          {timed ? <Distance instant={row.time} /> : null}
-        </div>
-      ))}
-    </div>
+      <TableBody>
+        {spec.rows.map((row, rowIndex) => (
+          <TableRow className={toneClass(row.tone)} key={rowIndex}>
+            <Label row={row} />
+            {row.cells.map((cell, index) => (
+              <TableCell key={index}>
+                <Value cell={cell} row={row} />
+              </TableCell>
+            ))}
+            {timed ? <Distance instant={row.time} /> : null}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }

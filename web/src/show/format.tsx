@@ -72,6 +72,15 @@ export function formatNumber(value: number, locale: string): string {
   );
 }
 
+/** The spec's tones in basalt-ui's words. */
+export const PART_TONE = {
+  neutral: "neutral",
+  info: "info",
+  success: "good",
+  warning: "warn",
+  danger: "bad",
+} as const satisfies Record<Tone, string>;
+
 export const toneClass = (tone: Tone | undefined): string => (tone ? `tone-${tone}` : "");
 
 /** A time worded relative to now, the full time as title text; `label` ("resets") goes in front, unless the time has passed: a past time is never an event to come. */
