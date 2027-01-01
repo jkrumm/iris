@@ -24,7 +24,8 @@ SIM_OS=${SIM_OS:-27.0}
 UI_SETTLE=${UI_SETTLE:-8}
 MAC_TIMEOUT=${MAC_TIMEOUT:-240}
 APP_BUNDLE=com.jkrumm.iris
-DD=apple/.dd.noindex
+# Absolute, so apple-prune.ts sees from the command line which worktree a build works in.
+DD="$PWD/apple/.dd.noindex"
 # Capped like apple/Makefile.mk's test runners: 2 build jobs (an uncapped cold build of both schemes peaked at a 1-minute load of 408 on 12 cores), low priority.
 XCB=(nice -n 10 xcodebuild -packageAuthorizationProvider netrc -project apple/Iris.xcodeproj -derivedDataPath "$DD" CODE_SIGNING_ALLOWED=NO -jobs "${SWIFT_JOBS:-2}"
   IDEBuildOperationMaxNumberOfConcurrentCompileTasks="${SWIFT_JOBS:-2}" SWIFT_COMPILATION_MODE=incremental)

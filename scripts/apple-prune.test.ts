@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -55,6 +56,17 @@ it("keeps its own and the newest that fit, and never the main checkout's", () =>
   expect([main(), own(), newer(), older()]).toEqual([
     [true, true],
     [true, true],
+    [true, true],
+    [false, false],
+  ]);
+});
+
+it("trims the others when one holds a dangling link", () => {
+  const broken = checkout(wt("broken"), 1);
+  symlinkSync("nowhere", join(repo, wt("broken"), "apple/.dd.noindex", "dangling"));
+  const older = checkout(wt("older"), 2);
+  prune(".", 3);
+  expect([broken(), older()]).toEqual([
     [true, true],
     [false, false],
   ]);

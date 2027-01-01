@@ -5,7 +5,7 @@
 //
 // The checkout it runs from is always kept, then the other worktrees newest build first while they fit; the rest lose
 // apple/.dd.noindex and apple/Packages/*/.build. The main checkout is never touched, nor a worktree a process works in.
-import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 const here = join(import.meta.dir, "..");
@@ -28,9 +28,9 @@ function buildDirs(checkout: string) {
   ].filter((path) => existsSync(path));
 }
 
-/** When the dir was last built: its own mtime or a direct child's. */
+/** When the dir was last built: its own mtime or a direct child's (a dangling link counts as itself). */
 const builtAt = (dir: string) =>
-  Math.max(...[dir, ...list(dir).map((name) => join(dir, name))].map((p) => statSync(p).mtimeMs));
+  Math.max(...[dir, ...list(dir).map((name) => join(dir, name))].map((p) => lstatSync(p).mtimeMs));
 
 const kib = (dir: string) => Number(out(["du", "-sk", dir]).split("\t")[0]);
 
@@ -45,14 +45,19 @@ const keep = Number(Bun.env["IRIS_APPLE_KEEP_GIB"] || 3) * 1024 * 1024;
 
 const found = list(worktrees)
   .map((name) => join(worktrees, name))
-  .map((checkout) => ({ checkout, dirs: buildDirs(checkout) }))
-  .filter(({ dirs }) => dirs.length > 0)
-  .map((w) => ({
-    ...w,
-    current: basename(w.checkout) === basename(here) && dirname(here) === worktrees,
-    size: w.dirs.reduce((sum, dir) => sum + kib(dir), 0),
-    built: Math.max(...w.dirs.map(builtAt)),
-  }))
+  .flatMap((checkout) => {
+    // A worktree that cannot be measured stays as it is and is named; the others are still trimmed.
+    try {
+      const dirs = buildDirs(checkout);
+      if (dirs.length === 0) return [];
+      const current = basename(checkout) === basename(here) && dirname(here) === worktrees;
+      const size = dirs.reduce((sum, dir) => sum + kib(dir), 0);
+      return [{ checkout, dirs, current, size, built: Math.max(...dirs.map(builtAt)) }];
+    } catch (error) {
+      console.error(`apple-prune: ${basename(checkout)}: kept, not measured: ${String(error)}`);
+      return [];
+    }
+  })
   .sort((a, b) => Number(b.current) - Number(a.current) || b.built - a.built);
 
 let kept = 0;

@@ -87,7 +87,7 @@ MSG
 
 step "archive (Release, generic/platform=iOS)" \
   scripts/xcb-retry --watch xcodebuild archive -packageAuthorizationProvider netrc -project "$APPLE_DIR/Iris.xcodeproj" -scheme Iris -configuration Release \
-  -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" -derivedDataPath "$APPLE_DIR/.dd.noindex" \
+  -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" -derivedDataPath "$PWD/$APPLE_DIR/.dd.noindex" \
   -jobs "$JOBS" \
   "${SIGNING_ARGS[@]}" DEVELOPMENT_TEAM="$team" MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" IRIS_BUILD_SHA="$sha"
 

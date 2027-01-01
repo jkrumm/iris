@@ -58,14 +58,14 @@ BENCH_TEST := ProseBenchmarkTests/benchmark
 
 .PHONY: test-packages
 test-packages: ## swift test per package, then the Prose benchmark on its own (macOS host; iOS-only snapshot tests run in `snapshots`)
-	@$(APPLE) sh -c 'for p in $(PACKAGES); do echo "== $$p"; (cd $(APPLE_DIR)/Packages/$$p && $(XCB_WATCH) swift test --disable-keychain --jobs $(SWIFT_JOBS) --skip $(BENCH_TEST)) || exit 1; done; \
-	  if [ "$$IRIS_BENCH" = 1 ]; then echo "== IrisUI benchmark"; cd $(APPLE_DIR)/Packages/IrisUI && $(XCB_WATCH) swift test --disable-keychain --jobs $(SWIFT_JOBS) --filter $(BENCH_TEST); fi'
+	@$(APPLE) sh -c 'for p in $(PACKAGES); do echo "== $$p"; (cd $(APPLE_DIR)/Packages/$$p && $(XCB_WATCH) swift test --package-path "$$PWD" --disable-keychain --jobs $(SWIFT_JOBS) --skip $(BENCH_TEST)) || exit 1; done; \
+	  if [ "$$IRIS_BENCH" = 1 ]; then echo "== IrisUI benchmark"; cd $(APPLE_DIR)/Packages/IrisUI && $(XCB_WATCH) swift test --package-path "$$PWD" --disable-keychain --jobs $(SWIFT_JOBS) --filter $(BENCH_TEST); fi'
 
 .PHONY: build-package
 build-package: APPLE_STEP = $@-$(PKG)
 build-package: ## swift build of one package and its tests (PKG=IrisUI), 2 jobs in the Apple slot: the compile check, never a bare swift build
 	$(if $(filter $(PKG),$(PACKAGES)),,$(error usage: make build-package PKG=<one of: $(PACKAGES)>))
-	@$(APPLE) sh -c 'cd $(APPLE_DIR)/Packages/$(PKG) && $(XCB_WATCH) swift build --disable-keychain --build-tests --jobs $(SWIFT_JOBS)'
+	@$(APPLE) sh -c 'cd $(APPLE_DIR)/Packages/$(PKG) && $(XCB_WATCH) swift build --package-path "$$PWD" --disable-keychain --build-tests --jobs $(SWIFT_JOBS)'
 
 .PHONY: build-apple
 build-apple: generate ## xcodebuild build of every app scheme (Iris incl. both extensions on the simulator, IrisMac)
