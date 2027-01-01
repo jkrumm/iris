@@ -6,13 +6,29 @@ import { join } from "node:path";
 const SCRIPT = join(import.meta.dir, "release-hooks.sh");
 const ready = Boolean(Bun.which("zsh") && Bun.which("git") && Bun.which("jq"));
 const HOUR = 3600;
+const SPAWN_LIMIT_MS = 20_000;
 
 let dir: string;
 let home: string;
 let app: string;
 
+// A per-test timeout cannot stop Bun.spawnSync: without its own limit, one hung child held the whole step
+// until the slot's 30 min run limit and named nothing. The error names the command; Bun names the test.
+function run(cmd: string[], options: Omit<Parameters<typeof Bun.spawnSync>[1] & {}, "timeout">) {
+  const r = Bun.spawnSync(cmd, {
+    ...options,
+    timeout: SPAWN_LIMIT_MS,
+    killSignal: "SIGKILL",
+  });
+  if (r.exitedDueToTimeout) {
+    const output = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+    throw new Error(`hung for ${SPAWN_LIMIT_MS / 1000} s: ${cmd.join(" ")}\n${output}`);
+  }
+  return r;
+}
+
 function git(...args: string[]) {
-  const r = Bun.spawnSync(["git", "-C", app, ...args], {
+  const r = run(["git", "-C", app, ...args], {
     env: {
       ...process.env,
       GIT_AUTHOR_NAME: "t",
@@ -21,8 +37,8 @@ function git(...args: string[]) {
       GIT_COMMITTER_EMAIL: "t@example.com",
     },
   });
-  if (r.exitCode !== 0) throw new Error(r.stderr.toString());
-  return r.stdout.toString().trim();
+  if (r.exitCode !== 0) throw new Error(String(r.stderr));
+  return String(r.stdout).trim();
 }
 
 async function commit(file: string, body: string) {
@@ -48,7 +64,7 @@ async function setMarker(hook: "testflight" | "mac-release", sha: string, ageSec
 }
 
 function decide(sha: string, env: Record<string, string> = {}) {
-  const r = Bun.spawnSync(["zsh", SCRIPT, sha], {
+  const r = run(["zsh", SCRIPT, sha], {
     env: {
       ...process.env,
       DRY_RUN: "1",
@@ -60,7 +76,7 @@ function decide(sha: string, env: Record<string, string> = {}) {
       ...env,
     },
   });
-  return r.stdout.toString() + r.stderr.toString();
+  return String(r.stdout) + String(r.stderr);
 }
 
 type Run = [sha: string, event: "push" | "schedule" | "workflow_dispatch", conclusion: string];
@@ -453,7 +469,7 @@ describe.skipIf(!ready || !Bun.which("perl"))("release-hooks start", () => {
 
   // Runs the tick the way the poller's jobrun does: in a process group of its own that is SIGKILLed the moment the script exits.
   function tickThenKillGroup(sha: string) {
-    return Bun.spawnSync(
+    return run(
       [
         "perl",
         "-MPOSIX",
@@ -491,8 +507,8 @@ describe.skipIf(!ready || !Bun.which("perl"))("release-hooks start", () => {
     await waitFor(join(dir, "jobrun-path"));
     const log = await readFile(logFile(), "utf8");
     expect(log).toContain("release: mac: detached job started");
-    expect(r.stdout.toString()).toContain("mac detached job started (confirmed in its log)");
-    expect(r.stdout.toString()).not.toContain("NOT");
+    expect(String(r.stdout)).toContain("mac detached job started (confirmed in its log)");
+    expect(String(r.stdout)).not.toContain("NOT");
   });
 
   it("says so when the detached job cannot be set up", async () => {
@@ -500,8 +516,8 @@ describe.skipIf(!ready || !Bun.which("perl"))("release-hooks start", () => {
     await rm(join(dir, "Library"), { recursive: true });
     await writeFile(join(dir, "Library"), "not a directory"); // the log cannot be opened
     const r = tickThenKillGroup(head);
-    expect(r.stdout.toString()).toContain("mac NOT started");
-    expect(r.stdout.toString()).not.toContain("confirmed");
+    expect(String(r.stdout)).toContain("mac NOT started");
+    expect(String(r.stdout)).not.toContain("confirmed");
   });
 });
 
@@ -525,7 +541,7 @@ describe.skipIf(!ready)("release-hooks --run", () => {
 
   it("lifts factory's 30 min slot run limit above the build's own timeout (rc 124 at 33 min)", async () => {
     const head = await commit("apple/a.swift", "1");
-    const r = Bun.spawnSync(["zsh", SCRIPT, "--run", "mac", head], {
+    const r = run(["zsh", SCRIPT, "--run", "mac", head], {
       env: { ...process.env, RELEASE_HOME: home, APP_DIR: app },
       stdout: "ignore",
       stderr: "ignore",
