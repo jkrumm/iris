@@ -158,7 +158,7 @@ public struct ShareSheetView: View {
         Spacer(minLength: 0)
       }
       .themeFont(.footnote)
-      .irisDetailCard()
+      .detailCard()
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("share.audio")
     }
