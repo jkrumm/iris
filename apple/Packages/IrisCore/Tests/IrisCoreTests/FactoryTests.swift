@@ -149,19 +149,38 @@ struct FactoryTests {
     #expect(!FileManager.default.fileExists(atPath: url.path))
   }
 
-  @Test("the queue of an earlier version stays while it cannot be sent: no address, or a memo that cannot be read")
+  @Test("what the old queue cannot send yet stays for the next launch: no address, no server, no transcript")
   @MainActor
   func leftoversKept() async throws {
     let folder = try TemporaryFolder()
     let url = folder.file("factory-sends.json")
-    try Data(#"[{"memoID":"a","target":{"chat":{"_0":1}},"since":0,"state":{"waiting":{}}}]"#.utf8).write(to: url)
+    let since = Date().timeIntervalSinceReferenceDate
+    let entries = """
+      [{"memoID":"outbox","target":{"chat":{"_0":1}},"since":\(since),"state":{"waiting":{}}},
+       {"memoID":"transcribing","target":{"chat":{"_0":1}},"since":\(since),"state":{"waiting":{}}},
+       {"memoID":"words","target":{"chat":{"_0":1}},"text":"t","since":\(since),"state":{"kept":{}}},
+       {"memoID":"old","target":{"chat":{"_0":1}},"since":0,"state":{"waiting":{}}}]
+      """
+    try Data(entries.utf8).write(to: url)
     let factory = FakeFactory()
-    await factorySends(factory).sendLeftovers(file: url) { _ in throw APIError.unexpectedStatus(503) }
-    await factorySends(factory, base: nil).sendLeftovers(file: url) { id in
-      ConversationFixtures.memo(id, state: .transcribed, transcript: "t", mode: .transcribe)
+    @MainActor func memo(_ id: String) throws -> Memo {
+      if id == "transcribing" {
+        return ConversationFixtures.memo(id, state: .received, transcript: nil, mode: .transcribe)
+      }
+      throw APIError.server(status: 404, body: ErrorBody(error: .notFound, message: "no memo"))
     }
+    await factorySends(factory, base: nil).sendLeftovers(file: url) { try memo($0) }
     #expect(factory.sent.isEmpty)
-    #expect(FileManager.default.fileExists(atPath: url.path))
+
+    await factorySends(factory).sendLeftovers(file: url) { try memo($0) }
+    #expect(factory.sent.map(\.id) == ["words"])
+
+    // The next launch reads only what is left, and the file goes with the last of it.
+    await factorySends(factory).sendLeftovers(file: url) { id in
+      ConversationFixtures.memo(id, state: .transcribed, transcript: "late", mode: .transcribe)
+    }
+    #expect(factory.sent.map(\.id) == ["words", "outbox", "transcribing"])
+    #expect(!FileManager.default.fileExists(atPath: url.path))
   }
 
   @Test("a discarded memo loses its send")

@@ -608,7 +608,12 @@ final class ThreadModel {
   var canSwitchReceiver: Bool { replyBar.tray.count == 0 && replyBar.tray.preparing == 0 }
 
   /// The chat the next reply goes to; `nil` is Hermes. What the bar shows is what goes out.
-  var receiverChat: MemoChat? { offersReceiver && canSwitchReceiver && !choseHermes ? latestChat : nil }
+  var receiverChat: MemoChat? { replyBar.voiceStartedAt == nil ? nextReceiver : takeChat }
+
+  private var nextReceiver: MemoChat? { offersReceiver && canSwitchReceiver && !choseHermes ? latestChat : nil }
+
+  /// The receiver of the take that records, as it was when the take began: the take empties the tray, which decides it.
+  private var takeChat: MemoChat?
 
   private var wireReceiver: MemoReceiver? { receiverChat.map { .chat($0.number) } }
 
@@ -787,10 +792,11 @@ final class ThreadModel {
 
   /// Hold began. Voice needs a thread to bind the memo to, so it waits for ``threadID``.
   func beginVoice() {
-    guard let threadID else { return }
+    guard let threadID, replyBar.voiceStartedAt == nil else { return }
     let to = wireReceiver
+    takeChat = receiverChat
     replyBar.beginVoice(
-      threadID: threadID, preset: to == nil ? wirePreset : nil, to: to, receiver: receiverChat?.title)
+      threadID: threadID, preset: to == nil ? wirePreset : nil, to: to, receiver: takeChat?.title)
   }
 
   /// Hold ended; the memo the take became joins the thread and History. A reply to a chat waits on its card unless

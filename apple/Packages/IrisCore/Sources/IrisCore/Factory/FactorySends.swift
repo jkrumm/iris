@@ -142,44 +142,50 @@ public final class FactorySends {
     }
   }
 
-  /// At the first launch after the queue went: each send still pending in `file` is sent once and the file is removed. A file
-  /// that cannot be used yet (no factory address, a memo that cannot be read) stays for the next launch; one that does not
-  /// decode is left where it is.
+  /// After the queue went: each send still pending in `file` is sent once. What cannot be sent yet (no factory address or
+  /// answer, a memo that is not on the server or has no transcript) stays in the file for the next launch; the file goes with
+  /// the last of it. A memo that still has no words after the queue's 7 days is dropped, as the queue did. A file that does
+  /// not decode is left where it is.
   public func sendLeftovers(
-    file: URL = FactorySends.leftoverFile, memo: (String) async throws -> Memo
+    file: URL = FactorySends.leftoverFile, now: Date = Date(), memo: (String) async throws -> Memo
   ) async {
     guard let data = try? Data(contentsOf: file),
       let entries = try? JSONDecoder().decode([LeftoverSend].self, from: data)
     else { return }
-    let pending = entries.filter {
-      switch $0.state {
-      case .waiting, .kept: true
-      case .sent, .refused, .expired: false
+    var left: [LeftoverSend] = []
+    for entry in entries {
+      switch entry.state {
+      case .waiting, .kept: break
+      case .sent, .refused, .expired: continue
       }
-    }
-    var outgoing: [(LeftoverSend, String)] = []
-    for entry in pending {
-      if let text = entry.text {
-        outgoing.append((entry, text))
+      let fresh = now.timeIntervalSince(entry.since) < 7 * 24 * 60 * 60
+      var text = entry.text
+      if text == nil {
+        do {
+          let found = try await memo(entry.memoID)
+          if found.isDeleted { continue }
+          text = found.transcript
+        } catch APIError.server(status: 404, body: _) {
+          // Still in the outbox, or gone.
+        } catch {
+          left.append(entry)
+          continue
+        }
+      }
+      guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        if fresh { left.append(entry) }
         continue
       }
-      do {
-        let found = try await memo(entry.memoID)
-        if !found.isDeleted, let text = found.transcript { outgoing.append((entry, text)) }
-      } catch APIError.server(status: 404, body: _) {
-        continue
-      } catch {
-        return
-      }
+      send(memoID: entry.memoID, target: entry.target, text: text)
+      await settled(memoID: entry.memoID)
+      if sends[entry.memoID]?.state == .away { left.append(entry) }
     }
-    if !outgoing.isEmpty {
-      guard await resolveBase() != nil else { return }
-      for (entry, text) in outgoing where !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        send(memoID: entry.memoID, target: entry.target, text: text)
-        await settled(memoID: entry.memoID)
-      }
+    // A write that fails leaves the old file: the memo's id keeps a second send from doubling.
+    if left.isEmpty {
+      try? FileManager.default.removeItem(at: file)
+    } else if let rest = try? JSONEncoder().encode(left) {
+      try? rest.write(to: file, options: .atomic)
     }
-    try? FileManager.default.removeItem(at: file)
   }
 
   /// Where the queue of earlier versions was kept.

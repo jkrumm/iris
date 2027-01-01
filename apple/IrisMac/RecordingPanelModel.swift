@@ -183,8 +183,7 @@ final class RecordingPanelModel {
         let receiver = model.receiverFor?(target)
         await model.begin(mode: .transcribe, threadID: nil, to: receiver?.outbox)
         guard model.isRecording, let id = await model.engine.memoID() else { return }
-        let name = await model.onFactoryTake?(id, receiver)
-        if model.isRecording { model.receiverName = name ?? nil }
+        model.nameReceiver(receiver, of: id)
       case .starting, .recording, .stopping: break
       }
     }
@@ -281,6 +280,15 @@ final class RecordingPanelModel {
       await previous?.value
       guard let self else { return }
       await job(self)
+    }
+  }
+
+  /// Outside `perform`: the factory's name for a chat is a network call, and Stop and Cancel do not wait for it.
+  private func nameReceiver(_ receiver: MemoReceiver?, of id: String) {
+    guard case .recording(let since) = phase else { return }
+    Task {
+      let name = await onFactoryTake?(id, receiver)
+      if case .recording(since) = phase { receiverName = name ?? nil }
     }
   }
 

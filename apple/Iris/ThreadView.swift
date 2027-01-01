@@ -371,9 +371,11 @@ struct ThreadView: View {
   /// Only the cross and the upward slide throw a voice reply away: leaving the conversation sends it, and the screen the user
   /// lands on says how it went.
   private func sendVoiceOnLeaving() {
-    // A reply waiting on its card goes out as the user leaves, as one still recording does.
-    if model.replyBar.held != nil { Task { await model.replyBar.sendHeld() } }
-    guard model.replyBar.voiceStartedAt != nil else { return }
+    // A reply waiting on its card, or released and still ending, goes out as the user leaves, as one still recording does.
+    guard model.replyBar.voiceStartedAt != nil else {
+      Task { await model.replyBar.sendHeld() }
+      return
+    }
     model.dismissFailure()
     let router = router
     Task {
