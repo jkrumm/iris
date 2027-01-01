@@ -318,11 +318,20 @@
       await root.history.load()
       try? await Task.sleep(for: .seconds(1))
       await writeSidebar(as: "sidebar-connected")
-      await root.fakeAPI?.enqueueFailure(.transport(.notConnectedToInternet), for: .listMemos)
-      await root.history.load()
-      try? await Task.sleep(for: .seconds(1))
+      // The list stays down for the pictures: a single queued failure can go to the poll's load, and a late event sets the link
+      // live again, so the pictures wait for the state and the run says when it did not hold.
+      await root.fakeAPI?.setListDown(true)
+      for _ in 0..<10 {
+        await root.history.load()
+        try? await Task.sleep(for: .seconds(1))
+        if root.history.link == .unreachable { break }
+      }
       await write(windowTitled: Self.mainTitle, as: "window-unreachable")
       await writeSidebar(as: "sidebar-unreachable")
+      if root.history.link != .unreachable {
+        problems.add("sidebar-unreachable: the server was not shown as unreachable")
+      }
+      await root.fakeAPI?.setListDown(false)
       await root.history.load()
       try? await Task.sleep(for: .seconds(1))
       updateEngine?.status = .available(version: "0.3.2", build: "820")
@@ -1037,12 +1046,16 @@
 
     private func writeSettingsWindow(as name: String) async {
       guard let window = settingsWindow() else { return }
-      await write(window, as: name)
+      await writeLight(window, as: name)
     }
 
     /// The same window forced to the light appearance (a host in dark mode would draw its own, so the light picture is not left to it).
     private func writeLight(windowTitled title: String, as name: String) async {
       guard let window = NSApp.windows.first(where: { $0.title == title && $0.isVisible }) else { return }
+      await writeLight(window, as: name)
+    }
+
+    private func writeLight(_ window: NSWindow, as name: String) async {
       let before = window.appearance
       window.appearance = NSAppearance(named: .aqua)
       try? await Task.sleep(for: .seconds(1))
