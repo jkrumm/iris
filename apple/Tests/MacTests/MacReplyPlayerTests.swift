@@ -12,7 +12,7 @@ import Testing
 struct MacReplyPlayerTests {
   private static let finished = "0b6d1f4e-3a52-4c1d-9f0e-7a2c5d8e1b34"
 
-  private func controls() async -> (ReplyControls, MacAudioPlayer) {
+  private func controls(player: MacAudioPlayer = MacAudioPlayer()) async -> (ReplyControls, MacAudioPlayer) {
     let root = MacCompositionRoot(
       arguments: [MacCompositionRoot.fakeDataArgument], credentials: InMemoryCredentialStore(),
       poster: RecordingNotificationPoster(), takeEngine: FakeTakeEngine(), permission: FakeMicrophonePermission(),
@@ -21,7 +21,6 @@ struct MacReplyPlayerTests {
     _ = await eventually { !root.windowHistory.memos.isEmpty || !root.history.memos.isEmpty }
     let model = root.detailModel(for: Self.finished)
     await model.load()
-    let player = MacAudioPlayer()
     let controls = MacReplyControls.make(player: player, source: { root.mediaSource }, memo: { model.memo(id: $0) })
     return (controls, player)
   }
@@ -52,6 +51,27 @@ struct MacReplyPlayerTests {
 
     player.stop()
     #expect(controls.playback(Self.finished) == .idle)
+  }
+
+  @Test("the media keys get the reply: its headline, a pause, and nothing after a stop")
+  func mediaKeys() async {
+    let nowPlaying = FakeMacNowPlaying()
+    let player = MacAudioPlayer(nowPlaying: nowPlaying)
+    player.headline = { _ in "Shopping list" }
+    let (controls, _) = await controls(player: player)
+    controls.onToggle(Self.finished)
+    #expect(await eventually { nowPlaying.info?.isPlaying == true })
+    #expect(nowPlaying.info?.title == "Iris" && nowPlaying.info?.artist == "Shopping list")
+
+    nowPlaying.commands?.pause()
+    #expect(!player.isPlaying && nowPlaying.info?.isPlaying == false)
+    nowPlaying.commands?.toggle()
+    #expect(player.isPlaying && nowPlaying.info?.isPlaying == true)
+    nowPlaying.commands?.seek(1)
+    #expect(player.position == 1 && nowPlaying.info?.position == 1)
+
+    player.stop()
+    #expect(nowPlaying.info == nil && nowPlaying.commands == nil)
   }
 
   @Test("a clip that cannot be played stops and says so")

@@ -100,7 +100,7 @@ final class MacCompositionRoot {
   /// Requests for the main window's keyboard.
   let focus = MacFocus()
   /// The main window's one player: its toolbar, its list and the Chat menu drive it.
-  let windowPlayer = MacAudioPlayer()
+  let windowPlayer: MacAudioPlayer
   /// Bumped by every ``show(_:)``; the always-present menu-bar label opens the main window when it changes.
   private(set) var windowRequest = 0
   /// The app was started by the user (not at login) and the main window is still to open: the menu-bar label takes it once
@@ -264,6 +264,8 @@ final class MacCompositionRoot {
     // A caller with its own credential store is a test: it keeps nothing in the real defaults either.
     let keepsNothing = isSample || credentials != nil
     self.places = places ?? (keepsNothing ? InMemoryLastPlaceStore() : UserDefaultsLastPlaceStore())
+    // Only the app a person runs takes the media keys.
+    windowPlayer = MacAudioPlayer(nowPlaying: keepsNothing ? FakeMacNowPlaying() : SystemMacNowPlaying())
     sampleNow = SampleData.now(arguments: arguments)
     let client: any APIClient
     let isFakeLaunch = arguments.contains(Self.fakeDataArgument)
@@ -705,6 +707,7 @@ final class MacCompositionRoot {
   }
 
   func begin() {
+    windowPlayer.headline = { [weak self] in self?.chatHeadline(of: $0) ?? "" }
     refreshFactory()
     // The queue is followed for the life of the app: a take made before any connection was saved can be waiting in it.
     if outboxObserving == nil { outboxObserving = Task { [outbox] in await outbox.observe() } }
@@ -1486,6 +1489,16 @@ final class MacCompositionRoot {
 
   /// The model behind the detail pane for `id`: the list's copy of the memo shows at once, the first load brings the steps. One per
   /// memo, kept until another memo is asked for or the connection changes.
+  /// The headline of the chat `memoID` belongs to: its row's, also for an earlier turn of the open conversation.
+  func chatHeadline(of memoID: String) -> String {
+    let rows = windowHistory.memos + history.memos
+    let turn = detailCache?.memo(id: memoID)
+    let row =
+      rows.first { $0.id == memoID }
+      ?? turn?.threadId.flatMap { thread in rows.first { $0.threadId == thread } }
+    return (row ?? turn)?.listHeadline ?? ""
+  }
+
   func detailModel(for id: String) -> MacMemoDetailModel {
     if let cached = detailCache, cached.memoID == id { return cached }
     let model = MacMemoDetailModel(

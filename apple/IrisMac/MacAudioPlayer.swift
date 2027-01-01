@@ -37,10 +37,15 @@ final class MacAudioPlayer {
   /// Bumped by every start and stop; a download that finds it changed belongs to a request that is gone.
   private var generation = 0
   private let downloader: MediaDownloader
+  private let nowPlaying: any MacNowPlaying
+  /// The headline of the chat a memo belongs to, for the system's "now playing".
+  @ObservationIgnored var headline: (_ memoID: String) -> String = { _ in "" }
   private let logger = Logger(subsystem: "com.jkrumm.iris", category: "player")
 
-  init(downloader: MediaDownloader = .shared) {
+  /// `nowPlaying` defaults to the fake: only the production window's player takes the media keys.
+  init(downloader: MediaDownloader = .shared, nowPlaying: any MacNowPlaying = FakeMacNowPlaying()) {
     self.downloader = downloader
+    self.nowPlaying = nowPlaying
   }
 
   func isCurrent(_ memoID: String, _ clip: MacClip) -> Bool {
@@ -84,14 +89,41 @@ final class MacAudioPlayer {
       start(memoID, clip, request: request)
       return
     }
-    guard !isLoading, let player else { return }
-    if isPlaying {
-      player.pause()
-      isPlaying = false
-    } else {
-      player.play()
-      isPlaying = true
-    }
+    togglePause()
+  }
+
+  private func togglePause() {
+    if isPlaying { pause() } else { resume() }
+  }
+
+  private func pause() {
+    guard !isLoading, isPlaying, let player else { return }
+    player.pause()
+    isPlaying = false
+    report()
+  }
+
+  private func resume() {
+    guard !isLoading, !isPlaying, let player else { return }
+    player.play()
+    isPlaying = true
+    report()
+  }
+
+  private func report() {
+    guard let current else { return }
+    nowPlaying.report(
+      MacNowPlayingInfo(
+        title: "Iris",  // l10n:ignore the product name
+        artist: headline(current.memoID), duration: duration, position: position, isPlaying: isPlaying))
+  }
+
+  private func takeMediaKeys() {
+    nowPlaying.begin(
+      MacNowPlayingCommands(
+        play: { [weak self] in self?.resume() }, pause: { [weak self] in self?.pause() },
+        toggle: { [weak self] in self?.togglePause() }, seek: { [weak self] in self?.seek(to: $0) }))
+    report()
   }
 
   /// Moves the held clip to `seconds`; the position follows at once.
@@ -100,6 +132,7 @@ final class MacAudioPlayer {
     let upper = duration > 0 ? duration : max(seconds, 0)
     position = min(max(seconds, 0), upper)
     player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    report()
   }
 
   /// Starts `request` from the top for the memo, replacing whatever was held.
@@ -129,6 +162,7 @@ final class MacAudioPlayer {
 
   func stop() {
     generation += 1
+    nowPlaying.end()
     player?.pause()
     if let timeObserver { player?.removeTimeObserver(timeObserver) }
     timeObserver = nil
@@ -166,6 +200,7 @@ final class MacAudioPlayer {
     isLoading = false
     isPlaying = true
     player.play()
+    takeMediaKeys()
   }
 
   private func checkItem(generation started: Int) {
@@ -185,8 +220,11 @@ final class MacAudioPlayer {
   private func observe(_ time: CMTime) {
     guard let item = player?.currentItem else { return }
     let length = item.duration.seconds
-    if length.isFinite, length > 0 { duration = length }
+    let learned = length.isFinite && length > 0 && length != duration
+    if learned { duration = length }
     let seconds = time.seconds
     if seconds.isFinite { position = min(max(seconds, 0), duration > 0 ? duration : .infinity) }
+    // The system counts on from the last report by itself; only a new length is news.
+    if learned { report() }
   }
 }

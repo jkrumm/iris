@@ -45,5 +45,18 @@
 	<string>https://github.com/jkrumm/iris/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>HJBv33H0mUWzaaGRx0kiWy4OnSa4l0oATaBQmNsWJ7E=</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Iris chat</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.jkrumm.iris.memo</string>
+		</dict>
+	</array>
 </dict>
 </plist>

@@ -19,6 +19,7 @@ struct MacMemoList: View {
           ForEach(section.memos) { memo in
             MacMemoListRow(root: root, memo: memo)
               .tag(memo.rowID)
+              .draggable(MacMemoDrag(memo))
               // In a window that shows the list alone, a click on the chat that is still selected opens it again.
               .simultaneousGesture(
                 TapGesture().onEnded { root.openInList(memo.rowID) }, isEnabled: root.columns.layout.form == .single

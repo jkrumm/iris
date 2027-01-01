@@ -315,6 +315,11 @@ targets:
         SUPublicEDKey: >-
           HJBv33H0mUWzaaGRx0kiWy4OnSa4l0oATaBQmNsWJ7E=
         SUEnableAutomaticChecks: true
+        # A dragged chat (`MacMemoDrag`): the type only this app reads back; other apps take the text beside it.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.jkrumm.iris.memo
+            UTTypeDescription: Iris chat
+            UTTypeConformsTo: [public.data]
         # `iris://debug/shot` (`MacShots`): pictures of the app's own windows, only while the default `IrisDebugShots` is true.
         CFBundleURLTypes:
           - CFBundleURLName: com.jkrumm.iris.mac
