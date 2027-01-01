@@ -58,7 +58,9 @@ struct FactoryCardTests {
       }
     }
 
-    @Test("A card draws from the title alone, asks for no asset and a click opens the Console's page")
+    @Test(
+      "A card draws from the title alone, asks for no asset and a click opens the Console's page",
+      .timeLimit(.minutes(2)))
     func drawsAndOpens() async throws {
       let loader = RecordingLoader()
       let store = ArtifactStore(loader: loader)
@@ -89,16 +91,13 @@ struct FactoryCardTests {
       window.orderFrontRegardless()
       defer { window.close() }
 
-      // The view appears when the run loop turns and its load is a main-actor task, so this wait does both: it turns and
-      // suspends. The deadline is long because every other suite of the package shares the main actor.
-      let deadline = Date(timeIntervalSinceNow: 60)
-      while store.phase(for: stored.ref) == .loading, Date() < deadline {
-        hosting.layoutSubtreeIfNeeded()
-        Self.turn()
-        try await Task.sleep(for: .milliseconds(20))
-      }
+      // The stored card asks for its file only once its view has appeared, and the view appears only while the run loop
+      // turns. So the run loop turns until the ask, at most a minute: every other suite of the package shares the main
+      // actor. Then the store's load is awaited, which returns once the loader has answered.
+      Self.spin(within: 60) { !loader.asked.isEmpty }
+      try #require(!loader.asked.isEmpty)
+      await store.load(stored.ref)
       #expect(store.phase(for: stored.ref) == .failed)
-      #expect(loader.asked == ["stored"])
 
       // The head of the first card; window coordinates start at the bottom.
       for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
@@ -111,15 +110,17 @@ struct FactoryCardTests {
       }
       Self.spin { !opened.urls.isEmpty }
       #expect(opened.urls == [Self.page])
+      // Checked after the clicks, so the card has had its turns to ask for a file: only the stored one may have.
+      #expect(loader.asked == ["stored"])
     }
 
     private static func turn() {
       RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
     }
 
-    /// Turns the run loop, where SwiftUI renders and delivers a click, until `done`, at most 5 s.
-    private static func spin(until done: () -> Bool) {
-      let deadline = Date(timeIntervalSinceNow: 5)
+    /// Turns the run loop, where SwiftUI renders and delivers a click, until `done`, at most `seconds`.
+    private static func spin(within seconds: TimeInterval = 5, until done: () -> Bool) {
+      let deadline = Date(timeIntervalSinceNow: seconds)
       while !done(), Date() < deadline {
         turn()
       }
