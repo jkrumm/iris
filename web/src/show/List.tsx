@@ -54,22 +54,19 @@ function Row({
   );
 }
 
-/** RowList never wraps the figure at a row's end: a longer one squeezes the name at 320 px. */
-const VALUE_FITS = 16;
-
 /**
- * RowList has no number, no dot without a word beside it, no link with a chevron and no wrapping figure: a list that needs one of
- * these keeps our markup.
+ * RowList has no number, no dot without a word beside it and no link with a chevron: a list that needs one of these keeps our
+ * markup.
  */
 const isPlain = (spec: ListSpec) =>
-  !spec.ordered &&
-  spec.items.every((item) => !item.tone && !item.url && (item.value?.length ?? 0) <= VALUE_FITS);
+  !spec.ordered && spec.items.every((item) => !item.tone && !item.url);
 
 /** basalt-ui's rows: name, second line and figure, each whole. */
 function PlainList({ spec }: { spec: ListSpec }) {
   const clock = useFormat();
   return (
     <RowList
+      bare
       title={spec.title ?? ""}
       bodyRows="fit"
       separator="hairline"

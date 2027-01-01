@@ -465,42 +465,6 @@ html[data-bare] .card::after {
   line-height: 1.4;
 }
 
-/*
- * A plain list is basalt-ui's RowList, which draws a card and a head of its own: this page already has the card and the title.
- */
-[data-slot="row-list"] [data-slot="card"] {
-  background: transparent;
-  box-shadow: none;
-  border-radius: 0;
-}
-
-[data-slot="row-list"] [data-slot="card"]::after,
-[data-slot="row-list"] [data-slot="card-band"] {
-  display: none;
-}
-
-[data-slot="row-list"] [data-slot="inset"] {
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  border-radius: 0;
-}
-
-/* A card's least height: a list of one short row takes one row. */
-[data-slot="row-list"] [data-slot="card-phase"] {
-  min-height: 0;
-}
-
-[data-slot="row-list"] ul {
-  margin: 0;
-}
-
-[data-slot="row-list-row"],
-[data-slot="row-list-row"] > * {
-  padding-inline: 0;
-  border-radius: 0;
-}
-
 /* Board: the blocks of one card, apart by space and a hairline, no card inside the card */
 
 .board {
