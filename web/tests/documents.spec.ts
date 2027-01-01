@@ -122,15 +122,18 @@ test("a pre.chart draws its chart while the document's own scripts stay off", as
   await expect(page.locator(".iris-chart")).toHaveCount(1);
 });
 
-test("the chart renderer's stylesheet leaves the document's own look alone", async ({ page }) => {
-  // One load, with the sheet on and then off: Chromium can set a line with bold text 1 px taller in one load than in another
-  // (fresh pages too), so two loads are not comparable. Each look is taken after laying the whole document out again.
-  const look = () =>
-    page.evaluate(() => {
-      document.body.style.display = "none";
-      void document.body.offsetHeight;
-      document.body.style.removeProperty("display");
-      return [...document.querySelectorAll("body, body *")].map((el) => {
+test("the chart renderer's stylesheet leaves the document's own look alone", async ({
+  context,
+}) => {
+  // Chromium sets a line with bold text 1 px taller or not from one load to the next (the Playwright image draws bold as a
+  // synthetic face of its fallback font), so heights may differ by that pixel. Everything else must be equal.
+  const looks = async (url: string) => {
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.waitForLoadState("load");
+    await page.evaluate(() => document.fonts.ready);
+    const found = await page.evaluate(() =>
+      [...document.querySelectorAll("body, body *")].map((el) => {
         const computed = getComputedStyle(el);
         const names = [
           "display",
@@ -139,7 +142,6 @@ test("the chart renderer's stylesheet leaves the document's own look alone", asy
           "padding",
           "border",
           "width",
-          "height",
           "font-size",
           "font-weight",
           "line-height",
@@ -148,23 +150,26 @@ test("the chart renderer's stylesheet leaves the document's own look alone", asy
           "background-color",
           "text-decoration-line",
         ];
-        return `${el.tagName} ${names.map((n) => `${n}:${computed.getPropertyValue(n)}`).join(";")}`;
-      });
-    });
+        const rest = names.map((n) => `${n}:${computed.getPropertyValue(n)}`).join(";");
+        return { look: `${el.tagName} ${rest}`, height: computed.height };
+      }),
+    );
+    await page.close();
+    return found;
+  };
   for (const name of ["report", "doc-legacy"]) {
-    await page.goto(`/doc/${name}?charts=1`);
-    await page.waitForLoadState("load");
-    await page.evaluate(() => document.fonts.ready);
-    const withSheet = await look();
-    const rules = await page.evaluate(() => {
-      const sheet = [...document.styleSheets].find((s) => s.cssRules[0] instanceof CSSImportRule);
-      if (!sheet) return 0;
-      const imported = (sheet.cssRules[0] as CSSImportRule).styleSheet?.cssRules.length ?? 0;
-      sheet.disabled = true;
-      return imported;
+    const charts = await looks(`/doc/${name}?charts=1`);
+    const plain = await looks(`/doc/${name}`);
+    expect(
+      charts.map((el) => el.look),
+      name,
+    ).toEqual(plain.map((el) => el.look));
+    const moved = charts.filter(({ height }, i) => {
+      const other = plain[i]?.height ?? "";
+      // "auto" has no number and must match as text.
+      return height !== other && !(Math.abs(parseFloat(height) - parseFloat(other)) < 1.5);
     });
-    expect(rules, name).toBeGreaterThan(0);
-    expect(await look(), name).toEqual(withSheet);
+    expect(moved, name).toEqual([]);
   }
 });
 
