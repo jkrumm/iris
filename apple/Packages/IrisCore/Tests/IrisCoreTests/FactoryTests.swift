@@ -86,6 +86,17 @@ struct FactoryTests {
     #expect(FactoryRecordLink(url: try #require(URL(string: address))) == nil)
   }
 
+  @Test("the open chats come newest first, one without a time last")
+  func newestFirst() throws {
+    let json = """
+      {"threads":[{"thread":1,"title":"none"},{"thread":2,"title":"old","since":"2026-01-01T08:00:00.000Z"},
+      {"thread":3,"title":"ended","since":"2026-03-01T08:00:00.000Z","endedAt":"2026-03-02T08:00:00.000Z"},
+      {"thread":4,"title":"new","since":"2026-02-01T08:00:00.000Z"}],"on":[]}
+      """
+    let chats = try JSONDecoder().decode(FactoryChats.self, from: Data(json.utf8))
+    #expect(chats.open.map(\.thread) == [4, 2, 1])
+  }
+
   @Test("the words go to the chat once the transcript is there, under the memo's id")
   @MainActor
   func sendsTranscript() async {

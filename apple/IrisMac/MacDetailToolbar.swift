@@ -23,10 +23,12 @@ struct MacDetailToolbar {
   private var flagged: Memo { row ?? memo }
 
   @ViewBuilder var primary: some View {
+    // Sending a transcript on is its next step, so it leads there; a conversation keeps it further along.
+    if !memo.isConversation { factoryControl }
     MacSpeakerMenu(root: root, player: player, memo: memo)
     continueButton
     copyControl
-    factoryControl
+    if memo.isConversation { factoryControl }
     retryControl
     MacRecordingButton(root: root, player: player, memo: memo)
     detailsButton

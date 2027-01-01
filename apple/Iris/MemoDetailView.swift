@@ -4,8 +4,8 @@ import SwiftUI
 
 /// The detail of a memo that is a document (Transcribe mode, or a deleted memo), top to bottom: the whole title, one quiet line
 /// (kind, day, time, length), the recording player, then what was said as a document in reading size (a pending line while the
-/// transcript is on its way). Copy transcript is the toolbar's top right button, Continue recording the one button at the
-/// bottom, the icon-only retry above it. Details (step waterfall, cost, copy rows, ids) open as a sheet from the toolbar; a failed
+/// transcript is on its way). Copy transcript is the toolbar's top right button. At the bottom: the
+/// icon-only retry, "Send to a chat" (primary, when the factory is there and the words are not sent) and Continue recording (glass). Details (step waterfall, cost, copy rows, ids) open as a sheet from the toolbar; a failed
 /// memo shows its error in the header. A Hermes memo opens the conversation screen instead. It reloads when `refreshToken`
 /// changes (History bumps it on a `memo.updated` event).
 struct MemoDetailView: View {
@@ -46,6 +46,10 @@ struct MemoDetailView: View {
       VStack(spacing: Theme.Spacing.sm) {
         MemoDetailFailureToast(model: model)
         MemoDetailActions(model: model)
+        if offersSend {
+          sendButton
+            .padding(.horizontal, Theme.Spacing.screenMargin)
+        }
         if let target = model.continuationTarget {
           continueRecordingButton(thread: target)
             .padding(.horizontal, Theme.Spacing.screenMargin)
@@ -60,12 +64,6 @@ struct MemoDetailView: View {
     .toolbar {
       if model.wholeTranscript != nil {
         ToolbarItem(placement: .topBarTrailing) { copyTranscriptButton }
-        if factory?.base != nil, factory?.send(of: model.memo.id) == nil {
-          ToolbarItem(placement: .topBarTrailing) {
-            Button(FactoryWords.send, systemImage: "paperplane") { choosesChat = true }
-              .accessibilityIdentifier("detail.factory")
-          }
-        }
       }
       ToolbarItem(placement: .topBarTrailing) {
         Button(
@@ -123,6 +121,23 @@ struct MemoDetailView: View {
     }
   }
 
+  /// A transcript that is read, a factory to send it to and no send yet.
+  private var offersSend: Bool {
+    model.wholeTranscript != nil && factory?.base != nil && factory?.send(of: model.memo.id) == nil
+  }
+
+  private var sendButton: some View {
+    Button {
+      choosesChat = true
+    } label: {
+      Label(FactoryWords.send, systemImage: "paperplane")
+        .frame(maxWidth: .infinity)
+    }
+    .buttonStyle(.irisPrimary)
+    .controlSize(.large)
+    .accessibilityIdentifier("detail.factory")
+  }
+
   /// Records another part of this transcript: a Transcribe take bound to its first part. The new text lands below the earlier
   /// parts once it is transcribed; offline the take waits in the outbox like any other.
   private func continueRecordingButton(thread: String) -> some View {
@@ -135,7 +150,7 @@ struct MemoDetailView: View {
       )
       .frame(maxWidth: .infinity)
     }
-    .buttonStyle(.irisPrimary)
+    .buttonStyle(.glass)
     .controlSize(.large)
     .disabled(take?.canStart != true)
     .accessibilityHint(

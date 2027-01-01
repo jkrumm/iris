@@ -170,7 +170,7 @@ struct MacCommandsTests {
     }
   }
 
-  @Test("Delete asks first, Send to a factory chat asks for the chat and Retry sends one request")
+  @Test("Delete asks first, Send to a chat asks for the chat and Retry sends one request")
   func deleteFactoryAndRetry() async throws {
     let root = await openRoot()
     let api = try #require(root.fakeAPI)

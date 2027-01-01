@@ -128,7 +128,7 @@ final class MacCompositionRoot {
   let recording: RecordingPanelModel
   /// Memos whose words go to a chat of the software factory, recorded from `iris://record` or sent by hand.
   let factory: FactorySends
-  /// The memo whose "Send to a factory chat" asks for the chat: the window shows the picker.
+  /// The memo whose "Send to a chat" asks for the chat: the window shows the picker.
   var factoryRequest: Memo?
   var factoryUnread = false
   let recordingPanel: RecordingPanelController

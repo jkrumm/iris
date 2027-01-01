@@ -538,12 +538,12 @@
         }
       }
     },
-    "Send to a factory chat" : {
+    "Send to a chat" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An einen Factory-Chat senden"
+            "value" : "An einen Chat senden"
           }
         }
       }

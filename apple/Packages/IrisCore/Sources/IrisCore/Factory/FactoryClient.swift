@@ -6,14 +6,17 @@ public struct FactoryChat: Sendable, Hashable, Decodable, Identifiable {
   public var title: String
   public var product: String?
   public var endedAt: String?
+  /// An ISO time the factory sends with each chat; the newest goes on top of the picker.
+  public var since: String?
 
   public var id: Int { thread }
 
-  public init(thread: Int, title: String, product: String? = nil, endedAt: String? = nil) {
+  public init(thread: Int, title: String, product: String? = nil, endedAt: String? = nil, since: String? = nil) {
     self.thread = thread
     self.title = title
     self.product = product
     self.endedAt = endedAt
+    self.since = since
   }
 }
 
@@ -39,8 +42,11 @@ public struct FactoryChats: Sendable, Hashable, Decodable {
     self.on = on
   }
 
-  /// The chats that can be written to without opening them again.
-  public var open: [FactoryChat] { threads.filter { $0.endedAt == nil } }
+  /// The chats that can be written to without opening them again, newest `since` first, one without it last.
+  public var open: [FactoryChat] {
+    // The factory's times share one ISO form in UTC, so their text sorts as they do.
+    threads.filter { $0.endedAt == nil }.sorted { ($0.since ?? "") > ($1.since ?? "") }
+  }
 }
 
 public enum FactoryError: Error, Sendable, Equatable {

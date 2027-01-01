@@ -5,7 +5,7 @@ public enum FactoryWords {
   /// The action of a finished memo.
   public static var send: String {
     String(
-      localized: "Send to a factory chat", bundle: #bundle,
+      localized: "Send to a chat", bundle: #bundle,
       comment: "Action that sends a memo's words to a chat of the software factory")
   }
 

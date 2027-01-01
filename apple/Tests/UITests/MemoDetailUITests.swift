@@ -2,11 +2,11 @@ import XCTest
 
 final class MemoDetailUITests: IrisUITestCase {
   @MainActor
-  private func launch(holdCopied: Bool = false) -> XCUIApplication {
+  private func launch(holdCopied: Bool = false, extra: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
     // "Copied" lasts 1.5 s in the app; a loaded runner can query past that, so the copy test holds it for ten minutes and
     // asserts on a state it controls instead of racing the timer.
-    app.launchArguments = SampleClock.arguments + (holdCopied ? ["-IrisCopiedSeconds", "600"] : [])
+    app.launchArguments = SampleClock.arguments + (holdCopied ? ["-IrisCopiedSeconds", "600"] : []) + extra
     start(app)
     XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["history.list"], timeout: 10))
     return app
@@ -86,6 +86,29 @@ final class MemoDetailUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["memo.details"], timeout: 10))
     XCTAssertTrue(waitForPresence(app.descendants(matching: .any)["detail.ids"], timeout: 5))
     XCTAssertTrue(waitForAbsence(app.buttons["memo.details.previous"], timeout: 1), "one memo, nothing to step to")
+  }
+
+  /// "Send to a chat" is a button of the transcript screen's bottom bar, above Continue recording, and opens the chat picker.
+  @MainActor
+  func testATranscriptOffersSendToAChatBelowItsText() {
+    let app = launch(extra: ["-IrisFakeFactory"])
+    revealRow(containing: "Nur ein Gedanke", in: app).tap()
+
+    let send = app.buttons["detail.factory"]
+    XCTAssertTrue(waitForPresence(send, timeout: 10))
+    let text = app.staticTexts["detail.transcript"]
+    XCTAssertTrue(waitForPresence(text, timeout: 10))
+    let more = app.buttons["detail.continue"]
+    XCTAssertTrue(waitForPresence(more, timeout: 10))
+    XCTAssertGreaterThanOrEqual(send.frame.minY, text.frame.maxY, "below the text")
+    XCTAssertLessThanOrEqual(send.frame.maxY, more.frame.minY, "above Continue recording")
+    let picture = XCTAttachment(screenshot: app.screenshot())
+    picture.name = "transcript-send"
+    picture.lifetime = .keepAlways
+    add(picture)
+
+    gesture { send.tap() }
+    XCTAssertTrue(waitForPresence(app.navigationBars["Send to a chat"], timeout: 10))
   }
 
   @MainActor

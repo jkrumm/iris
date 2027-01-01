@@ -557,6 +557,11 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       let arguments = ProcessInfo.processInfo.arguments
       // `-IrisFakeNoCalls`: the fake server takes no calls. Read before `-IrisStartCall` below asks.
       if arguments.contains("-IrisFakeNoCalls") { await fakeAPI.setCallsOffered(false) }
+      // `-IrisFakeFactory`: the fake server knows a factory, so "Send to a chat" is offered (its chats do not answer).
+      if arguments.contains("-IrisFakeFactory") {
+        await fakeAPI.setFactory("https://factory.invalid")
+        await factory.refreshAddress()
+      }
       await call.refreshOffer()
       if arguments.contains("-IrisFakeCallScript") {
         let seconds = arguments.firstIndex(of: "-IrisFakeCallDelay")
