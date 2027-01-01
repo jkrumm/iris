@@ -143,11 +143,7 @@ struct RecordingPanelView: View {
     let current = model.microphones.current
     let name = current?.name ?? ""
     return Menu {
-      ForEach(inputs, id: \.uid) { input in
-        Toggle(
-          input.name,
-          isOn: Binding(get: { input.uid == current?.uid }, set: { _ in model.select(microphone: input.uid) }))
-      }
+      microphoneOptions
     } label: {
       HStack(spacing: Theme.Spacing.snug) {
         Image(systemName: "mic").accessibilityHidden(true)
@@ -187,9 +183,22 @@ struct RecordingPanelView: View {
             comment: "Tooltip of the recording panel's microphone picker with one input")
           : nil)
     )
-    .accessibilityLabel(String(localized: "Microphone", comment: "Recording panel microphone picker"))
-    .accessibilityValue(name)
+    // A titled menu stands in for the chip: on macOS 27 a label put on a menu with a drawn label does not reach VoiceOver.
+    .accessibilityRepresentation {
+      Menu(String(localized: "Microphone", comment: "Recording panel microphone picker")) { microphoneOptions }
+        .disabled(inputs.count < 2)
+        .accessibilityValue(name)
+    }
     .accessibilityIdentifier("mac.recording.microphone")
+  }
+
+  private var microphoneOptions: some View {
+    let current = model.microphones.current
+    return ForEach(model.microphones.inputs, id: \.uid) { input in
+      Toggle(
+        input.name,
+        isOn: Binding(get: { input.uid == current?.uid }, set: { _ in model.select(microphone: input.uid) }))
+    }
   }
 
   private func message(for failure: RecordingPanelModel.Failure) -> some View {
