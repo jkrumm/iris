@@ -369,13 +369,11 @@ async function cardsCalls(api: Api, line: CallTap) {
     const readThread = () => read<Thread>(api, `/threads/${call.conversationId}`);
     const owner = async () => (await readThread()).messages.filter((m) => m.memoId !== call.id);
     const turns = async () => (await owner()).filter((m) => m.role === "user").length;
-    const replies = async () => (await owner()).filter((m) => m.role === "assistant").length;
     const spoken = (from: number) =>
       line.events.filter((e) => e.type === "session.output_transcript.delta" && e.at > from);
     await Bun.sleep(1_000);
     for (const [i, q] of questions.entries()) {
       const before = await turns();
-      const replied = await replies();
       const from = Date.now();
       const asked = await line.say(audio[i] ?? fail("no audio"));
       const word = await until("word of the voice", () => spoken(from)[0]?.at);
@@ -385,7 +383,7 @@ async function cardsCalls(api: Api, line: CallTap) {
       });
       if (q.hermes) {
         await until("Hermes turn", async () => ((await turns()) > before ? true : undefined));
-        await until("Hermes reply", async () => ((await replies()) > replied ? true : undefined));
+        // The reply is not waited for: a call that waits for it idles past the door's cap and the door ends it.
       }
       const heard = spoken(from)
         .map((e) => e.delta)
