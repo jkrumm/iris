@@ -2,7 +2,7 @@
 // Tailwind's preflight and the page's classes (`.callout`, `.card`) would restyle the document around the chart, layer or not.
 
 /** Where the document's charts are drawn (`src/documentCharts.tsx`). */
-export const CHART_SCOPE = ".iris-chart";
+const CHART_SCOPE = ".iris-chart";
 
 /** Splits a minified sheet into its top-level statements: `a{…}` blocks and `@layer x;` lines. Braces in strings do not count. */
 function statements(css: string): string[] {

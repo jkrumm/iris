@@ -99,8 +99,8 @@ const MAX_CONCURRENT_DRIVES = 3;
 export const RETRY_DELAYS_MS = [2_000, 8_000] as const;
 
 /** A delivery to a factory chat is one message however often it is sent: again every 30 s for 15 min. */
-export const CHAT_RETRY_DELAY_MS = 30_000;
-export const CHAT_RETRIES = 30;
+const CHAT_RETRY_DELAY_MS = 30_000;
+const CHAT_RETRIES = 30;
 
 /**
  * Whether a transient failure is worth another try. `act` delivers a side effect (a Hermes turn), so it only retries
