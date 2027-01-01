@@ -1991,6 +1991,23 @@
         }
       }
     },
+    "Call" : {
+      "comment" : "Memo kind chip: a phone call with Hermes",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anruf"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "comment" : "Backs out of a destructive answer that asked for confirmation",
       "localizations" : {

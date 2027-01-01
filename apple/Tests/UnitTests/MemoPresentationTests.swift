@@ -18,7 +18,7 @@ struct MemoPresentationTests {
 
   @Test("a known kind reads by its catalog name, in any case and padding")
   func knownKindLabel() {
-    for kind in ["answer", "task", "note", "github issue", "chat"] {
+    for kind in ["answer", "task", "note", "github issue", "chat", "call"] {
       let name = KindPalette.localizedName(forKind: kind)
       #expect(name != nil)
       #expect(Memo.capitalizedKind(kind) == name)

@@ -148,6 +148,16 @@ struct MemoMediaSourceTests {
     }
   }
 
+  @Test("a call has no recording, whichever source asks")
+  func noRecordingForCall() throws {
+    let authenticated = AuthenticatedMediaSource(
+      baseURL: try #require(URL(string: "https://example.com")), bearerToken: "token")
+    // `acted` for the authenticated source, which offers no `notified` memo's recording anyway.
+    #expect(authenticated.audio(for: MemoFactory.memo("c", state: .acted, kind: "call")) == nil)
+    #expect(FakeMediaSource().audio(for: MemoFactory.memo("c", kind: "call")) == nil)
+    #expect(FakeMediaSource().audio(for: MemoFactory.memo("m")) != nil)
+  }
+
   @Test("the speech request carries the variant as a query item and keeps each form in its own file")
   func speechVariants() throws {
     let source = AuthenticatedMediaSource(

@@ -134,7 +134,7 @@ final class MemoDetailModel {
   /// A call's entry in its conversation has the call's id and no steps: its cost comes from the call. A failed read keeps what is
   /// on screen.
   private func loadCallCost() async {
-    guard memo.kind == "call", let calls = client as? any CallAPI else { return }
+    guard memo.isCall, let calls = client as? any CallAPI else { return }
     do {
       let fresh = try await calls.call(id: memo.id)
       guard !Task.isCancelled else { return }

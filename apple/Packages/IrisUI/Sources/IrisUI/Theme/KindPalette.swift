@@ -2,8 +2,8 @@ import Foundation
 import SwiftUI
 
 /// The color and the name of a memo kind (Hermes' free-form label) for the History row dot, the kind chip and the filter.
-/// The kinds the pipeline is known to produce get one of the series colors and a localized name; any other kind, and a
-/// memo without one, is neutral and shown as sent. ``normalized(_:)`` is the one place a kind is trimmed and lower-cased.
+/// The kinds the pipeline is known to produce get one of the series colors and a localized name; `call` (a live call's entry) has
+/// the name and stays neutral. Any other kind, and a memo without one, is neutral and shown as sent. ``normalized(_:)`` is the one place a kind is trimmed and lower-cased.
 public enum KindPalette {
   /// The kind as it is compared and matched: trimmed, lower-cased.
   public static func normalized(_ kind: String) -> String {
@@ -19,6 +19,7 @@ public enum KindPalette {
     case "github issue":
       String(localized: "GitHub issue", bundle: #bundle, comment: "Memo kind chip: Hermes filed an issue")
     case "chat": String(localized: "Chat", bundle: #bundle, comment: "Memo kind chip: a conversation")
+    case "call": String(localized: "Call", bundle: #bundle, comment: "Memo kind chip: a phone call with Hermes")
     default: nil
     }
   }

@@ -219,6 +219,10 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
   /// Soft-deleted: awaiting the purge, restorable until `purgeAt`.
   public var isDeleted: Bool { deletedAt != nil }
 
+  /// A live call's entry in its conversation (kind `call`). What was said are the conversation's messages: the entry has no
+  /// recording of its own and no pipeline steps.
+  public var isCall: Bool { kind == "call" }
+
   public init(
     id: String,
     mode: MemoMode,

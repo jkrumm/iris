@@ -42,7 +42,9 @@ nonisolated struct AuthenticatedMediaSource: MemoMediaSource {
   let bearerToken: String
 
   func audio(for memo: Memo) -> MediaRequest? {
-    guard !memo.isTyped, memo.state != .receiving, memo.state != .notified, !memo.isDeleted else { return nil }
+    guard !memo.isTyped, !memo.isCall, memo.state != .receiving, memo.state != .notified, !memo.isDeleted else {
+      return nil
+    }
     return request(memo, "audio", fileExtension: "m4a", isReusable: true)
   }
 
@@ -92,7 +94,7 @@ nonisolated struct FakeMediaSource: MemoMediaSource {
   }
 
   func audio(for memo: Memo) -> MediaRequest? {
-    guard !memo.isTyped, memo.state != .receiving else { return nil }
+    guard !memo.isTyped, !memo.isCall, memo.state != .receiving else { return nil }
     return clip(named: "\(memo.id).audio", seconds: memo.audioSeconds ?? 10)
   }
 
