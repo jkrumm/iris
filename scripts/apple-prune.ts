@@ -62,11 +62,16 @@ const found = list(worktrees)
 
 let kept = 0;
 for (const w of found) {
-  if (w.current || kept + w.size <= keep || busy(w.checkout)) {
+  if (w.current || kept + w.size <= keep) {
     kept += w.size;
     continue;
   }
+  // A check or a removal that fails keeps that worktree; the rest are still trimmed.
   try {
+    if (busy(w.checkout)) {
+      kept += w.size;
+      continue;
+    }
     for (const dir of w.dirs) rmSync(dir, { recursive: true, force: true });
     console.log(
       `apple-prune: ${basename(w.checkout)}: ${(w.size / 1024 / 1024).toFixed(1)} GiB of build output removed`,
