@@ -113,12 +113,13 @@ final class ThreadUITests: IrisUITestCase {
 
     XCTAssertEqual(notify_post("com.jkrumm.iris.fake.thread-back"), 0)
     // The fake hears the signal on its own time: a tap that came first fails again and is repeated.
-    let followUp = app.staticTexts["And a hang guard, is that retried too?"]
-    for _ in 0..<3 where !waitForPresence(followUp, timeout: 5) {
+    for _ in 0..<3 where !waitForAbsence(notice, timeout: 5) {
       if retry.exists { gesture { retry.tap() } }
     }
-    XCTAssertTrue(waitForPresence(followUp, timeout: 10), "the conversation loaded")
-    XCTAssertTrue(waitForAbsence(notice, timeout: 5), "the line goes with the good load")
+    XCTAssertTrue(waitForAbsence(notice, timeout: 10), "the line goes with the good load")
+    // The earlier question is not the anchor's: only the loaded conversation holds it.
+    let first = app.staticTexts["Explain how the step runner retries a failed step, with a diagram and the states."]
+    XCTAssertTrue(waitForPresence(first, timeout: 10), "the conversation loaded")
   }
 
   @MainActor
