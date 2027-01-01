@@ -8,7 +8,7 @@ import type { ToolStep } from "./step-label.js";
  */
 export type ProgressEvent =
   | { type: "delta"; id: string; attempt: number; seq: number; text: string }
-  | ({ type: "activity"; id: string; attempt: number } & ToolStep);
+  | ({ type: "activity"; id: string; attempt: number; reads?: true } & ToolStep);
 
 export interface PartialReply {
   attempt: number;
@@ -150,7 +150,7 @@ export function createReplyProgress(opts: { intervalMs?: number } = {}): ReplyPr
         onProgress(p) {
           if (turn.ended) return;
           if (p.type === "step") {
-            publish({ type: "activity", id, attempt, ...p.step });
+            publish({ type: "activity", id, attempt, ...p.step, ...(p.reads && { reads: true }) });
             return;
           }
           raw += p.delta;

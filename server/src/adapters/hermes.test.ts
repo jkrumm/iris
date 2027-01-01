@@ -1133,6 +1133,7 @@ describe("hermes destination, progress", () => {
           title: "Read skill",
           detail: "capture",
         },
+        reads: true,
       },
       { type: "step", step: { step: 2, tool: "terminal", state: "started", title: "Terminal" } },
     ]);

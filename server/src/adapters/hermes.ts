@@ -250,6 +250,17 @@ export function actionOf(frame: { tool_name: string; args?: unknown }): string |
   const skill = name.split(":").at(-1)?.split("/").at(-1)?.trim() ?? "";
   return skill === "" || skill === IRIS_SKILL ? null : skill;
 }
+/** Hermes's tools that only look something up. A terminal command or a script is not one: it cannot be told what it does. */
+const READ_TOOLS = new Set([
+  "read_file",
+  "search_files",
+  "session_search",
+  "skill_view",
+  "skills_list",
+  "web_crawl",
+  "web_extract",
+  "web_search",
+]);
 const ErrorEvent = z.object({ message: z.string() });
 // Every event of a turn names its run, which `POST /v1/runs/{id}/stop` takes.
 const RunScoped = z.object({ run_id: z.string().min(1) });
@@ -835,7 +846,8 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
                           preview: started.data.preview,
                         },
                 });
-                if (step) progress({ type: "step", step });
+                if (step)
+                  progress({ type: "step", step, ...(READ_TOOLS.has(raw) && { reads: true }) });
               }
             } else if (frame.event === "tool.completed" || frame.event === "tool.failed") {
               const ended = ToolEnded.safeParse(parseData(frame));

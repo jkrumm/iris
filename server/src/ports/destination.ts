@@ -20,7 +20,10 @@ export interface DeliveryMeta {
  * reported when it starts and again when it is done or failed, with the same `step` number (its `tool` follows the rule of
  * `DeliveryMeta.actions`).
  */
-export type DeliveryProgress = { type: "text"; delta: string } | { type: "step"; step: ToolStep };
+export type DeliveryProgress =
+  | { type: "text"; delta: string }
+  /** `reads`: the step's tool only looks something up, so running the turn again repeats nothing. */
+  | { type: "step"; step: ToolStep; reads?: true };
 
 export interface Delivery {
   /** Where the message landed: the Hermes session id. */

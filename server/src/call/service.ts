@@ -99,7 +99,7 @@ const DEFAULT_SETTLE_MS = 800;
 const SETTLE_CAP = 4;
 /** This much of the voice (characters) is an answer, not a filler: what the caller said before it is dealt with, not part of the next task. */
 const ANSWERED_CHARS = 100;
-/** Words that start in lower case (a German sentence starts in a capital) continue a task delegated this recently. */
+/** Words that begin this soon after a task was taken go on it, while nothing of its result was said. */
 const CONTINUATION_MS = 10_000;
 /** What the server wants said waits until the caller's transcript has been quiet this long, twice as long when he stopped mid-sentence. */
 const DEFAULT_HOLD_MS = 3_000;
@@ -117,7 +117,7 @@ interface Task {
   text: string;
   /** The task waited behind another and was announced. */
   queued: boolean;
-  /** `Timer.now()` when the task was delegated. */
+  /** `Timer.now()` when the task was taken, or last grew. */
   openedAt: number;
 }
 
@@ -134,6 +134,8 @@ interface Waiting {
   memoId: string;
   text: string;
   openedAt: number;
+  /** The turn ran a step that may have changed something, so running it again could do that twice. */
+  mayHaveActed: () => boolean;
   /** Gives the task up: its turn is stopped and its result is never said. */
   supersede: () => void;
 }
@@ -150,6 +152,8 @@ interface Active {
   run: string;
   /** What the caller said since a delegation last took it: the next task's text. */
   heard: string;
+  /** `Timer.now()` of the first words in `heard`. */
+  heardFrom: number;
   /** How much the voice has said since the caller's last words. */
   answered: number;
   /** A delegation whose task is not read yet. */
@@ -386,6 +390,8 @@ export function createCallService(deps: {
       // What it answered itself (small talk, an appointment from the call's list) never reaches Hermes with a later task.
       if (call.answered >= ANSWERED_CHARS && !call.delegating) call.heard = "";
       call.answered = 0;
+      const now = settleTimer.now();
+      call.heardFrom = call.heard === "" ? now : Math.min(call.heardFrom, now);
       call.heard += delta;
       call.tail = (call.tail + delta).slice(-TAIL_CHARS);
       call.heardAt = settleTimer.now();
@@ -413,14 +419,18 @@ export function createCallService(deps: {
     const offMemo = memos.subscribe((event) => {
       if (event.id === memoId) check();
     });
+    // Without the steps nothing can be told about the turn.
+    let acted = progress === undefined;
     const offProgress = progress?.subscribe((event) => {
       if (event.type === "activity" && event.id === memoId && event.state === "started") {
+        if (!event.reads) acted = true;
         relay(call, task, event.title);
       }
     });
     return {
       done,
       check,
+      mayHaveActed: () => acted,
       stop: () => {
         offMemo();
         offProgress?.();
@@ -496,7 +506,13 @@ export function createCallService(deps: {
     const superseded = new Promise<"superseded">((resolve) => {
       giveUp = () => resolve("superseded");
     });
-    call.waiting = { memoId, text: task.text, openedAt: task.openedAt, supersede: () => giveUp() };
+    call.waiting = {
+      memoId,
+      text: task.text,
+      openedAt: task.openedAt,
+      mayHaveActed: waiting.mayHaveActed,
+      supersede: () => giveUp(),
+    };
     waiting.check();
     try {
       const outcome = await Promise.race([waiting.done, call.over, superseded]);
@@ -531,15 +547,11 @@ export function createCallService(deps: {
   };
 
   /**
-   * Whether a delegation's words go on an open task: the task stops mid-sentence, or the words start in lower case soon after
-   * the task was delegated and the task does not end on sentence punctuation. The transcript lags the speech, so the list of
-   * words alone cannot tell every break: a German sentence starts in a capital, a noun or a verb ending a break does not.
+   * Whether a delegation's words go on an open task: the task stops mid-sentence, or the words began soon after it was taken.
+   * The voice model delegates at each pause, and neither case nor punctuation of the transcript tells where a request ends.
    */
-  const continues = (open: Pick<Task, "text" | "openedAt">, text: string, now: number): boolean => {
-    if (unfinished(open.text)) return true;
-    const endsSentence = /[?!.]$/.test(open.text.trimEnd());
-    return !endsSentence && /^\p{Ll}/u.test(text) && now - open.openedAt <= CONTINUATION_MS;
-  };
+  const continues = (open: Pick<Task, "text" | "openedAt">, since: number): boolean =>
+    unfinished(open.text) || since - open.openedAt <= CONTINUATION_MS;
 
   /**
    * The words of a delegation that continue the task before it: the waiting one is
@@ -549,13 +561,15 @@ export function createCallService(deps: {
     const now = settleTimer.now();
     const last = call.queue.at(-1);
     if (last) {
-      if (!continues(last, text, now)) return false;
+      if (!continues(last, call.heardFrom)) return false;
       last.text = taskText(`${last.text} ${text}`);
       last.delegationId = delegationId;
+      last.openedAt = now;
       return true;
     }
     const running = call.waiting;
-    if (!running || !continues(running, text, now)) return false;
+    // A turn that may have acted finishes, and the addition is answered after it.
+    if (!running || running.mayHaveActed() || !continues(running, call.heardFrom)) return false;
     call.waiting = null;
     call.activity = null;
     call.queue.push({
@@ -599,6 +613,8 @@ export function createCallService(deps: {
       if (onlyFillers(text)) {
         // He is still thinking: the sounds go in front of what he says next.
         call.heard = `${text} `;
+        // The window is measured from the request's own words, not from these.
+        call.heardFrom = Number.POSITIVE_INFINITY;
         return;
       }
       if (join(call, delegationId, text)) return;
@@ -759,6 +775,7 @@ export function createCallService(deps: {
         run: "",
         heard: "",
         heardAt: Number.NEGATIVE_INFINITY,
+        heardFrom: Number.NEGATIVE_INFINITY,
         tail: "",
         outbox: [],
         releasing: false,
