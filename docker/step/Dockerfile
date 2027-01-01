@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # The step image of project.yaml `steps.server` and `steps.scripts`. The factory builds it on the step host from this file
 # alone (no build context) and caches it by content. Steps run as the host's uid, never root: everything is in system paths.
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 # Twins: BUN_VERSION is package.json's packageManager; the ffmpeg tag and archive are those of .github/workflows/check.yml.
 # scripts/step-image.test.ts fails when either side moves alone.
