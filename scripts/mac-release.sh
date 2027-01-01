@@ -104,7 +104,7 @@ if [ "${DRY_RUN:-0}" = 1 ]; then
   exit 0
 fi
 
-for tool in xcodebuild xcodegen codesign ditto jq secrets-run xcrun; do
+for tool in xcodebuild bun codesign ditto jq secrets-run xcrun; do
   command -v "$tool" >/dev/null || { echo "  missing tool: $tool" >&2; exit 1; }
 done
 [ -r "$SPARKLE_KEY_FILE" ] || { echo "  no Sparkle EdDSA key file at $SPARKLE_KEY_FILE (generate_keys -x <file>, or SPARKLE_KEY_FILE=)" >&2; exit 1; }
@@ -161,7 +161,7 @@ else
 rm -rf "$WORK"
 mkdir -p "$UPLOAD"
 cp "$NOTES_TMP/history.json" "$NOTES_JSON"
-(cd "$APPLE_DIR" && xcodegen generate --spec project.yml >/dev/null)
+(cd "$APPLE_DIR" && ../scripts/xcodegen generate --spec project.yml >/dev/null)
 echo "  mac-release: xcodebuild -jobs $JOBS"
 scripts/xcb-retry --watch xcodebuild archive -packageAuthorizationProvider netrc -project "$APPLE_DIR/Iris.xcodeproj" -scheme IrisMac -configuration Release \
   -destination 'generic/platform=macOS' -archivePath "$ARCHIVE" -derivedDataPath "$DERIVED" \

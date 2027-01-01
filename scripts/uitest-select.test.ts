@@ -81,6 +81,8 @@ describe("select", () => {
       "apple/Packages/IrisCore/Tests/IrisCoreTests/X.swift",
       "contracts/fixtures/x.json",
       ".swift-format",
+      ".swiftlint.yml",
+      "scripts/swift-lint.ts",
       "package.json",
       "scripts/mac-shot-check.ts",
     ];

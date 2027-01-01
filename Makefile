@@ -37,7 +37,7 @@ check: check-server check-contracts check-strings check-web guard check-fragment
 
 # The lead's tier (project.yaml `checks.fast`): everything `check` runs except the simulator-free-but-heavy Apple parts, which CI proves on the exact head
 # (apple.yml: check-apple, snapshots, uitest on hosted xcode-27).
-# Web: the Playwright e2e is CI's `web` job (WEB_E2E=0). Apple: swift format lint where swift exists; the swift test of the packages is CI's (apple.yml check-apple, minutes in the Apple slot per lead run), `make test-packages` is the one targeted local run.
+# Web: the Playwright e2e is CI's `web` job (WEB_E2E=0). Apple: `make lint-apple` where swift exists; the swift test of the packages is CI's (apple.yml check-apple, minutes in the Apple slot per lead run), `make test-packages` is the one targeted local run.
 CHECK_FAST_APPLE := $(if $(shell command -v swift 2>/dev/null),check-fast-apple)
 
 # check-fast alone picks by changed input (scripts/check-scope.sh): a change that only the Apple side can see skips the server, contracts,

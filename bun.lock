@@ -5,13 +5,13 @@
     "": {
       "name": "iris",
       "devDependencies": {
-        "basalt-config": "2.6.2",
+        "basalt-config": "2.7.1",
         "changie": "1.27.0",
       },
     },
   },
   "packages": {
-    "basalt-config": ["basalt-config@2.6.2", "", { "bin": { "basalt-rust": "src/rust/cli.ts", "basalt-changed": "src/changed/cli.ts", "basalt-release": "src/release/cli.ts", "basalt-apple-slot": "src/apple/apple-slot.sh", "basalt-mac-release": "src/apple/mac-release.sh", "basalt-public-scan": "src/public-scan.ts", "basalt-swift-standard": "src/swift/cli.ts" } }, "sha512-qj1UsmruTZ9wR0B6gB2abirYeYXW4+7TRsdpwyTqrZAqszk8enbM5h7XoOS/IgwEV3y7nIQlViYMs6Dv1fuveQ=="],
+    "basalt-config": ["basalt-config@2.7.1", "", { "bin": { "basalt-rust": "src/rust/cli.ts", "basalt-changed": "src/changed/cli.ts", "basalt-release": "src/release/cli.ts", "basalt-apple-slot": "src/apple/apple-slot.sh", "basalt-mac-release": "src/apple/mac-release.sh", "basalt-public-scan": "src/public-scan.ts", "basalt-swift-standard": "src/swift/cli.ts" } }, "sha512-Y351Ngv7v6pAMEeAZNuO+exAxqpy1lpbNgWgQywM2E4caKE3OJvvY/kw+V+TXvRHfagJhUCdTRpvKZ/R7hZdlg=="],
 
     "changie": ["changie@1.27.0", "", { "bin": { "changie": "npm/changie.js" } }, "sha512-lkJuugrrWGkVfcTWp3CsS+ac92hIoPr0bX0fFajq8J1U++SlJ4Pm40a6WB5uH9pVKmDiSAr0FB/DaEv3GoNA5A=="],
   }

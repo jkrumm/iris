@@ -1,0 +1,23 @@
+# Iris's paths on top of the shared base (basalt-swift-standard). Breaches that stood when the base was adopted are in
+# .swiftlint.baseline.json: never add to it, fix the code or excuse it in place with
+# "// swiftlint:disable:next <rule> - <reason>". A base rule switched off here needs "# basalt: <reason>".
+parent_config: .swiftlint.base.yml
+included:
+  - apple/Iris
+  - apple/IrisWidgets
+  - apple/IrisNotifications
+  - apple/IrisShare
+  - apple/IrisMac
+  - apple/Tests
+  - apple/Packages/IrisCore/Sources
+  - apple/Packages/IrisCore/Tests
+  - apple/Packages/IrisCapture/Sources
+  - apple/Packages/IrisCapture/Tests
+  - apple/Packages/IrisUI/Sources
+  - apple/Packages/IrisUI/Tests
+  - apple/Packages/IrisTelemetry/Sources
+  - apple/Packages/IrisTelemetry/Tests
+excluded:
+  - apple/.dd.noindex
+  - apple/Packages/*/.build
+  - apple/Packages/IrisUI/Tests/IrisUITests/__Snapshots__

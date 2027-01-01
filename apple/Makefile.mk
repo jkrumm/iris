@@ -41,16 +41,19 @@ XCB_UITEST := $(XCB_TEST) $(if $(CI),-test-timeouts-enabled YES -default-test-ex
 XCB_RETRY  := $(if $(CI),$(CURDIR)/scripts/xcb-retry)
 
 .PHONY: generate
-generate: ## xcodegen: apple/project.yml -> apple/Iris.xcodeproj (gitignored)
-	cd $(APPLE_DIR) && xcodegen generate --spec project.yml
+generate: ## pinned xcodegen: apple/project.yml -> apple/Iris.xcodeproj (gitignored)
+	cd $(APPLE_DIR) && $(CURDIR)/scripts/xcodegen generate --spec project.yml
 
 .PHONY: icons
 icons: ## Render the iOS and Mac app icons from apple/branding/logo.svg
 	cd $(APPLE_DIR)/tools && bun install --frozen-lockfile && bun gen-app-icons.ts
 
 .PHONY: lint-apple
-lint-apple: ## swift format lint --strict over every Swift source
+lint-apple: ## Shared Swift standard: its check, swift format lint --strict, SwiftLint --strict against the baseline
+	bun install --frozen-lockfile
+	bun node_modules/basalt-config/src/swift/cli.ts check
 	swift format lint --strict -r $(SWIFT_DIRS)
+	bun scripts/swift-lint.ts
 
 # The Prose benchmark holds the main actor for minutes, and every real-WebPage test of its process waits behind it (a slow hosted
 # runner passed the island tests' ceiling, Issue 4628). So it runs in a `swift test` of its own; it runs only with IRIS_BENCH=1.
@@ -84,7 +87,7 @@ _build-mac:
 	$(XCB) -scheme IrisMac -destination 'platform=macOS' build
 
 .PHONY: check-apple
-check-apple: ## String catalogs, swift format lint, swift test per package, build of IrisMac and Iris (not Iris when IOS_IN_UITEST=true), IrisMacTests
+check-apple: ## String catalogs, swift lint, swift test per package, build of IrisMac and Iris (not Iris when IOS_IN_UITEST=true), IrisMacTests
 	@$(APPLE_SIM) $(MAKE) --no-print-directory _check-apple
 
 .PHONY: _check-apple

@@ -17,6 +17,10 @@
     "apple/Packages/*/Tests/**",
     "contracts/**",
     ".swift-format",
+    ".swiftlint.yml",
+    ".swiftlint.base.yml",
+    ".swiftlint.baseline.json",
+    "scripts/swift-lint.ts",
     "package.json",
     "scripts/mac-shot-check.ts",
     "web/src/dev/theme.json"

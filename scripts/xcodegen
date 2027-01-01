@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# The XcodeGen that basalt-swift-standard pins (never brew's): every project generation goes through here, in the caller's directory.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+(cd "$root" && bun install --frozen-lockfile --silent)
+bin="$(bun "$root/node_modules/basalt-config/src/swift/cli.ts" tool xcodegen)"
+exec "$bin" "$@"

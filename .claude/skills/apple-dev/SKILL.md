@@ -17,7 +17,7 @@ unless a line says **unverified**. No MCP servers (TDD D17, owner decision): UI 
 |-|-|-|
 | Xcode 27.1 | `/Applications/Xcode-27.1.0.app` | `xcode-select -p` points into it; `xcodes installed` shows `(Selected)` |
 | `xcodes` 2.1.0 | `~/.local/bin/xcodes` | pinned signed release, `dotfiles/scripts/install-xcodes.sh` (brew build is broken) |
-| XcodeGen 2.46.0 | `/opt/homebrew/bin/xcodegen` | dotfiles Brewfile |
+| XcodeGen 2.46.0 | `scripts/xcodegen` (the repo's pin; `make generate` uses it) | `basalt-swift-standard tool xcodegen` |
 | `pymobiledevice3` 11.45.0 | uv tool, `~/.local/bin` | dotfiles `make _setup-tools` |
 | `mobilebuildmcp` 2.7.1 | `npx -y` (no install) | pin the version, set `MOBILEBUILDMCP_SENTRY_DISABLED=true` |
 | `swift format` | in the toolchain | `.swift-format` at the repo root |

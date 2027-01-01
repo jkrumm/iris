@@ -83,7 +83,7 @@ MSG
   fi
 }
 
-(cd "$APPLE_DIR" && xcodegen generate --quiet) >>"$LOG" 2>&1 || { echo "  xcodegen failed (see $LOG)" >&2; exit 1; }
+(cd "$APPLE_DIR" && ../scripts/xcodegen generate --quiet) >>"$LOG" 2>&1 || { echo "  xcodegen failed (see $LOG)" >&2; exit 1; }
 
 step "archive (Release, generic/platform=iOS)" \
   scripts/xcb-retry --watch xcodebuild archive -packageAuthorizationProvider netrc -project "$APPLE_DIR/Iris.xcodeproj" -scheme Iris -configuration Release \
