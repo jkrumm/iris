@@ -132,6 +132,15 @@ test("the chart renderer's stylesheet leaves the document's own look alone", asy
     await page.goto(url);
     await page.waitForLoadState("load");
     await page.evaluate(() => document.fonts.ready);
+    const imported = await page.evaluate(() =>
+      [...document.styleSheets]
+        .flatMap((sheet) => [...sheet.cssRules])
+        .reduce(
+          (sum, rule) =>
+            rule instanceof CSSImportRule ? sum + (rule.styleSheet?.cssRules.length ?? 0) : sum,
+          0,
+        ),
+    );
     const found = await page.evaluate(() =>
       [...document.querySelectorAll("body, body *")].map((el) => {
         const computed = getComputedStyle(el);
@@ -155,11 +164,13 @@ test("the chart renderer's stylesheet leaves the document's own look alone", asy
       }),
     );
     await page.close();
-    return found;
+    return { imported, found };
   };
   for (const name of ["report", "doc-legacy"]) {
-    const charts = await looks(`/doc/${name}?charts=1`);
-    const plain = await looks(`/doc/${name}`);
+    const { imported, found: charts } = await looks(`/doc/${name}?charts=1`);
+    // Without the chart sheet on this page the comparison below would say nothing.
+    expect(imported, name).toBeGreaterThan(0);
+    const { found: plain } = await looks(`/doc/${name}`);
     expect(
       charts.map((el) => el.look),
       name,
