@@ -7,6 +7,39 @@ import Testing
 
 @Suite("Memo presentation")
 struct MemoPresentationTests {
+  @Test("consecutive plain parts are one run with a caption each, the opened recording among them")
+  func plainPartsAreOneRun() {
+    let parts = [
+      MemoFactory.memo("a", age: 2, mode: .transcribe, transcript: "Eins.\n\nZwei."),
+      MemoFactory.memo("b", age: 1, mode: .transcribe, audioSeconds: 3, transcript: "Drei."),
+      MemoFactory.memo("c", mode: .transcribe, transcript: "Vier."),
+    ]
+    let runs = TranscriptRun.runs(of: parts, openID: "b")
+    #expect(runs.map { $0.parts.map(\.id) } == [["a", "b", "c"]])
+    let blocks = runs[0].blocks(captioned: true)
+    #expect(blocks.map(\.kind) == [.caption, .body, .body, .caption, .body, .caption, .body])
+    let words = runs[0].blocks(captioned: false).map { String($0.text.characters) }
+    #expect(words == ["Eins.", "Zwei.", "Drei.", "Vier."])
+  }
+
+  @Test("pictures above a part's words and a line below them end a run")
+  func picturesAndLinesSplitRuns() {
+    var pictured = MemoFactory.memo("b", mode: .transcribe)
+    pictured.images = [MemoImage(index: 0, width: 10, height: 10)]
+    let parts = [
+      MemoFactory.memo("a", mode: .transcribe), pictured,
+      MemoFactory.memo("c", state: .failed, mode: .transcribe, error: "upstream 503"),
+      MemoFactory.memo("d", mode: .transcribe),
+    ]
+    let runs = TranscriptRun.runs(of: parts, openID: "a")
+    #expect(runs.map { $0.parts.map(\.id) } == [["a"], ["b", "c"], ["d"]])
+    #expect(runs.map(\.pictured?.id) == [nil, "b", nil])
+    #expect(runs.map(\.below?.id) == [nil, "c", nil])
+    // The opened memo's error is in the header, and the Mac's pane has neither pictures nor lines.
+    #expect(TranscriptRun.runs(of: parts, openID: "c").count == 2)
+    #expect(TranscriptRun.runs(of: parts, openID: "a", lines: false).count == 1)
+  }
+
   @Test(
     "audio lengths read as seconds, minutes and hours",
     arguments: [

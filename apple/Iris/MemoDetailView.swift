@@ -190,46 +190,39 @@ struct MemoDetailView: View {
 
   // MARK: Document
 
-  /// What was said, one part after another, oldest first (the open recording's player above its own text), or the pending line
-  /// while the pipeline works. A failed memo has the error in the header, a failed later part under its text.
-  @ViewBuilder private var document: some View {
+  /// What was said, oldest first, under the open recording's player: parts that follow each other are one selectable text. A
+  /// part's pictures stand above its words, its error or pending line below them. A failed memo has the error in the header.
+  private var document: some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.sectionTop) {
-      ForEach(model.parts) { part in
-        partView(part)
+      if model.audioRequest != nil { player }
+      ForEach(TranscriptRun.runs(of: model.parts, openID: model.memo.id)) { run in
+        runView(run)
       }
     }
   }
 
-  @ViewBuilder private func partView(_ part: Memo) -> some View {
-    let isOpen = part.id == model.memo.id
-    VStack(alignment: .leading, spacing: Theme.Spacing.sectionTop) {
-      if isOpen, model.audioRequest != nil { player }
-      if let text = part.plainTranscript {
-        VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
-          // The parts of a continued transcript tell when each was said; a single one has the time in the line above.
-          if model.parts.count > 1 {
-            Text(verbatim: part.timeText)
-              .themeFont(.footnote)
-              .foregroundStyle(Theme.Ink.muted)
-          }
-          if let pictures = MemoPictures(part) { MemoPicturesView(pictures) }
-          Text(verbatim: text)
-            .themeFont(.body)
-            .lineSpacing(Theme.Spacing.snug)
-            .foregroundStyle(Theme.Ink.primary)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityIdentifier(isOpen ? "detail.transcript" : "detail.transcript.part")
-        }
-        .contextMenu {
+  @ViewBuilder private func runView(_ run: TranscriptRun) -> some View {
+    if let pictured = run.pictured, let pictures = MemoPictures(pictured) { MemoPicturesView(pictures) }
+    if !run.parts.isEmpty {
+      // The parts of a continued transcript tell when each was said; a single one has the time in the line above.
+      let text = DocumentText(run.blocks(captioned: model.parts.count > 1))
+        .accessibilityIdentifier(
+          run.parts.contains { $0.id == model.memo.id } ? "detail.transcript" : "detail.transcript.part")
+      // Over several parts the selection's own menu does the copying.
+      if run.parts.count == 1, let part = run.parts.first {
+        text.contextMenu {
           Button(String(localized: "Copy", comment: "Copies one part of a transcript")) { model.copyPart(part) }
         }
+      } else {
+        text
       }
-      if part.state == .failed, !isOpen, let error = part.error {
+    }
+    if let part = run.below {
+      if part.state == .failed, let error = part.error {
         Text(verbatim: error)
           .themeFont(.callout)
           .foregroundStyle(Theme.Status.bad)
-      } else if part.state != .failed, !part.state.isResultReady {
+      } else {
         PendingTurnView(progress: part.stepProgress, caption: part.pendingCaption)
       }
     }

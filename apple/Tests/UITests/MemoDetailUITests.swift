@@ -96,7 +96,7 @@ final class MemoDetailUITests: IrisUITestCase {
 
     let send = app.buttons["detail.factory"]
     XCTAssertTrue(waitForPresence(send, timeout: 10))
-    let text = app.staticTexts["detail.transcript"]
+    let text = app.textViews["detail.transcript"]
     XCTAssertTrue(waitForPresence(text, timeout: 10))
     let more = app.buttons["detail.continue"]
     XCTAssertTrue(waitForPresence(more, timeout: 10))
@@ -179,6 +179,55 @@ final class MemoDetailUITests: IrisUITestCase {
     XCTAssertTrue(waitForAbsence(stepRetry, timeout: 10), "the step's retry goes away")
   }
 
+  /// A transcript of two recordings is one text: Select All and Copy in the system's menu take the words of both. Read back
+  /// by pasting into the composer, as the test process cannot read the app's pasteboard.
+  @MainActor
+  func testSelectingAllOfATwoPartTranscriptCopiesBothParts() {
+    let app = launch()
+    let row = revealRow(containing: "Einkaufsliste", in: app)
+    gesture { row.tap() }
+    let text = app.textViews["detail.transcript"]
+    XCTAssertTrue(waitForPresence(text, timeout: 10))
+    XCTAssertEqual(app.textViews.matching(identifier: "detail.transcript.part").count, 0, "one text for both parts")
+
+    let selectAll = app.menuItems["Select All"]
+    gesture { text.press(forDuration: 1.2) }
+    // On a phone's width Select All stands on the menu's second page.
+    let nextPage = app.buttons["Next Page"]
+    XCTAssertTrue(waitForPresence(nextPage, timeout: 10))
+    gesture { nextPage.tap() }
+    XCTAssertTrue(waitForPresence(selectAll, timeout: 10))
+    gesture { selectAll.tap() }
+    let copy = app.menuItems["Copy"]
+    XCTAssertTrue(waitForPresence(copy, timeout: 10))
+    gesture { copy.tap() }
+
+    app.navigationBars.buttons.element(boundBy: 0).tap()
+    let record = app.descendants(matching: .any)["record.text"]
+    XCTAssertTrue(waitForPresence(record, timeout: 10))
+    record.tap()
+    let field = app.textViews["composer.field"]
+    XCTAssertTrue(waitForPresence(field, timeout: 10))
+    field.tap()
+    let paste = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Paste'")).firstMatch
+    XCTAssertTrue(waitForPresence(paste, timeout: 10))
+    gesture { paste.tap() }
+    XCTAssertTrue(waitFor(field, where: "value CONTAINS %@", "frisches Basilikum."), "the first part")
+    XCTAssertTrue(waitFor(field, where: "value CONTAINS %@", "Hafermilch und Brot"), "the second part")
+  }
+
+  /// A transcript of one recording has its own context menu; a long press still starts a selection.
+  @MainActor
+  func testALongPressOnAOnePartTranscriptStartsASelection() {
+    let app = launch()
+    let row = revealRow(containing: "Nur ein Gedanke", in: app)
+    gesture { row.tap() }
+    let text = app.textViews["detail.transcript"]
+    XCTAssertTrue(waitForPresence(text, timeout: 10))
+    gesture { text.press(forDuration: 1.2) }
+    XCTAssertTrue(waitForPresence(app.menuItems["Look Up"], timeout: 10), "the selection's menu")
+  }
+
   /// A transcript is continued with another recording: Continue recording starts a Transcribe take bound to it, the new text lands
   /// below the earlier part once the fake pipeline has transcribed it, History still lists the transcript once, and Copy transcript
   /// puts both parts on the pasteboard. The pasteboard is read through the app (paste into the composer): the test process itself
@@ -199,7 +248,10 @@ final class MemoDetailUITests: IrisUITestCase {
     XCTAssertTrue(waitForAbsence(app.descendants(matching: .any)["take.screen"], timeout: 15))
 
     // The fake pipeline transcribes the part after about a second; it appears under the first part.
-    XCTAssertTrue(waitForPresence(app.staticTexts[second], timeout: 30), "the new part shows below the earlier one")
+    let transcript = app.textViews["detail.transcript"]
+    XCTAssertTrue(waitForPresence(transcript, timeout: 10))
+    XCTAssertTrue(
+      waitFor(transcript, where: "value CONTAINS %@", second, timeout: 30), "the new part shows below the earlier one")
 
     let copy = app.buttons["detail.copy"]
     XCTAssertTrue(waitForPresence(copy, timeout: 10))

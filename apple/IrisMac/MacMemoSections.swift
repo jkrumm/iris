@@ -7,6 +7,7 @@ import SwiftUI
 /// popover. A memo in a session is a chat instead (``MacConversationView``).
 struct MacMemoSections: View {
   let model: MacMemoDetailModel
+  @Environment(\.macTextScale) private var textScale
 
   var body: some View {
     if let memo = model.memo {
@@ -63,8 +64,7 @@ struct MacMemoSections: View {
     .accessibilityIdentifier("mac.detail.transcript.copy")
   }
 
-  /// The transcript: one block per recording, a blank line between them, so a continued transcript reads as the one text Copy puts on
-  /// the pasteboard.
+  /// The transcript: every recording's words in one selectable text, so a continued transcript reads, selects and copies as one.
   @ViewBuilder private func transcript(_ memo: Memo) -> some View {
     let parts = model.parts.filter { $0.transcript != nil }
     if !parts.isEmpty {
@@ -72,15 +72,11 @@ struct MacMemoSections: View {
         String(localized: "Transcript", comment: "Section label of the transcript"),
         accessory: { transcriptCopy },
         content: {
-          VStack(alignment: .leading, spacing: Theme.Spacing.macSectionGap) {
-            ForEach(parts) { part in
-              Text(verbatim: part.transcript ?? "")
-                .macFont(.body)
-                .lineSpacing(Theme.Spacing.macLineSpacing)
-                .foregroundStyle(Theme.Ink.primary)
-                .textSelection(.enabled)
-                .accessibilityIdentifier(part.id == memo.id ? "mac.detail.transcript" : "mac.detail.transcript.part")
-            }
+          ForEach(TranscriptRun.runs(of: parts, openID: memo.id, lines: false)) { run in
+            // Cmd-F stays the window's search.
+            DocumentText(run.blocks(captioned: false), textScale: textScale, takesCommandF: false)
+              .accessibilityIdentifier(
+                run.parts.contains { $0.id == memo.id } ? "mac.detail.transcript" : "mac.detail.transcript.part")
           }
         })
     }

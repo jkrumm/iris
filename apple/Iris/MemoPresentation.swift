@@ -319,6 +319,59 @@ enum DurationText {
   }
 }
 
+// MARK: Transcript document
+
+/// One stretch of a transcript's page: the words of one or more parts as one selectable text, between what cannot go into it.
+struct TranscriptRun: Identifiable, Equatable {
+  /// The part whose pictures stand above the text.
+  var pictured: Memo?
+  /// The parts whose words the text holds, oldest first.
+  var parts: [Memo] = []
+  /// The part whose error or pending line stands below the text.
+  var below: Memo?
+
+  var id: String { parts.first?.id ?? below?.id ?? "" }
+
+  /// Consecutive parts share one text, so a selection runs across them; pictures above a part's words and an error or pending
+  /// line below them end it. `openID` is the opened memo, whose error the header has. Without `lines` (the Mac's pane draws
+  /// no pictures and no lines) every part with words is one text.
+  static func runs(of parts: [Memo], openID: String, lines: Bool = true) -> [TranscriptRun] {
+    var runs: [TranscriptRun] = []
+    var run = TranscriptRun()
+    func close() {
+      if !run.parts.isEmpty || run.below != nil { runs.append(run) }
+      run = TranscriptRun()
+    }
+    for part in parts {
+      if part.plainTranscript != nil {
+        if lines, !part.images.isEmpty {
+          close()
+          run.pictured = part
+        }
+        run.parts.append(part)
+      }
+      let hasLine = part.state == .failed ? part.id != openID && part.error != nil : !part.state.isResultReady
+      if lines, hasLine {
+        run.below = part
+        close()
+      }
+    }
+    close()
+    return runs
+  }
+
+  /// Each part's time as a caption (`captioned`), then its paragraphs.
+  func blocks(captioned: Bool) -> [DocumentBlock] {
+    parts.flatMap { part in
+      let paragraphs = (part.plainTranscript ?? "").split(separator: /\n[ \t\r]*\n/)
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { !$0.isEmpty }
+        .map { DocumentBlock(.body, verbatim: $0) }
+      return (captioned ? [DocumentBlock(.caption, verbatim: part.timeText)] : []) + paragraphs
+    }
+  }
+}
+
 // MARK: Plain text
 
 /// What Copy puts on the pasteboard: text with no markup and no style, the same words the screen shows.
