@@ -155,8 +155,10 @@ struct IrisMacApp: App {
       if let request {
         ArtifactViewer(request: request)
           .navigationTitle(
-            request.asset.title
-              ?? String(localized: "Document", comment: "Window title of an opened reply artifact")
+            request.asset.kind == .show
+              ? ArtifactLabels.title(for: request.asset)
+              : (request.asset.title
+                ?? String(localized: "Document", comment: "Window title of an opened reply artifact"))
           )
           .environment(\.artifactStore, root.artifacts)
           .environment(\.basaltDensity, .desktop)

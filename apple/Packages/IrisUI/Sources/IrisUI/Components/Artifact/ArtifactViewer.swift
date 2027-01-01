@@ -63,6 +63,8 @@ public struct ArtifactViewer: View {
         Group {
           if let title = ArtifactDocumentTitle.title(for: asset, data: loadedData) {
             Text(verbatim: title)
+          } else if asset.kind == .show {
+            Text(verbatim: ArtifactLabels.title(for: asset))
           } else {
             Text("Document", bundle: #bundle, comment: "Title of an untitled document artifact in a reply")
           }

@@ -112,7 +112,7 @@ struct ArtifactIslandContent: View {
   }
 }
 
-enum ArtifactLabels {
+public enum ArtifactLabels {
   /// "Markdown · 1 KB": the format's name (never localized) and the file size.
   static func detail(for asset: ArtifactAsset) -> String {
     let format =
@@ -126,7 +126,7 @@ enum ArtifactLabels {
   }
 
   /// The artifact's own title, else a name for its kind.
-  static func title(for asset: ArtifactAsset) -> String {
+  public static func title(for asset: ArtifactAsset) -> String {
     if let title = asset.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { return title }
     if asset.isFactoryCard {
       return String(
