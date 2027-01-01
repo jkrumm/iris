@@ -11,6 +11,14 @@ enum MacLibraryScope: Hashable, CaseIterable {
   case favorites
   case archive
 
+  /// How the last place names the section (`LastPlace.section`).
+  var storedName: String { String(describing: self) }
+
+  /// An unknown name reads as Chats.
+  init(storedName: String) {
+    self = Self.allCases.first { $0.storedName == storedName } ?? .chats
+  }
+
   /// Narrows `filters` to the scope and drops the previous scope's narrowing; the search text, the switch, the kind and the state
   /// stay (they belong to the list, not to the sidebar entry).
   func apply(to filters: inout HistoryFilters) {

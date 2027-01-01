@@ -1,6 +1,13 @@
 import Foundation
 import IrisCore
 
+nonisolated extension APIError {
+  var isNotFound: Bool {
+    if case .server(status: 404, _) = self { return true }
+    return false
+  }
+}
+
 /// What the root needs to keep the place and to open it at the next start.
 struct PlaceKeeping {
   var store: any LastPlaceStore = InMemoryLastPlaceStore()

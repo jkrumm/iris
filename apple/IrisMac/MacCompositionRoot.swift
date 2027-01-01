@@ -66,6 +66,7 @@ final class MacCompositionRoot {
         self.scope = oldValue
         return
       }
+      defer { keepPlace() }
       if oldValue == .agents, scope != .agents { focus.ask(.list) }
       // The entry named Chats shows chats, wherever the switch was left.
       if scope == .chats, oldValue != .chats { windowHistory.select(scope: .chats) }
@@ -80,9 +81,19 @@ final class MacCompositionRoot {
     didSet {
       focus.selectionChanged(to: selectedMemoID)
       guard oldValue != selectedMemoID else { return }
+      restoredID = nil
+      keepPlace()
       if selectedMemoID == nil { columns.showList() } else { columns.showDetail() }
     }
   }
+  /// Where the window was left, per server: section, chat and switch, ids only. It is opened again at the next start.
+  @ObservationIgnored private let places: any LastPlaceStore
+  /// The chat the last run left selected, while the user has not picked one himself.
+  @ObservationIgnored private var restoredID: String?
+  /// The place is being put back or the old server's is being cleared: nothing is kept.
+  @ObservationIgnored private var isPlacing = false
+  /// Something has asked for the window (a link, a banner, New memo): a connection that only now becomes readable leaves it there.
+  @ObservationIgnored private var isPlaceClaimed = false
   /// What the main window shows at its width.
   let columns: MacWindowColumns
   /// Requests for the main window's keyboard.
@@ -239,13 +250,19 @@ final class MacCompositionRoot {
     log deviceLog: DeviceLog? = nil,
     updateEngine: (any UpdateEngine)? = nil,
     historySnapshots: HistorySnapshotStore? = nil,
-    drafts: DraftStore? = nil
+    drafts: DraftStore? = nil,
+    places: (any LastPlaceStore)? = nil,
+    whatsNew: WhatsNewPresenter? = nil
   ) {
     updater = updateEngine.map(Updater.init(engine:))
     columns = MacWindowColumns(defaults: arguments.contains(Self.fakeDataArgument) ? nil : .standard)
     // A demo run (`-IrisDemoServer`, `DemoConnection`) is the production composition on a connection held in memory.
     let demoStore = DemoConnection.store(arguments: arguments)
-    whatsNew = arguments.contains(Self.fakeDataArgument) || demoStore != nil ? .inactive : .production()
+    let isSample = arguments.contains(Self.fakeDataArgument) || demoStore != nil
+    self.whatsNew = whatsNew ?? (isSample ? .inactive : .production())
+    // A caller with its own credential store is a test: it keeps nothing in the real defaults either.
+    let keepsNothing = isSample || credentials != nil
+    self.places = places ?? (keepsNothing ? InMemoryLastPlaceStore() : UserDefaultsLastPlaceStore())
     sampleNow = SampleData.now(arguments: arguments)
     let client: any APIClient
     let isFakeLaunch = arguments.contains(Self.fakeDataArgument)
@@ -365,6 +382,47 @@ final class MacCompositionRoot {
     wireTelemetry()
     keepDraftsOverQuit()
     dropDraftsOfDeleted()
+    keepPlaceOfSwitch()
+    restorePlace()
+  }
+
+  // MARK: Last place
+
+  /// The server the place is kept for; nil without a connection, and then nothing is kept or opened. The fake server has none saved.
+  private var placeServer: String? { serverBox.value ?? (mode == .fake ? "fake" : nil) }
+
+  private func keepPlace() {
+    guard !isPlacing, let server = placeServer, let scope else { return }
+    places.save(
+      LastPlace(
+        section: scope.storedName, conversationID: selectedMemoID, listScope: windowHistory.filters.scope,
+        savedAt: Date()), server: server)
+  }
+
+  /// The switch above the window's list is the list model's: it says when it turns. Each connection's model is wired anew.
+  private func keepPlaceOfSwitch() {
+    windowHistory.onScopeSelected = { [weak self] in self?.keepPlace() }
+  }
+
+  /// Opens this server's place, however old: section first, then the switch, then the chat. Whether the chat still exists
+  /// is asked once the server answers (``dropRestoredIfGone()``); until then its pane says how the load went.
+  private func restorePlace() {
+    guard let server = placeServer, let place = places.load(server: server) else { return }
+    isPlacing = true
+    defer { isPlacing = false }
+    scope = MacLibraryScope(storedName: place.section)
+    if let view = place.listScope { windowHistory.select(scope: view) }
+    selectedMemoID = place.conversationID
+    restoredID = place.conversationID
+  }
+
+  /// A restored chat the server knows as deleted, or not at all, gives way to the list of its section. Without an answer it stays.
+  private func dropRestoredIfGone() async {
+    guard let id = restoredID else { return }
+    let revision = connectionRevision
+    let gone = await LastPlaceRestore.isGone(id, fetch: { [self] in try await fetchMemo(id: $0) })
+    guard gone, revision == connectionRevision, restoredID == id else { return }
+    selectedMemoID = nil
   }
 
   private static func makeDrafts(fake: Bool, log: DeviceLog) -> DraftStore {
@@ -751,6 +809,7 @@ final class MacCompositionRoot {
     for await _ in ready {
       guard !Task.isCancelled else { return }
       reconnects += 1
+      Task { await dropRestoredIfGone() }
       // Items that waited out a backoff go now: the server being back is the moment they can succeed.
       Task { [textOutbox] in await textOutbox.resume() }
       // An answer kept while the server was away goes out on every connect, whether or not its conversation is open.
@@ -834,6 +893,7 @@ final class MacCompositionRoot {
 
   /// A row of the list was clicked while the window shows the list alone.
   func openInList(_ rowID: String) {
+    claimPlace()
     selectedMemoID = rowID
     columns.showDetail()
   }
@@ -874,6 +934,7 @@ final class MacCompositionRoot {
   /// Shows `id` in the main window (`source`: `menu` or `notification`, for the device log). Selects the memo and asks the menu-bar label
   /// to open (or raise) the window, with the keyboard in the reply field. A memo is in the list, so the Agents view gives way to it.
   func show(_ id: String, source: String = "menu") {
+    claimPlace()
     if scope == .agents { scope = .chats }
     if let memo = (windowHistory.memos + history.memos).first(where: { $0.id == id }) { turnSwitch(to: memo) }
     selectedMemoID = id
@@ -896,6 +957,7 @@ final class MacCompositionRoot {
 
   /// A fresh memo to type: the New memo page in the main window, which is opened or raised.
   func newMemo() {
+    claimPlace()
     if scope == .agents { scope = .chats }
     selectedMemoID = nil
     focusComposer()
@@ -915,12 +977,18 @@ final class MacCompositionRoot {
 
   /// Opens (or raises) the main window on the Agents view; `askID` is the question to look at (a clicked banner).
   func showAgents(focus askID: String? = nil, source: String = "menu") {
+    claimPlace()
     scope = .agents
     if let askID {
       agentsFocusID = askID
       agentsFocusRequest += 1
     }
     showMainWindow(source: source)
+  }
+
+  private func claimPlace() {
+    isPlaceClaimed = true
+    restoredID = nil
   }
 
   /// The model of the artifact list (the Agents view's gallery) and what its viewer needs for an item.
@@ -1259,7 +1327,9 @@ final class MacCompositionRoot {
   /// Asks the What's new gate once per launch. Not calm while a take runs, while onboarding is still needed, or when a notification
   /// already opened a memo: the sheet then waits for the next calm launch.
   func evaluateWhatsNew() {
-    whatsNew.evaluate(isCalm: !recording.isRecording && !needsOnboarding && selectedMemoID == nil)
+    // A chat the last run left selected is not one he has just opened.
+    let isAtRest = selectedMemoID == nil || selectedMemoID == restoredID
+    whatsNew.evaluate(isCalm: !recording.isRecording && !needsOnboarding && isAtRest)
   }
 
   /// Opens (or raises) the main window as it is.
@@ -1355,6 +1425,8 @@ final class MacCompositionRoot {
   /// A load that finishes after the insert replaces the list, so the insert is repeated until it sticks (bounded).
   func ensureHeld(_ memo: Memo) async {
     guard isConfigured, windowHistory.row(for: memo) == nil else { return }
+    // A restored chat the restored switch hides was left that way: the list is not turned to it.
+    if memo.id == restoredID, !windowHistory.filters.effectiveScope.includes(memo) { return }
     // A switch just turned (here or by `show`) has not reloaded the list yet: the entry may well list the memo, so it is asked
     // before the window is moved off it.
     turnSwitch(to: memo)
@@ -1457,6 +1529,11 @@ final class MacCompositionRoot {
     baseAPI = base
     presets.use(client: base)
     let server = saved?.serverKey
+    let isFirstServer = serverBox.value == nil
+    // The connection only now became readable, and something was opened meanwhile: that stays.
+    let opened = isFirstServer && isPlaceClaimed ? selectedMemoID : nil
+    // The new lists start at their defaults and the selection goes: neither is where the user left this server.
+    isPlacing = true
     if let old = serverBox.value, old != server { router.serverReplaced() }
     serverBox.value = server
     let adopts = isSnapshotServerUnknown
@@ -1491,6 +1568,13 @@ final class MacCompositionRoot {
     selectedMemoID = nil
     reconnects = 0
     connectionRevision += 1
+    keepPlaceOfSwitch()
+    isPlacing = false
+    if let opened {
+      selectedMemoID = opened
+    } else if !(isFirstServer && isPlaceClaimed) {
+      restorePlace()
+    }
     begin()
   }
 }

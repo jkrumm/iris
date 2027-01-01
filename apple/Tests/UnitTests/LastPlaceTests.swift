@@ -40,6 +40,18 @@ struct LastPlaceTests {
     #expect(UserDefaultsLastPlaceStore(suiteName: suite).load(server: "a") == place)
   }
 
+  @Test("the stored value is one per server")
+  func onePerServer() {
+    let suite = "iris.test.lastPlace.\(UUID().uuidString)"
+    defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+    let first = LastPlace(section: "chats", conversationID: "m1", listScope: .transcripts, savedAt: now)
+    let second = LastPlace(section: "archive", conversationID: nil, listScope: .all, savedAt: now)
+    UserDefaultsLastPlaceStore(suiteName: suite).save(first, server: "a")
+    UserDefaultsLastPlaceStore(suiteName: suite).save(second, server: "b")
+    #expect(UserDefaultsLastPlaceStore(suiteName: suite).load(server: "a") == first)
+    #expect(UserDefaultsLastPlaceStore(suiteName: suite).load(server: "b") == second)
+  }
+
   @Test("a row is opened without a fetch, a memo no row holds is fetched")
   func found() async {
     let memo = MemoFactory.memo("m1")

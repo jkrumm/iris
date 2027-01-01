@@ -57,6 +57,8 @@ final class HistoryModel {
   var onMemoUpdated: ((String) -> Void)?
   /// Told of a row the server deleted: a memo, or a whole conversation.
   var onDeleted: ((Memo, MemoScope) -> Void)?
+  /// Told after the switch was turned (the Mac keeps it with its last place).
+  var onScopeSelected: (() -> Void)?
   /// Bumped for a memo on each `memo.updated` event, so an open detail screen knows to reload.
   private(set) var revisions: [String: Int] = [:]
 
@@ -196,6 +198,7 @@ final class HistoryModel {
     guard filters.scope != scope else { return }
     filters.scope = scope
     scopeStore.save(scope)
+    onScopeSelected?()
   }
 
   /// The toast's action: the transcript that finished is in Transcripts.

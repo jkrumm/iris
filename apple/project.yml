@@ -208,6 +208,8 @@ targets:
       - Iris/HistorySnapshotStore.swift
       - Iris/HiddenMemoStore.swift
       - Iris/HistoryPreferences.swift
+      # The last place's "is the chat gone" check (the iPhone's).
+      - Iris/LastPlaceRestore.swift
       - Iris/HistoryFilters.swift
       - Iris/HistoryToast.swift
       - Iris/MemoPresentation.swift

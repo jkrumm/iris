@@ -82,10 +82,3 @@ struct IntentQuestion {
     }
   }
 }
-
-nonisolated extension APIError {
-  var isNotFound: Bool {
-    if case .server(status: 404, _) = self { return true }
-    return false
-  }
-}
