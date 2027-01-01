@@ -68,8 +68,14 @@ final class RecordingPanelModel {
   @ObservationIgnored var onPhaseChange: ((Phase) -> Void)?
   /// Told which control a command came from, before it runs: `hotkey` or `panel` (the device log's `source`).
   @ObservationIgnored var onCommand: ((String) -> Void)?
-  /// Told the id of a take started for a chat of the software factory, and the id of a take that was discarded.
-  @ObservationIgnored var onFactoryTake: ((String, FactoryTarget) -> Void)?
+  /// The `to` of a link's target; `nil` where no chat can be named (no target, or a server that takes no `to`).
+  @ObservationIgnored var receiverFor: ((FactoryTarget?) -> MemoReceiver?)?
+  /// Told the id of a take a link started for a chat and its `to`; answers the chat's name. Without a `to` the take is a
+  /// plain transcript that asks for the chat once it has its words.
+  @ObservationIgnored var onFactoryTake: ((String, MemoReceiver?) async -> String?)?
+  /// Who gets the words of the take, when a link named a chat.
+  private(set) var receiverName: String?
+  /// Told the id of a take that was discarded.
   @ObservationIgnored var onDiscard: ((String) -> Void)?
 
   static let waveformBars = 48
@@ -169,14 +175,16 @@ final class RecordingPanelModel {
 
   /// `iris://record?to=factory…`: a Transcribe take whose words go to that chat. A take that runs is left alone: its words
   /// were not meant for the chat.
-  func record(for target: FactoryTarget) {
+  func record(for target: FactoryTarget?) {
     onCommand?("link")
     perform { model in
       switch model.phase {
       case .idle, .failed:
-        await model.begin(mode: .transcribe, threadID: nil)
+        let receiver = model.receiverFor?(target)
+        await model.begin(mode: .transcribe, threadID: nil, to: receiver?.outbox)
         guard model.isRecording, let id = await model.engine.memoID() else { return }
-        model.onFactoryTake?(id, target)
+        let name = await model.onFactoryTake?(id, receiver)
+        if model.isRecording { model.receiverName = name ?? nil }
       case .starting, .recording, .stopping: break
       }
     }
@@ -276,12 +284,13 @@ final class RecordingPanelModel {
     }
   }
 
-  private func begin(mode: MemoMode, threadID: String?) async {
+  private func begin(mode: MemoMode, threadID: String?, to: OutboxReceiver? = nil) async {
     guard isConfigured() else {
       phase = .failed(isUnreadable() ? .keychainUnreadable : .notConfigured)
       return
     }
     cancelRequested = false
+    receiverName = nil
     self.mode = mode
     preset = nil
     phase = .starting
@@ -291,7 +300,7 @@ final class RecordingPanelModel {
       return
     }
     let (outcome, operation) = await boundedStart(
-      mode: mode, threadID: threadID, requestsPermission: access == .undetermined)
+      mode: mode, threadID: threadID, to: to, requestsPermission: access == .undetermined)
     switch outcome {
     case .started(let startedAt):
       // Nothing between here and `.recording` suspends: Stop and Cancel are live from the moment the take shows.
@@ -338,7 +347,9 @@ final class RecordingPanelModel {
   /// The permission question (when open) and the engine start, raced against the deadline and Cancel. The operation runs
   /// unawaited: a call that never returns is left behind (cancelled), never waited for. It first waits for the cleanup of an
   /// earlier abandoned start, so the engine is never started while that start's late `cancel` is still to come.
-  private func boundedStart(mode: MemoMode, threadID: String?, requestsPermission: Bool) async -> (
+  private func boundedStart(
+    mode: MemoMode, threadID: String?, to: OutboxReceiver?, requestsPermission: Bool
+  ) async -> (
     StartRace.Outcome, Task<Bool, Never>
   ) {
     let race = StartRace()
@@ -362,7 +373,7 @@ final class RecordingPanelModel {
         race.arm(engineDeadline)
       }
       do {
-        race.resolve(.started(try await engine.start(mode: mode, threadID: threadID)))
+        race.resolve(.started(try await engine.start(mode: mode, threadID: threadID, to: to)))
       } catch {
         // A Cancel or the deadline ends the start by cancelling this task: that is not an error.
         if race.outcome == nil {

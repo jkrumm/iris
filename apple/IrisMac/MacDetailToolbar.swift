@@ -66,7 +66,7 @@ struct MacDetailToolbar {
   }
 
   @ViewBuilder private var factoryControl: some View {
-    if root.factory.base != nil, memo.plainTranscript != nil, root.factory.send(of: memo.id) == nil {
+    if root.factory.base != nil, memo.plainTranscript != nil, memo.to == nil, root.factory.send(of: memo.id) == nil {
       Button(FactoryWords.send, systemImage: "paperplane") { root.factoryRequest = memo }
         .macToolbarInk()
         .macTip(

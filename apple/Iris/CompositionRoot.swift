@@ -222,7 +222,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         stack: stack, service: service, claim: { [takeController] in takeController.claimCapture() },
         release: { [takeController] in await takeController.releaseCapture($0) }, onBegan: { mic.start() },
         willEnd: { await mic.stop() }, isBlocked: { [takeController] in takeController.callRunning() },
-        notices: notices)
+        notices: notices, preview: takeController.preview)
       take = TakeModel(controller: takeController, presets: presetStore)
     } else {
       let connection = ConnectionState(store: credentials)
@@ -288,7 +288,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         requestPermission: { await AVAudioApplication.requestRecordPermission() },
         claim: { [takeController] in takeController.claimCapture() },
         release: { [takeController] in await takeController.releaseCapture($0) },
-        isBlocked: { [takeController] in takeController.callRunning() }, notices: notices)
+        isBlocked: { [takeController] in takeController.callRunning() }, notices: notices,
+        preview: takeController.preview)
       replyImages = ReplyImageStore(
         loader: MediaAssetLoader(
           source: { Self.mediaSource(for: latest.credentials) }, downloader: .shared))
@@ -297,7 +298,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
           source: { Self.mediaSource(for: latest.credentials) }, downloader: .shared))
       take = TakeModel(controller: takeController, presets: presetStore)
     }
-    factory = Self.makeFactory(api: api, isFake: mode == .fake)
+    factory = Self.makeFactory(api: api)
     takeController.onDiscard = { [factory] in factory.forget(memoID: $0) }
     let outbox = outbox
     call = Self.makeCall(
@@ -342,10 +343,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       // Production only, as on foreground: a fake keeps its queue (a UI test reads a queued item).
       if !fake { Task { await outbox.resume() } }
     }
-    history.onMemoUpdated = { [factory] id in
-      reader.memoUpdated(id: id)
-      factory.kick()
-    }
+    history.onMemoUpdated = { id in reader.memoUpdated(id: id) }
     history.onMemoDone = { id in
       // Sampled here, on the event, not after the task hop: a take that opens in between still blocks the reply.
       let takes = reader.consumeSample(id: id)
@@ -385,42 +383,45 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     }
   }
 
-  private static func makeFactory(api: any APIClient, isFake: Bool) -> FactorySends {
+  private static func makeFactory(api: any APIClient) -> FactorySends {
     let address = FactoryAddress()
-    let factory = FactorySends(
-      store: isFake
-        ? InMemoryFactorySendStore()
-        : FileFactorySendStore.standard(onProblem: { DeviceLog.shared.storeProblem($0, $1) }),
+    return FactorySends(
       address: {
         await address.resolve {
           guard let server = api as? any CallAPI else { throw APIError.unauthorized }
           return try await server.capabilities()
         }
       },
-      memo: { try await api.memo(id: $0).memo })
-    guard !isFake else { return factory }
-    // Stop, then the pocket: the words still leave in the background time the system grants.
-    factory.keepAwake = {
-      let assertion = BackgroundAssertion()
-      assertion.begin(name: "factory.send", onExpiry: {})
-      return { assertion.end() }
-    }
-    return factory
+      offersChats: { address.offersChats })
   }
 
-  /// `iris://record?to=factory…`: a Transcribe take whose words go to a chat of the factory, never to Hermes. A take that
-  /// runs already is left alone: its words were not meant for the chat.
-  func recordForFactory(_ target: FactoryTarget) async {
+  /// `iris://record?to=factory…`: a Transcribe take whose words go to a chat of the factory, never to Hermes: the memo names
+  /// the chat (`to`) and the server delivers it. With no chat in the address, or a server that takes no `to`, it is a plain
+  /// transcript whose screen then asks for the chat. A take that runs already is left alone: its words were not meant for one.
+  func recordForFactory(_ target: FactoryTarget?) async {
     guard !take.isCapturing else {
       DeviceLog.shared.event("ui.route", ["opened": false, "reason": "take_running"])
       return
     }
+    let receiver = factory.offersChats ? target?.receiver : nil
     do {
-      let id = try await takeController.start(mode: .transcribe, source: "link", activityFirst: false)
-      factory.expect(memoID: id.wireID, target: target)
+      let id = try await takeController.start(
+        mode: .transcribe, source: "link", activityFirst: false, to: receiver?.outbox)
+      if let receiver {
+        take.showReceiver(await factory.name(of: receiver), for: id)
+      } else {
+        factory.pickerMemoID = id.wireID
+        take.asksChat(for: id)
+      }
     } catch {
       take.reportStartFailure(error)
     }
+  }
+
+  /// Sends what the queue of an earlier version still held.
+  private func sendLeftoverFactorySends() async {
+    guard mode == .production else { return }
+    await factory.sendLeftovers(memo: { [api] in try await api.memo(id: $0).memo })
   }
 
   /// How long each fake pipeline stage takes: 1.2 s, or `-IrisFakeStepMs <n>` (a UI test that must catch the pending turn
@@ -475,11 +476,11 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   /// The typed path of a reply into a thread: the composer's, so the outbox stays the one way to create a memo.
   static func typedReplySender(
     outbox: OutboxService
-  ) -> (_ text: String, _ threadID: String, _ preset: String?) async -> TypedReplyResult {
-    { text, threadID, preset in
-      await sendTyped(
-        text, preset: preset,
-        composer: ComposerModel(request: .reply(toThread: threadID), outbox: outbox))
+  ) -> (_ text: String, _ threadID: String, _ preset: String?, _ to: MemoReceiver?) async -> TypedReplyResult {
+    { text, threadID, preset, to in
+      let composer = ComposerModel(request: .reply(toThread: threadID), outbox: outbox)
+      composer.receiver = to
+      return await sendTyped(text, preset: preset, composer: composer)
     }
   }
 
@@ -628,7 +629,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     heldReplies.resume()
     Task {
       await factory.refreshAddress()
-      factory.kick()
+      await sendLeftoverFactorySends()
     }
     // The presets and the list load beside the event stream, which opens below without waiting for either.
     async let presetsLoad: Void = presets.refresh()
@@ -998,7 +999,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     Task { await call.refreshOffer() }
     Task {
       await factory.refreshAddress()
-      factory.kick()
+      await sendLeftoverFactorySends()
     }
     await outbox.resume()
     heldReplies.resume()

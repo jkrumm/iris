@@ -24,6 +24,11 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
   private var held = 0
   /// Background time for the last seconds of a stopped take.
   private let holds: SendHolds
+  /// The on-device recognizer behind the words of a reply to a chat (its card's Edit); `nil` offers no words.
+  private let previewSource: LivePreviewSource?
+  private(set) var preview: LivePreviewModel?
+  /// The take whose `complete` is held back while its card counts down.
+  private var heldTake: (memoID: MemoID, startedAt: Date, loss: VoiceReplyLoss)?
   /// The memo of the take in progress and the queue keys of the pictures given to it, by picture, for taking one back.
   private var takeMemo: MemoID?
   private var pictureKeys: [UUID: SegmentKey] = [:]
@@ -37,8 +42,9 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
     requestPermission: @escaping @Sendable () async -> Bool = { true }, claim: @escaping () -> Int = { 0 },
     release: @escaping (_ claim: Int) async -> Void = { _ in }, onBegan: @escaping () -> Void = {},
     willEnd: @escaping () async -> Void = {}, isBlocked: @escaping () -> Bool = { false },
-    notices: CaptureNoticeCenter? = nil, holds: SendHolds = .system
+    notices: CaptureNoticeCenter? = nil, holds: SendHolds = .system, preview: LivePreviewSource? = nil
   ) {
+    previewSource = preview
     self.holds = holds
     self.stack = stack
     self.service = service
@@ -82,8 +88,15 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
       let memoID = try await session.start(
         TakeRequest(
           mode: request.mode.rawValue, threadID: request.threadId, holdToTalk: true,
-          title: String(localized: "Voice reply", comment: "Outbox row of a recorded reply"), preset: request.preset))
+          title: String(localized: "Voice reply", comment: "Outbox row of a recorded reply"), preset: request.preset,
+          to: request.to?.outbox))
       takeMemo = memoID
+      // Only a reply to a chat has a card that shows words. Display and Edit only, as the take screen's preview.
+      if request.to?.outbox != nil {
+        let heard = LivePreviewModel(source: previewSource, limit: .max)
+        heard.begin(memo: memoID)
+        preview = heard
+      }
       notices?.follow(session)
       pictureKeys = [:]
       missingPictures = []
@@ -103,10 +116,18 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
   }
 
   func end(cancelled: Bool) async throws -> VoiceReplyOutcome {
+    try await end(cancelled: cancelled, holding: false)
+  }
+
+  func end(cancelled: Bool, holding: Bool) async throws -> VoiceReplyOutcome {
+    let heard = preview
+    preview = nil
+    defer { heard?.end() }
     // Before the first await: the app may be suspended as soon as this yields.
     let hold = holds.hold()
     let mine = held
     // From here a picture can no longer join the take.
+    let ending = takeMemo
     takeMemo = nil
     pictureKeys = [:]
     await willEnd()
@@ -126,6 +147,8 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
       if let id { await service.created.forget(id.wireID) }
       return .discarded
     }
+    // Held before the stop, which queues the `complete`.
+    if holding, let ending { await (try? await stack.outbox())?.holdCompletion(ending) }
     let result: TakeResult?
     do {
       result = try await session.stop()
@@ -146,8 +169,36 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
       logger.error("voice take cut short, the recorder failed: \(failure, privacy: .public)")
     }
     let loss = VoiceReplyLoss(cutShort: result.failure != nil, missingPictures: missingPictures)
-    let kept = OutboxedTake(memoID: result.memoID.wireID, startedAt: result.startedAt)
-    switch await service.awaitCreated(result.memoID) {
+    guard !holding else {
+      heldTake = (result.memoID, result.startedAt, loss)
+      return .held(words: heard.flatMap(Self.words))
+    }
+    return await outcome(of: result.memoID, startedAt: result.startedAt, loss: loss)
+  }
+
+  func sendHeld() async throws -> VoiceReplyOutcome {
+    guard let take = heldTake else { return .discarded }
+    heldTake = nil
+    let hold = holds.hold()
+    await (try await stack.outbox()).releaseCompletion(take.memoID)
+    hold.end(whenSent: take.memoID, by: stack)
+    return await outcome(of: take.memoID, startedAt: take.startedAt, loss: take.loss)
+  }
+
+  func dropHeld() async {
+    guard let take = heldTake else { return }
+    heldTake = nil
+    await service.discard(take.memoID)
+  }
+
+  private static func words(_ heard: LivePreviewModel) -> String? {
+    let text = [heard.finalized, heard.volatile].filter { !$0.isEmpty }.joined(separator: " ")
+    return text.isEmpty ? nil : text
+  }
+
+  private func outcome(of memoID: MemoID, startedAt: Date, loss: VoiceReplyLoss) async -> VoiceReplyOutcome {
+    let kept = OutboxedTake(memoID: memoID.wireID, startedAt: startedAt)
+    switch await service.awaitCreated(memoID) {
     case .sent(let memo): return .sent(memo, loss)
     case .queued, .refused: return .queued(kept, loss)
     case .delivered: return .delivered(loss)

@@ -34,6 +34,8 @@ protocol TakeEngine: Sendable {
   /// Starts a take in `mode` (Hermes or Transcribe); returns the instant it started. A `threadID` binds the take to that
   /// conversation, so its memo continues it (a voice reply).
   func start(mode: MemoMode, threadID: String?) async throws -> Date
+  /// The same, with a factory chat the memo names instead of Hermes.
+  func start(mode: MemoMode, threadID: String?, to: OutboxReceiver?) async throws -> Date
   func stop() async throws -> TakeEnd
   /// Drops the take: nothing is sent, its memo is deleted when the server already has it.
   func cancel() async
@@ -46,6 +48,11 @@ protocol TakeEngine: Sendable {
 
 extension TakeEngine {
   func memoID() async -> String? { nil }
+
+  /// An engine that cannot name a receiver starts the take without one.
+  func start(mode: MemoMode, threadID: String?, to: OutboxReceiver?) async throws -> Date {
+    try await start(mode: mode, threadID: threadID)
+  }
 
   /// An engine with no presets to offer keeps what it does.
   func setPreset(_ preset: String?) async {}
@@ -128,9 +135,13 @@ final class CaptureTakeEngine: TakeEngine {
   }
 
   func start(mode: MemoMode, threadID: String?) async throws -> Date {
+    try await start(mode: mode, threadID: threadID, to: nil)
+  }
+
+  func start(mode: MemoMode, threadID: String?, to: OutboxReceiver?) async throws -> Date {
     do {
       let session = try await stack.session()
-      try await session.start(TakeRequest(mode: mode.rawValue, threadID: threadID, title: title))
+      try await session.start(TakeRequest(mode: mode.rawValue, threadID: threadID, title: title, to: to))
       return await session.current.startedAt ?? Date()
     } catch {
       // The session may have applied a microphone rule (the default input changed) before the recorder refused.

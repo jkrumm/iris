@@ -31,7 +31,7 @@ struct MemoDetailView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: Theme.Spacing.sectionTop) {
         header
-        if let factory { FactorySendRow(sends: factory, memoID: model.memo.id) }
+        if let factory { FactorySendRow(sends: factory, memo: model.memo) }
         document
       }
       .padding(.horizontal, Theme.Spacing.screenMargin)
@@ -86,7 +86,13 @@ struct MemoDetailView: View {
         transcriptUnread = true
         return
       }
-      factory?.expect(memoID: model.memo.id, target: target, text: model.wholeTranscript)
+      guard let text = model.wholeTranscript else { return }
+      factory?.send(memoID: model.memo.id, target: target, text: text)
+    }
+    .onChange(of: asksForChat, initial: true) {
+      guard asksForChat else { return }
+      factory?.pickerMemoID = nil
+      choosesChat = true
     }
     .factoryTranscriptUnread($transcriptUnread)
     .task(id: refreshToken()) { await model.load() }
@@ -123,8 +129,12 @@ struct MemoDetailView: View {
 
   /// A transcript that is read, a factory to send it to and no send yet.
   private var offersSend: Bool {
-    model.wholeTranscript != nil && factory?.base != nil && factory?.send(of: model.memo.id) == nil
+    model.wholeTranscript != nil && model.memo.to == nil && factory?.base != nil
+      && factory?.send(of: model.memo.id) == nil
   }
+
+  /// The memo this screen should ask a chat for, once there is a transcript to send.
+  private var asksForChat: Bool { factory?.pickerMemoID == model.memo.id && offersSend }
 
   private var sendButton: some View {
     Button {

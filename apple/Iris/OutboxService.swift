@@ -25,6 +25,8 @@ struct TextSubmission: Sendable, Equatable {
   var startedAt: Date
   /// The model preset the memo asks for; `nil` leaves it to the server.
   var preset: String? = nil
+  /// A factory chat instead of Hermes.
+  var to: MemoReceiver? = nil
   /// The pictures that go with the text (at most six); the memo is created once every one is uploaded. The text may be empty then.
   var pictures: [PreparedPicture] = []
 }
@@ -150,7 +152,8 @@ nonisolated final class OutboxService: QueuedItemSource, ReplyOutbox {
     let item = OutboxItem(
       memoID: submission.id, kind: .text(text), mode: submission.mode.rawValue, threadID: submission.threadId,
       startedAt: submission.startedAt, queuedAt: now(),
-      title: text.isEmpty ? Self.picturesTitle(images.count) : String(text.prefix(80)), preset: submission.preset)
+      title: text.isEmpty ? Self.picturesTitle(images.count) : String(text.prefix(80)), preset: submission.preset,
+      to: submission.to?.outbox)
     do {
       try await outbox.enqueueItem(item, images: images)
     } catch {

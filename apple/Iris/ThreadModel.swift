@@ -49,6 +49,8 @@ final class ThreadModel {
   private(set) var copyCount = 0
   /// The bottom bar: the draft and the voice take.
   let replyBar: ReplyBarModel
+  /// The user switched the receiver line to Hermes; a switch back clears it.
+  private var choseHermes = false
   /// A toast for the last failed action. The id tells two toasts with the same words apart.
   struct Failure: Equatable, Identifiable {
     let id: Int
@@ -79,7 +81,8 @@ final class ThreadModel {
   /// `nil` where the screen reads no queue.
   private let outbox: (any ReplyOutbox)?
   private let pasteboard: any Pasteboard
-  private let sendText: (_ text: String, _ threadID: String, _ preset: String?) async -> TypedReplyResult
+  private let sendText:
+    (_ text: String, _ threadID: String, _ preset: String?, _ to: MemoReceiver?) async -> TypedReplyResult
   /// The send of a reply with pictures (the text may be empty); `nil` where the screen takes none.
   private let sendPictures:
     ((_ text: String, _ threadID: String, _ preset: String?, _ pictures: [PreparedPicture]) async -> TypedReplyResult)?
@@ -99,7 +102,8 @@ final class ThreadModel {
 
   init(
     memo: Memo, client: any APIClient, voice: any VoiceReplyCapture,
-    sendText: @escaping (_ text: String, _ threadID: String, _ preset: String?) async -> TypedReplyResult,
+    sendText:
+      @escaping (_ text: String, _ threadID: String, _ preset: String?, _ to: MemoReceiver?) async -> TypedReplyResult,
     presets: PresetStore? = nil,
     now: @escaping () -> Date = { Date() }, toastDuration: Duration = .seconds(4),
     sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
@@ -129,12 +133,16 @@ final class ThreadModel {
     self.heldReplies =
       heldReplies
       ?? HeldReplyQueue(
-        client: client, sendReply: { reply, threadID in await sendText(reply.text, threadID, reply.preset) },
+        client: client, sendReply: { reply, threadID in await sendText(reply.text, threadID, reply.preset, nil) },
         sleep: sleep)
     toastTimer = ExpiryTimer(sleep: sleep)
-    replyBar = ReplyBarModel(voice: voice, now: now)
+    replyBar = ReplyBarModel(voice: voice, now: now, sleep: sleep)
     replyBar.onNotice = { [weak self] notice in self?.show(notice) }
     replyBar.onKept = { [weak self] take, refusal in self?.kept(take, refusal: refusal) }
+    replyBar.onHeldSent = { [weak self] memo in
+      self?.didSend(memo)
+      self?.onSent(memo)
+    }
     keepDraft()
     reclaimHeld()
     rebuild()
@@ -588,6 +596,24 @@ final class ThreadModel {
     await heldReplies.deliver(anchorID: anchor.id, threadID: id)
   }
 
+  // MARK: Receiver
+
+  /// The chat of the newest turn that came from or went to one.
+  private var latestChat: MemoChat? { memos.last(where: { $0.chat != nil })?.chat }
+
+  /// Whether the reply bar says who gets the words: a server that takes `to`, and a chat here to switch to.
+  var offersReceiver: Bool { factory?.offersChats == true && latestChat != nil }
+
+  /// Pictures go only to Hermes, so a reply that holds some cannot go to the chat.
+  var canSwitchReceiver: Bool { replyBar.tray.count == 0 && replyBar.tray.preparing == 0 }
+
+  /// The chat the next reply goes to; `nil` is Hermes. What the bar shows is what goes out.
+  var receiverChat: MemoChat? { offersReceiver && canSwitchReceiver && !choseHermes ? latestChat : nil }
+
+  private var wireReceiver: MemoReceiver? { receiverChat.map { .chat($0.number) } }
+
+  func switchReceiver() { choseHermes.toggle() }
+
   // MARK: Preset
 
   /// The presets of the server, empty for one without presets (no chip).
@@ -638,6 +664,11 @@ final class ThreadModel {
       return
     }
     let text = draft.text
+    // Words for a chat are no answer to a question Hermes asked.
+    if let to = wireReceiver, let id = threadID {
+      await send(text, threadID: id, to: to)
+      return
+    }
     // While the newest reply asks something, what is typed here is its answer.
     switch await asks.answer(text, in: memos) {
     case .answered:
@@ -706,8 +737,9 @@ final class ThreadModel {
     }
   }
 
-  private func send(_ text: String, threadID: String) async {
-    switch await sendText(text, threadID, wirePreset) {
+  private func send(_ text: String, threadID: String, to: MemoReceiver? = nil) async {
+    // A chat runs no model, so its reply carries no preset.
+    switch await sendText(text, threadID, to == nil ? wirePreset : nil, to) {
     case .sent(let memo):
       replyBar.delivered(text)
       didSend(memo)
@@ -756,12 +788,15 @@ final class ThreadModel {
   /// Hold began. Voice needs a thread to bind the memo to, so it waits for ``threadID``.
   func beginVoice() {
     guard let threadID else { return }
-    replyBar.beginVoice(threadID: threadID, preset: wirePreset)
+    let to = wireReceiver
+    replyBar.beginVoice(
+      threadID: threadID, preset: to == nil ? wirePreset : nil, to: to, receiver: receiverChat?.title)
   }
 
-  /// Hold ended; the memo the take became joins the thread and History.
-  func endVoice(cancelled: Bool) async {
-    guard let memo = await replyBar.endVoice(cancelled: cancelled) else { return }
+  /// Hold ended; the memo the take became joins the thread and History. A reply to a chat waits on its card unless
+  /// `sendsAtOnce`.
+  func endVoice(cancelled: Bool, sendsAtOnce: Bool = false) async {
+    guard let memo = await replyBar.endVoice(cancelled: cancelled, sendsAtOnce: sendsAtOnce) else { return }
     didSend(memo)
     onSent(memo)
   }

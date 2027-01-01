@@ -94,11 +94,13 @@ struct OutboxRig {
 
   /// A voice reply that feeds `seconds` of silence just before the take ends.
   func voice(
-    seconds: Double = 3, claim: @escaping () -> Int = { 0 }, release: @escaping (Int) async -> Void = { _ in }
+    seconds: Double = 3, claim: @escaping () -> Int = { 0 }, release: @escaping (Int) async -> Void = { _ in },
+    words: String? = nil
   ) -> OutboxVoiceReplyCapture {
     OutboxVoiceReplyCapture(
       stack: stack, service: service, claim: claim, release: release,
-      willEnd: { [capture] in await capture.recordWithoutClock(seconds: seconds) })
+      willEnd: { [capture] in await capture.recordWithoutClock(seconds: seconds) },
+      preview: words.map { LivePreviewSource(tap: capture.recorder, engine: SaidPreviewEngine(words: $0)) })
   }
 
   /// Waits (bounded) until the queue is empty: the outbox has sent everything.
@@ -164,3 +166,16 @@ final class ToastTimers {
 /// waits for "no handler" never overlaps another test that builds a `CompositionRoot`.
 @Suite(.serialized)
 struct CaptureHandlerSuites {}
+
+/// A recognizer that hears `words` at once.
+nonisolated struct SaidPreviewEngine: LivePreviewEngine {
+  var words: String
+
+  func isAvailable(for locale: Locale) async -> Bool { true }
+
+  func transcribe(_ audio: AsyncStream<PreviewAudio>, locale: Locale) -> AsyncThrowingStream<PreviewUpdate, any Error> {
+    AsyncThrowingStream { continuation in
+      continuation.yield(PreviewUpdate(text: words, isFinal: true))
+    }
+  }
+}

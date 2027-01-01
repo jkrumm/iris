@@ -34,6 +34,17 @@
         }
       }
     },
+    "To %@" : {
+      "comment" : "Who gets the words; the argument is a chat",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An %@"
+          }
+        }
+      }
+    },
     "Toggle Sidebar" : {
       "comment" : "Menu bar and toolbar: shows or hides the sidebar",
       "localizations" : {

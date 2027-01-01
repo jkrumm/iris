@@ -15,6 +15,27 @@ extension UUID {
 /// hotel login page or a server mid-deploy; an answer that does not decode; a segment file that cannot be read right now)
 /// is retried with backoff too, and stalls after `OutboxPolicy.maxAttempts`, so a wrong server address shows itself; so does
 /// a refused device token (`RefusedTokenError`), whose stall a saved connection tries again.
+extension OutboxReceiver {
+  /// The wire's `to`.
+  nonisolated var wire: MemoReceiver {
+    switch self {
+    case .chat(let chat): .chat(chat)
+    case .product(let product): .product(product)
+    }
+  }
+}
+
+extension MemoReceiver {
+  /// The receiver as the outbox keeps it; `nil` for Hermes, which an item says by naming none.
+  nonisolated var outbox: OutboxReceiver? {
+    switch self {
+    case .hermes: nil
+    case .chat(let chat): .chat(chat)
+    case .product(let product): .product(product)
+    }
+  }
+}
+
 nonisolated struct APIOutboxUploader: SegmentUploader {
   let client: any APIClient
   let created: CreatedMemoLog
@@ -48,12 +69,14 @@ nonisolated struct APIOutboxUploader: SegmentUploader {
       case .voice:
         try await client.createMemo(
           CreateMemoRequest(
-            id: id, mode: mode, startedAt: item.startedAt, threadId: item.threadID, preset: item.preset))
+            id: id, mode: mode, startedAt: item.startedAt, threadId: item.threadID, preset: item.preset,
+            to: item.to?.wire))
       case .text(let text):
         try await client.createTextMemo(
           CreateTextMemoRequest(
             id: id, mode: mode, startedAt: item.startedAt, text: text, threadId: item.threadID, preset: item.preset,
-            images: item.imageRefs.isEmpty ? nil : item.imageRefs, language: item.imageRefs.isEmpty ? nil : language))
+            images: item.imageRefs.isEmpty ? nil : item.imageRefs, language: item.imageRefs.isEmpty ? nil : language,
+            to: item.to?.wire))
       }
     await created.record(memo, serverKey: item.serverKey)
   }

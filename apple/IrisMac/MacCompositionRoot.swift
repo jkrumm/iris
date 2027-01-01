@@ -144,7 +144,7 @@ final class MacCompositionRoot {
   private(set) var agentsFocusID: String?
   /// The floating recording panel's state machine, and the controller that shows the panel for it.
   let recording: RecordingPanelModel
-  /// Memos whose words go to a chat of the software factory, recorded from `iris://record` or sent by hand.
+  /// The software factory: its chats, and the send of a finished transcript.
   let factory: FactorySends
   /// The memo whose "Send to a chat" asks for the chat: the window shows the picker.
   var factoryRequest: Memo?
@@ -352,7 +352,7 @@ final class MacCompositionRoot {
       connectionID: Self.connectionID(for: isFake ? nil : saved))
     let engine: any TakeEngine = takeEngine ?? capture?.engine ?? FakeTakeEngine()
     fakeTake = engine as? FakeTakeEngine
-    factory = Self.makeFactory(connection: connection.latest, fake: fakeAPI, log: log)
+    factory = Self.makeFactory(connection: connection.latest, fake: fakeAPI)
     recording = RecordingPanelModel(
       engine: engine, permission: permission ?? (isFake ? FakeMicrophonePermission() : SystemMicrophonePermission()),
       isConfigured: { isFake || connection.credentials != nil }, isUnreadable: { connection.isUnreadable },
@@ -458,7 +458,14 @@ final class MacCompositionRoot {
     let log = log
     let events = events
     recording.onCommand = { log.commandSource = $0 }
-    recording.onFactoryTake = { [factory] in factory.expect(memoID: $0, target: $1) }
+    recording.receiverFor = { [factory] in factory.offersChats ? $0?.receiver : nil }
+    recording.onFactoryTake = { [factory] id, receiver in
+      guard let receiver else {
+        factory.pickerMemoID = id
+        return nil
+      }
+      return await factory.name(of: receiver)
+    }
     recording.onDiscard = { [factory] in factory.forget(memoID: $0) }
     recording.onPhaseChange = { events.panel(phase: $0.telemetryName, failure: $0.telemetryFailure) }
     notifier.report = { event in
@@ -661,16 +668,12 @@ final class MacCompositionRoot {
   /// Starts following the server: the list and its event stream. Called once at launch
   /// and again on each connection change.
   /// Each call takes the latest read of the saved connection, so a changed server is asked at once.
-  private static func makeFactory(
-    connection: LatestConnection, fake: FakeAPIClient?, log: DeviceLog
-  ) -> FactorySends {
+  private static func makeFactory(connection: LatestConnection, fake: FakeAPIClient?) -> FactorySends {
     let address = FactoryAddress()
     let client: @Sendable () -> URLSessionAPIClient? = {
       connection.credentials.map { URLSessionAPIClient(baseURL: $0.serverURL, bearerToken: $0.token) }
     }
     return FactorySends(
-      store: fake == nil
-        ? FileFactorySendStore.standard(onProblem: { log.storeProblem($0, $1) }) : InMemoryFactorySendStore(),
       address: {
         if let fake { return (try? await fake.capabilities())?.factory.flatMap(URL.init(string:)) }
         return await address.resolve {
@@ -678,23 +681,30 @@ final class MacCompositionRoot {
           return try await server.capabilities()
         }
       },
-      memo: { id in
-        if let fake { return try await fake.memo(id: id).memo }
-        guard let server = client() else { throw APIError.unauthorized }
-        return try await server.memo(id: id).memo
-      })
+      offersChats: { fake == nil && address.offersChats })
   }
 
-  /// Fetches the factory's address and sends what is pending.
-  func sendToFactory() {
+  /// Fetches the factory's address, and sends what the queue of an earlier version still held.
+  func refreshFactory() {
     Task {
       await factory.refreshAddress()
-      factory.kick()
+      guard mode == .production else { return }
+      await factory.sendLeftovers(memo: { [api] in try await api.memo(id: $0).memo })
     }
   }
 
+  /// A transcript recorded for a chat no address named has its words: the window opens it and asks for the chat.
+  private func askChat(for id: String) async {
+    guard factory.pickerMemoID == id, let memo = try? await fetchMemo(id: id), memo.transcript != nil,
+      factory.pickerMemoID == id
+    else { return }
+    factory.pickerMemoID = nil
+    show(id, source: "link")
+    factoryRequest = memo
+  }
+
   func begin() {
-    sendToFactory()
+    refreshFactory()
     // The queue is followed for the life of the app: a take made before any connection was saved can be waiting in it.
     if outboxObserving == nil { outboxObserving = Task { [outbox] in await outbox.observe() } }
     following?.cancel()
@@ -831,8 +841,7 @@ final class MacCompositionRoot {
     for await event in states {
       guard !Task.isCancelled else { return }
       if notifier.noteState(of: event) { announce(event.id, with: notifier) }
-      // A transcript that just arrived goes to its factory chat without waiting for the next retry.
-      factory.kick()
+      if event.id == factory.pickerMemoID { Task { await askChat(for: event.id) } }
     }
   }
 

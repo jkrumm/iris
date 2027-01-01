@@ -21,7 +21,15 @@ struct RecordingPanelView: View {
       case .idle: EmptyView()
       case .starting: progress(String(localized: "Starting…", comment: "Recording panel while the microphone comes up"))
       case .stopping: progress(String(localized: "Saving…", comment: "Recording panel while the take is closed"))
-      case .recording(let since): recording(since: since)
+      case .recording(let since):
+        if let receiver = model.receiverName {
+          Text("To \(receiver)", comment: "Who gets the words; the argument is a chat")
+            .themeFont(.footnote)
+            .foregroundStyle(Theme.Ink.secondary)
+            .lineLimit(1)
+            .accessibilityIdentifier("mac.recording.receiver")
+        }
+        recording(since: since)
       case .failed(let failure): message(for: failure)
       }
     }

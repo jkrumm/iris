@@ -105,6 +105,12 @@ public struct OutboxImage: Sendable, Equatable, Codable {
   }
 }
 
+/// A factory chat the memo is for instead of Hermes (the wire's `to`; IrisCapture does not depend on IrisCore).
+public enum OutboxReceiver: Sendable, Equatable, Codable {
+  case chat(Int)
+  case product(String)
+}
+
 public enum OutboxItemKind: Sendable, Equatable, Codable {
   /// A take: the memo is created first, then its segments go up and `complete` closes it.
   case voice
@@ -194,13 +200,15 @@ public struct OutboxItem: Sendable, Equatable, Codable {
   /// The model preset the memo asks for, a preset id of the server; `nil` leaves it to the server. A take can change it until it is
   /// finished; `create` sends it, and `complete` sends the last one.
   public var preset: String?
+  /// Who gets the words instead of Hermes; `create` sends it.
+  public var to: OutboxReceiver?
   /// The references of the memo's uploaded pictures, in order. Not part of the queue: the outbox fills it in on the copy it hands to
   /// `SegmentUploader/create(_:)`, once every picture is up.
   public var imageRefs: [String] = []
 
   public init(
     memoID: MemoID, kind: OutboxItemKind, mode: String, threadID: String? = nil, startedAt: Date, queuedAt: Date,
-    title: String, serverKey: String? = nil, preset: String? = nil
+    title: String, serverKey: String? = nil, preset: String? = nil, to: OutboxReceiver? = nil
   ) {
     self.memoID = memoID
     self.kind = kind
@@ -211,6 +219,7 @@ public struct OutboxItem: Sendable, Equatable, Codable {
     self.title = title
     self.serverKey = serverKey
     self.preset = preset
+    self.to = to
     create = .pending
     attempts = 0
     lastError = nil
@@ -233,6 +242,7 @@ public struct OutboxItem: Sendable, Equatable, Codable {
     lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
     serverKey = try container.decodeIfPresent(String.self, forKey: .serverKey)
     preset = try container.decodeIfPresent(String.self, forKey: .preset)
+    to = try container.decodeIfPresent(OutboxReceiver.self, forKey: .to)
     stalledOnRefusedToken = try container.decodeIfPresent(Bool.self, forKey: .stalledOnRefusedToken)
     imageRefs = try container.decodeIfPresent([String].self, forKey: .imageRefs) ?? []
     // Only a create that was never handed out is known not to have landed: a stalled one may have been refused or may have

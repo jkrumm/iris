@@ -323,6 +323,28 @@
         }
       }
     },
+    "To %@" : {
+      "comment" : "Who gets the words; the argument is a chat",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An %@"
+          }
+        }
+      }
+    },
+    "To a chat" : {
+      "comment" : "Take screen: the words go to a chat, not named yet",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An einen Chat"
+          }
+        }
+      }
+    },
     "Try Again" : {
       "comment" : "Reads the saved connection from the Keychain again",
       "localizations" : {

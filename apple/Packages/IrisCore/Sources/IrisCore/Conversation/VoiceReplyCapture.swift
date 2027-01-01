@@ -8,12 +8,17 @@ public struct VoiceReplyRequest: Equatable, Sendable {
   public let preset: String?
   /// The pictures staged in the bar when the take began: they go with the take, which is not completed before they are up.
   public let pictures: [PreparedPicture]
+  /// A factory chat the words go to instead of Hermes.
+  public let to: MemoReceiver?
 
-  public init(threadId: String, mode: MemoMode, preset: String? = nil, pictures: [PreparedPicture] = []) {
+  public init(
+    threadId: String, mode: MemoMode, preset: String? = nil, pictures: [PreparedPicture] = [], to: MemoReceiver? = nil
+  ) {
     self.threadId = threadId
     self.mode = mode
     self.preset = preset
     self.pictures = pictures
+    self.to = to
   }
 }
 
@@ -55,6 +60,8 @@ public enum VoiceReplyOutcome: Equatable, Sendable {
   case stalled(OutboxedTake, reason: String, VoiceReplyLoss = VoiceReplyLoss())
   /// The recorder failed before anything was kept: the take is lost, and the user is told so.
   case recordingFailed
+  /// Recorded, and not handed over yet: `sendHeld()` or `dropHeld()` decides. `words` is what the device heard, when it can.
+  case held(words: String?)
 }
 
 /// The capture port of a conversation screen: one take bound to a thread. Production is the app's outbox-backed capture (the
@@ -68,12 +75,26 @@ public protocol VoiceReplyCapture {
   func begin(_ request: VoiceReplyRequest) async throws
   /// Ends the take. Cancelled: nothing is sent and the outcome is `.discarded`.
   func end(cancelled: Bool) async throws -> VoiceReplyOutcome
+  /// Ends the take; with `holding` it is kept back (`.held`) instead of handed to the server as finished.
+  func end(cancelled: Bool, holding: Bool) async throws -> VoiceReplyOutcome
+  /// Hands the held take over.
+  func sendHeld() async throws -> VoiceReplyOutcome
+  /// Drops the held take; nothing of it is sent.
+  func dropHeld() async
   /// Where a picture added while the take records goes (it is queued at once); `nil` when this capture takes none.
   var pictureSink: (any AttachmentSink)? { get }
 }
 
 extension VoiceReplyCapture {
   public var pictureSink: (any AttachmentSink)? { nil }
+
+  public func end(cancelled: Bool, holding: Bool) async throws -> VoiceReplyOutcome {
+    try await end(cancelled: cancelled)
+  }
+
+  public func sendHeld() async throws -> VoiceReplyOutcome { .discarded }
+
+  public func dropHeld() async {}
 }
 
 public struct UnavailableVoiceReplyCapture: VoiceReplyCapture {

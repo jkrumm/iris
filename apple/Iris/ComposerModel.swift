@@ -33,6 +33,8 @@ final class ComposerModel {
   }
   /// The preset the conversation runs on (a reply's composer); the owner of the screen sets it from the thread it shows.
   var conversationPreset: String?
+  /// A factory chat the words go to instead of Hermes (a reply from the conversation's bar).
+  var receiver: MemoReceiver?
   private(set) var isSending = false
   /// The conversation the last send opened: the new memo of a Hermes send, a stand-in while it still waits in the outbox. `nil`
   /// for a reply into a thread, a text that is only saved and a send that was refused.
@@ -161,7 +163,7 @@ final class ComposerModel {
     let pictures = tray.take()
     let submission = TextSubmission(
       id: makeID(), mode: mode, text: trimmedText, threadId: threadId, startedAt: now(),
-      preset: mode == .transcribe ? nil : wirePreset, pictures: pictures)
+      preset: mode == .transcribe ? nil : wirePreset, pictures: pictures, to: receiver)
     let outcome = await outbox.submitText(submission)
     switch outcome {
     case .refused:

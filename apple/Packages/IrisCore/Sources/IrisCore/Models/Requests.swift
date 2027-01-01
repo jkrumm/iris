@@ -10,15 +10,19 @@ public struct CreateMemoRequest: Codable, Hashable, Sendable {
   /// The model preset of the memo's turn (`GET /v1/presets`); omitted when `nil`: a new memo runs on the default, a continuation
   /// keeps its conversation's. The last value sent wins until `complete`.
   public var preset: String?
+  /// Who gets the words; omitted when `nil` (Hermes). Only for a server with the capability `chats`.
+  public var to: MemoReceiver?
 
   public init(
-    id: String, mode: MemoMode, startedAt: Date, threadId: String? = nil, preset: String? = nil
+    id: String, mode: MemoMode, startedAt: Date, threadId: String? = nil, preset: String? = nil,
+    to: MemoReceiver? = nil
   ) {
     self.id = id
     self.mode = mode
     self.startedAt = startedAt
     self.threadId = threadId
     self.preset = preset
+    self.to = to
   }
 }
 
@@ -43,10 +47,12 @@ public struct CreateTextMemoRequest: Codable, Hashable, Sendable {
   public var images: [String]?
   /// The app's language (a BCP 47 tag), which words the line the server sends Hermes for a memo of pictures alone; omitted when `nil`.
   public var language: String?
+  /// As on `CreateMemoRequest`.
+  public var to: MemoReceiver?
 
   public init(
     id: String, mode: MemoMode, startedAt: Date, text: String, threadId: String? = nil, preset: String? = nil,
-    images: [String]? = nil, language: String? = nil
+    images: [String]? = nil, language: String? = nil, to: MemoReceiver? = nil
   ) {
     self.id = id
     self.mode = mode
@@ -56,6 +62,7 @@ public struct CreateTextMemoRequest: Codable, Hashable, Sendable {
     self.preset = preset
     self.images = images
     self.language = language
+    self.to = to
   }
 }
 

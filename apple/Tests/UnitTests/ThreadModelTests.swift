@@ -76,7 +76,7 @@ struct ThreadModelTests {
     sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
   ) -> ThreadModel {
     ThreadModel(
-      memo: anchor, client: client, voice: voice, sendText: { text, id, _ in await sends.send(text, id) }, now: now,
+      memo: anchor, client: client, voice: voice, sendText: { text, id, _, _ in await sends.send(text, id) }, now: now,
       sleep: sleep)
   }
 
@@ -91,7 +91,7 @@ struct ThreadModelTests {
     let pasteboard = FakePasteboard()
     let model = ThreadModel(
       memo: memo("a", age: 60), client: client, voice: UnavailableVoiceReplyCapture(),
-      sendText: { text, _, _ in queuedReply(text) }, pasteboard: pasteboard)
+      sendText: { text, _, _, _ in queuedReply(text) }, pasteboard: pasteboard)
 
     model.copy("plain words")
 
@@ -140,12 +140,11 @@ struct ThreadModelTests {
     second.chat = MemoChat(number: 7, message: 5, title: "Chat", url: "https://example.com/chats/7")
     await client.seed(detail([first, second]))
     let fake = MarkingFactory()
-    let factory = FactorySends(
-      store: InMemoryFactorySendStore(), address: { URL(string: "https://example.com") },
-      memo: { _ in first }, client: { _ in fake })
+    let factory = FactorySends(address: { URL(string: "https://example.com") }, client: { _ in fake })
     let (delay, elapse) = AsyncStream.makeStream(of: Void.self)
     let thread = ThreadModel(
-      memo: first, client: client, voice: UnavailableVoiceReplyCapture(), sendText: { text, _, _ in queuedReply(text) },
+      memo: first, client: client, voice: UnavailableVoiceReplyCapture(),
+      sendText: { text, _, _, _ in queuedReply(text) },
       now: { MemoFactory.now },
       sleep: { _ in
         for await _ in delay { return }
@@ -202,7 +201,7 @@ struct ThreadModelTests {
     let sends = Sends()
     let model = ThreadModel(
       memo: first, client: client, voice: UnavailableVoiceReplyCapture(),
-      sendText: { text, id, _ in await sends.send(text, id) }, presets: store, now: { MemoFactory.now })
+      sendText: { text, id, _, _ in await sends.send(text, id) }, presets: store, now: { MemoFactory.now })
     await model.load()
 
     #expect(model.shownPreset == thorough && model.showsPresetAlways, "a turn still running counts")
@@ -680,7 +679,7 @@ struct ThreadModelTests {
 
     let again = ThreadModel(
       memo: memo("a", age: 100, reply: "x"), client: client, voice: UnavailableVoiceReplyCapture(),
-      sendText: { _, _, _ in .failed }, outbox: rig.service)
+      sendText: { _, _, _, _ in .failed }, outbox: rig.service)
     await again.load()
     #expect(userTurns(again).map(\.content) == [.user("question a"), .user("later")])
     #expect(userTurns(again).last?.delivery == .waiting)
@@ -925,7 +924,7 @@ struct ThreadModelTests {
     let queue = HeldReplyQueue(client: client, url: url, sendReply: { reply, _ in queuedReply(reply.text) })
     let thread = ThreadModel(
       memo: await preAct(), client: client, voice: UnavailableVoiceReplyCapture(),
-      sendText: { text, _, _ in queuedReply(text) },
+      sendText: { text, _, _, _ in queuedReply(text) },
       now: { MemoFactory.now }, heldReplies: queue)
     thread.replyBar.draft = "hello"
     await thread.sendDraft()
@@ -952,6 +951,128 @@ struct ThreadModelTests {
     #expect(!thread.turns.contains { $0.id.hasPrefix("held.") })
     #expect(thread.failure != nil)
     #expect(!thread.canType)
+  }
+
+  // MARK: Receiver
+
+  /// A conversation whose answered memo `a` came from the chat 12, on a server that takes `to`.
+  private func chatThread(
+    _ rig: OutboxRig, timers: ToastTimers, voice: OutboxVoiceReplyCapture? = nil, clock: Clock = Clock(MemoFactory.now)
+  ) async -> ThreadModel {
+    var first = memo("a", age: 100, reply: "x")
+    first.chat = MemoChat(number: 12, message: 1, title: "Ship", url: "https://example.com/chats/12")
+    await client.seed(detail([first]))
+    let thread = ThreadModel(
+      memo: first, client: client, voice: voice ?? rig.voice(),
+      sendText: CompositionRoot.typedReplySender(outbox: rig.service), now: { clock.now },
+      sleep: { try await timers.sleep($0) },
+      factory: FactorySends(address: { nil }, offersChats: { true }), outbox: rig.service)
+    await thread.load()
+    return thread
+  }
+
+  /// A take of three seconds, released with the app on screen unless `sendsAtOnce`.
+  private func speak(_ thread: ThreadModel, clock: Clock, sendsAtOnce: Bool = false) async {
+    thread.beginVoice()
+    #expect(await waitForCondition { thread.replyBar.recordingStartedAt != nil })
+    clock.now = clock.now.addingTimeInterval(3)
+    await thread.endVoice(cancelled: false, sendsAtOnce: sendsAtOnce)
+  }
+
+  private func sentReceivers() async -> [MemoReceiver?] {
+    await client.calls.compactMap {
+      switch $0 {
+      case .createTextMemo(let request): .some(request.to)
+      case .createMemo(let request): .some(request.to)
+      default: nil
+      }
+    }
+  }
+
+  private func completions() async -> Int {
+    await client.calls.count { if case .completeMemo = $0 { true } else { false } }
+  }
+
+  @Test("a reply in a chat's conversation is created with to the chat; switched to Hermes, without")
+  func replyNamesItsReceiver() async {
+    let rig = OutboxRig(client: client)
+    let thread = await chatThread(rig, timers: ToastTimers())
+    #expect(thread.offersReceiver && thread.receiverChat?.title == "Ship")
+
+    thread.replyBar.draft = "to the chat"
+    await thread.sendDraft()
+    thread.switchReceiver()
+    #expect(thread.receiverChat == nil)
+    thread.replyBar.draft = "to Hermes"
+    await thread.sendDraft()
+
+    #expect(await rig.drain())
+    #expect(await sentReceivers() == [.chat(12), nil])
+  }
+
+  @Test("a spoken reply to a chat waits on its card and goes out when the clock runs out")
+  func spokenReplyWaits() async {
+    let rig = OutboxRig(client: client)
+    let timers = ToastTimers()
+    let clock = Clock(MemoFactory.now)
+    let thread = await chatThread(rig, timers: timers, clock: clock)
+
+    await speak(thread, clock: clock)
+    #expect(thread.replyBar.held?.receiver == "Ship")
+    await timers.waitForSleeps(1)
+    await (try? await rig.stack.outbox())?.settled()
+    #expect(await completions() == 0)
+
+    #expect(timers.durations == [.seconds(3)])
+    timers.fire(0)
+    #expect(await waitForCondition { await completions() == 1 })
+    #expect(thread.replyBar.held == nil)
+    #expect(await sentReceivers() == [.chat(12)])
+  }
+
+  @Test("Edit stops the clock, puts the device's words in the field and drops the take")
+  func editStopsTheClock() async {
+    let rig = OutboxRig(client: client)
+    let timers = ToastTimers()
+    let clock = Clock(MemoFactory.now)
+    let voice = rig.voice(words: "ship it on Friday")
+    let thread = await chatThread(rig, timers: timers, voice: voice, clock: clock)
+
+    thread.beginVoice()
+    #expect(await waitForCondition { thread.replyBar.recordingStartedAt != nil })
+    #expect(await waitForCondition { voice.preview?.finalized.isEmpty == false })
+    clock.now = clock.now.addingTimeInterval(3)
+    await thread.endVoice(cancelled: false)
+    #expect(thread.replyBar.held?.words == "ship it on Friday")
+    await timers.waitForSleeps(1)
+    await thread.replyBar.editHeld()
+    timers.fire(0)
+    await timers.settle()
+
+    #expect(thread.replyBar.held == nil)
+    #expect(thread.replyBar.draft == "ship it on Friday")
+    #expect(await rig.drain())
+    #expect(await completions() == 0)
+  }
+
+  @Test("backgrounded, a spoken reply to a chat sends at once")
+  func backgroundedSendsAtOnce() async {
+    let rig = OutboxRig(client: client)
+    let clock = Clock(MemoFactory.now)
+    let thread = await chatThread(rig, timers: ToastTimers(), clock: clock)
+
+    // Released while the app is away: no card.
+    await speak(thread, clock: clock, sendsAtOnce: true)
+    #expect(thread.replyBar.held == nil)
+    #expect(await rig.drain())
+    #expect(await completions() == 1)
+
+    // The app goes away while the card counts down.
+    await speak(thread, clock: clock)
+    #expect(thread.replyBar.held != nil)
+    await thread.replyBar.sendHeld()
+    #expect(await rig.drain())
+    #expect(await completions() == 2)
   }
 
   // MARK: Voice

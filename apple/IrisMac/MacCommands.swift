@@ -227,7 +227,8 @@ extension MacCompositionRoot {
       canContinue: model.continuationTarget != nil,
       hasReply: model.copyTargets.contains(.reply),
       hasTranscript: model.copyTargets.contains(.transcript),
-      canSendToFactory: factory.base != nil && memo.plainTranscript != nil && factory.send(of: memo.id) == nil,
+      canSendToFactory: factory.base != nil && memo.plainTranscript != nil && memo.to == nil
+        && factory.send(of: memo.id) == nil,
       isFavorite: row.favorite, isDone: row.done, isArchived: row.archived,
       canDelete: row.state.isDeletable && !deletingIDs.contains(row.id),
       retrySteps: model.retrySteps, isRetrying: model.isRetrying)

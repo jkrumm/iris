@@ -145,19 +145,6 @@ struct DurableFileTests {
     let answer = try #require(try await FilePendingAskAnswerStore(url: answers).all().first)
     #expect(answer.askID == "a1" && answer.choice == AskChoice(option: "x", text: "t") && answer.server == "s")
 
-    let sends = folder.file("factory-sends.json")
-    try Data(
-      #"""
-      [{"memoID":"m1","target":{"chat":{"_0":12}},"since":790000000,"state":{"waiting":{}}},
-       {"memoID":"m2","target":{"newChat":{"product":"argo"}},"text":"Hi","since":790000001,"state":{"kept":{}}},
-       {"memoID":"m3","target":{"newChat":{}},"since":790000002,"state":{"sent":{"chat":40}}},
-       {"memoID":"m4","target":{"chat":{"_0":9}},"since":790000003,"state":{"refused":{"_0":"no"}}}]
-      """#.utf8
-    ).write(to: sends)
-    let loaded = try FileFactorySendStore(fileURL: sends).load()
-    #expect(loaded.map(\.state) == [.waiting, .kept, .sent(chat: 40), .refused("no")])
-    #expect(loaded.map(\.target) == [.chat(12), .newChat(product: "argo"), .newChat(product: nil), .chat(9)])
-
     let share = folder.file("pending-share.json")
     try Data(
       #"{"id":"memo-1","startedAt":"2027-01-15T08:00:00Z","fingerprint":"abc","text":"Hi","preset":"fast"}"#.utf8

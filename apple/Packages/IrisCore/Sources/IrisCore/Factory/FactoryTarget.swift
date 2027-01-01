@@ -7,11 +7,23 @@ public enum FactoryTarget: Sendable, Hashable, Codable {
   case newChat(product: String?)
 }
 
-/// `iris://record?to=factory[&chat=<n>|&product=<slug>]`: record now, and send the transcript to that chat.
-public struct FactoryRecordLink: Sendable, Equatable {
-  public let target: FactoryTarget
+extension FactoryTarget {
+  /// The wire's `to` for the target; `nil` for a new chat of no product, which `to` cannot say.
+  public var receiver: MemoReceiver? {
+    switch self {
+    case .chat(let chat): .chat(chat)
+    case .newChat(let product): product.map(MemoReceiver.product)
+    }
+  }
+}
 
-  public init(target: FactoryTarget) {
+/// `iris://record?to=factory[&chat=<n>|&product=<slug>]`: record now, and send the words to that chat. With neither, the
+/// take is a plain transcript whose screen then asks for the chat.
+public struct FactoryRecordLink: Sendable, Equatable {
+  /// `nil` for the bare address.
+  public let target: FactoryTarget?
+
+  public init(target: FactoryTarget? = nil) {
     self.target = target
   }
 
@@ -37,6 +49,6 @@ public struct FactoryRecordLink: Sendable, Equatable {
       self.init(target: .newChat(product: product))
       return
     }
-    self.init(target: .newChat(product: nil))
+    self.init()
   }
 }

@@ -27,6 +27,7 @@ struct ThreadView: View {
   /// How long a conversation with unread posts is on screen before it counts as read.
   private let readDelay: Duration
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.scenePhase) private var scenePhase
   @Environment(ConversationRouter.self) private var router: ConversationRouter?
   @Environment(ConversationPresence.self) private var presence: ConversationPresence?
   @Environment(CallModel.self) private var call: CallModel?
@@ -134,6 +135,7 @@ struct ThreadView: View {
     .safeAreaInset(edge: .bottom, spacing: 0) {
       VStack(spacing: Theme.Spacing.barGap) {
         failureToast
+        heldCard
         replyBar
       }
       .irisFloatingBarBackdrop(edge: .bottom)
@@ -159,7 +161,7 @@ struct ThreadView: View {
       }
       // The newest finished turn's words, as the Details button takes the newest turn.
       if factory?.base != nil, let spoken = model.memos.last(where: { $0.plainTranscript != nil }),
-        factory?.send(of: spoken.id) == nil
+        spoken.to == nil, factory?.send(of: spoken.id) == nil
       {
         ToolbarItem(placement: .topBarTrailing) {
           Button(FactoryWords.send, systemImage: "paperplane") { choosesChat = true }
@@ -178,11 +180,12 @@ struct ThreadView: View {
     }
     .factoryChatPicker(isPresented: $choosesChat, sends: factory) { target in
       guard let spoken = model.memos.last(where: { $0.plainTranscript != nil }) else { return }
-      factory?.expect(memoID: spoken.id, target: target, text: spoken.plainTranscript)
+      guard let text = spoken.plainTranscript else { return }
+      factory?.send(memoID: spoken.id, target: target, text: text)
     }
     .safeAreaInset(edge: .top, spacing: 0) {
       if let factory, let sent = model.memos.last(where: { factory.send(of: $0.id) != nil }) {
-        FactorySendRow(sends: factory, memoID: sent.id)
+        FactorySendRow(sends: factory, memo: sent)
           .padding(.horizontal, Theme.Spacing.screenMargin)
       }
     }
@@ -220,10 +223,15 @@ struct ThreadView: View {
     // A link or a notification takes the screen while a cover hides this one, so no `onDisappear` follows.
     .onChange(of: router?.pending?.id) { if ScreenCover.isPresented { sendVoiceOnLeaving() } }
     .onChange(of: router?.pendingAsk?.id) { if ScreenCover.isPresented { sendVoiceOnLeaving() } }
+    // Locked or in the background nobody sees the card: the reply goes at once.
+    .onChange(of: scenePhase) {
+      guard scenePhase != .active else { return }
+      Task { await model.replyBar.sendHeld() }
+    }
     // The recorder gave up for good: what it recorded is sent now, not when the user next looks at the timer.
     .onChange(of: voiceTakeFailed, initial: true) {
       guard voiceTakeFailed, model.replyBar.voiceStartedAt != nil else { return }
-      Task { await model.endVoice(cancelled: false) }
+      Task { await model.endVoice(cancelled: false, sendsAtOnce: scenePhase != .active) }
     }
     .sheet(item: $details) { target in
       MemoDetailsSheet(
@@ -305,11 +313,30 @@ struct ThreadView: View {
       isVoiceAvailable: model.canRecordVoice, isTextEnabled: model.canType,
       onSend: { Task { await model.sendDraft() } },
       onHoldBegan: { model.beginVoice() },
-      onHoldEnded: { cancelled in Task { await model.endVoice(cancelled: cancelled) } },
-      focusRequest: keyboardRequest, presetChip: presetChip, showsPresetAlways: model.showsPresetAlways,
-      tray: model.canAttach ? bar.tray : nil, onAttach: { attachmentRequest = $0 }
+      onHoldEnded: { cancelled in
+        Task { await model.endVoice(cancelled: cancelled, sendsAtOnce: scenePhase != .active) }
+      },
+      focusRequest: keyboardRequest, presetChip: model.receiverChat == nil ? presetChip : nil,
+      showsPresetAlways: model.showsPresetAlways,
+      tray: model.canAttach && model.receiverChat == nil ? bar.tray : nil, onAttach: { attachmentRequest = $0 },
+      receiver: receiver
     )
     .attachmentSources(tray: bar.tray, request: $attachmentRequest)
+  }
+
+  private var receiver: ThreadReplyBar.Receiver? {
+    guard model.offersReceiver else { return nil }
+    return ThreadReplyBar.Receiver(
+      chat: model.receiverChat?.title, onSwitch: model.canSwitchReceiver ? { model.switchReceiver() } : nil)
+  }
+
+  @ViewBuilder private var heldCard: some View {
+    if let held = model.replyBar.held {
+      HeldReplyCard(
+        reply: held, onDrop: { Task { await model.replyBar.dropHeld() } },
+        onEdit: { Task { await model.replyBar.editHeld() } },
+        onSend: { Task { await model.replyBar.sendHeld() } })
+    }
   }
 
   /// The model of the next reply; nothing for a server without presets.
@@ -344,11 +371,13 @@ struct ThreadView: View {
   /// Only the cross and the upward slide throw a voice reply away: leaving the conversation sends it, and the screen the user
   /// lands on says how it went.
   private func sendVoiceOnLeaving() {
+    // A reply waiting on its card goes out as the user leaves, as one still recording does.
+    if model.replyBar.held != nil { Task { await model.replyBar.sendHeld() } }
     guard model.replyBar.voiceStartedAt != nil else { return }
     model.dismissFailure()
     let router = router
     Task {
-      await model.endVoice(cancelled: false)
+      await model.endVoice(cancelled: false, sendsAtOnce: true)
       router?.announce(
         model.failure?.message
           ?? String(

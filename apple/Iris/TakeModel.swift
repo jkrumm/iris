@@ -100,8 +100,24 @@ final class TakeModel {
   /// A failed take's recorder has stopped too, so its timer stands still from that moment.
   var timerFrozenAt: Date? { state.phase == .paused || state.phase == .failed ? pausedAt : nil }
 
+  /// The chat's name of a take that goes to one, once the factory said it.
+  private var receiverName: (memo: MemoID, name: String)?
+  /// A take that is a plain transcript because no chat could be named: its screen asks for one once it is sent.
+  private var chatQuestion: MemoID?
+
+  func showReceiver(_ name: String, for memo: MemoID) { receiverName = (memo, name) }
+
+  func asksChat(for memo: MemoID) { chatQuestion = memo }
+
+  /// What the take is, or who gets its words.
   var modeTitle: String {
-    (state.request.flatMap { MemoMode(rawValue: $0.mode) } ?? .hermes).recordTitle
+    guard state.request?.to != nil else {
+      return (state.request.flatMap { MemoMode(rawValue: $0.mode) } ?? .hermes).recordTitle
+    }
+    guard let receiverName, receiverName.memo == state.memoID else {
+      return String(localized: "To a chat", comment: "Take screen: the words go to a chat, not named yet")
+    }
+    return String(localized: "To \(receiverName.name)", comment: "Who gets the words; the argument is a chat")
   }
 
   var inputName: String? { state.inputName }
@@ -298,7 +314,8 @@ final class TakeModel {
     isEnding = true
     defer { isEnding = false }
     // Read before the stop: the session is idle after it.
-    let opens = opensConversation
+    let opens = opensConversation || (chatQuestion != nil && chatQuestion == state.memoID)
+    chatQuestion = nil
     do {
       guard let take = try await controller.stop() else {
         report(String(localized: "Nothing was recorded.", comment: "Take failure"))

@@ -14,10 +14,13 @@ public struct Capabilities: Codable, Hashable, Sendable {
   public var calls: Bool
   /// The address of the software factory's Console, where a memo's words can go; absent when the server knows none.
   public var factory: String?
+  /// `true` when a memo may name a factory chat as its receiver (`to`); absent otherwise.
+  public var chats: Bool?
 
-  public init(calls: Bool, factory: String? = nil) {
+  public init(calls: Bool, factory: String? = nil, chats: Bool? = nil) {
     self.calls = calls
     self.factory = factory
+    self.chats = chats
   }
 }
 

@@ -72,7 +72,7 @@ struct MacMainWindow: View {
             root.factoryUnread = true
             return
           }
-          root.factory.expect(memoID: memo.id, target: target, text: text)
+          root.factory.send(memoID: memo.id, target: target, text: text)
         }
       }
       .factoryTranscriptUnread(Binding(get: { root.factoryUnread }, set: { root.factoryUnread = $0 }))

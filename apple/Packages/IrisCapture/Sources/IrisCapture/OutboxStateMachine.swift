@@ -24,6 +24,8 @@ public struct OutboxStateMachine: Sendable {
   /// Items whose first save has not landed: in the queue, but never handed out, because the caller may still be told the
   /// queue refused them. Not persisted (after a relaunch an item on disk was saved).
   private var withheld: Set<MemoID> = []
+  /// Takes whose `complete` is held back (`holdCompletion(_:)`). Not persisted.
+  private var heldCompletions: Set<MemoID> = []
   /// Segments whose first save has not landed: queued, but never uploaded, because a crash now would lose a segment the
   /// server already has. Not persisted.
   private var withheldSegments: Set<SegmentKey> = []
@@ -226,6 +228,16 @@ public struct OutboxStateMachine: Sendable {
     guard items[memoID] != nil, !completedMemos.contains(memoID) else { return false }
     items[memoID]?.preset = preset
     return true
+  }
+
+  /// Holds back the `complete` of a take (the card of a spoken reply to a chat): its audio goes up, the memo stays open until
+  /// `releaseCompletion(_:)` or a discard. Not saved: after a relaunch the take is completed like any other.
+  public mutating func holdCompletion(_ memoID: MemoID) {
+    heldCompletions.insert(memoID)
+  }
+
+  public mutating func releaseCompletion(_ memoID: MemoID) {
+    heldCompletions.remove(memoID)
   }
 
   /// Lets a withheld item go out.
@@ -453,7 +465,8 @@ public struct OutboxStateMachine: Sendable {
     let memo = memos[item.memoID]
     // A take that is still being recorded is a live take whatever its create is doing: Settings must not offer to retry
     // or discard it while the recorder runs.
-    if item.kind == .voice, memo == nil { return .recording }
+    // A take whose card still counts down is not handed over yet either.
+    if item.kind == .voice, memo == nil || heldCompletions.contains(item.memoID) { return .recording }
     let states =
       [item.create] + entries.values.filter { $0.key.memoID == item.memoID }.map(\.state)
       + images.values.filter { $0.memoID == item.memoID }.map(\.state) + [memo?.completion].compactMap { $0 }
@@ -617,7 +630,8 @@ public struct OutboxStateMachine: Sendable {
     }
     for memo in completable {
       guard capacity > 0 else { break }
-      guard isCreated(memo.memoID), isDue(memo.completion, now: now), allSettled(memo), imagesUploaded(memo.memoID),
+      guard !heldCompletions.contains(memo.memoID), isCreated(memo.memoID), isDue(memo.completion, now: now),
+        allSettled(memo), imagesUploaded(memo.memoID),
         Self.isSendable(boundTo: items[memo.memoID]?.serverKey, to: serverKey)
       else { continue }
       memos[memo.memoID]?.completion = .uploading
@@ -757,6 +771,7 @@ public struct OutboxStateMachine: Sendable {
     items[memoID] = nil
     flagBeforeDispatch[memoID] = nil
     withheld.remove(memoID)
+    heldCompletions.remove(memoID)
     withheldSegments = withheldSegments.filter { $0.memoID != memoID }
     withheldImages = withheldImages.filter { $0.memoID != memoID }
     entries = entries.filter { $0.key.memoID != memoID }

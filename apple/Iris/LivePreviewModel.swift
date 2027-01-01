@@ -22,6 +22,8 @@ final class LivePreviewModel {
   private(set) var isRunning = false
 
   private let source: LivePreviewSource?
+  /// The most characters of settled text this preview keeps.
+  private let limit: Int
   private let log: DeviceLog
   private let clock: @MainActor () -> ContinuousClock.Instant
   private var memo: MemoID?
@@ -31,10 +33,11 @@ final class LivePreviewModel {
   private var heardFirstWords = false
 
   init(
-    source: LivePreviewSource?, log: DeviceLog = DeviceLog.shared,
+    source: LivePreviewSource?, limit: Int = LivePreviewModel.maxCharacters, log: DeviceLog = DeviceLog.shared,
     clock: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
   ) {
     self.source = source
+    self.limit = limit
     self.log = log
     self.clock = clock
   }
@@ -106,7 +109,7 @@ final class LivePreviewModel {
     }
     volatile = ""
     guard !text.isEmpty else { return }
-    finalized = Self.tail(finalized.isEmpty ? text : "\(finalized) \(text)")
+    finalized = Self.tail(finalized.isEmpty ? text : "\(finalized) \(text)", limit: limit)
   }
 
   /// Times the take's first words: one `preview.first_words` event, with the milliseconds since `begin`. Never the words.
@@ -117,10 +120,10 @@ final class LivePreviewModel {
     log.event("preview.first_words", memoID: memo, ["ms": .int(Int(elapsed / .milliseconds(1)))])
   }
 
-  /// The last `maxCharacters` of `text`, cut at a word boundary.
-  static func tail(_ text: String) -> String {
-    guard text.count > maxCharacters else { return text }
-    let kept = text.suffix(maxCharacters)
+  /// The last `limit` characters of `text`, cut at a word boundary.
+  static func tail(_ text: String, limit: Int = maxCharacters) -> String {
+    guard text.count > limit else { return text }
+    let kept = text.suffix(limit)
     guard let firstSpace = kept.firstIndex(of: " ") else { return String(kept) }
     return String(kept[kept.index(after: firstSpace)...])
   }

@@ -120,6 +120,17 @@
         }
       }
     },
+    "Edit" : {
+      "comment" : "Puts a spoken reply's words into the reply field",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearbeiten"
+          }
+        }
+      }
+    },
     "Factory document" : {
       "comment" : "Title of a factory document card with no title",
       "localizations" : {
@@ -232,17 +243,6 @@
         }
       }
     },
-    "Not saved on this device yet" : {
-      "comment" : "Memo line while its words wait for a factory chat and could not be written to disk",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch nicht auf diesem Gerät gespeichert"
-          }
-        }
-      }
-    },
     "Not sent" : {
       "comment" : "Under a message the server refused",
       "localizations" : {
@@ -250,17 +250,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht gesendet"
-          }
-        }
-      }
-    },
-    "Not sent within 7 days" : {
-      "comment" : "Memo line when its words did not get through to a factory chat in time",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht innerhalb von 7 Tagen gesendet"
           }
         }
       }
@@ -1559,16 +1548,6 @@
         }
       }
     },
-    "The factory is away. Kept, and sent later." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Factory ist nicht erreichbar. Aufbewahrt und später gesendet."
-          }
-        }
-      }
-    },
     "The Keychain cannot be read." : {
       "comment" : "Connection: the saved token could not be read",
       "localizations" : {
@@ -1619,6 +1598,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unterhaltungs-ID"
+          }
+        }
+      }
+    },
+    "To %@" : {
+      "comment" : "Who gets a reply; the argument is a chat's title",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An %@"
+          }
+        }
+      }
+    },
+    "To %@ · sends in %lld s" : {
+      "comment" : "Card of a spoken reply; the chat's title and the seconds left",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An %1$@ · wird in %2$lld s gesendet"
+          }
+        }
+      }
+    },
+    "To Hermes" : {
+      "comment" : "Who gets a reply",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An Hermes"
           }
         }
       }

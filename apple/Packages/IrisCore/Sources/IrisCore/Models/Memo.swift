@@ -170,6 +170,8 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
   public var quiet: Bool?
   /// The chat line a post came from; omitted on the wire for a post without one and every other memo.
   public var chat: MemoChat?
+  /// The factory chat the memo is for instead of Hermes; omitted otherwise.
+  public var to: MemoReceiver?
   /// The reply's Mermaid blocks that the server rendered (SVG and PNG, light and dark); empty when there are none, never
   /// `null` on the wire, omitted then. A block that failed to render is absent and stays a code block in `replyText`.
   public var replyBlocks: [ReplyBlock]
@@ -234,6 +236,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     from: String? = nil,
     quiet: Bool? = nil,
     chat: MemoChat? = nil,
+    to: MemoReceiver? = nil,
     replyBlocks: [ReplyBlock] = [],
     replyArtifacts: [ReplyArtifact] = [],
     replyAsk: ReplyAskRef? = nil,
@@ -272,6 +275,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     self.from = from
     self.quiet = quiet
     self.chat = chat
+    self.to = to
     self.replyBlocks = replyBlocks
     self.replyArtifacts = replyArtifacts
     self.replyAsk = replyAsk
@@ -300,7 +304,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     case destinationRef, replyText, replyBlocks, replyArtifacts, replyAsk, summary, transcriptGist, threadId, createdAt,
       updatedAt, preset
     case done, favorite, archived, deletedAt, purgeAt, kind, actions, activity, conversation, images, from,
-      quiet, chat, stopped
+      quiet, chat, stopped, to
     case isTyped = "typed"
   }
 
@@ -322,6 +326,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     from = try container.decodeIfPresent(String.self, forKey: .from)
     quiet = try container.decodeIfPresent(Bool.self, forKey: .quiet)
     chat = try container.decodeIfPresent(MemoChat.self, forKey: .chat)
+    to = try container.decodeIfPresent(MemoReceiver.self, forKey: .to)
     replyBlocks = try container.decodeIfPresent([ReplyBlock].self, forKey: .replyBlocks) ?? []
     replyArtifacts = try container.decodeIfPresent([ReplyArtifact].self, forKey: .replyArtifacts) ?? []
     replyAsk = try container.decodeIfPresent(ReplyAskRef.self, forKey: .replyAsk)
@@ -364,6 +369,7 @@ public struct Memo: Codable, Hashable, Sendable, Identifiable {
     try container.encodeIfPresent(from, forKey: .from)
     try container.encodeIfPresent(quiet, forKey: .quiet)
     try container.encodeIfPresent(chat, forKey: .chat)
+    try container.encodeIfPresent(to, forKey: .to)
     if !replyBlocks.isEmpty { try container.encode(replyBlocks, forKey: .replyBlocks) }
     if !replyArtifacts.isEmpty { try container.encode(replyArtifacts, forKey: .replyArtifacts) }
     try container.encodeIfPresent(replyAsk, forKey: .replyAsk)

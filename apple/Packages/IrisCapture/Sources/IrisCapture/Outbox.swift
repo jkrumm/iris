@@ -104,6 +104,17 @@ public actor Outbox: SegmentOutbox {
     await resume()
   }
 
+  /// Holds back the `complete` of a take until `releaseCompletion(_:)`, or drops it with `discard(_:)`.
+  public func holdCompletion(_ memoID: MemoID) {
+    machine.holdCompletion(memoID)
+  }
+
+  public func releaseCompletion(_ memoID: MemoID) async {
+    machine.releaseCompletion(memoID)
+    await persist()
+    await resume()
+  }
+
   // MARK: Items
 
   /// Changes the preset of a take that is not sent yet and saves it with the item.

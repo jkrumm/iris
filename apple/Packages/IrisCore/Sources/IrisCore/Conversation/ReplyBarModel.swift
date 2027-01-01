@@ -29,8 +29,19 @@ public final class ReplyBarModel {
     case queued
   }
 
+  /// A spoken reply to a factory chat waiting on its card.
+  public struct HeldReply: Equatable, Sendable {
+    /// The chat it goes to, as the card names it.
+    public var receiver: String
+    /// What the device heard; `nil` when it cannot say.
+    public var words: String?
+    public var sendsAt: Date
+  }
+
   /// A hold shorter than this is a touch, not a take.
   public static let minimumTake: TimeInterval = 0.8
+  /// How long a spoken reply to a chat waits on its card.
+  public static let cardSeconds: TimeInterval = 3
 
   public var draft = "" {
     didSet { if draft != oldValue { keepTyped() } }
@@ -42,6 +53,8 @@ public final class ReplyBarModel {
   public var chosenPreset: String? {
     didSet { if chosenPreset != oldValue { keepTyped() } }
   }
+  /// The card of a spoken reply to a chat; `nil` while none waits.
+  public private(set) var held: HeldReply?
   /// When the hold began; `nil` when idle. The bar's recording look shows from here.
   public private(set) var voiceStartedAt: Date?
   /// When the microphone began the take (the capture's `begin` returned); `nil` until then. The timer counts from here.
@@ -59,6 +72,14 @@ public final class ReplyBarModel {
   private var isEndingVoice = false
   /// The pictures that were in the bar when the take began: they come back if the take ends without being sent.
   private var stagedForTake: [PreparedPicture] = []
+  /// The factory chat of the take that runs, as the card names it; `nil` for a reply to Hermes.
+  private var takeReceiver: String?
+  /// A held take is to go out as soon as it is held (the app left the screen while it was still ending).
+  private var sendsAsSoonAsHeld = false
+  @ObservationIgnored private var countdown: Task<Void, Never>?
+  @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+  /// Told the memo of a held reply that went out on its card.
+  @ObservationIgnored public var onHeldSent: (Memo) -> Void = { _ in }
 
   /// Where the draft is kept past the life of this model; `nil` keeps none.
   @ObservationIgnored private var drafts: DraftStore?
@@ -69,8 +90,10 @@ public final class ReplyBarModel {
 
   public init(
     voice: any VoiceReplyCapture, tray: AttachmentTray = AttachmentTray(), now: @escaping () -> Date = { Date() },
+    sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
     onNotice: @escaping (Notice) -> Void = { _ in }
   ) {
+    self.sleep = sleep
     self.voice = voice
     self.tray = tray
     self.now = now
@@ -165,15 +188,18 @@ public final class ReplyBarModel {
 
   // MARK: Voice
 
-  public var isVoiceAvailable: Bool { voice.isAvailable && !isEndingVoice }
+  public var isVoiceAvailable: Bool { voice.isAvailable && !isEndingVoice && held == nil }
 
-  /// Hold began. The state flips at once; the capture starts behind it, and ``endVoice(cancelled:)`` waits for that.
-  public func beginVoice(threadID: String, preset: String? = nil) {
-    guard voiceStartedAt == nil, !isEndingVoice, voice.isAvailable else { return }
+  /// Hold began. The state flips at once; the capture starts behind it, and ``endVoice(cancelled:)`` waits for that. `to` is a
+  /// factory chat the words go to instead of Hermes, `receiver` its name on the card.
+  public func beginVoice(threadID: String, preset: String? = nil, to: MemoReceiver? = nil, receiver: String? = nil) {
+    guard voiceStartedAt == nil, !isEndingVoice, held == nil, voice.isAvailable else { return }
     voiceStartedAt = now()
+    takeReceiver = to == nil ? nil : receiver
+    sendsAsSoonAsHeld = false
     let staged = tray.take()
     stagedForTake = staged
-    let request = VoiceReplyRequest(threadId: threadID, mode: .hermes, preset: preset, pictures: staged)
+    let request = VoiceReplyRequest(threadId: threadID, mode: .hermes, preset: preset, pictures: staged, to: to)
     beginTask = Task {
       do {
         try await voice.begin(request)
@@ -192,9 +218,9 @@ public final class ReplyBarModel {
   }
 
   /// Hold ended. A hold shorter than ``minimumTake`` counts as a cancel with a hint. The memo the take became, when it
-  /// became one.
+  /// became one. A reply to a chat waits on its card (``held``) unless `sendsAtOnce` (nobody looks at it).
   @discardableResult
-  public func endVoice(cancelled: Bool) async -> Memo? {
+  public func endVoice(cancelled: Bool, sendsAtOnce: Bool = false) async -> Memo? {
     // Claim the take before the first suspension: the gesture's release and a cancel from the screen can both arrive.
     guard let beginTask else { return nil }
     self.beginTask = nil
@@ -217,39 +243,102 @@ public final class ReplyBarModel {
     tray.sink = nil
     tray.finishQueued()
     do {
-      let outcome = try await voice.end(cancelled: cancelled || tooShort)
+      let discarded = cancelled || tooShort
+      let holding = takeReceiver != nil && !discarded && !sendsAtOnce && !sendsAsSoonAsHeld
+      let outcome = try await voice.end(cancelled: discarded, holding: holding)
       if tooShort && !cancelled { onNotice(.tooShort) }
-      switch outcome {
-      case .sent(let memo, let loss):
-        report(loss)
-        return memo
-      case .delivered(let loss):
-        report(loss)
-        return nil
-      case .queued(let take, let loss):
-        onKept(take, nil)
-        report(loss, then: .queued)
-        return nil
-      case .stalled(let take, let reason, let loss):
-        onKept(take, reason)
-        report(loss, then: .notSent(reason))
-        return nil
-      case .discarded:
-        tray.restore(staged)
-        // Nothing was recorded and the user did not cancel: say so. A too-short hold was told already.
-        if !cancelled && !tooShort { onNotice(.tooShort) }
-        return nil
-      case .recordingFailed:
-        tray.restore(staged)
-        onNotice(.recordingFailed)
+      if case .held(let words) = outcome {
+        held = HeldReply(receiver: takeReceiver ?? "", words: words, sendsAt: now() + Self.cardSeconds)
+        if sendsAsSoonAsHeld { return await deliverHeld() }
+        startCountdown()
         return nil
       }
+      // Nothing was recorded and the user did not cancel: say so. A too-short hold was told already.
+      return settle(outcome, staged: staged, saysEmpty: !cancelled && !tooShort)
     } catch {
       logger.error("voice reply failed: \(String(describing: error), privacy: .public)")
       tray.restore(staged)
       onNotice(.voiceFailed)
       return nil
     }
+  }
+
+  private func settle(_ outcome: VoiceReplyOutcome, staged: [PreparedPicture], saysEmpty: Bool) -> Memo? {
+    switch outcome {
+    case .sent(let memo, let loss):
+      report(loss)
+      return memo
+    case .delivered(let loss):
+      report(loss)
+    case .queued(let take, let loss):
+      onKept(take, nil)
+      report(loss, then: .queued)
+    case .stalled(let take, let reason, let loss):
+      onKept(take, reason)
+      report(loss, then: .notSent(reason))
+    case .discarded:
+      tray.restore(staged)
+      if saysEmpty { onNotice(.tooShort) }
+    case .recordingFailed:
+      tray.restore(staged)
+      onNotice(.recordingFailed)
+    case .held:
+      break
+    }
+    return nil
+  }
+
+  // MARK: Card
+
+  private func startCountdown() {
+    countdown = Task { [weak self, sleep] in
+      guard (try? await sleep(.seconds(Self.cardSeconds))) != nil, let self, !Task.isCancelled else { return }
+      // Not cancelled by the send it starts.
+      self.countdown = nil
+      await self.sendHeld()
+    }
+  }
+
+  private func claimHeld() -> HeldReply? {
+    countdown?.cancel()
+    countdown = nil
+    let claimed = held
+    held = nil
+    return claimed
+  }
+
+  /// The card's Send, its clock running out, and the app leaving the screen: the held reply goes out, and ``onHeldSent`` gets
+  /// its memo. A take that is still ending goes out as soon as it has.
+  public func sendHeld() async {
+    guard held != nil else {
+      if isEndingVoice { sendsAsSoonAsHeld = true }
+      return
+    }
+    if let memo = await deliverHeld() { onHeldSent(memo) }
+  }
+
+  private func deliverHeld() async -> Memo? {
+    guard claimHeld() != nil else { return nil }
+    do {
+      return settle(try await voice.sendHeld(), staged: [], saysEmpty: false)
+    } catch {
+      logger.error("held voice reply failed: \(String(describing: error), privacy: .public)")
+      onNotice(.voiceFailed)
+      return nil
+    }
+  }
+
+  /// The card's cross.
+  public func dropHeld() async {
+    guard claimHeld() != nil else { return }
+    await voice.dropHeld()
+  }
+
+  /// The card's Edit: the clock stops, the device's words go into the field to be sent as typed, and the take is dropped.
+  public func editHeld() async {
+    guard held?.words != nil, let words = claimHeld()?.words else { return }
+    restoreDraft(words)
+    await voice.dropHeld()
   }
 
   /// Puts the pictures that did not join back into the bar and says in one notice what went wrong.

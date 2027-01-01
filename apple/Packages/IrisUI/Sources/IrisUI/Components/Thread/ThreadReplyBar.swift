@@ -21,6 +21,7 @@ public struct ThreadReplyBar: View {
   private let showsPresetAlways: Bool
   private let tray: AttachmentTray?
   private let onAttach: ((AttachmentSource) -> Void)?
+  private let receiver: Receiver?
 
   @State private var began = false
   @State private var isCancelling = false
@@ -30,6 +31,19 @@ public struct ThreadReplyBar: View {
   @Environment(\.scenePhase) private var scenePhase
   /// A focus request the field could not take yet (the thread has not loaded, so the field is disabled).
   @State private var wantsFocus = false
+
+  /// Who gets the words, on the bar's first line.
+  public struct Receiver {
+    /// The chat's title; `nil` for Hermes.
+    public var chat: String?
+    /// `nil` while there is nothing to switch to (pictures go only to Hermes).
+    public var onSwitch: (() -> Void)?
+
+    public init(chat: String?, onSwitch: (() -> Void)? = nil) {
+      self.chat = chat
+      self.onSwitch = onSwitch
+    }
+  }
 
   private static let cancelDistance: CGFloat = 70
   /// A touch shorter than this is a tap: the take it started keeps running, locked.
@@ -53,8 +67,10 @@ public struct ThreadReplyBar: View {
     isTextEnabled: Bool = true,
     onSend: @escaping () -> Void, onHoldBegan: @escaping () -> Void,
     onHoldEnded: @escaping (_ cancelled: Bool) -> Void, focusRequest: Int = 0, presetChip: PresetChip? = nil,
-    showsPresetAlways: Bool = false, tray: AttachmentTray? = nil, onAttach: ((AttachmentSource) -> Void)? = nil
+    showsPresetAlways: Bool = false, tray: AttachmentTray? = nil, onAttach: ((AttachmentSource) -> Void)? = nil,
+    receiver: Receiver? = nil
   ) {
+    self.receiver = receiver
     self.tray = tray
     self.onAttach = onAttach
     _text = text
@@ -104,6 +120,7 @@ public struct ThreadReplyBar: View {
           .padding(.horizontal, Theme.Spacing.sm)
           .transition(.opacity)
       }
+      if let receiver { receiverLine(receiver) }
       GlassEffectContainer(spacing: Theme.Spacing.barGap) {
         HStack(spacing: Theme.Spacing.barGap) {
           if isLockedRecording {
@@ -149,6 +166,36 @@ public struct ThreadReplyBar: View {
       began = false
       isCancelling = false
     }
+  }
+
+  // MARK: Receiver
+
+  /// "To <chat>" or "To Hermes"; a tap switches. Fixed while a take records: the take has its receiver already.
+  private func receiverLine(_ receiver: Receiver) -> some View {
+    Button {
+      receiver.onSwitch?()
+    } label: {
+      HStack(spacing: Theme.Spacing.xs) {
+        Group {
+          if let chat = receiver.chat {
+            Text("To \(chat)", bundle: #bundle, comment: "Who gets a reply; the argument is a chat's title")
+          } else {
+            Text("To Hermes", bundle: #bundle, comment: "Who gets a reply")
+          }
+        }
+        .lineLimit(1)
+        if receiver.onSwitch != nil {
+          Image(systemName: "chevron.down").imageScale(.small).accessibilityHidden(true)
+        }
+      }
+      .themeFont(.footnote, weight: .semibold)
+      .foregroundStyle(Theme.Ink.secondary)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .disabled(receiver.onSwitch == nil || isRecording)
+    .padding(.horizontal, Theme.Spacing.sm)
+    .accessibilityIdentifier("thread.reply.receiver")
   }
 
   // MARK: Idle
