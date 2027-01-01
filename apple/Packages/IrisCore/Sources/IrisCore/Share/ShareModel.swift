@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// The share sheet's state: what was shared (up to six pictures, one web link), the words the user adds, the model chip and the
-/// send. It uploads the pictures and posts the memo itself, so nothing waits for the app. The memo is written down before the
+/// The share sheet's state: what was shared (up to six pictures, one web link, text, one PDF as its text), the words the user adds,
+/// the model chip and the send. It uploads the pictures and posts the memo itself, so nothing waits for the app. The memo is written down before the
 /// first request (`PendingShareStore`): a failure keeps the sheet and the text, and a retry is the same memo (the server creates by
 /// id), with the pictures it has already taken not sent twice.
 @MainActor
@@ -35,6 +35,14 @@ public final class ShareModel {
   /// The preset the user picked, a preset id; `nil` leaves it to the server (its default).
   public var chosenPreset: String?
   public private(set) var link: URL?
+  /// The text another app handed over.
+  public private(set) var sharedText = ""
+  /// Why a shared file is not in the memo.
+  public private(set) var refusal: SharedDocument.Refusal?
+  private var loadedDocument: SharedDocument?
+  private var isDocumentRemoved = false
+  /// The PDF the memo carries as text.
+  public var document: SharedDocument? { isDocumentRemoved ? nil : loadedDocument }
   /// The pictures, reduced one at a time as they are read.
   public let tray = AttachmentTray()
   public private(set) var phase: Phase = .editing
@@ -49,6 +57,7 @@ public final class ShareModel {
   @ObservationIgnored private let presets: PresetStore?
   @ObservationIgnored private let store: any PendingShareStore
   @ObservationIgnored private let language: String?
+  @ObservationIgnored private let words: ShareWords
   @ObservationIgnored private let now: @Sendable () -> Date
   @ObservationIgnored private let makeID: @Sendable () -> String
   @ObservationIgnored private var pending: PendingShare?
@@ -64,7 +73,7 @@ public final class ShareModel {
   public init(
     client: (any APIClient)?, isKeychainUnreadable: Bool = false, presets: PresetStore? = nil,
     store: any PendingShareStore = InMemoryPendingShareStore(),
-    language: String? = nil, now: @escaping @Sendable () -> Date = { Date() },
+    language: String? = nil, words: ShareWords = .english, now: @escaping @Sendable () -> Date = { Date() },
     makeID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
     factory: (@Sendable () async -> (any FactoryAPI)?)? = nil
   ) {
@@ -74,6 +83,7 @@ public final class ShareModel {
     self.presets = presets
     self.store = store
     self.language = language
+    self.words = words
     self.now = now
     self.makeID = makeID
   }
@@ -91,33 +101,44 @@ public final class ShareModel {
 
   // MARK: Items
 
-  /// Reads what the system shared: pictures first reduced one by one (an extension has little memory), then the link. A record of
-  /// an earlier try on the same items brings its text and model back.
+  /// Reads what the system shared: pictures reduced one by one (an extension has little memory), a PDF's text, the link and text.
+  /// A record of an earlier try on the same items brings its text and model back.
   public func load(_ providers: [NSItemProvider]) async {
     isLoading = true
     defer { isLoading = false }
     for provider in providers {
-      switch await ShareItemLoader.read(ProviderBox(provider: provider)) {
-      case .image(let data): await tray.add(data)
-      case .link(let url): if link == nil { link = url }
-      case nil: continue
-      }
+      guard let input = await ShareItemLoader.read(ProviderBox(provider: provider)) else { continue }
+      await add(input)
     }
     adoptPending()
   }
 
-  /// Adds a picture or the link as an item already read (tests, previews).
+  /// Adds one item as already read (also tests and previews).
   public func add(_ input: ShareInput) async {
     switch input {
     case .image(let data): await tray.add(data)
-    case .link(let url): if link == nil { link = url }
+    case .pdf(.success(let document)): if loadedDocument == nil { loadedDocument = document }
+    case .pdf(.failure(let refusal)): self.refusal = refusal
+    case .unreadable: refusal = .unreadable
+    case .link(let url):
+      if link == nil { link = url } else if link != url { addText(url.absoluteString) }
+    case .text(let text): addText(text)
     }
+  }
+
+  private func addText(_ text: String) {
+    sharedText = sharedText.isEmpty ? text : sharedText + "\n\n" + text
+  }
+
+  /// Takes the PDF out of the memo.
+  public func removeDocument() {
+    isDocumentRemoved = true
   }
 
   /// Opens the record of an earlier try on the same items, if there is one that is still fresh.
   public func adoptPending() {
     guard let stored = try? store.load() else { return }
-    let current = PendingShare.fingerprint(link: link, pictures: tray.pictures)
+    let current = fingerprint
     guard stored.fingerprint == current, now().timeIntervalSince(stored.startedAt) < Self.pendingLifetime else {
       store.clear()
       return
@@ -125,6 +146,10 @@ public final class ShareModel {
     pending = stored
     if text.isEmpty { text = stored.text }
     if chosenPreset == nil { chosenPreset = stored.preset }
+  }
+
+  private var fingerprint: String {
+    PendingShare.fingerprint(link: link, pictures: tray.pictures, text: sharedText, document: loadedDocument)
   }
 
   public func remove(picture id: UUID) async {
@@ -147,11 +172,20 @@ public final class ShareModel {
 
   // MARK: Send
 
-  /// What the memo says: the user's words, then the link on a line of its own.
-  var memoText: String {
+  /// What the memo says: the user's words, then what another app handed over, quoted (`SharedMaterial`).
+  var memoText: String { composition.text }
+
+  /// The last page of the PDF that is sent, when the memo cannot carry all of it.
+  public var lastPageSent: Int? { composition.lastPage }
+
+  private var composition: (text: String, lastPage: Int?) {
     let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let link else { return typed }
-    return typed.isEmpty ? link.absoluteString : typed + "\n\n" + link.absoluteString
+    let material = SharedMaterial(text: sharedText, document: document, link: link)
+    guard !material.isEmpty else { return (typed, nil) }
+    let head = typed.isEmpty ? "" : typed + "\n\n"
+    let composed = material.composed(
+      budget: CreateTextMemoRequest.maxTextCharacters - head.unicodeScalars.count, words: words)
+    return (head + composed.quoted, composed.lastPage)
   }
 
   /// Unicode code points, as the server counts them.
@@ -160,7 +194,8 @@ public final class ShareModel {
   public var isOverLimit: Bool { characterCount > CreateTextMemoRequest.maxTextCharacters }
 
   public var hasContent: Bool {
-    link != nil || tray.count > 0 || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    link != nil || tray.count > 0 || !sharedText.isEmpty || document != nil
+      || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   public var canSend: Bool {
@@ -177,7 +212,7 @@ public final class ShareModel {
       pending
       ?? PendingShare(
         id: makeID(), startedAt: Self.wholeSeconds(now()),
-        fingerprint: PendingShare.fingerprint(link: link, pictures: tray.pictures))
+        fingerprint: fingerprint)
     record.text = text
     record.preset = chosenPreset
     if let destination {

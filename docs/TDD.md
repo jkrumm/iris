@@ -424,7 +424,7 @@ New refs go into `dotfiles-private/headless.refs`.
 | `Iris` | The app: composition root, scenes, App Intents, `AppShortcutsProvider`, notification delegate |
 | `IrisWidgets` | `ControlWidget` (record), the Live Activity (`ActivityConfiguration` with Lock Screen + Dynamic Island) |
 | `IrisNotifications` | `UNNotificationContentExtension` hosting SwiftUI (memo card: headline and kind chip; question card with its options) |
-| `IrisShare` | The share sheet: up to six pictures and one web link, sent with the saved connection |
+| `IrisShare` | The share sheet: pictures, a web link, text or a PDF (as text), sent with the saved connection |
 
 An App Group, `group.com.jkrumm.iris`, shares the device token (Keychain
 access group), recent results and settings.

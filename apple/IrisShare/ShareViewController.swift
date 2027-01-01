@@ -3,7 +3,7 @@ import IrisUI
 import SwiftUI
 import UIKit
 
-/// The share extension: the system hands it up to six pictures and one web link, the sheet (IrisUI's `ShareSheetView`) takes the
+/// The share extension: the system hands it pictures, a web link, text or a PDF, the sheet (IrisUI's `ShareSheetView`) takes the
 /// user's words and sends the memo itself with the connection saved in the Keychain group, so the app never opens. The extension has
 /// no App Group: the URL travels in the Keychain too (`KeychainDefaultsStorage`).
 final class ShareViewController: UIViewController {
@@ -52,7 +52,7 @@ final class ShareViewController: UIViewController {
     return ShareModel(
       client: client, isKeychainUnreadable: saved.isUnreadable, presets: presets,
       store: FilePendingShareStore(fileURL: caches.appending(path: "pending-share.json")),
-      language: Locale.current.language.languageCode?.identifier,
+      language: Locale.current.language.languageCode?.identifier, words: .localized,
       factory: client.map { client in
         { @Sendable () async -> (any FactoryAPI)? in
           let address = await FactoryAddress().resolve { try await client.capabilities() }

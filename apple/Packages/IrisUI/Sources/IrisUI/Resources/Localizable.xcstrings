@@ -2548,6 +2548,165 @@
           }
         }
       }
+    },
+    "File %@, %lld pages" : {
+      "comment" : "Memo line naming a shared PDF",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Datei %1$@, %2$lld Seite"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Datei %1$@, %2$lld Seiten"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "File %1$@, %2$lld page"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "File %1$@, %2$lld pages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld pages" : {
+      "comment" : "Page count of a shared PDF",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Seite"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Seiten"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld page"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Pages 1 to %lld of %lld" : {
+      "comment" : "Memo line saying which pages of a shared PDF fit",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seiten 1 bis %1$lld von %2$lld"
+          }
+        }
+      }
+    },
+    "Shared text cut to fit the memo's length limit." : {
+      "comment" : "Memo line saying that a shared text was cut",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geteilter Text wurde gekürzt, damit er ins Längenlimit des Memos passt."
+          }
+        }
+      }
+    },
+    "Remove file" : {
+      "comment" : "Button that takes a shared PDF out",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei entfernen"
+          }
+        }
+      }
+    },
+    "Shared text" : {
+      "comment" : "VoiceOver label of the text row in the share sheet",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geteilter Text"
+          }
+        }
+      }
+    },
+    "Iris can't read this PDF: it has only pictures of pages, no text." : {
+      "comment" : "Share sheet: a scanned PDF is refused",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris kann dieses PDF nicht lesen: Es enthält nur Seitenbilder, keinen Text."
+          }
+        }
+      }
+    },
+    "Iris can't read this PDF because it's password-protected." : {
+      "comment" : "Share sheet: a locked PDF is refused",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris kann dieses PDF nicht lesen, weil es mit einem Passwort geschützt ist."
+          }
+        }
+      }
+    },
+    "Iris can't read this file." : {
+      "comment" : "Share sheet: a shared PDF or text file cannot be read",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris kann diese Datei nicht lesen."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

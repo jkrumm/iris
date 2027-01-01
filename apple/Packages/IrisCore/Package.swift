@@ -13,7 +13,8 @@ let package = Package(
   targets: [
     // ReleaseNotes.json is a placeholder the release scripts overwrite with the history (scripts/release-notes.ts).
     .target(name: "IrisCore", resources: [.copy("Resources/ReleaseNotes.json")], swiftSettings: strict),
-    .testTarget(name: "IrisCoreTests", dependencies: ["IrisCore"], swiftSettings: strict),
+    .testTarget(
+      name: "IrisCoreTests", dependencies: ["IrisCore"], resources: [.copy("Fixtures")], swiftSettings: strict),
   ],
   swiftLanguageModes: [.v6]
 )

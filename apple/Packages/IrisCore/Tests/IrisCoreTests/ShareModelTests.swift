@@ -55,7 +55,7 @@ struct ShareModelTests {
     #expect(request.images?.count == 2 && request.id == "memo-1")
   }
 
-  @Test("a link alone is the memo's text; with words it follows them on a line of its own")
+  @Test("a link alone is the memo's text; with words it follows them, quoted")
   func link() async throws {
     let url = try #require(URL(string: "https://example.com/reports/weekly"))
     let fake = FakeAPIClient()
@@ -63,14 +63,122 @@ struct ShareModelTests {
     await model.add(.link(url))
     await model.send()
     var request = try #require(await requests(fake).first)
-    #expect(request.text == "https://example.com/reports/weekly" && request.images == nil && request.language == nil)
+    #expect(request.text == "> https://example.com/reports/weekly" && request.images == nil && request.language == nil)
 
     let second = makeModel(client: fake)
     await second.add(.link(url))
     second.text = "Summarize this"
     await second.send()
     request = try #require(await requests(fake).last)
-    #expect(request.text == "Summarize this\n\nhttps://example.com/reports/weekly")
+    #expect(request.text == "Summarize this\n\n> https://example.com/reports/weekly")
+  }
+
+  private func document(pages count: Int) -> SharedDocument {
+    let pages = (1...count).map { page in
+      "Page \(page)\n" + String(repeating: "Some words of page \(page). ", count: 40)
+    }
+    return SharedDocument(name: "report.pdf", pages: pages, pageCount: count)
+  }
+
+  @Test("shared text, a PDF and the link are quoted line by line, empty ones too; the typed words are not")
+  func quoted() async throws {
+    let fake = FakeAPIClient()
+    let model = makeModel(client: fake)
+    await model.add(.text("First line\r\n\r\nSecond\u{2028}Third"))
+    await model.add(.pdf(.success(SharedDocument(name: "a\nb.pdf", pages: ["One", "", "Three"], pageCount: 3))))
+    await model.add(.link(try #require(URL(string: "https://example.com/a"))))
+    model.text = "Do this\n\nand that"
+    await model.send()
+    let sent = try #require(await requests(fake).first)
+    #expect(
+      sent.text == """
+        Do this
+
+        and that
+
+        > First line
+        > 
+        > Second
+        > Third
+        > 
+        > File a b.pdf, 3 pages
+        > 
+        > One
+        > 
+        > Three
+        > 
+        > https://example.com/a
+        """)
+  }
+
+  @Test("a 40 page file is cut at a paragraph and says which pages are in, within the limit")
+  func cutFile() async throws {
+    let fake = FakeAPIClient()
+    let model = makeModel(client: fake)
+    await model.add(.pdf(.success(document(pages: 40))))
+    await model.add(.link(try #require(URL(string: "https://example.com/a"))))
+    model.text = "Summarize"
+    let last = try #require(model.lastPageSent)
+    #expect(last > 1 && last < 40 && model.canSend)
+    await model.send()
+    let text = try #require(await requests(fake).first).text
+    #expect(text.unicodeScalars.count <= CreateTextMemoRequest.maxTextCharacters)
+    #expect(text.unicodeScalars.count > CreateTextMemoRequest.maxTextCharacters * 3 / 4)
+    #expect(text.hasPrefix("Summarize\n\n> File report.pdf, 40 pages\n> \n> Page 1\n"))
+    #expect(text.hasSuffix("\n> \n> Pages 1 to \(last) of 40\n> \n> https://example.com/a"))
+    #expect(text.split(separator: "\n").dropFirst().allSatisfy { $0.hasPrefix("> ") })
+  }
+
+  @Test("one long line is cut at a word; typed words that leave no room keep the material and count as too long")
+  func cutEdges() async {
+    let model = makeModel(client: FakeAPIClient())
+    await model.add(.text(String(repeating: "word ", count: 6000)))
+    #expect(
+      !model.isOverLimit && model.memoText.hasSuffix("word\n> \n> Shared text cut to fit the memo's length limit."))
+    #expect(model.characterCount > CreateTextMemoRequest.maxTextCharacters - 200)
+    model.text = String(repeating: "a", count: CreateTextMemoRequest.maxTextCharacters - 20)
+    #expect(model.isOverLimit && !model.canSend)
+  }
+
+  @Test("a cut that moves back to a paragraph leaves no gap before a long line")
+  func cutWithoutGap() async {
+    let model = makeModel(client: FakeAPIClient())
+    await model.add(.text("one\ntwo\nthree\n\nHeading\n" + String(repeating: "word ", count: 6000)))
+    #expect(model.memoText.hasPrefix("> one\n> two\n> three\n> \n> Shared text cut"))
+  }
+
+  @Test("a refusal is kept for the sheet and gives nothing to send; a removed file is not sent")
+  func refusalAndRemoval() async {
+    let model = makeModel(client: FakeAPIClient())
+    await model.add(.pdf(.failure(.scan)))
+    #expect(model.refusal == .scan && !model.hasContent)
+    await model.add(.pdf(.success(document(pages: 1))))
+    #expect(model.hasContent && model.lastPageSent == nil)
+    model.removeDocument()
+    #expect(model.document == nil && !model.hasContent && model.memoText.isEmpty)
+  }
+
+  @Test("an offline send of a file keeps everything; the retry, and a sheet opened again, use the same memo")
+  func offlineFile() async throws {
+    let fake = FakeAPIClient()
+    let store = InMemoryPendingShareStore()
+    let model = makeModel(client: fake, store: store)
+    await model.add(.pdf(.success(document(pages: 2))))
+    await model.add(.text("A marked sentence"))
+    model.text = "Compare"
+    await fake.enqueueFailure(.transport(.notConnectedToInternet), for: .createTextMemo)
+    await model.send()
+    #expect(model.phase == .failed(.offline) && model.document != nil && model.sharedText == "A marked sentence")
+
+    await fake.enqueueFailure(.transport(.timedOut), for: .createTextMemo)
+    let again = makeModel(client: fake, store: store)
+    await again.add(.pdf(.success(document(pages: 2))))
+    await again.add(.text("A marked sentence"))
+    again.adoptPending()
+    #expect(again.text == "Compare")
+    await model.send()
+    let sent = await requests(fake)
+    #expect(sent.map(\.id) == ["memo-1", "memo-1"] && sent[0] == sent[1])
   }
 
   @Test("the chosen preset goes along, and one the server no longer has is dropped")

@@ -10,7 +10,7 @@
 
   @testable import IrisUI
 
-  /// The share extension's sheet with one picture, with six, a link, a failed send and no saved connection, light and dark.
+  /// The share extension's sheet with one picture, with six, a link, text and a PDF, a refused PDF, a failed send and no saved connection, light and dark.
   @MainActor
   @Suite(.snapshots(record: SnapshotSupport.record))
   struct ShareSheetSnapshotTests {
@@ -78,6 +78,37 @@
     @Test("a web link with words", .tags(.snapshot))
     func link() async {
       let model = await Self.model(pictures: 0, link: "https://example.com/reports/weekly", text: "Summarize this")
+      SnapshotSupport.assertLightAndDark(Self.sheet(model), width: 390, height: 560)
+    }
+
+    @Test("shared text and a PDF, each in its own row", .tags(.snapshot))
+    func textAndFile() async {
+      let model = await Self.model(pictures: 0, text: "What is open here?")
+      let pages = Array(repeating: "A page of the report.", count: 3)
+      await model.add(.pdf(.success(SharedDocument(name: "quarterly report.pdf", pages: pages, pageCount: 3))))
+      await model.add(.text("The marked paragraph, as it was in the other app, long enough to take a second line."))
+      SnapshotSupport.assertLightAndDark(Self.sheet(model), width: 390, height: 560)
+    }
+
+    @Test("a long PDF says which pages are sent", .tags(.snapshot))
+    func longFile() async {
+      let model = await Self.model(pictures: 0)
+      let pages = Array(repeating: String(repeating: "Words of a page. ", count: 100), count: 40)
+      await model.add(.pdf(.success(SharedDocument(name: "handbook.pdf", pages: pages, pageCount: 40))))
+      SnapshotSupport.assertLightAndDark(Self.sheet(model), width: 390, height: 560)
+    }
+
+    @Test("a scan is refused in a sentence", .tags(.snapshot))
+    func scan() async {
+      let model = await Self.model(pictures: 0)
+      await model.add(.pdf(.failure(.scan)))
+      SnapshotSupport.assertLightAndDark(Self.sheet(model), width: 390, height: 560)
+    }
+
+    @Test("a locked PDF is refused in a sentence", .tags(.snapshot))
+    func locked() async {
+      let model = await Self.model(pictures: 0)
+      await model.add(.pdf(.failure(.locked)))
       SnapshotSupport.assertLightAndDark(Self.sheet(model), width: 390, height: 560)
     }
 

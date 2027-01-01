@@ -8,7 +8,7 @@ public struct PendingShare: Codable, Hashable, Sendable {
   public var id: String
   /// Whole seconds: the record is stored as JSON, and the server compares the time of a memo it already has.
   public var startedAt: Date
-  /// What was shared (see `ShareModel/fingerprint`): a record belongs to the same pictures and link only.
+  /// What was shared (see `ShareModel/fingerprint`): a record belongs to the same shared items only.
   public var fingerprint: String
   public var text: String
   public var preset: String?
@@ -27,10 +27,17 @@ public struct PendingShare: Codable, Hashable, Sendable {
   }
 
   /// A digest of what is shared, never the content itself.
-  static func fingerprint(link: URL?, pictures: [PreparedPicture]) -> String {
+  static func fingerprint(
+    link: URL?, pictures: [PreparedPicture], text: String = "", document: SharedDocument? = nil
+  ) -> String {
     var hasher = SHA256()
     hasher.update(data: Data((link?.absoluteString ?? "").utf8))
     for picture in pictures { hasher.update(data: picture.jpeg) }
+    if !text.isEmpty { hasher.update(data: Data("\u{1F}text\u{1F}\(text)".utf8)) }
+    if let document {
+      let parts = ["pdf", document.name, String(document.pageCount)] + document.pages
+      hasher.update(data: Data(("\u{1F}" + parts.joined(separator: "\u{1F}")).utf8))
+    }
     return hasher.finalize().map { String(format: "%02x", $0) }.joined()
   }
 }

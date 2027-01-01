@@ -28,14 +28,58 @@ struct ShareItemLoaderTests {
     #expect(await read(provider(.jpeg, data: jpeg)) == .image(jpeg))
   }
 
-  @Test("a web link is read; a link of another scheme, a file and plain text are not")
+  private func fixture(_ name: String) throws -> URL {
+    try #require(Bundle.module.url(forResource: name, withExtension: "pdf", subdirectory: "Fixtures"))
+  }
+
+  private func pdf(_ name: String) throws -> NSItemProvider {
+    try #require(NSItemProvider(contentsOf: fixture(name)))
+  }
+
+  @Test("text is read, from bytes or a string; a text that is only a web address is a link")
+  func text() async throws {
+    #expect(await read(provider(.plainText, data: Data("  hello\nworld  ".utf8))) == .text("hello\nworld"))
+    #expect(await read(NSItemProvider(object: "marked words" as NSString)) == .text("marked words"))
+    let web = try #require(URL(string: "https://example.com/a"))
+    #expect(await read(provider(.plainText, data: Data(" https://example.com/a\n".utf8))) == .link(web))
+    #expect(await read(provider(.plainText, data: Data("see https://example.com/a".utf8))) != .link(web))
+    #expect(await read(provider(.plainText, data: Data([0xC3, 0x28]))) == .unreadable)
+    let long = Data(String(repeating: "é", count: ShareItemLoader.maxTextBytes).utf8)
+    guard case .text(let head) = await read(provider(.plainText, data: long)) else {
+      Issue.record("a long text file is read in part")
+      return
+    }
+    #expect(head.unicodeScalars.count > CreateTextMemoRequest.maxTextCharacters)
+  }
+
+  @Test("a small PDF is read page by page, with its name")
+  func smallPDF() async throws {
+    let read = await read(try pdf("small"))
+    let document = SharedDocument(
+      name: "small.pdf", pages: ["The first page of a small file", "Its second page"], pageCount: 2)
+    #expect(read == .pdf(.success(document)))
+  }
+
+  @Test("a scan and a locked PDF give their refusal, and so does a damaged one")
+  func refusedPDFs() async throws {
+    #expect(await read(try pdf("scan")) == .pdf(.failure(.scan)))
+    #expect(await read(try pdf("locked")) == .pdf(.failure(.locked)))
+    #expect(await read(provider(.pdf, data: Data("no PDF".utf8))) == .pdf(.failure(.unreadable)))
+  }
+
+  @Test("reading stops once the text passes what a memo carries")
+  func longPDF() throws {
+    let read = SharedDocument.read(pdfAt: try fixture("small"), name: "small.pdf", limit: 10)
+    #expect(try read.get().pages.count == 1 && read.get().pageCount == 2)
+  }
+
+  @Test("a web link is read; a link of another scheme and a file are not")
   func link() async throws {
     let web = try #require(URL(string: "https://example.com/builder/run/42"))
     #expect(await read(NSItemProvider(object: web as NSURL)) == .link(web))
     let ftp = try #require(URL(string: "ftp://example.com/file"))
     #expect(await read(NSItemProvider(object: ftp as NSURL)) == nil)
     #expect(await read(NSItemProvider(object: URL(fileURLWithPath: "/tmp/a.txt") as NSURL)) == nil)
-    #expect(await read(provider(.plainText, data: Data("hello".utf8))) == nil)
   }
 
   @Test("the address of a loaded item is a URL, a string or bytes, and only an http or https one counts")

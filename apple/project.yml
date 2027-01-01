@@ -164,7 +164,7 @@ targets:
       - package: IrisUI
       - sdk: AppIntents.framework
 
-  # The share sheet (up to six pictures and one web link from any app): it sends the memo itself, with the connection saved in the Keychain group.
+  # The share sheet (pictures, a web link, text or a PDF from any app): it sends the memo itself, with the connection saved in the Keychain group.
   # No App Group: attaching an App ID to the group is a portal step only the owner can do, so the URL is a Keychain item too (ConnectionCredentials).
   IrisShare:
     type: app-extension
@@ -180,10 +180,26 @@ targets:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
           NSExtensionAttributes:
-            # Images and a web link are alternatives: any one of the keys makes the extension appear.
-            NSExtensionActivationRule:
-              NSExtensionActivationSupportsImageWithMaxCount: 6
-              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+            # A predicate, because the dictionary form cannot name PDF. Every attachment must be a picture, a PDF, plain text or a
+            # link that is no file; at most six pictures, one PDF, one link. ShareActivationRuleTests evaluates it.
+            NSExtensionActivationRule: >-
+              SUBQUERY(extensionItems, $item,
+              $item.attachments.@count >= 1
+              AND SUBQUERY($item.attachments, $a,
+              ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image"
+              OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf"
+              OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text"
+              OR (ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url"
+              AND NOT (ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url"))
+              ).@count == $item.attachments.@count
+              AND SUBQUERY($item.attachments, $a,
+              ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image").@count <= 6
+              AND SUBQUERY($item.attachments, $a,
+              ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf").@count <= 1
+              AND SUBQUERY($item.attachments, $a,
+              ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url"
+              AND NOT (ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url")).@count <= 1
+              ).@count == extensionItems.@count
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jkrumm.iris.share

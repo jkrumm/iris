@@ -1,7 +1,7 @@
 import IrisCore
 import SwiftUI
 
-/// The share extension's sheet: the pictures and the link that were shared, a field for what Hermes should do with them, the model
+/// The share extension's sheet: what was shared (pictures, a PDF, text, a link), a field for what Hermes should do with them, the model
 /// chip when the server has presets, and Send. It sends from here; a failure keeps everything and the button turns to Try again.
 /// `onFinished` is called once the confirmation has been shown; `onCancel` when the user closes the sheet.
 public struct ShareSheetView: View {
@@ -71,6 +71,9 @@ public struct ShareSheetView: View {
       AttachmentStrip(
         pictures: model.tray.pictures, preparing: model.tray.preparing,
         onRemove: { id in Task { await model.remove(picture: id) } })
+      documentRow
+      refusalRow
+      sharedTextRow
       linkRow
       field
       destinationRow
@@ -82,6 +85,93 @@ public struct ShareSheetView: View {
     .disabled(isSending)
     .padding(.horizontal, Theme.Spacing.lg)
     .padding(.bottom, Theme.Spacing.lg)
+  }
+
+  @ViewBuilder private var documentRow: some View {
+    if let document = model.document {
+      HStack(spacing: Theme.Spacing.sm) {
+        Image(systemName: "doc.text")
+          .foregroundStyle(Theme.Accent.tint)
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: Theme.Spacing.hair) {
+          Text(verbatim: document.name)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .foregroundStyle(Theme.Ink.primary)
+          Group {
+            if let last = model.lastPageSent {
+              Text(verbatim: ShareWords.localized.pagesCut(last, document.pageCount))
+            } else {
+              Text("\(document.pageCount) pages", bundle: #bundle, comment: "Page count of a shared PDF")
+            }
+          }
+          .foregroundStyle(Theme.Ink.secondary)
+        }
+        .accessibilityElement(children: .combine)
+        Spacer(minLength: 0)
+        Button {
+          model.removeDocument()
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+            .foregroundStyle(Theme.Ink.muted)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Remove file", bundle: #bundle, comment: "Button that takes a shared PDF out"))
+        .accessibilityIdentifier("share.document.remove")
+      }
+      .themeFont(.footnote)
+      .irisDetailCard()
+      .accessibilityIdentifier("share.document")
+    }
+  }
+
+  @ViewBuilder private var refusalRow: some View {
+    if let refusal = model.refusal {
+      Text(verbatim: message(for: refusal))
+        .themeFont(.footnote)
+        .foregroundStyle(Theme.Status.bad)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("share.refusal")
+    }
+  }
+
+  @ViewBuilder private var sharedTextRow: some View {
+    if !model.sharedText.isEmpty {
+      Label {
+        Text(verbatim: model.sharedText)
+          .lineLimit(3)
+      } icon: {
+        Image(systemName: "text.quote")
+          .foregroundStyle(Theme.Accent.tint)
+      }
+      .themeFont(.footnote)
+      .foregroundStyle(Theme.Ink.secondary)
+      .irisDetailCard()
+      .accessibilityElement(children: .combine)
+      .accessibilityHint(
+        Text("Shared text", bundle: #bundle, comment: "VoiceOver label of the text row in the share sheet")
+      )
+      .accessibilityIdentifier("share.text")
+    }
+  }
+
+  private func message(for refusal: SharedDocument.Refusal) -> String {
+    switch refusal {
+    case .scan:
+      String(
+        localized: "Iris can't read this PDF: it has only pictures of pages, no text.", bundle: #bundle,
+        comment: "Share sheet: a scanned PDF is refused")
+    case .locked:
+      String(
+        localized: "Iris can't read this PDF because it's password-protected.", bundle: #bundle,
+        comment: "Share sheet: a locked PDF is refused")
+    case .unreadable:
+      String(
+        localized: "Iris can't read this file.", bundle: #bundle,
+        comment: "Share sheet: a shared PDF or text file cannot be read")
+    }
   }
 
   @ViewBuilder private var linkRow: some View {
