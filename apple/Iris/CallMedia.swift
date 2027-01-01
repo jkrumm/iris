@@ -38,6 +38,9 @@ protocol CallMedia: AnyObject {
   /// The system activated or deactivated the audio session (CallKit's `didActivate` / `didDeactivate`).
   func setAudioEnabled(_ enabled: Bool)
   func sampleLevels() async -> CallLevels
+  /// Sounds a tone to the owner on the call's route; it never goes into the microphone's track. False when it did not play.
+  func play(_ tone: CallTone) -> Bool
+  func stopTone()
   func close()
 }
 
@@ -64,8 +67,16 @@ final class FakeCallMedia: CallMedia {
   private(set) var isClosed = false
   /// As on the device, there is no track to mute before the offer.
   private var hasTrack = false
+  /// Sounds the tones for real: the simulator's calls. A test reads `tones` instead.
+  private let tonePlayer: CallTonePlayer?
+  private(set) var tones: [CallTone] = []
+  private(set) var isToneSounding = false
 
-  init(levels: CallLevels = CallLevels(), connectsAfter: Duration? = .milliseconds(150)) {
+  init(
+    levels: CallLevels = CallLevels(), connectsAfter: Duration? = .milliseconds(150),
+    tonePlayer: CallTonePlayer? = nil
+  ) {
+    self.tonePlayer = tonePlayer
     self.levels = levels
     self.connectsAfter = connectsAfter
     (events, continuation) = AsyncStream.makeStream(of: CallMediaEvent.self)
@@ -109,7 +120,19 @@ final class FakeCallMedia: CallMedia {
     isMuted ? CallLevels(you: 0, hermes: levels.hermes) : levels
   }
 
+  func play(_ tone: CallTone) -> Bool {
+    tones.append(tone)
+    isToneSounding = true
+    return tonePlayer?.play(tone) ?? true
+  }
+
+  func stopTone() {
+    isToneSounding = false
+    tonePlayer?.stop()
+  }
+
   func close() {
+    stopTone()
     isClosed = true
     connecting?.cancel()
     continuation.finish()

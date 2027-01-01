@@ -573,6 +573,83 @@ describe("a delegation", () => {
     ).toHaveLength(1);
   });
 
+  it("counts the open requests in call.updated: a rise per request taken, 0 once answered", async () => {
+    const timer = fakeTimer();
+    const ctx = setup({ steps: [], timer });
+    const counts: number[] = [];
+    ctx.calls.subscribe((event) => {
+      if (event.tasks !== counts.at(-1)) counts.push(event.tasks);
+    });
+    await started(ctx);
+    hear(ctx, "Was steht an?");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the first turn");
+    // Past the join window: a request of its own.
+    timer.advance(10_001);
+    hear(ctx, "Und die Mails?");
+    delegate(ctx, "d2");
+    await until(() => counts.at(-1) === 2, "the second request");
+    ctx.hermes.gates[0]?.release("Zwei Termine.");
+    await until(() => ctx.hermes.gates.length === 2, "the second turn");
+    ctx.hermes.gates[1]?.release("Keine neuen Mails.");
+    await until(() => counts.at(-1) === 0, "both answered");
+
+    expect(counts).toEqual([0, 1, 2, 1, 0]);
+  });
+
+  it("tells a reconnecting event stream where the live call stands", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    hear(ctx, "Was steht an?");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the turn");
+
+    const res = await call(ctx.app, { path: "/v1/events" });
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+    let text = "";
+    while (!text.includes("call.updated")) {
+      text += new TextDecoder().decode((await reader.read()).value);
+    }
+    await reader.cancel();
+
+    expect(text.startsWith("event: ready")).toBe(true);
+    expect(text).toContain('"tasks":1');
+  });
+
+  it("counts a joined request once", async () => {
+    const ctx = setup({ steps: [] });
+    const counts: number[] = [];
+    ctx.calls.subscribe((event) => {
+      if (event.tasks !== counts.at(-1)) counts.push(event.tasks);
+    });
+    await started(ctx);
+    hear(ctx, "Schau in die Fabrik, was denn");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the half task");
+    hear(ctx, " haben wir noch offen?");
+    delegate(ctx, "d2");
+    await until(() => ctx.hermes.gates.length === 2, "the joined task");
+    ctx.hermes.gates[1]?.release("Drei.");
+    await until(() => counts.at(-1) === 0, "the answer");
+
+    expect(counts).toEqual([0, 1, 0]);
+  });
+
+  it("drops a request that could not be started from the count", async () => {
+    const ctx = setup({ steps: [] });
+    const counts: number[] = [];
+    ctx.calls.subscribe((event) => {
+      if (event.tasks !== counts.at(-1)) counts.push(event.tasks);
+    });
+    await started(ctx);
+    ctx.db.run("DROP TABLE call_tasks");
+    hear(ctx, "Was steht heute an?");
+    delegate(ctx, "d1");
+    await until(() => counts.length === 3, "the count to fall");
+
+    expect(counts).toEqual([0, 1, 0]);
+  });
+
   it("joins the rest of a half sentence to its task: one task with both texts", async () => {
     const ctx = setup({ steps: [] });
     await started(ctx);
@@ -1121,7 +1198,9 @@ describe("the end of a call", () => {
     expect(ctx.fake?.closed).toEqual(["live_fake_1"]);
     const entry = await thread(ctx, body.conversationId);
     expect(entry.memos[0]?.summary?.headline).toBe("Anruf, 2:15 Min.");
-    expect(events).toEqual([{ id: body.id, state: "ended", reason: "client", activity: null }]);
+    expect(events).toEqual([
+      { id: body.id, state: "ended", reason: "client", activity: null, tasks: 0 },
+    ]);
     expect(ctx.calls.liveCount()).toBe(0);
     expect((await end(ctx, "missing")).status).toBe(404);
   });
@@ -1263,18 +1342,26 @@ describe("GET /v1/events", () => {
     const updates = [...text.matchAll(/event: call\.updated\ndata: (.+)\n/g)].map((m) =>
       JSON.parse(m[1] ?? "{}"),
     );
-    expect(updates[0]).toEqual({ id: body.id, state: "live", reason: null, activity: null });
+    expect(updates[0]).toEqual({
+      id: body.id,
+      state: "live",
+      reason: null,
+      activity: null,
+      tasks: 0,
+    });
     expect(updates).toContainEqual({
       id: body.id,
       state: "live",
       reason: null,
       activity: "Looking at the calendar",
+      tasks: 1,
     });
     expect(updates.at(-1)).toEqual({
       id: body.id,
       state: "ended",
       reason: "client",
       activity: null,
+      tasks: 0,
     });
   });
 });

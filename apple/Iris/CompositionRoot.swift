@@ -855,7 +855,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         }
       let micDenied = arguments.contains("-IrisFakeCallMicDenied")
       return CallModel(
-        api: fake, system: FakeCallSystem(), makeMedia: { FakeCallMedia(levels: levels) }, isConfigured: { true },
+        api: fake, system: FakeCallSystem(),
+        makeMedia: { FakeCallMedia(levels: levels, tonePlayer: CallTonePlayer()) }, isConfigured: { true },
         requestPermission: { !micDenied }, isRecording: isRecording, claimAudio: claim, releaseAudio: release,
         openConversation: openConversation, serverKey: { "fake" })
     }

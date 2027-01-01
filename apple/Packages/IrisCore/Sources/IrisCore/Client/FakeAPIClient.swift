@@ -1091,6 +1091,6 @@ extension FakeAPIClient {
       CallMessage(role: .owner, content: script.owner, createdAt: startedAt.addingTimeInterval(1)),
       CallMessage(role: .voice, content: script.voice, createdAt: startedAt.addingTimeInterval(2)),
     ]
-    emit(.callUpdated(CallEvent(id: id, state: .live, activity: script.activity)))
+    emit(.callUpdated(CallEvent(id: id, state: .live, activity: script.activity, tasks: 1)))
   }
 }

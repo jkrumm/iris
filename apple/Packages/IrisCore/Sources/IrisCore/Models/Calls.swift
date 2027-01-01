@@ -229,16 +229,21 @@ public struct CallEvent: Codable, Hashable, Sendable {
   public var state: CallState
   public var reason: CallEndReason?
   public var activity: String?
+  /// The requests Hermes has taken and not answered; `nil` from a server that does not say.
+  public var tasks: Int?
 
-  public init(id: String, state: CallState, reason: CallEndReason? = nil, activity: String? = nil) {
+  public init(
+    id: String, state: CallState, reason: CallEndReason? = nil, activity: String? = nil, tasks: Int? = nil
+  ) {
     self.id = id
     self.state = state
     self.reason = reason
     self.activity = activity
+    self.tasks = tasks
   }
 
   private enum CodingKeys: String, CodingKey {
-    case id, state, reason, activity
+    case id, state, reason, activity, tasks
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -247,5 +252,6 @@ public struct CallEvent: Codable, Hashable, Sendable {
     try container.encode(state, forKey: .state)
     try container.encode(reason, forKey: .reason)
     try container.encode(activity, forKey: .activity)
+    try container.encodeIfPresent(tasks, forKey: .tasks)
   }
 }

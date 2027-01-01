@@ -275,4 +275,5 @@ export const callEventJson = (event: CallEvent) => ({
   state: event.state,
   reason: event.reason,
   activity: event.activity,
+  tasks: event.tasks,
 });

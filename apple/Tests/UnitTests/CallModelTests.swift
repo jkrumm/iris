@@ -308,6 +308,70 @@ struct CallModelTests {
     #expect(rig.model.activity == nil && rig.model.sentence == nil)
   }
 
+  private struct ToneRig {
+    let model: CallModel
+    let media: FakeCallMedia
+    let clock: Clock
+    let id: String
+  }
+
+  /// A live call on a clock the test moves, so the quiet times pass at once.
+  private func toneRig() async -> ToneRig {
+    let api = FakeAPIClient(now: { Date(timeIntervalSince1970: 1_767_225_600) })
+    let media = FakeCallMedia(connectsAfter: .milliseconds(20))
+    let clock = Clock()
+    let model = CallModel(
+      api: api, system: FakeCallSystem(), makeMedia: { media }, isConfigured: { true },
+      requestPermission: { true }, isRecording: { false }, now: { clock.now }, log: { _, _ in },
+      pollInterval: .milliseconds(10), endTimeout: .milliseconds(200))
+    await model.start()
+    await waitForCondition { model.phase == .live }
+    let id = await api.callRecords.keys.first ?? ""
+    return ToneRig(model: model, media: media, clock: clock, id: id)
+  }
+
+  @Test("a running task sounds its tones on a quiet line; speech, the result and the hang-up stop them")
+  func tonesOfARunningTask() async throws {
+    let rig = await toneRig()
+    let (model, media, clock, id) = (rig.model, rig.media, rig.clock, rig.id)
+    clock.advance(30)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(media.tones.isEmpty, "no task runs")
+
+    model.handle(CallEvent(id: id, state: .live, tasks: 1))
+    #expect(await waitForCondition { media.tones == [.taken] })
+
+    media.levels = CallLevels(you: 0.6, hermes: 0)
+    #expect(await waitForCondition { !media.isToneSounding })
+    clock.advance(30)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(media.tones == [.taken], "never over speech")
+
+    media.levels = CallLevels()
+    #expect(await waitForCondition { model.speaking == .nobody })
+    clock.advance(6)
+    #expect(await waitForCondition { media.tones == [.taken, .working] && media.isToneSounding })
+
+    media.levels = CallLevels(you: 0, hermes: 0.6)
+    #expect(await waitForCondition { !media.isToneSounding }, "the voice stops it too")
+    media.levels = CallLevels()
+    #expect(await waitForCondition { model.speaking == .nobody })
+    clock.advance(6)
+    #expect(await waitForCondition { media.isToneSounding })
+
+    model.handle(CallEvent(id: id, state: .live, tasks: 0))
+    #expect(!media.isToneSounding, "the result stops it")
+    let heard = media.tones
+    clock.advance(30)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(media.tones == heard)
+
+    model.handle(CallEvent(id: id, state: .live, tasks: 1))
+    #expect(await waitForCondition { media.isToneSounding })
+    await model.end()
+    #expect(!media.isToneSounding)
+  }
+
   @Test("a take is refused while a call runs, and the call holds the capture claim")
   func takeRefusedDuringACall() async throws {
     let root = CompositionRoot(arguments: ["-IrisFakeCapture"], credentials: InMemoryCredentialStore())
@@ -568,6 +632,13 @@ extension CallModelTests {
     #expect(rig.model.failure == nil)
     await rig.model.end()
   }
+}
+
+/// The time a tone test moves by hand.
+@MainActor
+private final class Clock {
+  private(set) var now = Date(timeIntervalSince1970: 1_767_225_600)
+  func advance(_ seconds: TimeInterval) { now.addTimeInterval(seconds) }
 }
 
 /// The fake server with an end that answers late, and notes whether the request was cancelled while it waited.

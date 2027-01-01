@@ -19,8 +19,8 @@ const noop = (_reason?: string) => {};
  * state is result-ready, plus a keepalive comment. While `act` runs, the progress bus adds `memo.delta`
  * (the reply text so far, in coalesced pieces with `attempt` and `seq`) and `memo.activity` (a tool Hermes started). `ask.updated`
  * `{id, state}` says an ask was created, closed or got an outcome; `pin.updated` `{key}` that a pin was created, replaced or deleted.
- * `thread.updated` `{id, unread}` says a post landed in a conversation or its read mark moved. `call.updated` `{id, state, reason, activity}` says a
- * live call started, said something, got a progress line from Hermes (`activity`) or ended.
+ * `thread.updated` `{id, unread}` says a post landed in a conversation or its read mark moved. `call.updated` `{id, state, reason, activity, tasks}` says a
+ * live call started, said something, got a progress line from Hermes (`activity`), took or finished a request (`tasks` open) or ended.
  * There is no replay: a reconnecting client refetches the list (and a memo's `partialReply`). Unsubscribe and timer cleanup run exactly
  * once, whether the client cancels the stream or the request aborts.
  *
@@ -130,6 +130,9 @@ export function eventRoutes(params: {
         closing?.addEventListener("abort", onClosing, { once: true });
         if (request.signal.aborted) return cleanup("abort");
         send("event: ready\ndata: {}\n\n");
+        // Nothing is replayed, so a live call says again where it stands: a change lost in a reconnect is made up.
+        const live = calls?.current();
+        if (live) send(`event: call.updated\ndata: ${JSON.stringify(callEventJson(live))}\n\n`);
         if (closing?.aborted) cleanup("shutdown");
       },
       cancel: () => cleanup("cancel"),

@@ -45,6 +45,8 @@ final class WebRTCCallMedia: CallMedia {
   private var track: RTCAudioTrack?
   private var channel: RTCDataChannel?
   private var observer: PeerObserver?
+  /// Played beside WebRTC on the same session, so no tone is part of the outgoing track.
+  private let tones = CallTonePlayer()
   /// How long the offer waits for its candidates; what was gathered by then goes out.
   private let gatheringLimit: Duration = .seconds(4)
 
@@ -151,7 +153,16 @@ final class WebRTCCallMedia: CallMedia {
     return levels
   }
 
+  func play(_ tone: CallTone) -> Bool {
+    tones.play(tone)
+  }
+
+  func stopTone() {
+    tones.stop()
+  }
+
   func close() {
+    tones.stop()
     track?.isEnabled = false
     channel?.close()
     connection?.close()

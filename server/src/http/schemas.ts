@@ -909,10 +909,11 @@ export const CallDetail = t.Object({
 
 export const CallIdParams = t.Object({ id: t.String({ minLength: 1, maxLength: 64 }) });
 
-/** `call.updated` on `GET /events`: the call started, said something, got a progress line from Hermes or ended; `activity` is that line (null when none). */
+/** `call.updated` on `GET /events`: the call started, said something, got a progress line from Hermes or ended; `activity` is that line (null when none), `tasks` the requests Hermes has taken and not answered. */
 export const CallEventPayload = t.Object({
   id: t.String(),
   state: t.UnionEnum(["live", "ended"]),
   reason: Nullable(CallReason),
   activity: Nullable(t.String()),
+  tasks: t.Number({ multipleOf: 1, minimum: 0 }),
 });

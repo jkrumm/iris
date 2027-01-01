@@ -47,6 +47,8 @@ export interface CallEvent {
   reason: CallReason | null;
   /** What Hermes is doing now, in plain words; null when nothing runs. */
   activity: string | null;
+  /** The requests Hermes has taken and not answered; the app sounds a tone on a rise and while it stays above 0. */
+  tasks: number;
 }
 export type CallListener = (event: CallEvent) => void;
 
@@ -83,6 +85,8 @@ export interface CallService {
   /** 1 while a call is on or starting: what /health counts as busy, so a restart waits. */
   liveCount(): number;
   readonly turns: CallTurns;
+  /** Where the live call stands, for a listener that joins now; null without one. */
+  current(): CallEvent | null;
   subscribe(listener: CallListener): () => void;
   /** Closes the calls an earlier process left live (boot). */
   recover(): Promise<void>;
@@ -170,6 +174,8 @@ interface Active {
   queue: Task[];
   running: boolean;
   waiting: Waiting | null;
+  /** Requests taken and not yet answered or failed; a joined one counts once. */
+  tasks: number;
   activity: string | null;
   lastProgressAt: number;
   lastProgress: string;
@@ -302,13 +308,21 @@ export function createCallService(deps: {
       }
     }
   };
-  const announce = (call: Active, ended?: CallRecord) =>
-    publish({
-      id: call.record.id,
-      state: ended ? "ended" : "live",
-      reason: ended?.reason ?? null,
-      activity: ended ? null : call.activity,
-    });
+  const snapshot = (call: Active, ended?: CallRecord): CallEvent => ({
+    id: call.record.id,
+    state: ended ? "ended" : "live",
+    reason: ended?.reason ?? null,
+    activity: ended ? null : call.activity,
+    tasks: ended ? 0 : call.tasks,
+  });
+
+  const announce = (call: Active, ended?: CallRecord) => publish(snapshot(call, ended));
+  /** The request is over, answered or not: its progress line goes and the count drops. */
+  const taskOver = (call: Active) => {
+    call.tasks -= 1;
+    call.activity = null;
+    announce(call);
+  };
 
   const send = (call: Active, event: LiveEvent) => {
     try {
@@ -475,7 +489,7 @@ export function createCallService(deps: {
     log("call.task_not_stopped", { memo_id: memoId });
   };
 
-  const runTask = async (call: Active, task: Task) => {
+  const runTask = async (call: Active, task: Task, close: () => void) => {
     const callId = call.record.id;
     const memoId = newId();
     flushRun(call);
@@ -498,6 +512,7 @@ export function createCallService(deps: {
     } catch (err) {
       waiting.stop();
       log("call.task_failed", { call_id: callId, memo_id: memoId, error: String(err) });
+      close();
       say(call, task.delegationId, failedCommentary(call.language));
       return;
     }
@@ -518,8 +533,7 @@ export function createCallService(deps: {
       const outcome = await Promise.race([waiting.done, call.over, superseded]);
       // The call is over: the turn finishes by itself and its reply lands in the conversation with a push.
       if (outcome === "ended" || outcome === "superseded") return;
-      call.activity = null;
-      announce(call);
+      close();
       const reply = memoStore.getMemo(memoId)?.replyText ?? null;
       if (outcome === "failed" || reply === null) {
         say(call, task.delegationId, failedCommentary(call.language));
@@ -539,7 +553,19 @@ export function createCallService(deps: {
       for (let task = call.queue.shift(); task; task = call.queue.shift()) {
         if (call.ending) return;
         if (task.queued) think(call, task.delegationId, startedCommentary(call.language));
-        await runTask(call, task);
+        let closed = false;
+        const close = () => {
+          if (closed) return;
+          closed = true;
+          taskOver(call);
+        };
+        try {
+          await runTask(call, task, close);
+        } catch (err) {
+          // A request that could not be run is no longer open: the count says so.
+          close();
+          throw err;
+        }
       }
     } finally {
       call.running = false;
@@ -620,6 +646,8 @@ export function createCallService(deps: {
       if (join(call, delegationId, text)) return;
       const queued = call.running || call.queue.length > 0;
       call.queue.push({ delegationId, text, queued, openedAt: settleTimer.now() });
+      call.tasks += 1;
+      announce(call);
       if (queued) think(call, delegationId, queuedCommentary(call.language));
       track(call, drain(call));
     };
@@ -785,6 +813,7 @@ export function createCallService(deps: {
         queue: [],
         running: false,
         waiting: null,
+        tasks: 0,
         activity: null,
         lastProgressAt: 0,
         lastProgress: "",
@@ -887,6 +916,8 @@ export function createCallService(deps: {
       },
     },
 
+    current: () => (active && !active.ending ? snapshot(active) : null),
+
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -933,7 +964,7 @@ export function createCallService(deps: {
     });
     const result = ended ?? record;
     log("call.ended", { call_id: record.id, reason, seconds: Math.round(seconds), stale: true });
-    publish({ id: record.id, state: "ended", reason: result.reason, activity: null });
+    publish({ id: record.id, state: "ended", reason: result.reason, activity: null, tasks: 0 });
     return result;
   }
 }

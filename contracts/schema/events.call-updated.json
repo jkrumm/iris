@@ -39,13 +39,18 @@
         "ended"
       ],
       "type": "string"
+    },
+    "tasks": {
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "required": [
     "id",
     "state",
     "reason",
-    "activity"
+    "activity",
+    "tasks"
   ],
   "title": "events.call-updated",
   "type": "object"

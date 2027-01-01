@@ -15,14 +15,15 @@ struct CallsTests {
   func decodesEvent() throws {
     let data = try String(decoding: Contracts.fixtureData("events.call-updated.activity"), as: UTF8.self)
     let event = try ServerEvent.decode(SSEEvent(event: "call.updated", data: data))
-    #expect(event == .callUpdated(CallEvent(id: callID, state: .live, activity: "Ich schaue in den Kalender")))
+    #expect(
+      event == .callUpdated(CallEvent(id: callID, state: .live, activity: "Ich schaue in den Kalender", tasks: 1)))
   }
 
   @Test("an ended call event carries the reason")
   func decodesEnded() throws {
     let data = try String(decoding: Contracts.fixtureData("events.call-updated.ended"), as: UTF8.self)
     let event = try ServerEvent.decode(SSEEvent(event: "call.updated", data: data))
-    #expect(event == .callUpdated(CallEvent(id: callID, state: .ended, reason: .client)))
+    #expect(event == .callUpdated(CallEvent(id: callID, state: .ended, reason: .client, tasks: 0)))
   }
 
   @Test("capabilities: GET /v1/capabilities says whether a call is offered")

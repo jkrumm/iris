@@ -88,6 +88,7 @@ final class CallModel: CallSystemHandler {
   @ObservationIgnored private var systemStarted = false
   @ObservationIgnored private var audioClaim: Int?
   @ObservationIgnored private var activityAt: Date?
+  @ObservationIgnored private var tones = CallToneSchedule()
   @ObservationIgnored private var epoch = 0
   @ObservationIgnored private var refreshing = false
   @ObservationIgnored private var refreshAgain = false
@@ -262,6 +263,7 @@ final class CallModel: CallSystemHandler {
   func end() async {
     guard phase == .connecting || phase == .live else { return }
     phase = .ending
+    media?.stopTone()
     guard let id = callUUID, systemStarted else {
       finish(.user)
       return
@@ -309,6 +311,7 @@ final class CallModel: CallSystemHandler {
     if update.state == .ended {
       finish(.server(update.reason))
     } else {
+      if tones.setTasks(update.tasks ?? 0) { media?.stopTone() }
       Task { await refreshDetail() }
     }
   }
@@ -334,6 +337,7 @@ final class CallModel: CallSystemHandler {
 
   func systemHeld(_ held: Bool) {
     isHeld = held
+    if held { media?.stopTone() }
     applyMute()
     log("call.held", ["held": .bool(held)])
   }
@@ -363,6 +367,7 @@ final class CallModel: CallSystemHandler {
     timeoutTask?.cancel()
     phase = .live
     startedAt = now()
+    tones.heard(at: now())
     if let callUUID { system.reportConnected(id: callUUID) }
     log("call.live", [:])
     pollTask = Task { [weak self] in
@@ -385,10 +390,23 @@ final class CallModel: CallSystemHandler {
     } else {
       speaking = sample.you >= sample.hermes ? .you : .hermes
     }
+    sound()
     if let at = activityAt, now().timeIntervalSince(at) > Self.activityLifetime {
       activity = nil
       activityAt = nil
     }
+  }
+
+  /// The tones of a working call: none over speech, on a held line or after a hang-up.
+  private func sound() {
+    guard phase == .live, !isHeld else { return }
+    guard speaking == .nobody else {
+      tones.heard(at: now())
+      media?.stopTone()
+      return
+    }
+    guard let tone = tones.due(at: now()), let media else { return }
+    log("call.tone", ["kind": .string(tone.rawValue), "played": .bool(media.play(tone))])
   }
 
   private func applyMute() {
@@ -421,6 +439,7 @@ final class CallModel: CallSystemHandler {
     pollTask?.cancel()
     timeoutTask?.cancel()
     mediaTask?.cancel()
+    media?.stopTone()
     let isHangUp =
       switch ending {
       case .user, .system: call != nil
@@ -525,6 +544,7 @@ final class CallModel: CallSystemHandler {
     speaking = .nobody
     activity = nil
     activityAt = nil
+    tones = CallToneSchedule()
     sentence = nil
     startedAt = nil
   }
