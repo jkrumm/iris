@@ -13,7 +13,7 @@ struct MacConversationView: View {
   let onCopy: (String) -> Void
   /// A tap on a rendered diagram.
   let onOpenImage: (CGImage) -> Void
-  /// The inline player under each answer that can speak; nil (the popover's quick answer) leaves the answers without one.
+  /// The inline player under each answer that can speak; nil (the ask panel's answer) leaves the answers without one.
   var reply: ReplyControls?
   /// The cards of the replies' questions.
   var asks: AskControls?

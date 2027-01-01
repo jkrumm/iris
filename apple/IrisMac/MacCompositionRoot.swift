@@ -682,7 +682,7 @@ final class MacCompositionRoot {
     if isWindowOpen { await windowHistory.load(quiet: true, joins: true) }
   }
 
-  /// The refresh button and Command-R: the lists, the open conversation and the popover's quick answer are read again, and a
+  /// The refresh button and Command-R: the lists, the open conversation and the ask panel's answer are read again, and a
   /// stream that is down reconnects at once. The selection, the scroll position and every draft stay.
   func refresh() async {
     guard !isRefreshing, isConfigured else { return }
