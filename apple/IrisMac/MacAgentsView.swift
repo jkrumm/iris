@@ -10,7 +10,7 @@ struct MacAgentsView: View {
   let root: MacCompositionRoot
 
   @Environment(\.locale) private var locale
-  @State private var islands: ArtifactIslandBudget
+  private let pool: ArtifactPagePool?
   @State private var focusedID: String?
   @State private var showsDone = false
   @State private var isWide = false
@@ -21,10 +21,11 @@ struct MacAgentsView: View {
     case artifacts
   }
 
-  /// `islands` is the pins' live-island budget; the snapshot run passes its own to mark the pins on screen (a host with no display never reports it).
-  init(root: MacCompositionRoot, islands: ArtifactIslandBudget = ArtifactIslandBudget()) {
+  /// `pool` lends the pins their pages (`nil`: the app's); the snapshot run passes its own to mark the pins on screen (a host with
+  /// no display never reports it).
+  init(root: MacCompositionRoot, pool: ArtifactPagePool? = nil) {
     self.root = root
-    _islands = State(initialValue: islands)
+    self.pool = pool
   }
 
   private var model: AgentsModel { root.agents }
@@ -64,7 +65,7 @@ struct MacAgentsView: View {
         }
       }
     }
-    .environment(\.artifactIslandBudget, islands)
+    .environment(\.artifactPagePool, pool)
     .environment(\.openArtifact, OpenArtifactAction { openWindow(id: MacWindowID.artifact, value: $0) })
     .task(id: root.agentsFocusRequest) {
       // A click on a banner names the ask to look at.

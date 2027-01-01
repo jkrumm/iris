@@ -17,7 +17,7 @@ const TYPES: Record<string, string> = {
 const webRoot = join(import.meta.dir, "..");
 
 /**
- * The host's HTML document page (ArtifactSchemeHandler, `iris-artifact://doc/page`): the fixture with the document stylesheet in
+ * The host's HTML document page (ArtifactPageSource, `iris-artifact://app/page`): the fixture with the document stylesheet in
  * front of its head content, served under the document policy. The island's bridge sets the --iris-* variables on <html> at document
  * start; here a style element in the page does the same.
  */

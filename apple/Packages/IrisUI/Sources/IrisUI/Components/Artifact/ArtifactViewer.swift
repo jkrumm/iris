@@ -1,3 +1,4 @@
+import BasaltUI
 import SwiftUI
 
 #if os(iOS)
@@ -6,7 +7,7 @@ import SwiftUI
   import AppKit
 #endif
 
-/// One artifact on its own: full screen on iOS, a window on the Mac. The same island as inline, scrollable, with Share (the raw
+/// One artifact on its own: full screen on iOS, a window on the Mac. The same page as inline, scrollable, with Share (the raw
 /// spec or document as a file) and Copy (its text). A file that fails to load or that the renderer refuses is its fence as code
 /// with a retry.
 public struct ArtifactViewer: View {
@@ -209,7 +210,8 @@ extension View {
   }
 }
 
-/// The viewer's island: the whole document, scrolling inside the web view, with no frame (the screen is the page).
+/// The viewer's page: the whole document, scrolling inside the web view, with no frame (the screen is the page). A page of its
+/// own, outside the pool, released when the viewer closes.
 private struct ArtifactViewerPage: View {
   let artifact: ArtifactContent
   let isTitled: Bool
@@ -217,33 +219,49 @@ private struct ArtifactViewerPage: View {
   let onImage: (CGImage) -> Void
   let onRefused: () -> Void
   @Environment(\.colorScheme) private var colorScheme
-  @Environment(\.openURL) private var openURL
-  /// Created on appearance, like the inline island; a web page cannot sit in two web views, so this is a model of its own.
-  @State private var island: ArtifactIsland?
+  @Environment(\.colorSchemeContrast) private var contrast
+  /// Created on appearance: SwiftUI builds a view value on every parent update and a web page is not cheap.
+  @State private var page: ArtifactWebPage?
+
+  private var content: ArtifactPageContent {
+    ArtifactPageContent(
+      entry: artifact.entry, payloadJSON: artifact.payloadJSON, colorScheme: colorScheme, contrast: contrast,
+      textScale: textScale, scrollable: true, isTitled: isTitled)
+  }
 
   var body: some View {
     Group {
-      if let island {
-        ArtifactIslandView(island: island, fixedHeight: false, isFramed: false)
-          .onChange(of: colorScheme) { _, scheme in island.setScheme(scheme) }
-          .onChange(of: textScale) { _, scale in island.setTextScale(scale) }
-          .onChange(of: artifact.payloadJSON) { _, json in if let json { island.render(payloadJSON: json) } }
-          .onChange(of: island.failure) { _, failure in if failure != nil { onRefused() } }
-          .onChange(of: island.renderCount) { if island.isRefused { onRefused() } }
+      if let page {
+        WebIslandView(page.island)
       } else {
         Color.clear
       }
     }
     .onAppear {
-      guard island == nil else { return }
-      let open = openURL
-      island = ArtifactIsland(
-        entry: artifact.entry, payloadJSON: artifact.payloadJSON ?? "null", colorScheme: colorScheme, scrollable: true,
-        textScale: textScale, titled: isTitled, openExternal: { open($0) })
+      guard page == nil else { return }
+      let created = ArtifactWebPage(content: content)
       let show = onImage
-      island?.onImageTap = { source in
+      created.onImageTap = { source in
         if let image = ArtifactImageData.decode(source) { show(image) }
       }
+      created.begin(borrower: "viewer")
+      page = created
+      render(content, on: created)
+    }
+    .onChange(of: content) { _, content in
+      if let page { render(content, on: page) }
+    }
+    .onDisappear {
+      page?.teardown()
+      page = nil
+    }
+  }
+
+  private func render(_ content: ArtifactPageContent, on page: ArtifactWebPage) {
+    let refused = onRefused
+    Task {
+      let rendering = await page.render(content)
+      if self.page === page, rendering?.isRefused != false { refused() }
     }
   }
 }

@@ -4,7 +4,8 @@ import SwiftUI
 /// A pin's card: one line of title and age ("vor 4 Min.", amber with "veraltet" once stale), the button that opens the content
 /// full screen and the fold chevron, then the content as it is: the card is the only frame (an island inside has none of its own
 /// and no padding). The sender's name is in the long-press menu (`PinSender`) and read by VoiceOver. Collapsed it is one line: the
-/// tone, the title and the summary. Every pin's island counts against the `ArtifactIslandBudget` of the environment.
+/// tone, the title and the summary. Every pin's page comes from the
+/// `ArtifactPagePool` of the environment.
 public struct PinCard: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private let pin: Pin

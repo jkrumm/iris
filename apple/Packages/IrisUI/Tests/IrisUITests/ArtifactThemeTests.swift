@@ -68,11 +68,4 @@ struct ArtifactThemeTests {
       #expect(fixture[name] == variables, "\(name)")
     }
   }
-
-  @Test("The JSON helper round-trips the variables", arguments: [ColorScheme.light, .dark])
-  func json(scheme: ColorScheme) throws {
-    let data = Data(ArtifactTheme.json(for: scheme).utf8)
-    let decoded = try JSONDecoder().decode([String: String].self, from: data)
-    #expect(decoded == ArtifactTheme.variables(for: scheme))
-  }
 }

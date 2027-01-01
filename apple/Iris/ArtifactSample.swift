@@ -25,7 +25,6 @@
     var scrolls = true
     @State private var store = ArtifactStore(
       loader: MediaAssetLoader(source: { FakeMediaSource() }, downloader: .shared))
-    @State private var budget = ArtifactIslandBudget()
 
     private var memo: Memo? {
       SampleData.threadDetails().flatMap(\.memos).first { $0.id == SampleData.artifactThreadID }
@@ -39,7 +38,6 @@
         }
       }
       .environment(\.artifactStore, store)
-      .environment(\.artifactIslandBudget, budget)
       .background(Theme.Surface.background)
     }
 

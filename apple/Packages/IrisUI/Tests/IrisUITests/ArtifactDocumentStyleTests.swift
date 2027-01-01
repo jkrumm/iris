@@ -1,3 +1,4 @@
+import BasaltUI
 import Foundation
 import SwiftUI
 import Testing
@@ -57,18 +58,21 @@ struct ArtifactDocumentStyleTests {
         .hasPrefix("<html><style id="))
   }
 
+  private static func answer(_ html: String) throws -> WebIslandResponse {
+    try #require(ArtifactPageSource(document: html).response(for: ArtifactPageSource.documentPage))
+  }
+
   @Test("The island serves the document with the stylesheet in front of its head content")
   func served() throws {
     let html = "<!doctype html><html><head><title>T</title></head><body><p>x</p></body></html>"
-    let answer = ArtifactSchemeHandler.answer(for: URL(string: "iris-artifact://doc/page"), document: html)
-    #expect(answer.status == 200)
+    let answer = try Self.answer(html)
     let body = try #require(String(data: answer.body, encoding: .utf8))
     #expect(body.contains(try Self.stylesheet()))
     #expect(body.contains("<p>x</p>"))
-    #expect(answer.headers["Content-Security-Policy"] == ArtifactSchemeHandler.documentPolicy)
+    #expect(answer.contentSecurityPolicy == ArtifactPageSource.documentPolicy)
     // A stylesheet that is served adds no script and no network: the policy is the document one, unchanged.
-    #expect(!ArtifactSchemeHandler.documentPolicy.contains("script-src"))
-    #expect(ArtifactSchemeHandler.documentPolicy.contains("img-src data:"))
+    #expect(!ArtifactPageSource.documentPolicy.contains("script-src"))
+    #expect(ArtifactPageSource.documentPolicy.contains("img-src data:"))
   }
 
   @Test(
@@ -91,8 +95,8 @@ struct ArtifactDocumentStyleTests {
       #"<p>&lt;pre class="chart"&gt;</p>"#,
     ]
     for html in plain {
-      let answer = ArtifactSchemeHandler.answer(for: URL(string: "iris-artifact://doc/page"), document: html)
-      #expect(answer.headers["Content-Security-Policy"] == ArtifactSchemeHandler.documentPolicy, "\(html)")
+      let answer = try Self.answer(html)
+      #expect(answer.contentSecurityPolicy == ArtifactPageSource.documentPolicy, "\(html)")
       let styled = ArtifactDocumentStyle.inject(
         html, css: try Self.stylesheet(), extraHead: ArtifactDocumentStyle.viewport(for: html))
       #expect(answer.body == Data(styled.utf8), "\(html)")
@@ -111,13 +115,13 @@ struct ArtifactDocumentStyleTests {
     for other in ["<pre class=chart>{}</pre>", "<PRE id='a' CLASS='chart'>{}</PRE>"] {
       #expect(ArtifactDocumentStyle.served(other).html.hasPrefix("<script nonce="), "\(other)")
     }
-    let answer = ArtifactSchemeHandler.answer(for: URL(string: "iris-artifact://doc/page"), document: html)
-    let policy = try #require(answer.headers["Content-Security-Policy"])
+    let answer = try Self.answer(html)
+    let policy = answer.contentSecurityPolicy
     let body = try #require(String(data: answer.body, encoding: .utf8))
     let sent = try #require(body.firstMatch(of: /<script nonce="([^"]+)"/)).1
-    #expect(policy == ArtifactSchemeHandler.chartDocumentPolicy(nonce: String(sent)))
+    #expect(policy == ArtifactPageSource.chartDocumentPolicy(nonce: String(sent)))
     #expect(!ArtifactDocumentStyle.shared(html).contains("<script"))
-    #expect(ArtifactSchemeHandler.bundledFile(named: "chart.css") != nil)
+    #expect(ArtifactPageSource.bundledFile(named: "chart.css") != nil)
   }
 
   @Test("The shared file carries the stylesheet, both schemes' variables, a viewport and a charset")

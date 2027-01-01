@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Charts in a conversation appear faster and use less memory: a few web pages are reused for all of them.'
+time: 2027-01-01T11:52:30.068063+01:00

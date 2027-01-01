@@ -14,7 +14,6 @@ struct MacMemoDetailPane: View {
   let player: MacAudioPlayer
   @State private var model: MacMemoDetailModel
   @State private var zoomed: MacZoomedDiagram?
-  @State private var artifactBudget = ArtifactIslandBudget()
   @Environment(\.openWindow) private var openWindow
 
   init(root: MacCompositionRoot, model: MacMemoDetailModel, player: MacAudioPlayer) {
@@ -28,7 +27,6 @@ struct MacMemoDetailPane: View {
       turns: model.turns, unread: model.unread, isLoaded: model.isLoaded, isConversation: model.isChat
     ) { window in
       content(window)
-        .environment(\.artifactIslandBudget, artifactBudget)
         .environment(\.openArtifact, OpenArtifactAction { openWindow(id: MacWindowID.artifact, value: $0) })
         .frame(maxWidth: Theme.Spacing.macReadableWidth, alignment: .leading)
         .padding(Theme.Spacing.macDetailMargin)
@@ -39,6 +37,11 @@ struct MacMemoDetailPane: View {
     .modifier(PictureDrop(tray: model.isChat ? model.replyThreadID.map { root.composer(for: $0).tray } : nil))
     .toolbar { toolbar }
     .task(id: refreshToken) { await model.load(counts: root.windowHistory.revisions) }
+    // One artifact page starts once the conversation is drawn, so its first card renders warm.
+    .task {
+      guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+      ArtifactPagePool.shared.warm()
+    }
     // The running turn streams in: the window's list multicasts the stream's tool and text events.
     .task {
       for await event in root.windowHistory.liveEvents() { await model.apply(event) }

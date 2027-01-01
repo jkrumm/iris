@@ -7,7 +7,7 @@ import { chartDocumentPolicy, DOCUMENT_POLICY, HOST_POLICY } from "./policy";
 const swift = readFileSync(
   join(
     import.meta.dirname,
-    "../../apple/Packages/IrisUI/Sources/IrisUI/Components/Artifact/ArtifactSchemeHandler.swift",
+    "../../apple/Packages/IrisUI/Sources/IrisUI/Components/Artifact/ArtifactPageSource.swift",
   ),
   "utf8",
 );

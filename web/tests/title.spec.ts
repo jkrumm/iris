@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { openFixture } from "./helpers";
 
-// A host that shows the title itself sets data-titled (`ArtifactIsland.swift`); a page nobody frames has no such attribute.
+// A host that shows the title itself sets data-titled (`ArtifactWebPage.swift`); a page nobody frames has no such attribute.
 
 test("a page no host frames keeps its title", async ({ page }) => {
   await openFixture(page, "board");

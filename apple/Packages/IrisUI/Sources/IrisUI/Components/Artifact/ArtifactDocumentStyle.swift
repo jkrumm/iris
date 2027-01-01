@@ -12,7 +12,7 @@ enum ArtifactDocumentStyle {
 
   /// The bundled stylesheet; `nil` when the bundle lacks it.
   static var stylesheet: String? {
-    guard let (data, _) = ArtifactSchemeHandler.bundledFile(named: file) else { return nil }
+    guard let (data, _) = ArtifactPageSource.bundledFile(named: file) else { return nil }
     return String(data: data, encoding: .utf8)
   }
 
@@ -23,7 +23,7 @@ enum ArtifactDocumentStyle {
   }
 
   /// The stylesheet in front of the head content, with a viewport when the document names none: without one a phone lays the
-  /// page out at desktop width and shrinks it. The island's bridge sets the `--iris-*` variables on `<html>` itself, so
+  /// page out at desktop width and shrinks it. The page's bridge sets the `--iris-*` variables on `<html>` itself, so
   /// none are written here. A document with a `<pre class="chart">` also gets the bundled renderer, which draws it.
   static func served(_ html: String, locale: Locale = .current) -> Served {
     let styled = stylesheet.map { inject(html, css: $0, extraHead: viewport(for: html)) } ?? html
@@ -51,9 +51,9 @@ enum ArtifactDocumentStyle {
   /// document's and the reading style's own rules win.
   static func injectCharts(_ html: String, nonce: String, locale: String) -> String {
     let element =
-      #"<script nonce="\#(nonce)" src="\#(ArtifactSchemeHandler.scheme)://\#(ArtifactSchemeHandler.bundledHost)/artifact.js" "#
+      #"<script nonce="\#(nonce)" src="\#(ArtifactPageSource.scheme)://\#(ArtifactPageSource.bundledHost)/artifact.js" "#
       + #"data-locale="\#(locale)" defer></script>"#
-      + #"<style>@import url("\#(ArtifactSchemeHandler.scheme)://\#(ArtifactSchemeHandler.bundledHost)/chart.css") layer(page);</style>"#
+      + #"<style>@import url("\#(ArtifactPageSource.scheme)://\#(ArtifactPageSource.bundledHost)/chart.css") layer(page);</style>"#
     var result = html
     let doctype = html.prefixMatch(of: /(?:\s|\u{FEFF}|<!--(?:(?!-->)[\s\S])*-->)*<!doctype[^>]*>/.ignoresCase())
     result.insert(contentsOf: element, at: doctype?.range.upperBound ?? result.startIndex)

@@ -1,3 +1,4 @@
+import BasaltUI
 import Foundation
 import SwiftUI
 import Testing
@@ -28,23 +29,71 @@ struct IslandSamplePayload: Encodable, Sendable {
     bars: [1.8, 6.4, 0.3, 2.2, 4.1, 3.0])
 }
 
-/// Real `WebPage`s (macOS host): the bundled page, the scheme handler, the CSP, the navigation decider and the bridge, with no view attached.
+/// Real `WebPage`s (macOS host): the bundled page, the page source with its CSP and the bridge as the app hands them to
+/// basalt-swift's `WebIsland`, with no view attached. The navigation policy is `WebIsland`'s and tested there.
 @MainActor
 @Suite(.serialized)
-struct ArtifactIslandTests {
+struct ArtifactPageTests {
   /// Collects what the island handed to `openExternal`.
   private final class Opened {
     var urls: [URL] = []
   }
 
+  /// One page and what it was asked to show.
+  @MainActor
+  private final class Island {
+    let web: ArtifactWebPage
+    private var content: ArtifactPageContent
+    private(set) var renderCount = 0
+    private(set) var isRefused = false
+
+    var page: WebPage { web.island.page }
+    var height: CGFloat { web.island.height }
+    var isReady: Bool { web.island.isReady }
+
+    init(content: ArtifactPageContent, opened: Opened) {
+      self.content = content
+      web = ArtifactWebPage(content: content, openExternal: { opened.urls.append($0) })
+      web.begin(borrower: "test")
+      render()
+    }
+
+    func render(payloadJSON: String) {
+      content.payloadJSON = payloadJSON
+      render()
+    }
+
+    func setScheme(_ scheme: ColorScheme) {
+      content.colorScheme = scheme
+      render()
+    }
+
+    func setTextScale(_ scale: Double) {
+      content.textScale = scale
+      render()
+    }
+
+    func refreshHeight() async { await web.island.refreshHeight() }
+
+    func teardown() { web.teardown() }
+
+    private func render() {
+      Task { [content] in
+        guard let rendering = await web.render(content) else { return }
+        isRefused = rendering.isRefused
+        renderCount += 1
+      }
+    }
+  }
+
   private func makeIsland(
     _ entry: ArtifactEntry = .bundled("island.html"), payload: any Encodable = IslandSamplePayload.sample,
-    scheme: ColorScheme = .light, id: String? = nil, opened: Opened = Opened()
-  ) throws -> ArtifactIsland {
-    let encoded = try JSONEncoder().encode(payload)
-    let json = try #require(String(data: encoded, encoding: .utf8))
-    return ArtifactIsland(
-      entry: entry, payloadJSON: json, colorScheme: scheme, id: id, openExternal: { opened.urls.append($0) })
+    scheme: ColorScheme = .light, opened: Opened = Opened()
+  ) throws -> Island {
+    let json: String? =
+      if case .bundled = entry { String(data: try JSONEncoder().encode(payload), encoding: .utf8) } else { nil }
+    return Island(
+      content: ArtifactPageContent(entry: entry, payloadJSON: json, colorScheme: scheme), opened: opened)
   }
 
   // A page that no view hosts loads on the macOS host only: in the iOS simulator's unhosted test process the WebContent process
@@ -72,15 +121,15 @@ struct ArtifactIslandTests {
       return false
     }
 
-    private func script(_ island: ArtifactIsland, _ body: String) async -> Any? {
+    private func script(_ island: Island, _ body: String) async -> Any? {
       try? await island.page.callJavaScript(body, contentWorld: .page)
     }
 
-    private func text(_ island: ArtifactIsland, _ selector: String) async -> String? {
+    private func text(_ island: Island, _ selector: String) async -> String? {
       await script(island, "return document.querySelector('\(selector)')?.textContent ?? null") as? String
     }
 
-    private func loaded(_ island: ArtifactIsland, rendered selector: String = "#title") async -> Bool {
+    private func loaded(_ island: Island, rendered selector: String = "#title") async -> Bool {
       guard
         await wait(
           "ready",
@@ -108,7 +157,7 @@ struct ArtifactIslandTests {
       #expect(await loaded(island))
       #expect(await text(island, "#title") == "Latency by step")
       #expect(await script(island, "return document.querySelectorAll('.tile').length") as? Int == 3)
-      #expect(island.page.url?.scheme == ArtifactSchemeHandler.scheme)
+      #expect(island.page.url?.scheme == ArtifactPageSource.scheme)
     }
 
     @Test("The CSP stops the page from fetching over the network")
@@ -129,7 +178,7 @@ struct ArtifactIslandTests {
       _ = await script(island, "location.href = 'https://example.com/'; return null")
       // A refusal is the absence of an event: give a navigation that would have happened time to start.
       try await Task.sleep(for: .seconds(1.5))
-      #expect(island.page.url?.scheme == ArtifactSchemeHandler.scheme)
+      #expect(island.page.url?.scheme == ArtifactPageSource.scheme)
       #expect(opened.urls.isEmpty)
       #expect(await text(island, "#title") == "Latency by step")
     }
@@ -142,7 +191,7 @@ struct ArtifactIslandTests {
       #expect(await loaded(island))
       _ = await script(island, "document.getElementById('nav').click(); return null")
       try await Task.sleep(for: .seconds(1.5))
-      #expect(island.page.url?.scheme == ArtifactSchemeHandler.scheme)
+      #expect(island.page.url?.scheme == ArtifactPageSource.scheme)
       #expect(opened.urls.isEmpty)
     }
 
@@ -156,7 +205,7 @@ struct ArtifactIslandTests {
       await wait("openExternal") { !opened.urls.isEmpty }
       try await Task.sleep(for: .seconds(1))
       #expect(opened.urls == [URL(string: "https://example.com/docs")!])
-      #expect(island.page.url?.scheme == ArtifactSchemeHandler.scheme)
+      #expect(island.page.url?.scheme == ArtifactPageSource.scheme)
     }
 
     @Test("The reported height follows the content up and down")
@@ -207,7 +256,7 @@ struct ArtifactIslandTests {
         <!doctype html><html><body><p id="r" style="color:red">x</p>\
         <script>document.getElementById('r').textContent = 'ran'</script></body></html>
         """
-      let island = try makeIsland(.html(html), payload: Optional<String>.none)
+      let island = try makeIsland(.html(html))
       defer { island.teardown() }
       await wait("height") {
         await island.refreshHeight()
@@ -218,7 +267,7 @@ struct ArtifactIslandTests {
         await script(island, "return getComputedStyle(document.getElementById('r')).color") as? String
           == "rgb(255, 0, 0)"
       )
-      #expect(island.page.url?.absoluteString == "iris-artifact://doc/page")
+      #expect(island.page.url?.absoluteString == "iris-artifact://app/page")
     }
 
     @Test("A document's pre.chart is drawn by the host's renderer while its own scripts and the network stay off")
@@ -231,7 +280,7 @@ struct ArtifactIslandTests {
         "series":[{"name":"Memos","values":[4,7,5]}]}</pre>\
         <pre class="chart" id="bad">not JSON</pre></body></html>
         """
-      let island = try makeIsland(.html(html), payload: Optional<String>.none)
+      let island = try makeIsland(.html(html))
       defer { island.teardown() }
       let bars = "return document.querySelectorAll('.iris-chart svg .ts-chart__bar rect').length"
       await wait("the three bars") { await script(island, bars) as? Int == 3 }
@@ -255,7 +304,7 @@ struct ArtifactIslandTests {
         <!doctype html><html><head><title>T</title><style>h1 { color: rgb(1, 2, 3); }</style></head>\
         <body><h1 id="h">Report</h1><p id="p">Text</p></body></html>
         """
-      let island = try makeIsland(.html(html), payload: Optional<String>.none, scheme: .dark)
+      let island = try makeIsland(.html(html), scheme: .dark)
       defer { island.teardown() }
       await wait("the document") { await text(island, "#h") == "Report" }
       func computed(_ selector: String, _ property: String) async -> String? {
@@ -279,10 +328,10 @@ struct ArtifactIslandTests {
         <img id="remote" src="https://example.com/pixel.png" alt="">\
         <script>document.title = 'ran'</script></body></html>
         """
-      let island = try makeIsland(.html(html), payload: Optional<String>.none)
+      let island = try makeIsland(.html(html))
       defer { island.teardown() }
       var tapped: [String] = []
-      island.onImageTap = { tapped.append($0) }
+      island.web.onImageTap = { tapped.append($0) }
       await wait("the picture") {
         await script(island, "return document.getElementById('i') !== null") as? Bool == true
       }
@@ -305,8 +354,8 @@ struct ArtifactIslandTests {
       let content = try #require(ArtifactContent(asset: asset, data: Data(html.utf8), scheme: .light))
       #expect(content.entry == .html(html))
       #expect(content.payloadJSON == nil)
-      let island = ArtifactIsland(
-        entry: content.entry, payloadJSON: "null", colorScheme: .light, openExternal: { _ in })
+      let island = Island(
+        content: ArtifactPageContent(entry: content.entry, colorScheme: .light), opened: Opened())
       defer { island.teardown() }
       await wait("the document") { await text(island, "#t") == "Report" }
       // The host's own script (not subject to the page CSP) asks the document's context to reach the network and records the
@@ -332,11 +381,11 @@ struct ArtifactIslandTests {
     @Test("The bundled renderer draws a show spec, and a spec it refuses is reported as refused")
     func rendererRefusal() async throws {
       let asset = ArtifactAsset(ref: ReplyAssetRef(memoID: "m", assetID: "s"), kind: .show, index: 0, bytes: 0)
-      func island(_ spec: String) throws -> ArtifactIsland {
+      func island(_ spec: String) throws -> Island {
         let content = try #require(ArtifactContent(asset: asset, data: Data(spec.utf8), scheme: .light))
-        return ArtifactIsland(
-          entry: content.entry, payloadJSON: try #require(content.payloadJSON), colorScheme: .light,
-          openExternal: { _ in })
+        return Island(
+          content: ArtifactPageContent(entry: content.entry, payloadJSON: content.payloadJSON, colorScheme: .light),
+          opened: Opened())
       }
       let table = try island(#"{"type":"table","title":"Tasks","columns":["Task","Done"],"rows":[["Ship",true]]}"#)
       defer { table.teardown() }
@@ -356,9 +405,9 @@ struct ArtifactIslandTests {
       let asset = ArtifactAsset(ref: ReplyAssetRef(memoID: "m", assetID: "c"), kind: .show, index: 0, bytes: 0)
       let spec = #"{"type":"chart","kind":"bar","x":["Mon","Tue","Wed"],"series":[{"name":"Memos","values":[4,7,5]}]}"#
       let content = try #require(ArtifactContent(asset: asset, data: Data(spec.utf8), scheme: .light))
-      let island = ArtifactIsland(
-        entry: content.entry, payloadJSON: try #require(content.payloadJSON), colorScheme: .light,
-        openExternal: { _ in })
+      let island = Island(
+        content: ArtifactPageContent(entry: content.entry, payloadJSON: content.payloadJSON, colorScheme: .light),
+        opened: Opened())
       defer { island.teardown() }
       await wait("the three bars") {
         await script(island, "return document.querySelectorAll('.basalt-chart svg .ts-chart__bar rect').length")
@@ -378,9 +427,10 @@ struct ArtifactIslandTests {
       let spec = #"{"type":"list","title":"Groceries","items":[{"text":"Milk"}]}"#
       let content = try #require(ArtifactContent(asset: asset, data: Data(spec.utf8), scheme: .light))
       for (titled, display) in [(true, "none"), (false, "block")] {
-        let island = ArtifactIsland(
-          entry: content.entry, payloadJSON: try #require(content.payloadJSON), colorScheme: .light, titled: titled,
-          openExternal: { _ in })
+        let island = Island(
+          content: ArtifactPageContent(
+            entry: content.entry, payloadJSON: content.payloadJSON, colorScheme: .light, isTitled: titled),
+          opened: Opened())
         defer { island.teardown() }
         await wait("the list") { island.renderCount > 0 }
         let read = "return getComputedStyle(document.querySelector('.card-title')).display"
@@ -390,14 +440,13 @@ struct ArtifactIslandTests {
 
     @Test("A titled host never marks an HTML document, whose headings are its own")
     func hostTitleDocument() async throws {
-      let island = ArtifactIsland(
-        entry: .html(#"<section class="card"><h2 class="card-title">Q3</h2></section>"#), payloadJSON: "null",
-        colorScheme: .light, titled: true, openExternal: { _ in })
+      let island = Island(
+        content: ArtifactPageContent(
+          entry: .html(#"<section class="card"><h2 class="card-title">Q3</h2></section>"#), colorScheme: .light,
+          isTitled: true),
+        opened: Opened())
       defer { island.teardown() }
-      await wait("height") {
-        await island.refreshHeight()
-        return island.isReady && island.height >= 1
-      }
+      await wait("the document") { await text(island, ".card-title") != nil }
       #expect(await text(island, ".card-title") == "Q3")
       let read = "return document.documentElement.hasAttribute('data-titled')"
       #expect(await script(island, read) as? Bool == false)
@@ -419,33 +468,18 @@ struct ArtifactIslandTests {
 
   #endif
 
-  @Test("An island with a cached id starts at the cached height")
-  func heightCache() throws {
-    ArtifactHeightCache.store(321, for: "cache-test")
-    defer { ArtifactHeightCache.removeAll() }
-    let island = try makeIsland(id: "cache-test")
-    defer { island.teardown() }
-    #expect(island.height == 321)
-  }
-
-  @Test("The scheme handler serves bundled files, 404s the rest and always sends the CSP")
-  func schemeHandler() {
-    let found = ArtifactSchemeHandler.answer(for: URL(string: "iris-artifact://app/island.js"), document: nil)
-    #expect(found.status == 200)
-    #expect(found.headers["Content-Type"]?.hasPrefix("text/javascript") == true)
-    #expect(found.headers["Content-Security-Policy"] == ArtifactSchemeHandler.bundledPolicy)
-    #expect(found.headers["X-Content-Type-Options"] == "nosniff")
-    for text in [
-      "iris-artifact://app/missing.js", "iris-artifact://app/../Package.swift", "iris-artifact://app/a/b.js",
-      "iris-artifact://doc/page", "iris-artifact://other/island.html", "https://example.com/island.html",
-    ] {
-      let answer = ArtifactSchemeHandler.answer(for: URL(string: text), document: nil)
-      #expect(answer.status == 404, "\(text)")
-      #expect(answer.headers["Content-Security-Policy"] != nil, "\(text)")
+  @Test("The page source serves bundled files and the document, 404s the rest and always sends a CSP")
+  func pageSource() throws {
+    let source = ArtifactPageSource(document: nil)
+    let found = try #require(source.response(for: "island.js"))
+    #expect(found.contentType.hasPrefix("text/javascript"))
+    #expect(found.contentSecurityPolicy == ArtifactPageSource.bundledPolicy)
+    for name in ["missing.js", "../Package.swift", "a/b.js", ArtifactPageSource.documentPage] {
+      #expect(source.response(for: name) == nil, "\(name)")
     }
-    let doc = ArtifactSchemeHandler.answer(for: URL(string: "iris-artifact://doc/page"), document: "<p>x</p>")
-    #expect(doc.status == 200)
-    #expect(doc.headers["Content-Security-Policy"] == ArtifactSchemeHandler.documentPolicy)
-    #expect(!ArtifactSchemeHandler.documentPolicy.contains("script-src"))
+    let document = try #require(
+      ArtifactPageSource(document: "<p>x</p>").response(for: ArtifactPageSource.documentPage))
+    #expect(document.contentSecurityPolicy == ArtifactPageSource.documentPolicy)
+    #expect(!ArtifactPageSource.documentPolicy.contains("script-src"))
   }
 }

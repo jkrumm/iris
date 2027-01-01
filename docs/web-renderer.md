@@ -25,7 +25,7 @@ The host calls `window.iris.render({artifact, theme, locale, now})` once after l
 
 `src/basalt.css` is basalt-ui's `tailwind.css` through `@tailwindcss/vite`; `vite.config.ts` (`basaltSheet`) inlines it without basalt's font files, which Iris does not ship, and points Tailwind at the modules of `BASALT_PARTS` and what they import, so an unused part adds no CSS. A new part joins that list.
 
-Ours stay what basalt-ui has no part for, or only one that needs a router, a menu or a scroller: `useFit` and the records, the relative times, the board's column of blocks (basalt-ui's `Board` is a kanban), the ordered, toned, linked or long-value list (see **Show specs**), `data-bare` and the `p.notice[role=status]` that `ArtifactIsland.swift` queries. Table heads do not stick.
+Ours stay what basalt-ui has no part for, or only one that needs a router, a menu or a scroller: `useFit` and the records, the relative times, the board's column of blocks (basalt-ui's `Board` is a kanban), the ordered, toned, linked or long-value list (see **Show specs**), `data-bare` and the `p.notice[role=status]` that `ArtifactWebPage.swift` queries. Table heads do not stick.
 
 ## Document style
 

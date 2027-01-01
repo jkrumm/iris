@@ -59,15 +59,6 @@ enum ArtifactTheme {
     ]
   }
 
-  /// The variables as a JSON object, for a script to apply.
-  static func json(for scheme: ColorScheme) -> String {
-    guard
-      let data = try? JSONSerialization.data(withJSONObject: variables(for: scheme), options: [.sortedKeys]),
-      let text = String(data: data, encoding: .utf8)
-    else { return "{}" }
-    return text
-  }
-
   private static func css(_ color: RGBA) -> String {
     let (red, green, blue) = (byte(color.red), byte(color.green), byte(color.blue))
     guard color.alpha < 1 else { return "rgb(\(red), \(green), \(blue))" }

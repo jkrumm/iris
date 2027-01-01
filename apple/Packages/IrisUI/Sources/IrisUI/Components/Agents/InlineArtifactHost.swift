@@ -4,7 +4,7 @@ import OSLog
 import SwiftUI
 
 /// An ask's attachment or a pin's content shown by the artifact views a reply uses: the content is seeded into a private
-/// `ArtifactStore` under a ref of its own, so the existing document card, island, viewer and island budget work unchanged.
+/// `ArtifactStore` under a ref of its own, so the existing document card, island, viewer and page pool work unchanged.
 struct InlineArtifactHost: View {
   /// `.card`: a document is a titled card that opens the viewer, a show spec an island (an ask's attachment).
   /// `.island(heading:)`: both are rendered in place at their height with no frame, background or corner button of their own: the pin's
