@@ -16,6 +16,10 @@ on:
         description: Run every job and UI test on a branch too (master always does)
         type: boolean
         default: false
+      pictures:
+        description: Also draw the Mac app's windows (en and de) and upload them as the mac-pictures artifact
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,7 +42,7 @@ jobs:
     # Public repo: the hosted Xcode 27 image (TDD D14), same Xcode major as the mini.
     # Fall back to `macos-26` (Xcode 26.6, no iOS 27-only APIs) only if this label queues for more than 30 min.
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.pictures && 75 || 45 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -53,6 +57,22 @@ jobs:
       - uses: ./.github/actions/apple
         if: github.event_name != 'pull_request'
         with: { step: save, name: check-apple }
+      # A hand start with `pictures` only: the app check-apple built draws its windows. Not after a failed check, where the binary could
+      # be the one the cache restored.
+      - name: Mac window pictures
+        id: pictures
+        if: inputs.pictures
+        env:
+          MAC_TIMEOUT: 600
+        run: scripts/mac-pictures.sh "$PWD/apple/.dd.noindex/Build/Products/Debug/IrisMac.app/Contents/MacOS/IrisMac" .artifacts/mac-pictures
+      # After a red picture run too: what was drawn is what shows the problem.
+      - name: Upload the Mac pictures
+        if: ${{ !cancelled() && steps.pictures.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mac-pictures
+          path: .artifacts/mac-pictures
+          if-no-files-found: error
       - name: Upload results on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -122,6 +142,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           FULL: ${{ inputs.full }}
+          PICTURES: ${{ inputs.pictures }}
         run: |
           if [ "$EVENT" = push ] || [ "$EVENT" = pull_request ] ||
             { [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/master ] && [ "$FULL" != true ]; }; then
@@ -138,6 +159,8 @@ jobs:
             outputs=$(bun scripts/uitest-select.ts --all --outputs)
             jobs=$'check-apple=true\nsnapshots=true'
           fi
+          # The pictures are a step of check-apple: asking for them runs that job even when it saw no change.
+          if [ "$PICTURES" = true ]; then jobs=${jobs/check-apple=false/check-apple=true}; fi
           outputs+=$'\n'$jobs
           echo "$outputs" >> "$GITHUB_OUTPUT"
           { echo "<pre>"; echo "$outputs"; echo "</pre>"; } >> "$GITHUB_STEP_SUMMARY"

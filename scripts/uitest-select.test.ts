@@ -299,14 +299,16 @@ describe("the selection step of apple.yml", () => {
   };
   const script = workflow.jobs["uitest-select"].steps.find((step) => step.id === "select")?.run;
 
-  /** The `bun` and `bunx` calls the step makes for one event. */
-  const calls = (env: { EVENT: string; REF: string; FULL: string }): string[] => {
+  type Env = { EVENT: string; REF: string; FULL: string; PICTURES?: string };
+
+  /** The `bun` and `bunx` calls the step makes for one event, and the job outputs it writes. */
+  const select = (env: Env, answer = "check-apple=true"): { calls: string[]; output: string } => {
     const dir = mkdtempSync(join(tmpdir(), "apple-select-"));
     try {
       for (const name of ["bun", "bunx"]) {
         writeFileSync(
           join(dir, name),
-          `#!/bin/sh\necho "${name} $*" >>"${dir}/calls"\necho check-apple=true\n`,
+          `#!/bin/sh\necho "${name} $*" >>"${dir}/calls"\necho ${answer}\n`,
         );
         chmodSync(join(dir, name), 0o755);
       }
@@ -320,11 +322,15 @@ describe("the selection step of apple.yml", () => {
         stderr: "pipe",
       });
       expect(run.exitCode, run.stderr.toString()).toBe(0);
-      return readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
+      return {
+        calls: readFileSync(join(dir, "calls"), "utf8").trim().split("\n"),
+        output: readFileSync(join(dir, "output"), "utf8"),
+      };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   };
+  const calls = (env: Env): string[] => select(env).calls;
 
   const branch = "refs/heads/feature";
   const master = "refs/heads/master";
@@ -337,6 +343,13 @@ describe("the selection step of apple.yml", () => {
 
   it("selects on a hand start on a branch exactly as on a push", () => {
     expect(calls({ EVENT: "workflow_dispatch", REF: branch, FULL: "false" })).toEqual(push());
+  });
+
+  it("runs check-apple when the pictures are asked for, though it saw no change", () => {
+    const env = { EVENT: "workflow_dispatch", REF: branch, FULL: "false" };
+    const unchanged = "check-apple=false";
+    expect(select(env, unchanged).output).toContain(unchanged);
+    expect(select({ ...env, PICTURES: "true" }, unchanged).output).toContain("check-apple=true");
   });
 
   it.each([

@@ -6,7 +6,7 @@
 #   1. shuts every simulator down, erases the pinned one (refuses to start while an IrisMac is already running)
 #   2. iOS: builds Iris, installs, launches with -IrisFakeCapture, writes the screenshot and the UI element tree
 #   3. Mac: builds IrisMac, launches it with -IrisFakeData -IrisMacPanelWindow -IrisMacSnapshot <dir> (the app renders its own windows
-#      to PNG and quits; the mini has no Screen Recording grant, so screencapture cannot see it)
+#      to PNG and quits; the mini has no Screen Recording grant, so screencapture cannot see it): scripts/mac-pictures.sh
 #   4. shuts every simulator down and prints the artifacts, the simulator state and the load (start, peak, end)
 #
 # Output: .artifacts/proof/<time>/{ios/,mac/,mac-de/,contact-*.png,proof.txt} (mac/ English, mac-de/ German; the iPhone tour is German). Exit 0 only when the iOS
@@ -31,23 +31,6 @@ XCB=(nice -n 10 xcodebuild -packageAuthorizationProvider netrc -project apple/Ir
   IDEBuildOperationMaxNumberOfConcurrentCompileTasks="${SWIFT_JOBS:-2}" SWIFT_COMPILATION_MODE=incremental)
 # The local stall watch, as in apple/Makefile.mk.
 [[ -n "${CI:-}" ]] || XCB=(scripts/xcb-retry --watch "${XCB[@]}")
-MAC_EXPECTED=(menu menu-dark window-all window-all-dark window-shell window-shell-dark speaker-menu window-thread window-chat-mermaid window-details
-  window-details-dark window-details-longest window-details-longest-dark window-details-failed window-delete-dialog window-details-thread window-running
-  window-steps window-streaming window-filtered window-new window-composer window-sent tooltip-icon tooltip-icon-dark tooltip-disabled
-  tooltip-disabled-dark tooltip-shortcut tooltip-shortcut-dark tooltip-long-de tooltip-long-de-dark window-answered window-transcript
-  settings-connection settings-connection-dark settings-connection-unreadable settings-recording settings-recording-downloading settings-recording-failed settings-recording-ready
-  settings-recording-unsupported settings-general settings-general-update window-list-loading window-list-offline window-unreachable window-update
-  sidebar-connected sidebar-unreachable sidebar-unreadable onboarding recording recording-refused window-toolbar-transcribe window-toolbar-transcribe-dark
-  window-toolbar-stop window-toolbar-stop-dark window-filter window-filter-dark window-filter-active window-library-chats window-library-chats-dark
-  window-library-transcripts window-library-transcripts-dark window-library-all window-library-all-dark window-library-favorites
-  window-library-favorites-dark window-library-archive window-library-archive-dark artifact-cards artifact-cards-dark artifact-viewer
-  artifact-viewer-dark window-thread-failed window-details-transcript window-details-transcript-dark window-conversation window-conversation-dark
-  window-conversation-largest window-conversation-largest-dark window-480-largest window-480-largest-dark
-  window-toolbar-detail-conversation window-toolbar-detail-conversation-dark window-toolbar-detail-transcript window-toolbar-detail-transcript-dark
-  window-transcript-pane window-transcript-pane-dark recording-longmic recording-nopreview agents agents-dark
-  window-700 window-700-dark window-480-chat window-480-chat-dark window-480-list window-480-list-dark window-480-agents window-480-agents-dark
-  window-receiver window-receiver-dark ask-empty ask-continue ask-busy ask-answered ask-answered-dark ask-queued ask-failed ask-not-set-up)
-
 out=.artifacts/proof/$(date +%Y%m%d-%H%M%S)
 mkdir -p "$out/ios" "$out/mac" "$out/mac-de"
 report="$out/proof.txt"
@@ -251,29 +234,10 @@ if [[ "${PROOF_MAC:-1}" != 0 ]]; then
   if "${XCB[@]}" -scheme IrisMac -destination 'platform=macOS' build >"$out/mac/build.log" 2>&1; then
     phase mac-run
     bin="$DD/Build/Products/Debug/IrisMac.app/Contents/MacOS/IrisMac"
-    # One build, two launches: English into mac/, German into mac-de/ (window titles are localized; the run looks them up in the
-    # language it runs in). The same names are expected from both.
-    mac_snapshot() { # <directory> <language> <locale>
-      local dir=$1 lang=$2 locale=$3
-      mkdir -p "$out/$dir"
-      # The flags order matters: -IrisMacSnapshot goes after -IrisMacPanelWindow (TDD §5).
-      "$bin" -IrisFakeData -IrisMacPanelWindow -IrisMacSnapshot "$PWD/$out/$dir" -AppleLanguages "($lang)" -AppleLocale "$locale" >"$out/$dir/run.log" 2>&1 &
-      local pid=$!
-      local waited=0
-      while kill -0 "$pid" 2>/dev/null && ((waited < MAC_TIMEOUT)); do
-        sleep 2
-        waited=$((waited + 2))
-      done
-      if kill -0 "$pid" 2>/dev/null; then
-        kill "$pid" 2>/dev/null
-        fail "mac ($lang): snapshot run still alive after ${MAC_TIMEOUT}s, killed"
-      fi
-      for name in "${MAC_EXPECTED[@]}"; do
-        [[ -s "$out/$dir/$name.png" ]] || fail "mac ($lang): $name.png missing"
-      done
-    }
-    mac_snapshot mac en en_US
-    mac_snapshot mac-de de de_DE
+    if ! result=$(MAC_TIMEOUT="$MAC_TIMEOUT" scripts/mac-pictures.sh "$bin" "$out" 2>&1); then
+      [[ -n "$result" ]] || fail "mac: scripts/mac-pictures.sh failed without a word"
+      while IFS= read -r line; do [[ -n "$line" ]] && fail "${line#FAIL: }"; done <<<"$result"
+    fi
   else
     fail "mac: build failed, tail of $out/mac/build.log:"
     tail -n 15 "$out/mac/build.log" | tee -a "$report"
@@ -287,7 +251,6 @@ if [[ -d "$out/ios/tour" ]]; then
   contact_sheet "$out/contact-ios.png" 200x432 12 "$out/ios" "$out/ios/tour"
 fi
 if [[ -d "$out/mac" ]] && compgen -G "$out/mac/*.png" >/dev/null; then
-  check_pictures "$out/mac" "$out/mac-de"
   contact_sheet "$out/contact-mac.png" 260x210 10 "$out/mac"
   contact_sheet "$out/contact-mac-de.png" 260x210 10 "$out/mac-de"
 fi
