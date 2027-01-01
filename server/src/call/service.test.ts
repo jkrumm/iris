@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { until } from "basalt-server/test";
+import { createHermesDestination, systemMessage, WARM_UP_MESSAGE } from "../adapters/hermes.js";
 import { createReplyAssets } from "../memo/reply-assets.js";
 import { createReplyProgress } from "../memo/progress.js";
 import { fakeAudio } from "../memo/test-support.js";
@@ -75,6 +76,7 @@ function setup(
     settleMs?: number;
     progressGapMs?: number;
     agenda?: Agenda;
+    warmUp?: Destination["warmUp"];
   } = {},
 ) {
   const hermes = gatedHermes(options.steps);
@@ -87,6 +89,7 @@ function setup(
     progress,
     live,
     stopTurn: hermes.destination.stop,
+    ...(options.warmUp && { warmUp: options.warmUp }),
     ...(options.agenda && { callAgenda: options.agenda }),
     ...(options.flushMs !== undefined && { callFlushMs: options.flushMs }),
     ...(options.settleMs !== undefined && { callSettleMs: options.settleMs }),
@@ -182,6 +185,81 @@ interface ThreadBody {
 }
 const thread = async (ctx: Setup, id: string) =>
   (await (await call(ctx.app, { path: `/v1/threads/${id}` })).json()) as ThreadBody;
+
+/** The real Hermes adapter over a fake gateway that records its requests; the warm-up's chat turn answers `status`. */
+function warmingHermes(status = 200) {
+  const requests: { method: string; path: string; body: Record<string, unknown> }[] = [];
+  const doFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const { pathname } = new URL(String(input));
+    const method = init?.method ?? "GET";
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+    requests.push({ method, path: pathname, body });
+    if (method === "DELETE") return new Response("{}");
+    if (pathname === "/api/sessions") return new Response("{}", { status: 201 });
+    return new Response("event: done\ndata: {}\n\n", { status });
+  }) as typeof fetch;
+  const hermes = createHermesDestination({
+    baseUrl: "http://hermes.test",
+    token: "t",
+    fetch: doFetch,
+  });
+  return { warmUp: hermes.warmUp, requests };
+}
+
+describe("the warm-up turn of a call start", () => {
+  it("runs one throwaway call turn in a session of its own and deletes it", async () => {
+    const { warmUp, requests } = warmingHermes();
+    const ctx = setup({ warmUp });
+    const body = await started(ctx);
+    await ctx.calls.idle();
+
+    const id = String(requests[0]?.body["id"]);
+    expect(id).not.toBe(body.id);
+    expect(requests).toEqual([
+      { method: "POST", path: "/api/sessions", body: { id, source: "iris" } },
+      {
+        method: "POST",
+        path: `/api/sessions/${id}/chat/stream`,
+        body: { message: WARM_UP_MESSAGE, system_message: systemMessage("call") },
+      },
+      { method: "DELETE", path: `/api/sessions/${id}`, body: {} },
+    ]);
+    // No memo, no message and no push: the call's own entry is all there is.
+    const entry = await thread(ctx, body.conversationId);
+    expect(entry.memos.map((memo) => memo.id)).toEqual([body.id]);
+    expect(entry.messages).toEqual([]);
+    expect(ctx.pushes.calls).toEqual([]);
+    await end(ctx, body.id);
+  });
+
+  it("changes nothing about the call when Hermes refuses the turn, and still deletes the session", async () => {
+    const { warmUp, requests } = warmingHermes(503);
+    const ctx = setup({ warmUp });
+    const body = await started(ctx);
+    await ctx.calls.idle();
+
+    expect(body.state).toBe("live");
+    expect((await detail(ctx, body.id)).call.state).toBe("live");
+    expect(requests.map((request) => request.method)).toEqual(["POST", "POST", "DELETE"]);
+    await end(ctx, body.id);
+  });
+
+  it("never holds the call start, and a drain gives it up", async () => {
+    let given: AbortSignal | undefined;
+    const ctx = setup({
+      warmUp: (signal) => {
+        given = signal;
+        return new Promise((_, reject) => {
+          signal.addEventListener("abort", () => reject(new Error("given up")), { once: true });
+        });
+      },
+    });
+    await started(ctx);
+    await ctx.calls.stop();
+    await ctx.calls.idle();
+    expect(given?.aborted).toBe(true);
+  });
+});
 
 describe("POST /v1/calls", () => {
   it("creates a session with the voice model's instructions and attaches the sideband", async () => {

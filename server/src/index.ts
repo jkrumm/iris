@@ -160,6 +160,7 @@ const server = await lifecycle.boot("composition", () => {
   const liveCalls = createCallService({
     store: callStore,
     door: ports.live,
+    warmUp: ports.destination?.warmUp,
     memos,
     memoStore: store,
     agenda: ports.agenda,

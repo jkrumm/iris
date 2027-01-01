@@ -72,6 +72,13 @@ export interface Destination {
   }): Promise<Delivery>;
 
   /**
+   * Runs one throwaway turn like a call's, so a destination that sat idle answers the first real one sooner, and leaves
+   * nothing behind. Resolves once the turn has ended; rejects when it was refused or failed. Absent: nothing to warm.
+   * `signal` gives the turn up.
+   */
+  warmUp?(signal: AbortSignal): Promise<void>;
+
+  /**
    * Stops the turn running for this memo; its `deliver` then resolves with `stopped`. `not_running` when there is nothing to
    * stop yet or anymore (queued behind its thread, the run not named yet, or already over). Tools that ran stay done.
    */

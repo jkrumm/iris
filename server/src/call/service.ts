@@ -170,6 +170,8 @@ export function createCallService(deps: {
   door: LiveDoor | undefined;
   memos: Pick<MemoService, "createTextMemo" | "getThread" | "stop" | "subscribe">;
   memoStore: Pick<MemoStore, "getMemo">;
+  /** `Destination.warmUp`, sent at every call start and never waited for; absent: none. */
+  warmUp?: ((signal: AbortSignal) => Promise<void>) | undefined;
   /** Absent: a call starts without the appointments, and every calendar question is Hermes'. */
   agenda?: Agenda | undefined;
   agendaTimeoutMs?: number;
@@ -197,6 +199,21 @@ export function createCallService(deps: {
   let starting = false;
   const lingering = new Set<Promise<unknown>>();
   let stopping = false;
+  /** Gives up the warm-up turns still running when the server drains. */
+  const warming = new AbortController();
+
+  /** Wakes an idle Hermes while the call is set up, so the first task does not pay for it; its failure is a log line. */
+  const warmHermes = () => {
+    if (!deps.warmUp) return;
+    const since = performance.now();
+    const ms = () => Math.round(performance.now() - since);
+    const work = deps.warmUp(warming.signal).then(
+      () => log("call.warmed_up", { ms: ms() }),
+      (err: unknown) => log("call.warm_up_failed", { ms: ms(), error: String(err) }),
+    );
+    lingering.add(work);
+    void work.finally(() => lingering.delete(work));
+  };
 
   /** Asks the door to close a session nobody holds a record of; a failure is the door's caps' to settle. */
   const closeQuietly = (sessionId: string) => {
@@ -597,6 +614,7 @@ export function createCallService(deps: {
       if (thread && thread.thread.kind === "transcript") {
         throw new MemoError("conflict", "a transcript cannot be continued by a call");
       }
+      warmHermes();
       const instructions = sessionInstructions({
         language,
         agenda: await agendaBlock(language),
@@ -754,6 +772,7 @@ export function createCallService(deps: {
 
     async stop() {
       stopping = true;
+      warming.abort();
       if (active) await finish(active, "shutdown");
     },
 

@@ -31,6 +31,10 @@ const SESSION_TIMEOUT_MS = 30_000;
 // One read of the session's counters is bookkeeping: a hung one is cut after this.
 const SESSION_READ_TIMEOUT_MS = 5_000;
 
+/** The message of the throwaway turn a call starts with (`warmUp`). */
+export const WARM_UP_MESSAGE =
+  "Warm-up before a call, not from the owner: reply with the single word ok and run no tool.";
+
 /** The `source` of every Iris session. */
 const SOURCE = "iris";
 
@@ -442,7 +446,62 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
 
   const running = new Map<string, RunningTurn>();
 
+  const sessionUrl = (sessionId: string, path = "") =>
+    new URL(`/api/sessions/${encodeURIComponent(sessionId)}${path}`, opts.baseUrl).toString();
+
+  /** Sends the warm-up message and reads the turn to its end, under the same idle limit as a memo's turn. */
+  async function runWarmUpTurn(sessionId: string, signal: AbortSignal) {
+    const idle = new AbortController();
+    const timer = setTimeout(() => idle.abort(), idleMs);
+    const res = await doFetch(sessionUrl(sessionId, "/chat/stream"), {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ message: WARM_UP_MESSAGE, system_message: systemMessage("call") }),
+      signal: AbortSignal.any([signal, idle.signal]),
+    }).finally(() => clearTimeout(timer));
+    if (res.status !== 200 || !res.body) {
+      await res.body?.cancel();
+      throw new Error(`hermes warm-up turn failed: ${res.status}`);
+    }
+    for await (const frame of readSseFrames(res.body, { idleMs })) {
+      if (frame.event === "error") throw new Error("hermes warm-up turn ended in an error");
+      if (frame.event === "done") return;
+    }
+    throw new Error("hermes warm-up stream ended without done");
+  }
+
+  /** Not bound to the turn's signal: a turn given up still takes its session with it. */
+  async function deleteWarmUpSession(sessionId: string) {
+    const res = await doFetch(sessionUrl(sessionId), {
+      method: "DELETE",
+      headers,
+      signal: AbortSignal.timeout(SESSION_TIMEOUT_MS),
+    });
+    await res.body?.cancel();
+    if (!res.ok) throw new Error(`hermes warm-up session delete failed: ${res.status}`);
+  }
+
   return {
+    async warmUp(signal) {
+      const sessionId = crypto.randomUUID();
+      const res = await doFetch(new URL("/api/sessions", opts.baseUrl).toString(), {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ id: sessionId, source: SOURCE }),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(SESSION_TIMEOUT_MS)]),
+      });
+      await res.body?.cancel();
+      if (res.status !== 201) throw new Error(`hermes warm-up session failed: ${res.status}`);
+      try {
+        await runWarmUpTurn(sessionId, signal);
+      } finally {
+        // Its own failure is told apart and never hides the turn's.
+        await deleteWarmUpSession(sessionId).catch((err: unknown) => {
+          log("hermes.warm_up_session_left", { session_id: sessionId, error: String(err) });
+        });
+      }
+    },
+
     async stop(memoId) {
       const live = running.get(memoId);
       if (!live?.runId) return "not_running";

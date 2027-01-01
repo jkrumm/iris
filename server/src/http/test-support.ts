@@ -84,6 +84,8 @@ export function testApp(
     chats?: boolean;
     /** `Destination.stop` of the handlers' fake; default none, so nothing ever runs. */
     stopTurn?: Destination["stop"];
+    /** `Destination.warmUp` of a call start; default none. */
+    warmUp?: Destination["warmUp"];
     /** The model presets; default none. */
     presets?: Presets;
     /** The collector behind the telemetry relay; default a recording fake, `{down: true}` rejects. */
@@ -171,6 +173,7 @@ export function testApp(
   calls = createCallService({
     store: callStore,
     door: live,
+    warmUp: options.warmUp,
     memos,
     memoStore: store,
     agenda: options.callAgenda,

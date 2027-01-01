@@ -8,4 +8,5 @@ Behaviour and routes: `docs/http-api.md` **Calls**; the module map: `docs/server
 - One call at a time per server, ended on every path (hang-up, the door's caps, a lost sideband, drain, boot recovery) through `finish`, which is idempotent. `/health` `inflight` counts a live call.
 - Never log speech, a task, a reply or a progress line; ids, counts, reasons and seconds only. The pins in a call's instructions are at most 6 KB.
 - `argo` gets `ARGO_TOKEN` from its caller's environment (the server: `.env.mini.tpl`; Hermes' terminal holds one). Without it each read renders a secrets template: seconds under load, past the call's 3 s budget, and 4 to 11 s in Hermes. A shell timing does not show it; check the server's `call.agenda_unread` log.
+- `start` sends `Destination.warmUp` (a throwaway Hermes turn, never awaited). `call.warmed_up` `ms` against the first task's time tells whether the task came after it.
 - A call's tests run against `fakeLiveDoor` and a Hermes whose turns the test releases (`service.test.ts`); `make e2e` runs a whole scripted call, `make smoke-call` one through the real door's loopback replay, `LIVE=1` through a real session.
