@@ -302,7 +302,7 @@ describe("POST /v1/calls", () => {
     expect(ctx.fake?.created).toHaveLength(1);
     expect(ctx.fake?.created[0]?.transport).toEqual({ type: "websocket" });
     expect(ctx.fake?.created[0]?.instructions).toContain("Hermes");
-    expect(ctx.fake?.created[0]?.instructions).toContain("delegierst");
+    expect(ctx.fake?.created[0]?.instructions).toContain("Delegation policy:");
     expect(ctx.fake?.attached()).toBe(true);
     // The call is one entry of a new conversation.
     const entry = await thread(ctx, body.conversationId);

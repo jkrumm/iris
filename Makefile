@@ -301,8 +301,8 @@ smoke: ## Send a real German recording end to end (IRIS_URL=https://iris.mini.<d
 	@./scripts/smoke.sh
 
 .PHONY: smoke-call
-smoke-call: ## A call on a second server with the audio door (its replay; LIVE=1 a real, paid session) and the real Hermes; needs the mini
-	secrets-run run --env-file=.env.local.tpl --env-file=.env.mini.tpl -- bun scripts/call-smoke.ts $(if $(LIVE),--live)
+smoke-call: ## A call on a second server with the audio door (its replay; LIVE=1 a real, paid session; with INTERRUPT=1 the talk-over checks) and the real Hermes; needs the mini
+	secrets-run run --env-file=.env.local.tpl --env-file=.env.mini.tpl -- bun scripts/call-smoke.ts $(if $(LIVE),--live) $(if $(INTERRUPT),--interrupt)
 
 .PHONY: e2e
 e2e: ## Pipeline end to end against a fake-booted server

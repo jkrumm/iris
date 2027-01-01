@@ -20,6 +20,8 @@ const OPEN_TIMEOUT_MS = 10_000;
 const BODY_MAX = 300;
 /** How soon the voice takes a pause for the end of a turn: `low` leaves the caller time to think in the middle of a sentence. */
 const SPEECH_EAGERNESS = "low";
+/** The provider announces a delegation after this long, unless the empty thinking append has cancelled it: 800 is its maximum. */
+const ACK_DELAY_MS = 800;
 
 /** The header that makes the door replay recorded events instead of calling the provider (no spend, no provider). */
 const LOOPBACK_HEADER = "x-agw-live-loopback";
@@ -88,7 +90,7 @@ export function createAudioDoorLive(opts: {
           const body = JSON.stringify({
             transport,
             instructions,
-            delegation: { type: "client" },
+            delegation: { type: "client", acknowledgement_delay_ms: ACK_DELAY_MS },
             voice,
             speech_eagerness: SPEECH_EAGERNESS,
           });

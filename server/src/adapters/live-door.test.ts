@@ -101,7 +101,7 @@ describe("create", () => {
     expect(JSON.parse(String(requests[0]?.init.body))).toEqual({
       transport: { type: "webrtc", sdp: "offer" },
       instructions: "Sei kurz.",
-      delegation: { type: "client" },
+      delegation: { type: "client", acknowledgement_delay_ms: 800 },
       voice: "flitz",
       speech_eagerness: "low",
     });

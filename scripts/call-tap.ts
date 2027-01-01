@@ -8,6 +8,8 @@
 const CHUNK_MS = 100;
 const CHUNK_BYTES = 24_000 * 2 * (CHUNK_MS / 1000);
 const SPEECH_TIMEOUT_MS = 60_000;
+/** Output audio with no sample above this is silence. */
+const AUDIBLE = 350;
 
 export interface Tapped {
   at: number;
@@ -18,12 +20,21 @@ export interface Tapped {
   content: string;
 }
 
+export interface Span {
+  from: number;
+  to: number;
+}
+
 export interface CallTap {
   /** The door base the server is given, with `/v1`. */
   url: string;
   events: readonly Tapped[];
   /** The bodies of the session creates the server sent, as they went to the door. */
   creates: readonly Record<string, unknown>[];
+  /** When the voice could be heard, as a player would play its audio: the provider sends it faster than it sounds. */
+  voice: readonly Span[];
+  /** Replaces the content of every later commentary the server sends, so a made-up result reaches the session. */
+  replaceResult(content: string | undefined): void;
   /** The sentence as the caller's audio, synthesized by the door. */
   synthesize(text: string): Promise<Uint8Array>;
   /** Plays audio into the call and resolves with the time its last part was sent. The microphone sends silence otherwise. */
@@ -45,6 +56,29 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
   const creates: Record<string, unknown>[] = [];
   let speaking: { audio: Uint8Array; offset: number; done: (at: number) => void } | undefined;
   let upstream: WebSocket | undefined;
+  const voice: Span[] = [];
+  let playedUntil = 0;
+  let result: string | undefined;
+
+  const play = (delta: string) => {
+    const pcm = Buffer.from(delta, "base64");
+    const from = Math.max(playedUntil, Date.now());
+    playedUntil = from + pcm.length / ((24_000 * 2) / 1000);
+    for (let i = 0; i + 1 < pcm.length; i += 2) {
+      if (Math.abs(pcm.readInt16LE(i)) > AUDIBLE) {
+        voice.push({ from, to: playedUntil });
+        return;
+      }
+    }
+  };
+
+  const replaced = (data: string) => {
+    if (result === undefined) return data;
+    const event = JSON.parse(data) as { type?: unknown };
+    return event.type === "session.commentary.append"
+      ? JSON.stringify({ ...event, content: result })
+      : data;
+  };
 
   const record = (dir: Tapped["dir"], data: string) => {
     const event = JSON.parse(data) as {
@@ -54,8 +88,11 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
       error?: unknown;
     };
     const type = String(event.type);
-    // The audio itself is not kept, only that the two sides talk.
-    if (type === "session.output_audio.delta") return;
+    // The audio itself is not kept, only when it was audible.
+    if (type === "session.output_audio.delta") {
+      if (typeof event.delta === "string") play(event.delta);
+      return;
+    }
     events.push({
       at: Date.now(),
       dir,
@@ -113,7 +150,7 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
         socket.addEventListener("close", () => ws.close());
       },
       message(ws, message) {
-        const data = String(message);
+        const data = replaced(String(message));
         record("out", data);
         if (ws.data.upstream?.readyState === WebSocket.OPEN) ws.data.upstream.send(data);
         else ws.data.backlog.push(data);
@@ -147,6 +184,10 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
     url: `http://127.0.0.1:${server.port}/v1`,
     events,
     creates,
+    voice,
+    replaceResult(content) {
+      result = content;
+    },
     async synthesize(text) {
       const res = await fetch(`${origin}/v1/audio/speech`, {
         method: "POST",
