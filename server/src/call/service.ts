@@ -22,7 +22,11 @@ import {
   failedCommentary,
   languageOf,
   messagesContext,
-  pinsContext,
+  CARD_REFRESH_AFTER_MS,
+  type CardsSent,
+  cardsInstructions,
+  cardsRefresh,
+  freshCards,
   queuedCommentary,
   reasonOf,
   resultCommentary,
@@ -98,6 +102,8 @@ const SETTLE_CAP = 4;
 /** This much of the voice (characters) is an answer, not a filler: what the caller said before it is dealt with, not part of the next task. */
 const ANSWERED_CHARS = 100;
 const DEFAULT_PROGRESS_GAP_MS = 3_000;
+/** How often the cards are checked for a change, from `CARD_REFRESH_AFTER_MS` into a call. */
+const DEFAULT_CARD_TICK_MS = 60_000;
 const DEFAULT_FLUSH_MS = 1_500;
 /** A stop Hermes does not take (turn queued, run not named, request failed) is asked again this often, until the turn ends or the server stops. */
 const STOP_RETRY_MS = 500;
@@ -143,6 +149,8 @@ interface Active {
   running: boolean;
   waiting: Waiting | null;
   activity: string | null;
+  /** The fresh cards the voice model was sent last. */
+  cards: CardsSent;
   lastProgressAt: number;
   lastProgress: string;
   timers: Set<ReturnType<typeof setTimeout>>;
@@ -189,6 +197,8 @@ export function createCallService(deps: {
   timer?: Timer;
   /** The least time between two progress lines to the voice model. */
   progressGapMs?: number;
+  /** How often the cards are checked for a change in a call (tests set less). */
+  cardTickMs?: number;
   /** A speaker's run is stored as a message once it has been quiet this long, so the conversation shows it while the call goes on. */
   flushMs?: number;
 }): CallService {
@@ -198,6 +208,7 @@ export function createCallService(deps: {
   const settleMs = deps.settleMs ?? DEFAULT_SETTLE_MS;
   const settleTimer = deps.timer ?? systemTimer;
   const progressGapMs = deps.progressGapMs ?? DEFAULT_PROGRESS_GAP_MS;
+  const cardTickMs = deps.cardTickMs ?? DEFAULT_CARD_TICK_MS;
   const flushMs = deps.flushMs ?? DEFAULT_FLUSH_MS;
   const listeners = new Set<CallListener>();
   let active: Active | undefined;
@@ -278,6 +289,30 @@ export function createCallService(deps: {
     send(call, { type: "session.commentary.append", delegation_id: delegationId, content });
   const think = (call: Active, delegationId: string | null, content: string) =>
     send(call, { type: "session.thinking.append", delegation_id: delegationId, content });
+
+  /** Each tick names a card that stopped being fresh; from `CARD_REFRESH_AFTER_MS` into the call the fresh cards go again when they changed. */
+  const refreshCards = (call: Active) => {
+    const at = now();
+    const withText = at.getTime() - Date.parse(call.record.startedAt) >= CARD_REFRESH_AFTER_MS;
+    const update = cardsRefresh({
+      pins: pins?.list() ?? [],
+      now: at,
+      language: call.language,
+      sent: call.cards,
+      withText,
+    });
+    if (update === null) return;
+    call.cards = update.sent;
+    think(call, null, update.message);
+  };
+  const scheduleCards = (call: Active) => {
+    const timer = setTimeout(() => {
+      call.timers.delete(timer);
+      refreshCards(call);
+      scheduleCards(call);
+    }, cardTickMs);
+    call.timers.add(timer);
+  };
 
   const track = (call: Active, work: Promise<unknown>) => {
     const settled = work.catch((err: unknown) =>
@@ -622,10 +657,11 @@ export function createCallService(deps: {
         throw new MemoError("conflict", "a transcript cannot be continued by a call");
       }
       warmHermes();
+      const cards = freshCards({ pins: pins?.list() ?? [], now: now(), language });
       const instructions = sessionInstructions({
         language,
         agenda: await agendaBlock(language),
-        pins: pinsContext({ pins: pins?.list() ?? [], now: now(), language }),
+        pins: cardsInstructions(cards, language),
         messages: thread ? messagesContext(thread.messages, language) : "",
       });
       const transport: LiveTransport =
@@ -669,6 +705,7 @@ export function createCallService(deps: {
         running: false,
         waiting: null,
         activity: null,
+        cards,
         lastProgressAt: 0,
         lastProgress: "",
         timers: new Set(),
@@ -709,6 +746,7 @@ export function createCallService(deps: {
         return abandon(err);
       }
       active = call;
+      if (pins) scheduleCards(call);
       const backlog = call.backlog ?? [];
       call.backlog = null;
       for (const event of backlog) {

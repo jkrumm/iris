@@ -70,6 +70,13 @@ function gatedHermes(steps: string[] = ["Looking at the calendar"]) {
   return { destination, gates, stopped, flaky, calls: () => gates.map((gate) => gate.params) };
 }
 
+/** The progress lines the voice model was sent, in order. */
+function thinking(ctx: ReturnType<typeof setup>): string[] {
+  return (ctx.fake?.sent ?? [])
+    .filter((event) => event.type === "session.thinking.append")
+    .map((event) => String(event["content"]));
+}
+
 function setup(
   options: {
     live?: FakeLiveDoor | false;
@@ -80,6 +87,7 @@ function setup(
     progressGapMs?: number;
     agenda?: Agenda;
     warmUp?: Destination["warmUp"];
+    cardTickMs?: number;
   } = {},
 ) {
   const hermes = gatedHermes(options.steps);
@@ -94,6 +102,7 @@ function setup(
     stopTurn: hermes.destination.stop,
     ...(options.warmUp && { warmUp: options.warmUp }),
     ...(options.agenda && { callAgenda: options.agenda }),
+    ...(options.cardTickMs !== undefined && { callCardTickMs: options.cardTickMs }),
     ...(options.flushMs !== undefined && { callFlushMs: options.flushMs }),
     ...(options.settleMs !== undefined && { callSettleMs: options.settleMs }),
     ...(options.timer && { callTimer: options.timer }),
@@ -337,12 +346,99 @@ describe("POST /v1/calls", () => {
 
     expect(body.conversationId).toBe(conversationId);
     const instructions = ctx.fake?.created[0]?.instructions ?? "";
-    expect(instructions).toContain("### Heute (gerade eben)");
+    expect(instructions).toContain("### Heute (Stand ");
     expect(instructions).toContain("10:00 Zahnarzt");
     expect(instructions).toContain("Reports: Die Woche ist da.");
     // The call joins the conversation as one more entry.
     const entry = await thread(ctx, conversationId);
     expect(entry.memos.map((memo) => memo.kind ?? null)).toEqual([null, "call"]);
+  });
+
+  it("starts with the cards that are fresh, not one checked more than 20 minutes before", async () => {
+    const ctx = setup();
+    ctx.pins.put({
+      key: "gestern",
+      input: {
+        title: "Gestern",
+        from: "script",
+        summary: "Alt",
+        content: { format: "markdown", content: "- Altes Ding" },
+      },
+    });
+    ctx.clock.advance(25 * 60_000);
+    ctx.pins.put({
+      key: "today",
+      input: {
+        title: "Heute",
+        from: "script",
+        summary: "Zwei Termine",
+        content: { format: "markdown", content: "# Termine\n- 10:00 Zahnarzt" },
+      },
+    });
+    const body = await started(ctx);
+
+    const instructions = ctx.fake?.created[0]?.instructions ?? "";
+    expect(instructions).toContain("10:00 Zahnarzt");
+    expect(instructions).not.toContain("Altes Ding");
+    await end(ctx, body.id);
+  });
+
+  it("names a card that goes stale early in a call, before the fresh cards are sent again", async () => {
+    const ctx = setup({ cardTickMs: 1 });
+    ctx.pins.put({
+      key: "today",
+      input: {
+        title: "Heute",
+        from: "script",
+        summary: "Zwei Termine",
+        content: { format: "markdown", content: "- 10:00 Zahnarzt" },
+      },
+    });
+    ctx.clock.advance(17 * 60_000);
+    const body = await started(ctx);
+
+    ctx.clock.advance(4 * 60_000);
+    await until(
+      () => thinking(ctx).some((text) => text.includes("Nicht mehr frisch: Heute")),
+      "the card gone stale",
+    );
+    await end(ctx, body.id);
+  });
+
+  it("sends a changed card again from 15 minutes into the call, and names one gone stale", async () => {
+    const ctx = setup({ cardTickMs: 1 });
+    ctx.pins.put({
+      key: "today",
+      input: {
+        title: "Heute",
+        from: "script",
+        summary: "Zwei Termine",
+        content: { format: "markdown", content: "- 10:00 Zahnarzt" },
+      },
+    });
+    const body = await started(ctx);
+
+    ctx.clock.advance(16 * 60_000);
+    ctx.pins.put({
+      key: "today",
+      input: {
+        title: "Heute",
+        from: "script",
+        summary: "Ein Termin",
+        content: { format: "markdown", content: "- 14:00 Steuerberater" },
+      },
+    });
+    await until(
+      () => thinking(ctx).some((text) => text.includes("14:00 Steuerberater")),
+      "the changed card",
+    );
+
+    ctx.clock.advance(21 * 60_000);
+    await until(
+      () => thinking(ctx).some((text) => text.includes("Nicht mehr frisch: Heute")),
+      "the card gone stale",
+    );
+    await end(ctx, body.id);
   });
 
   it("titles the conversation it begins with the word for a call, not with its running state", async () => {
