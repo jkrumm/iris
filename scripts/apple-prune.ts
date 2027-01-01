@@ -42,20 +42,22 @@ const busy = (checkout: string) =>
 const common = out(["git", "-C", here, "rev-parse", "--path-format=absolute", "--git-common-dir"]);
 const worktrees = join(dirname(common), ".claude", "worktrees");
 const keep = Number(Bun.env["IRIS_APPLE_KEEP_GIB"] || 3) * 1024 * 1024;
+if (!(keep >= 0))
+  throw new Error(`IRIS_APPLE_KEEP_GIB is not a size: ${Bun.env["IRIS_APPLE_KEEP_GIB"]}`);
 
 const found = list(worktrees)
   .map((name) => join(worktrees, name))
   .flatMap((checkout) => {
-    // A worktree that cannot be measured stays as it is and is named; the others are still trimmed.
+    const dirs = buildDirs(checkout);
+    if (dirs.length === 0) return [];
+    const current = basename(checkout) === basename(here) && dirname(here) === worktrees;
     try {
-      const dirs = buildDirs(checkout);
-      if (dirs.length === 0) return [];
-      const current = basename(checkout) === basename(here) && dirname(here) === worktrees;
       const size = dirs.reduce((sum, dir) => sum + kib(dir), 0);
       return [{ checkout, dirs, current, size, built: Math.max(...dirs.map(builtAt)) }];
     } catch (error) {
-      console.error(`apple-prune: ${basename(checkout)}: kept, not measured: ${String(error)}`);
-      return [];
+      // Unmeasured counts as over budget: trimmed unless in use, and whatever stays leaves no room.
+      console.error(`apple-prune: ${basename(checkout)}: not measured: ${String(error)}`);
+      return [{ checkout, dirs, current, size: keep + 1, built: 0 }];
     }
   })
   .sort((a, b) => Number(b.current) - Number(a.current) || b.built - a.built);
