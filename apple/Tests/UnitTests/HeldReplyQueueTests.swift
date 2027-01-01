@@ -255,7 +255,8 @@ struct HeldReplyQueueTests {
       Issue.record("expected the reply to be queued")
       return
     }
-    #expect(sent.ids == [memo.id])
+    #expect(memo.transcript == "hello")
+    #expect(sent.ids.isEmpty, "History lists only what the server holds")
   }
 
   // MARK: Failed
