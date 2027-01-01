@@ -372,6 +372,37 @@ struct ArtifactIslandTests {
       #expect(fill != nil && fill != "rgb(0, 0, 0)" && fill != "none", "fill: \(fill ?? "nil")")
     }
 
+    @Test("A titled host takes the page's title out, and an untitled one leaves it")
+    func hostTitle() async throws {
+      let asset = ArtifactAsset(ref: ReplyAssetRef(memoID: "m", assetID: "t"), kind: .show, index: 0, bytes: 0)
+      let spec = #"{"type":"list","title":"Groceries","items":[{"text":"Milk"}]}"#
+      let content = try #require(ArtifactContent(asset: asset, data: Data(spec.utf8), scheme: .light))
+      for (titled, display) in [(true, "none"), (false, "block")] {
+        let island = ArtifactIsland(
+          entry: content.entry, payloadJSON: try #require(content.payloadJSON), colorScheme: .light, titled: titled,
+          openExternal: { _ in })
+        defer { island.teardown() }
+        await wait("the list") { island.renderCount > 0 }
+        let read = "return getComputedStyle(document.querySelector('.card-title')).display"
+        #expect(await script(island, read) as? String == display)
+      }
+    }
+
+    @Test("A titled host never marks an HTML document, whose headings are its own")
+    func hostTitleDocument() async throws {
+      let island = ArtifactIsland(
+        entry: .html(#"<section class="card"><h2 class="card-title">Q3</h2></section>"#), payloadJSON: "null",
+        colorScheme: .light, titled: true, openExternal: { _ in })
+      defer { island.teardown() }
+      await wait("height") {
+        await island.refreshHeight()
+        return island.isReady && island.height >= 1
+      }
+      #expect(await text(island, ".card-title") == "Q3")
+      let read = "return document.documentElement.hasAttribute('data-titled')"
+      #expect(await script(island, read) as? Bool == false)
+    }
+
     @Test("Switching to dark changes the theme variables")
     func schemeSwitch() async throws {
       let island = try makeIsland(scheme: .light)

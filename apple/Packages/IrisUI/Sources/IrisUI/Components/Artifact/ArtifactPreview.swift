@@ -142,7 +142,7 @@ public struct ArtifactPreviewCard: View {
       Text(verbatim: ArtifactLabels.title(for: asset))
         .themeFont(.subheadline, weight: .semibold)
         .foregroundStyle(Theme.Ink.primary)
-        .lineLimit(1)
+        .lineLimit(2)
       Spacer(minLength: Theme.Spacing.snug)
       Image(systemName: asset.isFactoryCard ? "arrow.up.right.square" : "arrow.up.left.and.arrow.down.right")
         .themeFont(.caption)
@@ -182,7 +182,8 @@ public struct ArtifactPreviewCard: View {
     Group {
       if case .loaded(let data) = phase, let artifact = ArtifactContent(asset: asset, data: data, scheme: colorScheme) {
         ArtifactIslandContent(
-          asset: asset, artifact: artifact, isRefused: $isRefused, onHeight: { measured = $0 })
+          asset: asset, artifact: artifact, isTitled: asset.ownTitle != nil, isRefused: $isRefused,
+          onHeight: { measured = $0 })
       } else if case .loading = phase {
         ProgressView().frame(maxWidth: .infinity)
       } else {

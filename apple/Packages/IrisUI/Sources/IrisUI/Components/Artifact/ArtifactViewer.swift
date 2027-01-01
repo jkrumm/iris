@@ -71,7 +71,7 @@ public struct ArtifactViewer: View {
         }
         .themeFont(.subheadline)
         .foregroundStyle(Theme.Ink.primary)
-        .lineLimit(1)
+        .lineLimit(2)
         Text(verbatim: ArtifactLabels.detail(for: asset))
           .themeFont(.caption)
           .foregroundStyle(Theme.Ink.muted)
@@ -145,7 +145,8 @@ public struct ArtifactViewer: View {
     case .loaded(let data):
       if !isRefused, let artifact = ArtifactContent(asset: asset, data: data, scheme: colorScheme) {
         ArtifactViewerPage(
-          artifact: artifact, textScale: textSize.scale, onImage: { zoomed = ZoomedImage(image: $0) },
+          artifact: artifact, isTitled: asset.ownTitle != nil, textScale: textSize.scale,
+          onImage: { zoomed = ZoomedImage(image: $0) },
           onRefused: { isRefused = true })
       } else {
         ScrollView { ArtifactFallbackView(source: request.source, textRole: .callout, retry: retry) }
@@ -177,6 +178,7 @@ public struct ArtifactViewer: View {
 /// The viewer's island: the whole document, scrolling inside the web view, with no frame (the screen is the page).
 private struct ArtifactViewerPage: View {
   let artifact: ArtifactContent
+  let isTitled: Bool
   let textScale: Double
   let onImage: (CGImage) -> Void
   let onRefused: () -> Void
@@ -203,7 +205,7 @@ private struct ArtifactViewerPage: View {
       let open = openURL
       island = ArtifactIsland(
         entry: artifact.entry, payloadJSON: artifact.payloadJSON ?? "null", colorScheme: colorScheme, scrollable: true,
-        textScale: textScale, openExternal: { open($0) })
+        textScale: textScale, titled: isTitled, openExternal: { open($0) })
       let show = onImage
       island?.onImageTap = { source in
         if let image = ArtifactImageData.decode(source) { show(image) }

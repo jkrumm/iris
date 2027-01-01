@@ -197,9 +197,12 @@ final class ArtifactIsland {
   ///   - id: Keys the process-wide height cache.
   ///   - textScale: The size of a document's text relative to its default (`--iris-doc-scale`); 1 is the default.
   ///   - bare: The page draws no card of its own (no padding, background or border): the host's card is the frame.
+  ///   - titled: The host shows the artifact's title itself, so the page leaves its own out. Ignored for an HTML document,
+  ///     whose headings are its own.
   init(
     entry: ArtifactEntry, payloadJSON: String, colorScheme: ColorScheme, id: String? = nil, scrollable: Bool = false,
-    textScale: Double = 1, bare: Bool = false, openExternal: @escaping @MainActor (URL) -> Void
+    textScale: Double = 1, bare: Bool = false, titled: Bool = false,
+    openExternal: @escaping @MainActor (URL) -> Void
   ) {
     self.entry = entry
     self.payloadJSON = payloadJSON
@@ -236,7 +239,7 @@ final class ArtifactIsland {
       WKUserScript(
         source: Self.bridgeScript(
           variables: ArtifactTheme.json(for: colorScheme), scale: Self.scaleVariable(textScale), scrollable: scrollable,
-          bare: bare),
+          bare: bare, titled: titled && document == nil),
         injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.bridgeWorld))
 
     if failure == nil, let url = ArtifactSchemeHandler.url(for: entry) {
@@ -420,9 +423,22 @@ final class ArtifactIsland {
     return CGImageSourceCreateImageAtIndex(source, 0, nil)
   }
 
+  /// A tap on a picture (not inside a link) goes to the host, which opens it full screen. Only data images ever load.
+  /// Part of `bridgeScript`, whose `post` it calls.
+  private static let imageTapScript = """
+    document.addEventListener("click", (event) => {
+      const image = event.target && event.target.closest ? event.target.closest("img") : null;
+      if (!image || image.closest("a")) return;
+      const source = image.currentSrc || image.src;
+      if (source.startsWith("data:image/")) post({ type: "image", src: source });
+    }, true);
+    """
+
   /// Runs in the isolated `iris-bridge` world at document start. `window.__irisApply` and `window.__irisMeasure` live in that world
   /// only. Everything it sets is inline style through the CSSOM, which a CSP does not block.
-  private static func bridgeScript(variables: String, scale: String, scrollable: Bool, bare: Bool) -> String {
+  private static func bridgeScript(variables: String, scale: String, scrollable: Bool, bare: Bool, titled: Bool)
+    -> String
+  {
     """
     (() => {
       const root = document.documentElement;
@@ -434,6 +450,7 @@ final class ArtifactIsland {
       apply(\(variables));
       apply({ "--iris-doc-scale": \(scale) });
       \(bare || scrollable ? "root.setAttribute(\"data-bare\", \"\");" : "")
+      \(titled ? "root.setAttribute(\"data-titled\", \"\");" : "")
       \(scrollable ? "apply({ \"--iris-doc-inset-x\": \"0px\" });" : "")
       window.__irisApply = apply;
       const measure = () => Math.ceil(root.getBoundingClientRect().height);
@@ -450,13 +467,7 @@ final class ArtifactIsland {
         post({ type: "height", value });
         if (first) post({ type: "ready" });
       };
-      // A tap on a picture (not inside a link) goes to the host, which opens it full screen. Only data images ever load.
-      document.addEventListener("click", (event) => {
-        const image = event.target && event.target.closest ? event.target.closest("img") : null;
-        if (!image || image.closest("a")) return;
-        const source = image.currentSrc || image.src;
-        if (source.startsWith("data:image/")) post({ type: "image", src: source });
-      }, true);
+      \(imageTapScript)
       // An occluded Mac window gets no rendering updates, so neither animation frames nor ResizeObserver callbacks fire there:
       // a timer reports too (measuring forces layout), whichever comes first.
       const schedule = () => {

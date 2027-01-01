@@ -25,6 +25,8 @@ struct IslandArtifactCard: View {
   let asset: ArtifactAsset
   let source: String
   let textRole: Theme.TextRole
+  /// What the card around the island is headed with: the page keeps its title unless this already says it.
+  let heading: String
   @Environment(\.artifactStore) private var store
   @Environment(\.artifactIslandBudget) private var budget
   @Environment(\.colorScheme) private var colorScheme
@@ -48,9 +50,12 @@ struct IslandArtifactCard: View {
       ArtifactFallbackView(source: source, textRole: textRole) { retry() }
     case .loaded(let data):
       if !isRefused, let artifact = ArtifactContent(asset: asset, data: data, scheme: colorScheme) {
-        ArtifactIslandContent(asset: asset, artifact: artifact, isRefused: $isRefused)
-          .accessibilityElement(children: .contain)
-          .accessibilityIdentifier("artifact.card.show")
+        ArtifactIslandContent(
+          asset: asset, artifact: artifact,
+          isTitled: asset.ownTitle == heading.trimmingCharacters(in: .whitespacesAndNewlines), isRefused: $isRefused
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("artifact.card.show")
       } else {
         ArtifactFallbackView(source: source, textRole: textRole) { retry() }
       }
@@ -71,6 +76,8 @@ struct IslandArtifactCard: View {
 struct ArtifactIslandContent: View {
   let asset: ArtifactAsset
   let artifact: ArtifactContent
+  /// The host shows the artifact's title itself.
+  let isTitled: Bool
   @Binding var isRefused: Bool
   var onHeight: (CGFloat) -> Void = { _ in }
   @Environment(\.artifactIslandBudget) private var budget
@@ -86,8 +93,11 @@ struct ArtifactIslandContent: View {
       if budget?.showsWebView(islandID, snapshotKey: snapshotID) ?? true {
         ArtifactWebView(
           entry: artifact.entry, payloadJSON: artifact.payloadJSON ?? "null", id: islandID,
-          bare: true, onHeight: onHeight, onRefused: { isRefused = true },
-          onSnapshot: { [snapshotID] image in budget?.store(image, for: snapshotID) })
+          bare: true, titled: isTitled, onHeight: onHeight, onRefused: { isRefused = true },
+          onSnapshot: { [snapshotID] image in budget?.store(image, for: snapshotID) }
+        )
+        // The page learns it once, at document start.
+        .id(isTitled)
       } else {
         standIn
       }
@@ -112,6 +122,14 @@ struct ArtifactIslandContent: View {
   }
 }
 
+extension ArtifactAsset {
+  /// The artifact's title as a head shows it; `nil` when it has none.
+  var ownTitle: String? {
+    let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return trimmed.isEmpty ? nil : trimmed
+  }
+}
+
 public enum ArtifactLabels {
   /// "Markdown · 1 KB": the format's name (never localized) and the file size.
   static func detail(for asset: ArtifactAsset) -> String {
@@ -127,7 +145,7 @@ public enum ArtifactLabels {
 
   /// The artifact's own title, else a name for its kind.
   public static func title(for asset: ArtifactAsset) -> String {
-    if let title = asset.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { return title }
+    if let title = asset.ownTitle { return title }
     if asset.isFactoryCard {
       return String(
         localized: "Factory document", bundle: #bundle, comment: "Title of a factory document card with no title")

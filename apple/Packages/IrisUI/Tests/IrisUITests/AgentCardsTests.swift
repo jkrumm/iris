@@ -11,8 +11,10 @@ import Testing
     let content: InlineArtifact
     @State private var opens = false
     var body: some View {
-      InlineArtifactHost(artifact: content, memoID: "pin", assetID: "wiring", style: .island, opens: $opens)
-        .task { opens = true }
+      InlineArtifactHost(
+        artifact: content, memoID: "pin", assetID: "wiring", style: .island(heading: "Wiring"), opens: $opens
+      )
+      .task { opens = true }
     }
   }
 #endif

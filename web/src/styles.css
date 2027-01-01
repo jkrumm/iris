@@ -62,6 +62,11 @@ html[data-bare] .card::after {
   display: none;
 }
 
+/* A host that shows the artifact's title in its own head sets data-titled on <html>: the page's title goes, a board's block titles stay. */
+html[data-titled] .card > .card-title {
+  display: none;
+}
+
 .card-title {
   margin: 0 0 var(--iris-space-sm, 8px);
   font-size: var(--iris-text-md, 15px);

@@ -6,9 +6,12 @@ import SwiftUI
 /// `ArtifactStore` under a ref of its own, so the existing document card, island, viewer and island budget work unchanged.
 struct InlineArtifactHost: View {
   /// `.card`: a document is a titled card that opens the viewer, a show spec an island (an ask's attachment).
-  /// `.island`: both are rendered in place at their height with no frame, background or corner button of their own: the pin's
+  /// `.island(heading:)`: both are rendered in place at their height with no frame, background or corner button of their own: the pin's
   /// card is the frame, and its header opens the viewer through `opens`.
-  enum Style { case card, island }
+  enum Style {
+    case card
+    case island(heading: String)
+  }
 
   private let file: InlineArtifactFile?
   private let style: Style
@@ -54,8 +57,8 @@ struct InlineArtifactHost: View {
         switch style {
         case .card:
           ArtifactBlockView(kind: file.asset.kind, source: file.source, asset: file.asset, textRole: .callout)
-        case .island:
-          IslandArtifactCard(asset: file.asset, source: file.source, textRole: .callout)
+        case .island(let heading):
+          IslandArtifactCard(asset: file.asset, source: file.source, textRole: .callout, heading: heading)
         }
       }
     }

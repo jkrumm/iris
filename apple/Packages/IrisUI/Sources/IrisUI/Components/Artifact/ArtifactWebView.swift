@@ -13,6 +13,7 @@ public struct ArtifactWebView: View {
   private let payloadJSON: String
   private let id: String?
   private let isBare: Bool
+  private let isTitled: Bool
   private let openExternal: ((URL) -> Void)?
   private let onHeight: ((CGFloat) -> Void)?
   private let onRefused: (() -> Void)?
@@ -25,19 +26,22 @@ public struct ArtifactWebView: View {
   ///   - payloadJSON: The JSON the page's `window.iris.render` receives.
   ///   - id: Keys the height cache, so a lazy stack that recycles the view does not make it jump.
   ///   - bare: No frame of its own (no corner clip or border) and none on the page: the host's card is the frame.
+  ///   - titled: The host shows the artifact's title itself, so the page leaves its own out.
   ///   - openExternal: Where a tapped link goes; the system opens it when `nil`.
   ///   - onHeight: Called with the measured height whenever it changes.
   ///   - onRefused: Called when the page could not load or its renderer refused the payload (it shows its notice).
   ///   - onSnapshot: Called with an image of the content once a payload has rendered, for a stand-in when the view is gone.
   public init(
     entry: ArtifactEntry, payloadJSON: String = "null", id: String? = nil,
-    bare: Bool = false, openExternal: ((URL) -> Void)? = nil, onHeight: ((CGFloat) -> Void)? = nil,
+    bare: Bool = false, titled: Bool = false, openExternal: ((URL) -> Void)? = nil,
+    onHeight: ((CGFloat) -> Void)? = nil,
     onRefused: (() -> Void)? = nil, onSnapshot: ((CGImage) -> Void)? = nil
   ) {
     self.entry = entry
     self.payloadJSON = payloadJSON
     self.id = id
     isBare = bare
+    isTitled = titled
     self.openExternal = openExternal
     self.onHeight = onHeight
     self.onRefused = onRefused
@@ -94,7 +98,7 @@ public struct ArtifactWebView: View {
   private func createIslandIfNeeded() {
     guard island == nil else { return }
     let created = ArtifactIsland(
-      entry: entry, payloadJSON: payloadJSON, colorScheme: colorScheme, id: id, bare: isBare,
+      entry: entry, payloadJSON: payloadJSON, colorScheme: colorScheme, id: id, bare: isBare, titled: isTitled,
       openExternal: externalOpener)
     island = created
     onHeight?(created.height)

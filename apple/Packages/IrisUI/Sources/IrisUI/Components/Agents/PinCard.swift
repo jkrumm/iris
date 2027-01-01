@@ -25,7 +25,7 @@ public struct PinCard: View {
       if !isCollapsed, let content = pin.content {
         InlineArtifactHost(
           artifact: content, memoID: "pin", assetID: Self.assetID(of: pin),
-          style: .island, opens: $opensContent)
+          style: .island(heading: pin.title), opens: $opensContent)
       }
     }
     .detailCard()
