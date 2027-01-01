@@ -161,9 +161,13 @@ extension CaptureHandlerSuites {
       #expect(try await root.stopMemo() != nil, "the first take was still recording")
     }
 
-    @Test("Record during a transcript is refused, and during a Hermes take it joins that one")
-    func recordDuringATake() async throws {
+    /// The app's state picks the start's order (the activity or the session first), and a test host is not reliably active.
+    @Test(
+      "Record during a transcript is refused, and during a Hermes take it joins that one",
+      arguments: [true, false])
+    func recordDuringATake(appActive: Bool) async throws {
       let root = CompositionRoot(arguments: ["-IrisFakeCapture"], credentials: InMemoryCredentialStore())
+      root.isAppActive = { appActive }
       let activity = try #require(root.fakeLiveActivity)
       _ = try await StartTranscribeIntent().perform()
 

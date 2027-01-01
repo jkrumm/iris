@@ -190,6 +190,9 @@ final class TakeController {
   private func beginActivityFirst(
     _ request: TakeRequest, mode: MemoMode, session: CaptureSession
   ) async throws -> MemoID {
+    // A take that already runs is joined (the caller recovers it): asked for first, an activity would show a second card
+    // before the session refused the start.
+    guard await session.current.phase == .idle else { throw CaptureError.alreadyRecording }
     let id = MemoID()
     let result = await liveActivity.requestActivity(memoID: id, mode: mode, startedAt: Date())
     if case .refused = result {

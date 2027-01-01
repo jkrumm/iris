@@ -1,0 +1,3 @@
+kind: Fixed
+body: Starting a recording from Siri or Shortcuts while one is already running no longer requests a second Live Activity.
+time: 2027-01-01T18:17:34.977708987Z
