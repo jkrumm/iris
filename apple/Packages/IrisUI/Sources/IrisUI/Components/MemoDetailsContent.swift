@@ -20,6 +20,24 @@ public struct MemoDetailsContent: View {
     }
   }
 
+  /// What a finished call cost, as the three figures to show. The amounts arrive formatted.
+  public struct CallCostLines: Equatable, Sendable {
+    /// Nil while the server does not know the voice's cost.
+    public let voice: String?
+    public let hermes: String
+    /// A turn's cost is still missing, so `hermes` is only what is known.
+    public let hermesIsPartial: Bool
+    /// Nil while the total is not complete: it is never shown as final before that.
+    public let total: String?
+
+    public init(voice: String?, hermes: String, hermesIsPartial: Bool, total: String?) {
+      self.voice = voice
+      self.hermes = hermes
+      self.hermesIsPartial = hermesIsPartial
+      self.total = total
+    }
+  }
+
   private let rows: [StepWaterfallRow]
   private let totalValue: String
   private let copyRows: [CopyRow]
@@ -29,6 +47,7 @@ public struct MemoDetailsContent: View {
   private let device: String
   private let segmentCount: Int?
   private let presetLabel: String?
+  private let callCost: CallCostLines?
   private let onRetry: (String) -> Void
   @State private var isExpanded = true
   @Environment(\.detailsDensity) private var density
@@ -40,11 +59,12 @@ public struct MemoDetailsContent: View {
   ///   - segmentCount: The recording's uploaded segments, when known.
   ///   - presetLabel: The model preset the memo's turn ran on, its label (or its id when the server no longer has it); nothing is
   ///     drawn when `nil`, which is every memo of a server without presets.
+  ///   - callCost: A finished call's cost; nil for every other memo.
   ///   - onRetry: Called with the id of the step whose Retry was tapped.
   public init(
     rows: [StepWaterfallRow], totalValue: String, copyRows: [CopyRow], tools: [String], memoID: String,
     threadID: String?, device: String, segmentCount: Int?, presetLabel: String? = nil,
-    onRetry: @escaping (String) -> Void
+    callCost: CallCostLines? = nil, onRetry: @escaping (String) -> Void
   ) {
     self.rows = rows
     self.totalValue = totalValue
@@ -55,6 +75,7 @@ public struct MemoDetailsContent: View {
     self.device = device
     self.segmentCount = segmentCount
     self.presetLabel = presetLabel
+    self.callCost = callCost
     self.onRetry = onRetry
   }
 
@@ -66,6 +87,7 @@ public struct MemoDetailsContent: View {
       totalValue: totalValue, isExpanded: $isExpanded, onRetry: onRetry
     ) {
       VStack(alignment: .leading, spacing: 0) {
+        costLines
         ForEach(copyRows) { copyRow($0) }
         presetLine
         toolsLine
@@ -98,6 +120,43 @@ public struct MemoDetailsContent: View {
       .accessibilityIdentifier("detail.\(row.id).copy")
       Theme.divider.frame(height: 1)
     }
+  }
+
+  /// A call's cost: voice, Hermes and both together.
+  @ViewBuilder private var costLines: some View {
+    if let callCost {
+      VStack(spacing: Theme.Spacing.sm) {
+        costLine(
+          "voice", Text("Voice", bundle: #bundle, comment: "Details of a call: label of the voice model's cost"),
+          callCost.voice.map { Text(verbatim: $0) }
+            ?? Text("Not known yet", bundle: #bundle, comment: "Details of a call: the voice's cost is not known yet"))
+        costLine(
+          "hermes", Text(verbatim: "Hermes"),
+          callCost.hermesIsPartial
+            ? Text(
+              "\(callCost.hermes) so far", bundle: #bundle,
+              comment: "Details of a call: Hermes's cost while a turn's cost is still missing, the amount is data")
+            : Text(verbatim: callCost.hermes))
+        costLine(
+          "total", Text("Total", bundle: #bundle, comment: "Details of a call: label of the whole cost"),
+          callCost.total.map { Text(verbatim: $0) }
+            ?? Text("Not complete yet", bundle: #bundle, comment: "Details of a call: the total is not final"))
+      }
+      .detailFont(.subheadline, mac: .body)
+      .padding(.horizontal, DetailsMetrics(density).insetHorizontal)
+      .padding(.vertical, DetailsMetrics(density).insetVertical)
+      Theme.divider.frame(height: 1)
+    }
+  }
+
+  private func costLine(_ id: String, _ title: Text, _ value: Text) -> some View {
+    HStack {
+      title.foregroundStyle(Theme.Ink.muted)
+      Spacer()
+      value.monospacedDigit()
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("detail.cost.\(id)")
   }
 
   /// The model the turn ran on, one quiet line.

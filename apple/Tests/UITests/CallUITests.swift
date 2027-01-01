@@ -51,6 +51,18 @@ final class CallUITests: IrisUITestCase {
     XCTAssertTrue(
       waitForPresence(
         app.staticTexts["Du hast heute zwei Termine, die Übersicht steht im Gespräch."].firstMatch, timeout: 10))
+
+    // The call's Details say what it cost. The way there is a long press on its bubble: the toolbar's Details opens the newest
+    // entry, which is a turn's once Hermes was asked something.
+    let spoken = app.staticTexts["Du hast heute zwei Termine, die Übersicht steht im Gespräch."].firstMatch
+    gesture { spoken.press(forDuration: 1.2) }
+    let menuItem = NSPredicate(format: "label == 'Details' AND identifier != 'thread.details'")
+    let details = app.buttons.matching(menuItem).firstMatch
+    XCTAssertTrue(waitForPresence(details, timeout: 10))
+    gesture { details.tap() }
+    XCTAssertTrue(waitForPresence(element(app, "detail.cost.total"), timeout: 10))
+    XCTAssertTrue(element(app, "detail.cost.voice").exists)
+    XCTAssertTrue(element(app, "detail.cost.hermes").exists)
   }
 
   @MainActor

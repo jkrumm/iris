@@ -102,11 +102,11 @@ public actor FakeAPIClient: APIClient {
   public private(set) var callRecords: [String: VoiceCall] = [:]
   /// What the owner and the voice said in each call, as a test or a preview scripts it with ``setCallMessages(_:for:)``.
   private var callSpeech: [String: [CallMessage]] = [:]
-  /// The call's entry in its conversation, by call id.
-  private var callMemos: [String: String] = [:]
   /// What the next call says and does, for a UI test or a preview: the owner's sentence, the voice's answer and the line of what
   /// Hermes does, all stored and sent `delay` after the call starts, as the server's progress is.
   public var callScript: CallScript?
+  /// What `call(id:)` answers as the cost of an ended call; nil answers none, as an older server does.
+  private var callCost: CallCost?
   /// What `capabilities()` answers; the fake server offers calls unless a test says otherwise.
   public private(set) var capabilitiesAnswer = Capabilities(calls: true)
 
@@ -813,6 +813,11 @@ public actor FakeAPIClient: APIClient {
     callScript = script
   }
 
+  /// What an ended call's detail answers as its cost.
+  public func setCallCost(_ cost: CallCost?) {
+    callCost = cost
+  }
+
   /// Stores what a call's detail answers as its speech.
   public func setCallMessages(_ messages: [CallMessage], for id: String) {
     callSpeech[id] = messages
@@ -995,7 +1000,8 @@ extension FakeAPIClient: CallAPI {
     calls.append(.callDetail(id: id))
     return try await respond(.callDetail) {
       guard let call = callRecords[id] else { throw notFound("call not found") }
-      return CallDetail(call: call, messages: callSpeech[id] ?? [])
+      return CallDetail(
+        call: call, messages: callSpeech[id] ?? [], cost: call.state == .ended ? callCost : nil)
     }
   }
 }
@@ -1003,10 +1009,10 @@ extension FakeAPIClient: CallAPI {
 // MARK: A call in its conversation
 
 extension FakeAPIClient {
-  /// The call is one entry of its conversation, a memo of kind `call` headlined "Anruf läuft", as the server stores it.
+  /// The call is one entry of its conversation, a memo of kind `call` with the call's id, headlined "Anruf läuft", as the
+  /// server stores it.
   fileprivate func openEntry(of call: VoiceCall) {
-    let memoID = UUID().uuidString.lowercased()
-    callMemos[call.id] = memoID
+    let memoID = call.id
     let timestamp = call.startedAt
     let memo = Memo(
       id: memoID, mode: .hermes, device: deviceID, startedAt: timestamp, state: .notified,
@@ -1030,7 +1036,7 @@ extension FakeAPIClient {
 
   /// The hang-up: the entry gets its length and the call's own speech joins the conversation as user and assistant messages.
   fileprivate func finishEntry(of call: VoiceCall) {
-    guard let memoID = callMemos[call.id] else { return }
+    let memoID = call.id
     let seconds = call.seconds ?? 0
     let headline = "Anruf, \(seconds / 60):\(String(format: "%02d", seconds % 60)) Min."
     memos[memoID]?.memo.summary = MemoSummary(headline: headline, detail: "", spoken: "")

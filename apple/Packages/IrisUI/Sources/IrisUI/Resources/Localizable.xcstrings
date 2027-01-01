@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ so far" : {
+      "comment" : "Details of a call: Hermes's cost while a turn's cost is still missing, the amount is data",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bisher %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ so far"
+          }
+        }
+      }
+    },
     "%@ · %lld options" : {
       "localizations" : {
         "de" : {
@@ -239,6 +256,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kein Produkt"
+          }
+        }
+      }
+    },
+    "Not complete yet" : {
+      "comment" : "Details of a call: the total is not final",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht vollständig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not complete yet"
+          }
+        }
+      }
+    },
+    "Not known yet" : {
+      "comment" : "Details of a call: the voice's cost is not known yet",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht bekannt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not known yet"
           }
         }
       }
@@ -1635,6 +1686,23 @@
         }
       }
     },
+    "Total" : {
+      "comment" : "Details of a call: label of the whole cost",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesamt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total"
+          }
+        }
+      }
+    },
     "Transcript" : {
       "comment" : "VoiceOver value of a History row that is a transcript, where the list also holds chats.",
       "localizations" : {
@@ -1664,6 +1732,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ungelesen"
+          }
+        }
+      }
+    },
+    "Voice" : {
+      "comment" : "Details of a call: label of the voice model's cost",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stimme"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice"
           }
         }
       }

@@ -571,6 +571,9 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         await factory.refreshAddress()
       }
       await call.refreshOffer()
+      // The cost an ended call's Details show on the fake.
+      await fakeAPI.setCallCost(
+        CallCost(voiceUsd: 0.1075, hermesUsd: 0.399, totalUsd: 0.5065, complete: true, turns: 1, incompleteTurns: 0))
       if arguments.contains("-IrisFakeCallScript") {
         let seconds = arguments.firstIndex(of: "-IrisFakeCallDelay")
           .flatMap { arguments.indices.contains($0 + 1) ? Double(arguments[$0 + 1]) : nil }

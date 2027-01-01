@@ -1,5 +1,6 @@
 import Foundation
 import IrisCore
+import IrisUI
 import Testing
 
 @testable import Iris
@@ -304,6 +305,48 @@ struct MemoDetailModelTests {
 
     timers.fire(1)
     #expect(await timers.until { detail.copied == nil })
+  }
+
+  /// An ended call on the fake, its entry opened as the Details sheet opens it.
+  private func endedCall(cost: CallCost) async throws -> MemoDetailModel {
+    await client.setCallCost(cost)
+    let started = try await client.startCall(StartCallRequest(transport: CallTransport()))
+    _ = try await client.endCall(id: started.call.id)
+    let entry = try await client.memo(id: started.call.id).memo
+    return MemoDetailModel(
+      memo: entry, client: client, media: FakeMediaSource(), speech: SpeechPlayer(), pasteboard: FakePasteboard())
+  }
+
+  @Test("an ended call shows the voice's, Hermes's and the total cost")
+  func callCost() async throws {
+    let detail = try await endedCall(
+      cost: CallCost(
+        voiceUsd: 0.1075, hermesUsd: 0.399, totalUsd: 0.5065, complete: true, turns: 2, incompleteTurns: 0))
+    await detail.load()
+    let lines = try #require(detail.callCostLines)
+    #expect(lines.voice == StepText.dollars(0.1075))
+    #expect(lines.hermes == StepText.dollars(0.399))
+    #expect(!lines.hermesIsPartial)
+    #expect(lines.total == StepText.dollars(0.5065))
+    #expect(detail.totalValue(now: MemoFactory.now) == StepText.dollars(0.5065))
+  }
+
+  @Test(
+    "an incomplete call cost shows no total, in the lines or as the run's cost",
+    arguments: [
+      CallCost(voiceUsd: nil, hermesUsd: 0.04, totalUsd: nil, complete: false, turns: 2, incompleteTurns: 1),
+      // The voice is known and one turn's cost is missing: the server still sends the sum so far.
+      CallCost(voiceUsd: 0.1075, hermesUsd: 0.04, totalUsd: 0.1475, complete: false, turns: 2, incompleteTurns: 1),
+    ])
+  func incompleteCallCost(cost: CallCost) async throws {
+    let detail = try await endedCall(cost: cost)
+    await detail.load()
+    let lines = try #require(detail.callCostLines)
+    #expect(lines.voice == cost.voiceUsd.map { StepText.dollars($0) })
+    #expect(lines.hermesIsPartial)
+    #expect(lines.total == nil)
+    #expect(detail.totalCostUsd == nil)
+    #expect(detail.totalValue(now: MemoFactory.now) == nil)
   }
 
   @Test("copy puts the reply on the pasteboard without its markdown")

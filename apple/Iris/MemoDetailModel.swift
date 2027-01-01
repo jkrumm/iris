@@ -14,6 +14,9 @@ final class MemoDetailModel {
   /// continued, or a continuation. Nil for a single recording, while it loads and when it cannot be read.
   private(set) var thread: ThreadDetail?
   private(set) var baselines = StepBaselines()
+  /// What the call cost, for the entry of an ended call (`GET /v1/calls/:id`). Nil for every other memo, during the call, from
+  /// an older server and until it has been read.
+  private(set) var callCost: CallCost?
   private(set) var isRetrying = false
 
   /// What the Copy buttons copy.
@@ -103,11 +106,44 @@ final class MemoDetailModel {
   }
 
   /// The footer of the waterfall: the run's wall-clock time and summed cost.
-  func totalValue(now: Date) -> String? { WaterfallBuilder.totalValue(for: detail, now: now) }
+  func totalValue(now: Date) -> String? {
+    WaterfallBuilder.totalValue(for: detail, now: now) ?? finalCallTotalUsd.map { StepText.dollars($0) }
+  }
 
   /// What the run cost, summed over the steps that report a cost (the header's meta line); nil while none does.
   var totalCostUsd: Double? {
-    WaterfallBuilder.totals(for: detail, now: .now)?.costUsd
+    WaterfallBuilder.totals(for: detail, now: .now)?.costUsd ?? finalCallTotalUsd
+  }
+
+  // MARK: Call
+
+  /// The call's total only once it is complete.
+  private var finalCallTotalUsd: Double? {
+    guard let callCost, callCost.complete else { return nil }
+    return callCost.totalUsd
+  }
+
+  /// The three cost figures of a call's Details.
+  var callCostLines: MemoDetailsContent.CallCostLines? {
+    guard let callCost else { return nil }
+    return MemoDetailsContent.CallCostLines(
+      voice: callCost.voiceUsd.map { StepText.dollars($0) }, hermes: StepText.dollars(callCost.hermesUsd),
+      hermesIsPartial: callCost.incompleteTurns > 0, total: finalCallTotalUsd.map { StepText.dollars($0) })
+  }
+
+  /// A call's entry in its conversation has the call's id and no steps: its cost comes from the call. A failed read keeps what is
+  /// on screen.
+  private func loadCallCost() async {
+    guard memo.kind == "call", let calls = client as? any CallAPI else { return }
+    do {
+      let fresh = try await calls.call(id: memo.id)
+      guard !Task.isCancelled else { return }
+      callCost = fresh.call.state == .ended ? fresh.cost : nil
+    } catch is CancellationError {
+      return
+    } catch {
+      logger.error("call cost load failed: \(String(describing: error), privacy: .public)")
+    }
   }
 
   // MARK: Copy
@@ -153,6 +189,7 @@ final class MemoDetailModel {
       guard !Task.isCancelled else { return }
       detail = fresh
       await loadThread()
+      await loadCallCost()
     } catch is CancellationError {
       return
     } catch {
