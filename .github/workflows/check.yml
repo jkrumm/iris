@@ -62,7 +62,8 @@ jobs:
           # apt-get update exits 100 when any one index fails (a security mirror mid-sync, run 49910463485). make is in noble's frozen
           # release pocket, so the install decides whether the step failed, not the update.
           command -v make >/dev/null || { apt-get update || true; apt-get install -y --no-install-recommends make; }
-      - run: make check-web
+      # Only the e2e here: the check job above already ran the web/ lint, types, unit tests and bundle check.
+      - run: make web-e2e
         env:
           WEB_VISUAL: "1"
       - name: Upload Playwright report and diffs

@@ -18,7 +18,7 @@ LINES        ?= 100
 
 .PHONY: help
 help: ## List targets
-	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  make %-14s %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  make %-14s %s\n", $$1, $$2}'
 
 # The gate's unit-test commands each run in a factory test slot where there is one (CI has none and runs them bare), one slot per
 # command: they sit in three targets with installs, lint and type checks between them, which need no slot. An outer slot makes
@@ -132,8 +132,15 @@ check-web: ## web/: bun lint, bun fmt --check, bun check, unit tests, bundle dri
 	cd web && bun run build:check
 	@if [ "$(WEB_E2E)" = "0" ]; then echo "  web e2e skipped (WEB_E2E=0: the CI web job runs it in the Playwright image)"; else \
 	  if [ "$(WEB_VISUAL)" = "0" ]; then echo "  web visual snapshots skipped (WEB_VISUAL=0: baselines are Linux renders; make web-check-linux compares them)"; fi; \
-	  cd web && bunx playwright install chromium && WEB_VISUAL=$(WEB_VISUAL) bun run test:e2e; \
+	  $(MAKE) --no-print-directory web-e2e WEB_VISUAL=$(WEB_VISUAL); \
 	fi
+
+# The Playwright e2e alone, for CI's `web` job (the Playwright image, WEB_VISUAL=1): the `check` job already ran the web/ lint, types,
+# unit tests and bundle check, so this target runs none of them.
+.PHONY: web-e2e
+web-e2e: ## web/ Playwright e2e only: install, Chromium, test:e2e (screenshots with WEB_VISUAL=1); CI's web job runs it
+	cd web && bun install --frozen-lockfile
+	cd web && bunx playwright install chromium && WEB_VISUAL=$(WEB_VISUAL) bun run test:e2e
 
 .PHONY: web-snapshots
 web-snapshots: ## Re-record the Linux screenshot baselines (web/tests/__screenshots__) in the pinned Playwright image
