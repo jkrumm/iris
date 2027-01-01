@@ -37,7 +37,12 @@ run() {
 
 if [[ -n "${IRIS_APPLE_SLOT:-}" ]]; then
   run "$@"
-  exit $?
+  rc=$?
+  # On the mini, still holding the slot: trim other worktrees' build output (disk budget). Never changes the run's result.
+  if [[ -z "${CI:-}" && -f "$(dirname "$0")/apple-prune.ts" ]] && command -v factory >/dev/null 2>&1; then
+    bun "$(dirname "$0")/apple-prune.ts" || echo "apple-slot: apple-prune failed" >&2
+  fi
+  exit $rc
 fi
 
 if ! command -v factory >/dev/null 2>&1; then
@@ -49,7 +54,7 @@ export IRIS_APPLE_SLOT=1
 if (( sim )); then
   inner=("$0" --sim "$@")
 else
-  inner=("$@")
+  inner=("$0" "$@")
 fi
 
 # A factory session (FACTORY_ROLE) never repeats a run that already failed on the same tree: a failing run of this command on this exact tree
