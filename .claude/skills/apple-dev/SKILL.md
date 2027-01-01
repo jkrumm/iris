@@ -32,8 +32,8 @@ and CI (`SIM_NAME`/`SIM_OS` in `apple/Makefile.mk`, verified on the hosted `xcod
 ```bash
 xcodegen generate                                     # apple/project.yml -> .xcodeproj (gitignored)
 U=<simulator udid>
-xcodebuild -project X.xcodeproj -scheme X -destination "platform=iOS Simulator,id=$U" -derivedDataPath .dd.noindex build
-xcodebuild -project X.xcodeproj -scheme X -destination "platform=iOS Simulator,id=$U" -derivedDataPath .dd.noindex \
+xcodebuild -project X.xcodeproj -scheme X -destination "platform=iOS Simulator,id=$U" -derivedDataPath "$PWD/.dd.noindex" build
+xcodebuild -project X.xcodeproj -scheme X -destination "platform=iOS Simulator,id=$U" -derivedDataPath "$PWD/.dd.noindex" \
   -resultBundlePath out/test.xcresult test            # Swift Testing + XCTest in one run
 xcodebuild ... -only-testing:<TestTarget>/<Suite> test  # one suite (ran)
 ```

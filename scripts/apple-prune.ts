@@ -66,8 +66,12 @@ for (const w of found) {
     kept += w.size;
     continue;
   }
-  for (const dir of w.dirs) rmSync(dir, { recursive: true, force: true });
-  console.log(
-    `apple-prune: ${basename(w.checkout)}: ${(w.size / 1024 / 1024).toFixed(1)} GiB of build output removed`,
-  );
+  try {
+    for (const dir of w.dirs) rmSync(dir, { recursive: true, force: true });
+    console.log(
+      `apple-prune: ${basename(w.checkout)}: ${(w.size / 1024 / 1024).toFixed(1)} GiB of build output removed`,
+    );
+  } catch (error) {
+    console.error(`apple-prune: ${basename(w.checkout)}: not fully removed: ${String(error)}`);
+  }
 }
