@@ -243,6 +243,17 @@
         }
       }
     },
+    "Not sent" : {
+      "comment" : "Under a message the server refused",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht gesendet"
+          }
+        }
+      }
+    },
     "Not sent within 7 days" : {
       "comment" : "Memo line when its words did not get through to a factory chat in time",
       "localizations" : {

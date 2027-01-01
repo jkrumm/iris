@@ -44,8 +44,12 @@ struct VoiceCaptureTests {
     await client.enqueueFailure(.transport(.notConnectedToInternet), for: .createMemo)
     let voice = rig.voice(seconds: 3)
     try await voice.begin(request)
-    #expect(try await voice.end(cancelled: false) == .queued())
+    guard case .queued(let take, VoiceReplyLoss()) = try await voice.end(cancelled: false) else {
+      Issue.record("expected the take to be queued")
+      return
+    }
     let item = try #require(await rig.service.queuedItems().first)
+    #expect(take.memoID == item.id)
     #expect(item.kind == .voiceReply)
 
     await rig.clock.advance(by: 2)
@@ -113,7 +117,7 @@ struct VoiceCaptureTests {
       .server(status: 404, body: ErrorBody(error: .notFound, message: "no thread")), for: .createMemo)
     let stalled = stalling.voice(seconds: 3)
     try await stalled.begin(request)
-    guard case .stalled(let reason, VoiceReplyLoss()) = try await stalled.end(cancelled: false) else {
+    guard case .stalled(_, let reason, VoiceReplyLoss()) = try await stalled.end(cancelled: false) else {
       Issue.record("expected the reply to be refused")
       return
     }

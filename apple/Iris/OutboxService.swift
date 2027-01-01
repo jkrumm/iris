@@ -89,9 +89,35 @@ actor CreatedMemoLog {
   }
 }
 
+/// A message of a conversation that is still in the outbox, as the conversation shows it.
+struct WaitingReply: Equatable, Sendable {
+  /// The stand-in for its memo.
+  var memo: Memo
+  /// Why the server refused it; `nil` while it is on its way.
+  var refusal: String?
+}
+
+/// What became of a message the outbox no longer holds.
+enum ReplyDeparture: Equatable, Sendable {
+  case sent(Memo)
+  case discarded
+  /// Neither is known: the message stays on screen until the server's thread holds it.
+  case unknown
+}
+
+/// The part of the outbox an open conversation reads.
+protocol ReplyOutbox: Sendable {
+  /// The messages for the thread that are still in the outbox, oldest first; `nil` when the queue cannot be opened, which is
+  /// not "none".
+  func waitingReplies(threadID: String) async -> [WaitingReply]?
+  func departure(of memoID: String) async -> ReplyDeparture
+  func changes() async -> AsyncStream<Void>
+  func retry(id: String) async
+}
+
 /// The app's one door to the outbox: whole memos and messages go in, Settings reads the queue out. The outbox itself (and
 /// the capture session around it) is built on first use by `CaptureStack`.
-nonisolated final class OutboxService: QueuedItemSource {
+nonisolated final class OutboxService: QueuedItemSource, ReplyOutbox {
   /// How long a screen waits for the first attempt before it settles for "queued"; the item is sent either way.
   static let firstAttemptWindow: Duration = .seconds(6)
 
@@ -196,6 +222,36 @@ nonisolated final class OutboxService: QueuedItemSource {
   func queuedItems() async -> [QueuedItem] {
     guard let outbox = try? await stack.outbox() else { return [] }
     return await outbox.queue().map(QueuedItem.init)
+  }
+
+  // MARK: ReplyOutbox
+
+  func waitingReplies(threadID: String) async -> [WaitingReply]? {
+    guard let outbox = try? await stack.outbox() else { return nil }
+    return await outbox.queue().compactMap { queued in
+      let item = queued.item
+      // A take that still records is the reply bar's, not yet a message.
+      guard item.threadID == threadID, !queued.isDeletion, queued.status != .recording else { return nil }
+      let memo: Memo
+      switch item.kind {
+      case .voice: memo = .outgoingTake(item.memoID, startedAt: item.startedAt)
+      case .text(let text):
+        // The row's title names a memo of pictures alone.
+        memo = .outgoingText(
+          item.memoID, words: text.isEmpty ? item.title : text, mode: MemoMode(rawValue: item.mode) ?? .hermes,
+          threadId: threadID, preset: item.preset, startedAt: item.startedAt)
+      }
+      if case .failed(nil, let reason) = queued.status {
+        return WaitingReply(memo: memo, refusal: reason ?? String(localized: "refused by the server"))
+      }
+      return WaitingReply(memo: memo)
+    }
+  }
+
+  func departure(of memoID: String) async -> ReplyDeparture {
+    if let memo = await created.memo(id: memoID) { return .sent(memo) }
+    guard let id = UUID(uuidString: memoID), await wasDiscarded(id) else { return .unknown }
+    return .discarded
   }
 
   func changes() async -> AsyncStream<Void> {

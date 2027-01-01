@@ -1,4 +1,5 @@
 import XCTest
+import notify
 
 final class ThreadUITests: IrisUITestCase {
   @MainActor
@@ -96,6 +97,28 @@ final class ThreadUITests: IrisUITestCase {
 
     XCTAssertTrue(waitForPresence(card, timeout: 10))
     XCTAssertEqual(card.frame.minY, placeBefore, accuracy: 2, "the conversation stays where it was")
+  }
+
+  /// A conversation whose load fails says so under its first message, and Try again loads it.
+  @MainActor
+  func testAFailedLoadSaysSoAndTryAgainLoadsTheConversation() {
+    let app = launch(["-IrisFakeThreadDown"])
+    let row = revealRow(containing: "How the step runner retries a failed step", in: app)
+    gesture { row.tap() }
+
+    let notice = element(app, "thread.load.failed")
+    XCTAssertTrue(waitForPresence(notice, timeout: 20), "the failed load is said")
+    let retry = app.buttons["thread.load.retry"]
+    XCTAssertTrue(waitForPresence(retry, timeout: 5))
+
+    XCTAssertEqual(notify_post("com.jkrumm.iris.fake.thread-back"), 0)
+    // The fake hears the signal on its own time: a tap that came first fails again and is repeated.
+    let followUp = app.staticTexts["And a hang guard, is that retried too?"]
+    for _ in 0..<3 where !waitForPresence(followUp, timeout: 5) {
+      if retry.exists { gesture { retry.tap() } }
+    }
+    XCTAssertTrue(waitForPresence(followUp, timeout: 10), "the conversation loaded")
+    XCTAssertTrue(waitForAbsence(notice, timeout: 5), "the line goes with the good load")
   }
 
   @MainActor

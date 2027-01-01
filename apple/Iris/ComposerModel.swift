@@ -37,6 +37,8 @@ final class ComposerModel {
   /// The conversation the last send opened: the new memo of a Hermes send, a stand-in while it still waits in the outbox. `nil`
   /// for a reply into a thread, a text that is only saved and a send that was refused.
   private(set) var conversation: Memo?
+  /// The stand-in of a memo the last send left in the outbox.
+  private(set) var outgoing: Memo?
   /// Why the last send was refused (the outbox could not be opened, or the server said no for good); the text stays. Cleared
   /// by the next send.
   private(set) var failure: String?
@@ -176,6 +178,7 @@ final class ComposerModel {
         comment: "Composer error when the server refused the memo for good")
       return nil
     case .sent, .queued, .delivered:
+      if outcome == .queued { outgoing = .outgoingText(submission) }
       // The next new memo starts at the default again; a reply keeps its pick, which is the conversation's preset from now on.
       if threadId == nil { chosenPreset = nil }
       // Gone once it is out; text typed while it went out stays kept.

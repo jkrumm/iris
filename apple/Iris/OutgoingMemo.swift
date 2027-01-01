@@ -12,12 +12,24 @@ extension Memo {
       updatedAt: startedAt)
   }
 
-  /// A typed memo, whose words are its transcript.
+  /// A typed memo, whose words are its transcript. Pictures alone are named as the queue names them, so the message has a
+  /// bubble.
   nonisolated static func outgoingText(_ submission: TextSubmission) -> Memo {
+    let words =
+      submission.text.isEmpty && !submission.pictures.isEmpty
+      ? OutboxService.picturesTitle(submission.pictures.count) : submission.text
+    return outgoingText(
+      submission.id, words: words, mode: submission.mode, threadId: submission.threadId, preset: submission.preset,
+      startedAt: submission.startedAt)
+  }
+
+  nonisolated static func outgoingText(
+    _ id: MemoID, words: String, mode: MemoMode, threadId: String?, preset: String?, startedAt: Date
+  ) -> Memo {
     Memo(
-      id: submission.id.wireID, mode: submission.mode, device: "", startedAt: submission.startedAt, state: .transcribed,
-      transcript: submission.text.isEmpty ? nil : submission.text, threadId: submission.threadId,
-      preset: submission.preset, isTyped: true, createdAt: submission.startedAt, updatedAt: submission.startedAt)
+      id: id.wireID, mode: mode, device: "", startedAt: startedAt, state: .transcribed,
+      transcript: words.isEmpty ? nil : words, threadId: threadId, preset: preset, isTyped: true, createdAt: startedAt,
+      updatedAt: startedAt)
   }
 
   /// A stand-in the server has not answered for yet.

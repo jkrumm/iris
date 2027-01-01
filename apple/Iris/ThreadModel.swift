@@ -7,7 +7,8 @@ import os
 /// How a typed reply left the device: the server has the memo, the outbox keeps it for later, or nothing took it.
 enum TypedReplyResult: Equatable {
   case sent(Memo)
-  case queued
+  /// It waits in the outbox; the memo is its stand-in.
+  case queued(Memo)
   /// The server has it, with no memo this build can read.
   case delivered
   case failed
@@ -36,7 +37,12 @@ final class ThreadModel {
   private var timeline: [ConversationTurn] = []
   /// How many turns (questions asked) the thread holds, for the header.
   private(set) var turnCount = 0
+  /// The last load failed.
   private(set) var loadFailed = false
+  /// When a load last succeeded: what the offline line dates the rows by.
+  private var loadedAt: Date?
+  /// Per message the server refused, its reason.
+  private var refusals: [String: String] = [:]
   /// The memos whose Stop was tapped and whose turn has not ended yet.
   private(set) var stopping: Set<String> = []
   /// Counts the copies of a bubble: what the screen's haptic confirms.
@@ -59,7 +65,8 @@ final class ThreadModel {
 
   /// The conversation's memos as the screen's reload counts them.
   private(set) var revisions: ConversationRevisions
-  /// Memos sent from this screen before the thread loaded.
+  /// Memos sent from this screen that the loaded thread does not hold: those sent before it loaded, and the stand-ins of
+  /// messages still in the outbox.
   private var sentMemos: [Memo] = []
   /// Where the reply bar's draft is kept, and the server it is kept for (read as the screen opens).
   @ObservationIgnored private let drafts: DraftStore?
@@ -68,6 +75,9 @@ final class ThreadModel {
   @ObservationIgnored private var live = LiveTurns()
 
   private let client: any APIClient
+  private let now: () -> Date
+  /// `nil` where the screen reads no queue.
+  private let outbox: (any ReplyOutbox)?
   private let pasteboard: any Pasteboard
   private let sendText: (_ text: String, _ threadID: String, _ preset: String?) async -> TypedReplyResult
   /// The send of a reply with pictures (the text may be empty); `nil` where the screen takes none.
@@ -99,8 +109,10 @@ final class ThreadModel {
         (_ text: String, _ threadID: String, _ preset: String?, _ pictures: [PreparedPicture]) async -> TypedReplyResult
       )? =
       nil, factory: FactorySends? = nil, drafts: DraftStore? = nil, serverKey: String? = nil,
-    pasteboard: any Pasteboard = SystemPasteboard()
+    pasteboard: any Pasteboard = SystemPasteboard(), outbox: (any ReplyOutbox)? = nil
   ) {
+    self.outbox = outbox
+    self.now = now
     self.pasteboard = pasteboard
     self.drafts = drafts
     draftServer = serverKey
@@ -122,6 +134,7 @@ final class ThreadModel {
     toastTimer = ExpiryTimer(sleep: sleep)
     replyBar = ReplyBarModel(voice: voice, now: now)
     replyBar.onNotice = { [weak self] notice in self?.show(notice) }
+    replyBar.onKept = { [weak self] take, refusal in self?.kept(take, refusal: refusal) }
     keepDraft()
     reclaimHeld()
     rebuild()
@@ -192,7 +205,9 @@ final class ThreadModel {
   private func heldReplySettled(_ result: TypedReplyResult) {
     switch result {
     case .sent(let memo): didSend(memo)
-    case .queued: show(.queued)
+    case .queued(let memo):
+      didSend(memo)
+      show(.queued)
     case .delivered: break
     case .failed:
       dropFailedReply()
@@ -260,14 +275,16 @@ final class ThreadModel {
   private func rebuild() {
     let entries =
       if let detail {
-        ConversationTimeline.entries(of: detail)
+        // Stand-ins stay behind what the server holds.
+        ConversationTimeline.entries(of: sentMemos.reduce(detail) { $0.appending(sent: $1) ?? $0 })
       } else {
         ([anchor] + sentMemos).flatMap { ConversationTimeline.entries(of: $0) }
       }
     var next = LiveConversation.turns(of: Self.withRecordings(entries), live: &live)
     turnCount = next.count { if case .user = $0.content { true } else { false } }
-    next = captioned(next)
-    let held = heldReplies.pending(anchorID: anchor.id).map(\.text)
+    next = delivering(next)
+    // A held reply on its way out is already a stand-in.
+    let held = heldReplies.pending(anchorID: anchor.id).filter { memo(id: $0.id.wireID) == nil }.map(\.text)
     if !held.isEmpty {
       next.append(
         ConversationTurn(id: "held.user", memoID: nil, date: nil, content: .user(held.joined(separator: "\n"))))
@@ -298,39 +315,110 @@ final class ThreadModel {
     }
   }
 
-  /// A pending answer that waits says why: the memo has not reached the server yet, or an earlier reply is still being written
-  /// (the server runs one turn of a conversation at a time).
-  private func captioned(_ turns: [ConversationTurn]) -> [ConversationTurn] {
+  /// A message the server does not have says so itself and has no answer on its way yet. A pending answer that waits says
+  /// why: an earlier reply is still being written (the server runs one turn of a conversation at a time).
+  private func delivering(_ turns: [ConversationTurn]) -> [ConversationTurn] {
     var busy = false
     var queued: Set<String> = []
-    for memo in memos where memo.from == nil && !memo.isDeleted {
+    for memo in memos where memo.from == nil && !memo.isDeleted && !memo.isOutgoing {
       if busy { queued.insert(memo.id) }
       if !memo.state.isResultReady, memo.replyText == nil { busy = true }
     }
-    return turns.map { turn in
-      guard case .pending(let progress, _) = turn.content, let id = turn.memoID else { return turn }
-      let caption: String? =
-        if queued.contains(id) {
-          String(
-            localized: "Waiting for the current reply", comment: "Pending answer of a message sent while a reply runs")
-        } else if memo(id: id)?.isOutgoing == true {
-          String(localized: "Sending…", comment: "Pending answer of a memo the server does not have yet")
-        } else {
-          nil
-        }
-      guard let caption else { return turn }
-      return ConversationTurn(
-        id: turn.id, memoID: turn.memoID, date: turn.date, content: .pending(progress, caption: caption))
+    return turns.compactMap { turn in
+      guard let id = turn.memoID else { return turn }
+      let delivery: ConversationTurn.Delivery? =
+        refusals[id].map { .notSent($0) } ?? (memo(id: id)?.isOutgoing == true ? .waiting : nil)
+      switch turn.content {
+      case .user:
+        var sent = turn
+        sent.delivery = delivery
+        return sent
+      case .pending where delivery != nil:
+        return nil
+      case .pending(let progress, _) where queued.contains(id):
+        let caption = String(
+          localized: "Waiting for the current reply", comment: "Pending answer of a message sent while a reply runs")
+        return ConversationTurn(
+          id: turn.id, memoID: turn.memoID, date: turn.date, content: .pending(progress, caption: caption))
+      default:
+        return turn
+      }
     }
   }
 
-  /// Every memo of the conversation, oldest first: the Details sheet steps through them.
-  var memos: [Memo] { detail?.memos ?? ([anchor] + sentMemos) }
+  /// The memos of the conversation the server has (the anchor may still be a stand-in), oldest first: the Details sheet steps
+  /// through them.
+  var memos: [Memo] { detail?.memos ?? ([anchor] + sentMemos.filter { !$0.isOutgoing }) }
 
-  /// The memo for a turn's Details sheet: the loaded thread's version, or the anchor.
+  /// The memo of a turn: the loaded thread's version, else the anchor or one sent from here.
   func memo(id: String) -> Memo? {
     if let found = detail?.memos.first(where: { $0.id == id }) { return found }
     return ([anchor] + sentMemos).first { $0.id == id }
+  }
+
+  // MARK: Outbox
+
+  /// Reads the thread's messages that are still in the outbox: one that appeared shows, a refused one says so, one that
+  /// left the queue becomes its memo or, when it was discarded, goes.
+  func syncOutbox() async {
+    guard let outbox, let threadID else { return }
+    // A queue that cannot be read says nothing about what is in it: the screen keeps what it shows.
+    guard let waiting = await outbox.waitingReplies(threadID: threadID) else { return }
+    let gone = sentMemos.filter { memo in memo.isOutgoing && !waiting.contains { $0.memo.id == memo.id } }
+    var departures: [(id: String, departure: ReplyDeparture)] = []
+    for memo in gone { departures.append((memo.id, await outbox.departure(of: memo.id))) }
+    for reply in waiting {
+      refusals[reply.memo.id] = reply.refusal
+      if memo(id: reply.memo.id) == nil {
+        sentMemos.append(reply.memo)
+        revisions.join([reply.memo.id], at: [:])
+      }
+    }
+    for (id, departure) in departures {
+      switch departure {
+      case .sent(let memo):
+        refusals[id] = nil
+        if let index = sentMemos.firstIndex(where: { $0.id == id }) { sentMemos[index] = memo }
+      case .discarded:
+        refusals[id] = nil
+        sentMemos.removeAll { $0.id == id }
+      case .unknown:
+        break
+      }
+    }
+    rebuild()
+  }
+
+  /// Follows the outbox while the screen is up.
+  func followOutbox() async {
+    guard let outbox else { return }
+    for await _ in await outbox.changes() { await syncOutbox() }
+  }
+
+  /// The Retry under a message that was not sent.
+  func resend(memoID: String) async {
+    refusals[memoID] = nil
+    rebuild()
+    await outbox?.retry(id: memoID)
+    await syncOutbox()
+  }
+
+  /// A take the outbox keeps shows as a message at once.
+  private func kept(_ take: OutboxedTake, refusal: String?) {
+    guard let id = UUID(uuidString: take.memoID) else { return }
+    let standIn = Memo.outgoingTake(id, startedAt: take.startedAt)
+    refusals[standIn.id] = refusal
+    didSend(standIn)
+    rebuild()
+  }
+
+  /// The line under a conversation whose last load failed.
+  var loadNotice: String? {
+    guard loadFailed else { return nil }
+    guard detail != nil, let loadedAt else {
+      return String(localized: "Could not load the conversation", comment: "Thread error title")
+    }
+    return HistoryModel.offlineText(since: loadedAt, now: now())
   }
 
   // MARK: Retry
@@ -373,6 +461,7 @@ final class ThreadModel {
   /// Fetches the thread (the anchor first, when it has no thread id yet) and sends a held reply once there is a thread. A
   /// failure keeps what is on screen. `counts` are the list's event counts as this load begins (`HistoryModel.revisions`).
   func load(counts: [String: Int] = [:]) async {
+    await syncOutbox()
     generation += 1
     let mine = generation
     var seeded: String?
@@ -388,6 +477,7 @@ final class ThreadModel {
           dropHeldIfAnchorEnded()
           rebuild()
           loadFailed = false
+          loadedAt = now()
           await seedLive(except: seeded)
           await asks.load(memos)
           return
@@ -400,17 +490,23 @@ final class ThreadModel {
       keepDraft()
       dropFailedReply()
       revisions.join(fresh.memos.map(\.id), at: counts)
-      sentMemos = []
+      sentMemos.removeAll { sent in fresh.memos.contains { $0.id == sent.id } }
+      if let landed = fresh.memos.first(where: { $0.id == anchor.id }) { anchor = landed }
       loadFailed = false
+      loadedAt = now()
       rebuild()
       await seedLive(except: seeded)
       await asks.load(memos)
     } catch is CancellationError {
       return
+    } catch APIError.server(status: 404, body: _) where anchor.isOutgoing {
+      // The server does not have a memo that is still in the outbox: nothing failed.
+      loadFailed = false
+      rebuild()
     } catch {
       guard !Task.isCancelled, mine == generation else { return }
       logger.error("thread load failed: \(String(describing: error), privacy: .public)")
-      loadFailed = detail == nil && turns.isEmpty
+      loadFailed = true
       rebuild()
     }
     await sendHeld()
@@ -455,7 +551,7 @@ final class ThreadModel {
   /// reconnect) has a complete base for the deltas that follow. `seeded` is a memo whose detail the caller has just read.
   private func seedLive(except seeded: String?) async {
     let mine = generation
-    let running = currentMemos.filter { $0.id != seeded && !$0.state.isResultReady && $0.state != .failed }
+    let running = memos.filter { !$0.isOutgoing && $0.id != seeded && !$0.state.isResultReady && $0.state != .failed }
       .map(\.id)
     for id in running {
       do {
@@ -470,8 +566,6 @@ final class ThreadModel {
     }
     rebuild()
   }
-
-  private var currentMemos: [Memo] { detail?.memos ?? ([anchor] + sentMemos) }
 
   /// The first memo ended without a thread (it failed before its turn, or finished with none): a held reply has nowhere to go.
   private func dropHeldIfAnchorEnded() {
@@ -600,8 +694,9 @@ final class ThreadModel {
       replyBar.delivered(text)
       didSend(memo)
       onSent(memo)
-    case .queued:
+    case .queued(let memo):
       replyBar.delivered(text)
+      didSend(memo)
       show(.queued)
     case .delivered:
       replyBar.delivered(text)
@@ -617,8 +712,9 @@ final class ThreadModel {
       replyBar.delivered(text)
       didSend(memo)
       onSent(memo)
-    case .queued:
+    case .queued(let memo):
       replyBar.delivered(text)
+      didSend(memo)
       show(.queued)
     case .delivered:
       replyBar.delivered(text)
@@ -634,18 +730,24 @@ final class ThreadModel {
       comment: "Toast when a typed reply could not be sent")
   }
 
-  /// A memo this device just created in the thread shows at once, as a user turn with its pending answer, before the
-  /// next fetch brings the server's version.
+  /// A memo this device just created in the thread shows at once, before the next fetch brings the server's version. A
+  /// stand-in waits beside the thread until the server holds it; it supersedes no fetch.
   func didSend(_ memo: Memo) {
-    if let current = detail {
-      guard let next = current.appending(sent: memo) else { return }
-      detail = next
-    } else {
-      guard !sentMemos.contains(where: { $0.id == memo.id }) else { return }
+    if memo.isOutgoing {
+      guard self.memo(id: memo.id) == nil else { return }
       sentMemos.append(memo)
+    } else {
+      sentMemos.removeAll { $0.id == memo.id && $0.isOutgoing }
+      if let current = detail {
+        guard let next = current.appending(sent: memo) else { return }
+        detail = next
+      } else {
+        guard !sentMemos.contains(where: { $0.id == memo.id }) else { return }
+        sentMemos.append(memo)
+      }
+      generation += 1
     }
     revisions.join([memo.id], at: [:])
-    generation += 1
     rebuild()
   }
 

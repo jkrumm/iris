@@ -28,6 +28,9 @@ extension SampleData {
   /// `-IrisFakeListDown`: every list request fails until the UI test posts `listBackSignal`.
   static let listDownArgument = "-IrisFakeListDown"
   static let listBackSignal = "com.jkrumm.iris.fake.list-back"
+  /// `-IrisFakeThreadDown`: every thread request fails until the UI test posts `threadBackSignal`.
+  static let threadDownArgument = "-IrisFakeThreadDown"
+  static let threadBackSignal = "com.jkrumm.iris.fake.thread-back"
 
   static func seedPosts(_ client: FakeAPIClient, now: Date) async {
     let first = post(id: postThreadID, body: postBody, headline: postTitle, at: now.addingTimeInterval(-10_800))

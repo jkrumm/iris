@@ -123,8 +123,12 @@ struct OutboxServiceTests {
     let rig = OutboxRig(client: client)
     let voice = rig.voice()
     try await voice.begin(VoiceReplyRequest(threadId: "gone", mode: .hermes))
-    #expect(try await voice.end(cancelled: false) == .stalled(reason: "thread gone not found"))
+    guard case .stalled(let take, "thread gone not found", _) = try await voice.end(cancelled: false) else {
+      Issue.record("expected the take to stall")
+      return
+    }
     let item = try #require(await rig.service.queuedItems().first)
+    #expect(take.memoID == item.id)
     #expect(item.state == .failed(retryAt: nil, reason: "thread gone not found"))
   }
 

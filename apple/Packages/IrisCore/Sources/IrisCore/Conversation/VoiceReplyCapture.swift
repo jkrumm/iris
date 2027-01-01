@@ -30,6 +30,17 @@ public struct VoiceReplyLoss: Equatable, Sendable {
   }
 }
 
+/// A take the outbox keeps: its memo id and when it began, which a screen shows it by until the server has it.
+public struct OutboxedTake: Equatable, Sendable {
+  public var memoID: String
+  public var startedAt: Date
+
+  public init(memoID: String, startedAt: Date) {
+    self.memoID = memoID
+    self.startedAt = startedAt
+  }
+}
+
 /// How a voice take ended.
 public enum VoiceReplyOutcome: Equatable, Sendable {
   /// Cancelled, or nothing was said: nothing is sent.
@@ -39,9 +50,9 @@ public enum VoiceReplyOutcome: Equatable, Sendable {
   /// The server has it, with no memo this build can read.
   case delivered(VoiceReplyLoss = VoiceReplyLoss())
   /// Recorded and kept in the outbox; it goes out by itself.
-  case queued(VoiceReplyLoss = VoiceReplyLoss())
+  case queued(OutboxedTake, VoiceReplyLoss = VoiceReplyLoss())
   /// Recorded and kept in the outbox, but the server refused it: it waits for the user, with the server's reason.
-  case stalled(reason: String, VoiceReplyLoss = VoiceReplyLoss())
+  case stalled(OutboxedTake, reason: String, VoiceReplyLoss = VoiceReplyLoss())
   /// The recorder failed before anything was kept: the take is lost, and the user is told so.
   case recordingFailed
 }

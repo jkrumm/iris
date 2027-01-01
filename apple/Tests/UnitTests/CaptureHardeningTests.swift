@@ -138,7 +138,10 @@ struct UploaderHardeningTests {
     // A recorded take for an unknown thread: the server answers 404, so the item stalls and stays queued.
     let voice = rig.voice()
     try await voice.begin(VoiceReplyRequest(threadId: "gone", mode: .hermes))
-    #expect(try await voice.end(cancelled: false) == .stalled(reason: "thread gone not found"))
+    guard case .stalled(_, "thread gone not found", _) = try await voice.end(cancelled: false) else {
+      Issue.record("expected the take to stall")
+      return
+    }
     let calls = await client.calls.count
 
     await rig.service.resume()

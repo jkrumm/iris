@@ -104,7 +104,18 @@ struct ThreadView: View {
             Task { await model.retry(makeDetail(memo)) }
           },
           onStop: { id in Task { await model.stop(memoID: id) } }, stopping: model.stopping,
-          reply: replyControls, asks: askControls)
+          reply: replyControls, asks: askControls,
+          onResend: { id in Task { await model.resend(memoID: id) } })
+        if let notice = model.loadNotice {
+          ThreadLoadNotice(
+            text: notice,
+            retryTitle: model.detail == nil
+              ? String(localized: "Try again", comment: "Retries loading a thread")
+              : String(localized: "Retry", comment: "Loads a conversation again, under its offline line")
+          ) {
+            Task { await model.load(counts: counts()) }
+          }
+        }
       }
       .environment(\.artifactIslandBudget, artifactBudget)
       .padding(.horizontal, Theme.Spacing.screenMargin)
@@ -176,6 +187,7 @@ struct ThreadView: View {
       }
     }
     .task(id: refreshToken(model)) { await model.load(counts: counts()) }
+    .task { await model.followOutbox() }
     .task {
       for await event in liveEvents() { await model.apply(event) }
     }
@@ -283,21 +295,7 @@ struct ThreadView: View {
 
   /// Only when there is nothing to show: the anchor's own turns stand in for a thread that has not loaded.
   @ViewBuilder private var placeholder: some View {
-    if model.detail == nil && model.turns.isEmpty {
-      if model.loadFailed {
-        ContentUnavailableView {
-          Label(
-            String(localized: "Could not load the conversation", comment: "Thread error title"),
-            systemImage: "exclamationmark.triangle")
-        } actions: {
-          Button(String(localized: "Try again", comment: "Retries loading a thread")) {
-            Task { await model.load() }
-          }
-        }
-      } else {
-        ProgressView()
-      }
-    }
+    if model.detail == nil && model.turns.isEmpty && !model.loadFailed { ProgressView() }
   }
 
   private var replyBar: some View {

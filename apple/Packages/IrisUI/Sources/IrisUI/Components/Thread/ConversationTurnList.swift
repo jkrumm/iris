@@ -120,6 +120,7 @@ public struct ConversationTurnList: View {
   private let stopping: Set<String>
   private let reply: ReplyControls?
   private let asks: AskControls?
+  private let onResend: ((String) -> Void)?
   @Environment(\.newestTurnHeight) private var newestHeight
   /// What VoiceOver was last told about the steps: shared by the working and the streaming bubble of a turn.
   @State private var announcer = StepAnnouncer()
@@ -134,14 +135,16 @@ public struct ConversationTurnList: View {
   ///   - onStop: Called with a memo's id; non-nil shows Stop under an answer that works or streams.
   ///   - stopping: The memos whose Stop was tapped: their button is disabled until the turn ends.
   ///   - reply: Non-nil puts the play control (summary or full) under every finished answer that can speak.
+  ///   - onResend: Called with a memo's id; non-nil shows Retry under a message that was not sent.
   ///   - asks: Non-nil shows an answer's question as its card; without it the question's fence shows as code.
   public init(
     turns: [ConversationTurn], style: Style, dayTitle: @escaping (Date) -> String,
     plainText: @escaping (String) -> String = { $0 }, onCopy: ((String) -> Void)? = nil,
     canShare: Bool = false, onOpenImage: @escaping (CGImage) -> Void = { _ in }, onDetails: ((String) -> Void)? = nil,
     onRetry: ((String) -> Void)? = nil, onStop: ((String) -> Void)? = nil, stopping: Set<String> = [],
-    reply: ReplyControls? = nil, asks: AskControls? = nil
+    reply: ReplyControls? = nil, asks: AskControls? = nil, onResend: ((String) -> Void)? = nil
   ) {
+    self.onResend = onResend
     self.onStop = onStop
     self.stopping = stopping
     self.asks = asks
@@ -196,18 +199,22 @@ public struct ConversationTurnList: View {
 
   /// The turn's way into its memo's Details, if the list has one and the turn has a memo.
   private func details(of turn: ConversationTurn) -> (() -> Void)? {
-    guard let onDetails, let memoID = turn.memoID else { return nil }
+    // A message the server does not have has no details to show.
+    guard let onDetails, turn.delivery == nil, let memoID = turn.memoID else { return nil }
     return { onDetails(memoID) }
   }
 
   @ViewBuilder private func view(for turn: ConversationTurn) -> some View {
     switch turn.content {
     case .user(let text, let gist):
-      UserTurnView(
-        text: text, time: time(turn.date), identifier: style.userIdentifier ?? "thread.turn.user",
-        textRole: style.textRole ?? .subheadline, onCopy: userCopy(turn.content), onDetails: details(of: turn),
-        gist: gist,
-        collapsedLineLimit: Self.userLineLimit, pictures: turn.pictures, shareText: userShare(turn.content))
+      VStack(alignment: .trailing, spacing: Theme.Spacing.sm) {
+        UserTurnView(
+          text: text, time: time(turn.date), identifier: style.userIdentifier ?? "thread.turn.user",
+          textRole: style.textRole ?? .subheadline, onCopy: userCopy(turn.content), onDetails: details(of: turn),
+          gist: gist,
+          collapsedLineLimit: Self.userLineLimit, pictures: turn.pictures, shareText: userShare(turn.content))
+        if let delivery = turn.delivery { deliveryLine(delivery, memoID: turn.memoID) }
+      }
     case .assistant(let markdown, let mermaid, let artifacts, let recap):
       assistant(
         turn, markdown: markdown, mermaid: mermaid, artifacts: artifacts, isStreaming: false, live: nil, recap: recap)
@@ -228,6 +235,26 @@ public struct ConversationTurnList: View {
       VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
         failed(message)
         if let onRetry, let memoID = turn.memoID { retryButton { onRetry(memoID) } }
+      }
+    }
+  }
+
+  /// Under a message the server does not have: that it is on its way, or that it is not, with the way to try again.
+  @ViewBuilder private func deliveryLine(_ delivery: ConversationTurn.Delivery, memoID: String?) -> some View {
+    switch delivery {
+    case .waiting:
+      Text("Sending…", bundle: #bundle, comment: "Under a message the server does not have yet")
+        .themeFont(.footnote)
+        .foregroundStyle(Theme.Ink.muted)
+        .accessibilityIdentifier("thread.turn.sending")
+    case .notSent(let reason):
+      VStack(alignment: .trailing, spacing: Theme.Spacing.sm) {
+        Text("Not sent", bundle: #bundle, comment: "Under a message the server refused")
+          .themeFont(.footnote)
+          .foregroundStyle(Theme.Status.bad)
+          .accessibilityHint(Text(verbatim: reason))
+          .accessibilityIdentifier("thread.turn.notSent")
+        if let onResend, let memoID { retryButton { onResend(memoID) } }
       }
     }
   }

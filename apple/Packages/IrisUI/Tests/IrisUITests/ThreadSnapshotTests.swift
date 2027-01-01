@@ -434,6 +434,20 @@
       Self.assert(view, width: 390, height: 260)
     }
 
+    @Test("a message that is sending, one that was not sent, and the line of a failed load", .tags(.snapshot))
+    func deliveryAndFailedLoad() {
+      var waiting = ConversationTurn(id: "w", memoID: "w", date: nil, content: .user("Move the standup to Friday."))
+      waiting.delivery = .waiting
+      var refused = ConversationTurn(id: "r", memoID: "r", date: nil, content: .user("And tell the others."))
+      refused.delivery = .notSent("no thread")
+      let view = VStack(spacing: Theme.Spacing.turnGap) {
+        ConversationTurnList(turns: [waiting, refused], style: .phone, dayTitle: { _ in "" }, onResend: { _ in })
+        ThreadLoadNotice(text: "Offline. As of 09:21", retryTitle: "Retry", onRetry: {})
+      }
+      .padding(Theme.Spacing.lg)
+      Self.assert(view, width: 390, height: 320)
+    }
+
     @Test("the zoomable view of a diagram", .tags(.snapshot))
     func zoomable() {
       let view = ZoomableImageView(image: Self.diagram(dark: false), title: "Diagram", onClose: {})

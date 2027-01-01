@@ -33,11 +33,21 @@ public struct ConversationTurn: Identifiable, Equatable, Sendable {
   public let chat: MemoChat?
   /// The owner stopped this answer: the bubble says so above what had been written.
   public let isStopped: Bool
+  /// A user turn the server does not have yet: how it stands; `nil` once it is there.
+  public var delivery: Delivery?
+
+  /// Where a message stands that has not reached the server: the outbox sends it, or gave up until the user retries.
+  public enum Delivery: Equatable, Sendable {
+    case waiting
+    /// The server refused it, with this reason.
+    case notSent(String)
+  }
 
   public init(
     id: String, memoID: String?, date: Date?, content: Content, pictures: MemoPictures? = nil, sender: String? = nil,
-    chat: MemoChat? = nil, isStopped: Bool = false
+    chat: MemoChat? = nil, isStopped: Bool = false, delivery: Delivery? = nil
   ) {
+    self.delivery = delivery
     self.isStopped = isStopped
     self.chat = chat
     self.sender = sender

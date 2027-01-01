@@ -90,7 +90,7 @@ struct ReplyBarModelTests {
     let picture = PreparedPicture(jpeg: Data([1]), width: 1, height: 1, thumbnail: Data([1]))
     let loss = VoiceReplyLoss(cutShort: true, missingPictures: [picture])
     let clock = Clock(start)
-    let bar = model(voice: ScriptedVoice(outcome: .stalled(reason: "no thread", loss)), clock: clock)
+    let bar = model(voice: ScriptedVoice(outcome: .stalled(take, reason: "no thread", loss)), clock: clock)
     await startVoice(bar)
     clock.now = start.addingTimeInterval(3)
     #expect(await bar.endVoice(cancelled: false) == nil)
@@ -225,15 +225,21 @@ struct ReplyBarModelTests {
     #expect(notices.list == [.recordingFailed])
   }
 
+  private var take: OutboxedTake { OutboxedTake(memoID: "m", startedAt: start) }
+
   @Test("a take kept in the outbox is told as queued")
   func queued() async {
     let clock = Clock(start)
-    let bar = model(voice: ScriptedVoice(outcome: .queued()), clock: clock)
+    let bar = model(voice: ScriptedVoice(outcome: .queued(take)), clock: clock)
+
+    var kept: [OutboxedTake] = []
+    bar.onKept = { take, _ in kept.append(take) }
 
     await startVoice(bar)
     clock.now = start.addingTimeInterval(3)
     #expect(await bar.endVoice(cancelled: false) == nil)
     #expect(notices.list == [.queued])
+    #expect(kept == [take])
   }
 
   @Test("a capture that cannot start or end reports a notice and leaves the bar idle")

@@ -19,7 +19,8 @@ struct HeldReplyQueueTests {
   /// What the queue was asked to send, and how it answers.
   final class Sends {
     var requests: [HeldReplyQueue.Reply] = []
-    var result: TypedReplyResult = .queued
+    /// `nil`: the reply waits in the outbox.
+    var result: TypedReplyResult?
     /// Requests from this one on (0: the first) get no answer, as when the app is killed during the send.
     var hangsFrom = Int.max
 
@@ -28,7 +29,7 @@ struct HeldReplyQueueTests {
     func send(_ reply: HeldReplyQueue.Reply) async -> TypedReplyResult {
       requests.append(reply)
       if requests.count > hangsFrom { try? await Task.sleep(for: .seconds(3600)) }
-      return result
+      return result ?? queuedReply(reply.text)
     }
   }
 
@@ -250,7 +251,11 @@ struct HeldReplyQueueTests {
     connection.key = "a"
     await queue.deliver(anchorID: "p", threadID: "t")
     #expect(sends.sent == ["t:hello"])
-    #expect(screen.results == [.queued])
+    guard case .queued(let memo) = screen.results.first, screen.results.count == 1 else {
+      Issue.record("expected the reply to be queued")
+      return
+    }
+    #expect(sent.ids == [memo.id])
   }
 
   // MARK: Failed

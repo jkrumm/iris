@@ -225,7 +225,10 @@ final class HeldReplyQueue {
       update(reply)
       logger.error("held reply for memo \(reply.anchorID, privacy: .public) could not be sent")
     }
-    if case .sent(let memo) = result { onSent(memo) }
+    switch result {
+    case .sent(let memo), .queued(let memo): onSent(memo)
+    case .delivered, .failed: break
+    }
     if let screen = screens[reply.anchorID], screen.owner != nil { screen.onSettled(result) }
   }
 

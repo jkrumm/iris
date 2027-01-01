@@ -16,6 +16,14 @@ private final class MarkingFactory: FactoryAPI {
   func markRead(chat: Int, upTo message: Int) async throws(FactoryError) { marks.append([chat, message]) }
 }
 
+/// A typed reply that waits in the outbox.
+@MainActor
+func queuedReply(_ text: String, threadID: String = "t") -> TypedReplyResult {
+  .queued(
+    .outgoingText(
+      TextSubmission(id: UUID(), mode: .hermes, text: text, threadId: threadID, startedAt: MemoFactory.now)))
+}
+
 @MainActor
 @Suite("ThreadModel")
 struct ThreadModelTests {
@@ -53,11 +61,12 @@ struct ThreadModelTests {
   /// What the typed path was asked to send, and how it answers.
   final class Sends {
     var sent: [String] = []
-    var result: TypedReplyResult = .queued
+    /// `nil`: the reply waits in the outbox.
+    var result: TypedReplyResult?
 
     func send(_ text: String, _ threadID: String) async -> TypedReplyResult {
       sent.append("\(threadID):\(text)")
-      return result
+      return result ?? queuedReply(text, threadID: threadID)
     }
   }
 
@@ -82,7 +91,7 @@ struct ThreadModelTests {
     let pasteboard = FakePasteboard()
     let model = ThreadModel(
       memo: memo("a", age: 60), client: client, voice: UnavailableVoiceReplyCapture(),
-      sendText: { _, _, _ in .queued }, pasteboard: pasteboard)
+      sendText: { text, _, _ in queuedReply(text) }, pasteboard: pasteboard)
 
     model.copy("plain words")
 
@@ -136,7 +145,7 @@ struct ThreadModelTests {
       memo: { _ in first }, client: { _ in fake })
     let (delay, elapse) = AsyncStream.makeStream(of: Void.self)
     let thread = ThreadModel(
-      memo: first, client: client, voice: UnavailableVoiceReplyCapture(), sendText: { _, _, _ in .queued },
+      memo: first, client: client, voice: UnavailableVoiceReplyCapture(), sendText: { text, _, _ in queuedReply(text) },
       now: { MemoFactory.now },
       sleep: { _ in
         for await _ in delay { return }
@@ -244,9 +253,9 @@ struct ThreadModelTests {
   func recordingBeforeItsTranscript() {
     let id = MemoID()
     let thread = model(anchor: .outgoingTake(id, startedAt: MemoFactory.now))
-    #expect(thread.turns.map(\.id) == ["\(id.wireID).user", "\(id.wireID).pending"])
+    #expect(thread.turns.map(\.id) == ["\(id.wireID).user"])
     #expect(thread.turns.first?.content == .user("Voice message"))
-    #expect(thread.turns.last?.content == .pending(thread.anchor.stepProgress, caption: "Sending…"))
+    #expect(thread.turns.first?.delivery == .waiting)
     #expect(thread.canType)
   }
 
@@ -562,23 +571,149 @@ struct ThreadModelTests {
 
   // MARK: Loading
 
-  @Test("a failed thread load keeps the anchor's turns; only an empty screen is flagged")
+  @Test("a failed load says so over the anchor's turns, and the next good load takes it back")
   func failedLoad() async {
     let first = memo("a", age: 10, reply: "x")
     let thread = await openedOn([first])
     await client.enqueueFailure(.unexpectedStatus(500), for: .thread)
     await thread.load()
-    #expect(!thread.loadFailed && thread.detail == nil && thread.turns.count == 2)
+    #expect(thread.loadFailed && thread.detail == nil && thread.turns.count == 2)
+    #expect(thread.loadNotice == "Could not load the conversation")
 
-    var silent = memo("s", age: 10, state: .notified)
-    silent.transcript = nil
-    let empty = model(anchor: silent)
+    await thread.load()
+    #expect(!thread.loadFailed && thread.detail != nil && thread.loadNotice == nil)
+
     await client.enqueueFailure(.unexpectedStatus(500), for: .thread)
-    await empty.load()
-    #expect(empty.loadFailed && empty.turns.isEmpty)
-    await client.seed(detail([silent]))
-    await empty.load()
-    #expect(!empty.loadFailed && empty.detail != nil)
+    await thread.load()
+    #expect(thread.loadFailed && thread.turns.count == 2)
+    #expect(thread.loadNotice?.hasPrefix("Offline. As of ") == true)
+  }
+
+  // MARK: Messages still in the outbox
+
+  private func userTurns(_ thread: ThreadModel) -> [ConversationTurn] {
+    thread.turns.filter { if case .user = $0.content { true } else { false } }
+  }
+
+  /// A conversation `t` with one answered memo, whose replies go through the app's own senders into `rig`'s outbox.
+  private func outboxThread(_ rig: OutboxRig, clock: Clock = Clock(MemoFactory.now)) async -> ThreadModel {
+    let first = memo("a", age: 100, reply: "x")
+    await client.seed(detail([first]))
+    let thread = ThreadModel(
+      memo: first, client: client, voice: rig.voice(seconds: 3),
+      sendText: CompositionRoot.typedReplySender(outbox: rig.service), now: { clock.now },
+      sendPictures: CompositionRoot.pictureReplySender(outbox: rig.service), outbox: rig.service)
+    await thread.load()
+    return thread
+  }
+
+  /// The server's thread with the reply `id` in it.
+  private func land(_ id: String) async {
+    await client.seed(detail([memo("a", age: 100, reply: "x"), memo(id, age: 1, state: .transcribed)]))
+  }
+
+  @Test("a queued text reply stays as one message that says it is sending, and stays one once the server holds it")
+  func queuedText() async throws {
+    let rig = OutboxRig(client: client)
+    let thread = await outboxThread(rig)
+    await client.enqueueFailure(.transport(.notConnectedToInternet), for: .createTextMemo)
+
+    thread.replyBar.draft = "later"
+    await thread.sendDraft()
+
+    #expect(userTurns(thread).map(\.content) == [.user("question a"), .user("later")])
+    #expect(userTurns(thread).last?.delivery == .waiting)
+    #expect(!thread.turns.contains { $0.id.hasSuffix("pending") })
+    let id = try #require(userTurns(thread).last?.memoID)
+
+    await thread.load()
+    #expect(userTurns(thread).count == 2, "a load without it keeps it")
+
+    await land(id)
+    await thread.load()
+    #expect(userTurns(thread).count == 2)
+    #expect(userTurns(thread).last?.delivery == nil)
+  }
+
+  @Test("pictures sent offline stand as a message named by their count")
+  func queuedPictures() async throws {
+    let rig = OutboxRig(client: client)
+    let thread = await outboxThread(rig)
+    await client.enqueueFailure(.transport(.notConnectedToInternet), for: .uploadImage)
+
+    thread.replyBar.tray.restore([PreparedPicture(jpeg: Data([1, 2, 3]), width: 30, height: 20, thumbnail: Data([1]))])
+    await thread.sendDraft()
+
+    #expect(userTurns(thread).count == 2)
+    #expect(userTurns(thread).last?.content == .user(OutboxService.picturesTitle(1)))
+    #expect(userTurns(thread).last?.delivery == .waiting)
+  }
+
+  @Test("a voice reply recorded offline stands as one message, and stays one once the server holds it")
+  func queuedVoice() async throws {
+    let rig = OutboxRig(client: client)
+    let clock = Clock(MemoFactory.now)
+    let thread = await outboxThread(rig, clock: clock)
+    await client.enqueueFailure(.transport(.notConnectedToInternet), for: .createMemo)
+
+    thread.beginVoice()
+    #expect(await waitForCondition { thread.replyBar.recordingStartedAt != nil })
+    clock.now = MemoFactory.now.addingTimeInterval(3)
+    await thread.endVoice(cancelled: false)
+
+    #expect(userTurns(thread).map(\.content) == [.user("question a"), .user("Voice message")])
+    #expect(userTurns(thread).last?.delivery == .waiting)
+    let id = try #require(userTurns(thread).last?.memoID)
+
+    await land(id)
+    await thread.load()
+    #expect(userTurns(thread).count == 2)
+  }
+
+  @Test("a conversation opened again shows what waits in the outbox, and drops it once it is discarded")
+  func reopened() async throws {
+    let rig = OutboxRig(client: client)
+    let first = await outboxThread(rig)
+    await client.enqueueFailure(.transport(.notConnectedToInternet), for: .createTextMemo)
+    first.replyBar.draft = "later"
+    await first.sendDraft()
+
+    let again = ThreadModel(
+      memo: memo("a", age: 100, reply: "x"), client: client, voice: UnavailableVoiceReplyCapture(),
+      sendText: { _, _, _ in .failed }, outbox: rig.service)
+    await again.load()
+    #expect(userTurns(again).map(\.content) == [.user("question a"), .user("later")])
+    #expect(userTurns(again).last?.delivery == .waiting)
+
+    let id = try #require(userTurns(again).last?.memoID.flatMap(UUID.init(uuidString:)))
+    await rig.service.discard(id)
+    await again.syncOutbox()
+    #expect(userTurns(again).map(\.content) == [.user("question a")])
+  }
+
+  @Test("a refused voice reply says it was not sent, and Retry sends it")
+  func refusedVoice() async throws {
+    let rig = OutboxRig(client: client)
+    let clock = Clock(MemoFactory.now)
+    let thread = await outboxThread(rig, clock: clock)
+    await client.enqueueFailure(
+      .server(status: 404, body: ErrorBody(error: .notFound, message: "no thread")), for: .createMemo)
+
+    thread.beginVoice()
+    #expect(await waitForCondition { thread.replyBar.recordingStartedAt != nil })
+    clock.now = MemoFactory.now.addingTimeInterval(3)
+    await thread.endVoice(cancelled: false)
+    let turn = try #require(userTurns(thread).last)
+    guard case .notSent = turn.delivery else {
+      Issue.record("expected the reply to say it was not sent")
+      return
+    }
+
+    await thread.resend(memoID: try #require(turn.memoID))
+    #expect(await rig.drain())
+    await thread.syncOutbox()
+    #expect(userTurns(thread).count == 2)
+    #expect(userTurns(thread).last?.delivery != turn.delivery)
   }
 
   @Test("a memo sent from this screen shows at once as a question with its pending answer, once")
@@ -725,7 +860,7 @@ struct ThreadModelTests {
     let thread = await openedOn([memo("a", age: 100, reply: "x")], sends: sends)
     await thread.load()
 
-    sends.result = .queued
+    sends.result = nil
     thread.replyBar.draft = "one"
     await thread.sendDraft()
     #expect(thread.failure != nil && thread.replyBar.draft.isEmpty)
@@ -787,14 +922,15 @@ struct ThreadModelTests {
   @Test("a held reply is on disk before the screen goes away")
   func heldIsOnDisk() async {
     let url = FileManager.default.temporaryDirectory.appending(path: "held-\(UUID().uuidString)/held-replies.json")
-    let queue = HeldReplyQueue(client: client, url: url, sendReply: { _, _ in .queued })
+    let queue = HeldReplyQueue(client: client, url: url, sendReply: { reply, _ in queuedReply(reply.text) })
     let thread = ThreadModel(
-      memo: await preAct(), client: client, voice: UnavailableVoiceReplyCapture(), sendText: { _, _, _ in .queued },
+      memo: await preAct(), client: client, voice: UnavailableVoiceReplyCapture(),
+      sendText: { text, _, _ in queuedReply(text) },
       now: { MemoFactory.now }, heldReplies: queue)
     thread.replyBar.draft = "hello"
     await thread.sendDraft()
 
-    let relaunched = HeldReplyQueue(client: client, url: url, sendReply: { _, _ in .queued })
+    let relaunched = HeldReplyQueue(client: client, url: url, sendReply: { reply, _ in queuedReply(reply.text) })
     #expect(relaunched.pending(anchorID: "p").map(\.text) == ["hello"])
   }
 

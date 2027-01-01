@@ -48,6 +48,8 @@ public final class ReplyBarModel {
   public private(set) var recordingStartedAt: Date?
   /// Set after init when the owner needs `self` first (the app's screen model); the init parameter covers the plain case.
   @ObservationIgnored public var onNotice: (Notice) -> Void
+  /// A take the outbox keeps because the server does not have it; `refusal` is the server's reason when it refused it.
+  @ObservationIgnored public var onKept: (_ take: OutboxedTake, _ refusal: String?) -> Void = { _, _ in }
 
   @ObservationIgnored private let voice: any VoiceReplyCapture
   @ObservationIgnored private let now: () -> Date
@@ -224,10 +226,12 @@ public final class ReplyBarModel {
       case .delivered(let loss):
         report(loss)
         return nil
-      case .queued(let loss):
+      case .queued(let take, let loss):
+        onKept(take, nil)
         report(loss, then: .queued)
         return nil
-      case .stalled(let reason, let loss):
+      case .stalled(let take, let reason, let loss):
+        onKept(take, reason)
         report(loss, then: .notSent(reason))
         return nil
       case .discarded:

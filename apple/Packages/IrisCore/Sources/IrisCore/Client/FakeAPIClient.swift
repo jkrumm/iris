@@ -133,6 +133,13 @@ public actor FakeAPIClient: APIClient {
 
   private var listIsDown = false
 
+  /// Every thread request fails until this is set back.
+  public func setThreadDown(_ down: Bool) {
+    threadIsDown = down
+  }
+
+  private var threadIsDown = false
+
   public func enqueueFailure(_ error: APIError, for endpoint: Endpoint) {
     failures[endpoint, default: []].append(error)
   }
@@ -579,6 +586,7 @@ public actor FakeAPIClient: APIClient {
   public func thread(id: String) async throws -> ThreadDetail {
     calls.append(.thread(id: id))
     return try await respond(.thread) {
+      if threadIsDown { throw APIError.transport(.notConnectedToInternet) }
       guard let detail = threads[id] ?? storedThread(id: id) else { throw notFound("thread not found") }
       return detail
     }

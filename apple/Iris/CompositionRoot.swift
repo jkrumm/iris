@@ -469,11 +469,11 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     ThreadModel(
       memo: memo, client: api, voice: voiceReply, sendText: Self.typedReplySender(outbox: outbox), presets: presets,
       heldReplies: heldReplies, askAnswers: askAnswers, sendPictures: Self.pictureReplySender(outbox: outbox),
-      factory: factory, drafts: drafts, serverKey: draftServerKey, pasteboard: SystemPasteboard())
+      factory: factory, drafts: drafts, serverKey: draftServerKey, pasteboard: SystemPasteboard(), outbox: outbox)
   }
 
   /// The typed path of a reply into a thread: the composer's, so the outbox stays the one way to create a memo.
-  private static func typedReplySender(
+  static func typedReplySender(
     outbox: OutboxService
   ) -> (_ text: String, _ threadID: String, _ preset: String?) async -> TypedReplyResult {
     { text, threadID, preset in
@@ -501,16 +501,21 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   ) async -> TypedReplyResult {
     composer.chosenPreset = preset
     composer.text = text
+    return await reply(from: composer)
+  }
+
+  private static func reply(from composer: ComposerModel) async -> TypedReplyResult {
     switch await composer.send() {
     case .sent(let memo): return .sent(memo)
-    case .queued: return .queued
+    // The composer keeps a stand-in for every memo it queued.
+    case .queued: return composer.outgoing.map(TypedReplyResult.queued) ?? .delivered
     case .delivered: return .delivered
     case .refused, .stalled, nil: return .failed
     }
   }
 
   /// The same path for a reply that carries pictures (at least one, or a text that went with them).
-  private static func pictureReplySender(
+  static func pictureReplySender(
     outbox: OutboxService
   ) -> (_ text: String, _ threadID: String, _ preset: String?, _ pictures: [PreparedPicture]) async -> TypedReplyResult
   {
@@ -519,12 +524,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       composer.chosenPreset = preset
       composer.text = text
       composer.tray.restore(pictures)
-      switch await composer.send() {
-      case .sent(let memo): return .sent(memo)
-      case .queued: return .queued
-      case .delivered: return .delivered
-      case .refused, .stalled, nil: return .failed
-      }
+      return await reply(from: composer)
     }
   }
 
@@ -547,6 +547,13 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
         var token: Int32 = 0
         notify_register_dispatch(SampleData.listBackSignal, &token, .main) { _ in
           Task { await fakeAPI.setListDown(false) }
+        }
+      }
+      if ProcessInfo.processInfo.arguments.contains(SampleData.threadDownArgument) {
+        await fakeAPI.setThreadDown(true)
+        var token: Int32 = 0
+        notify_register_dispatch(SampleData.threadBackSignal, &token, .main) { _ in
+          Task { await fakeAPI.setThreadDown(false) }
         }
       }
       await SampleData.seed(fakeAPI, now: sampleNow)
