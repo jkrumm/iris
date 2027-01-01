@@ -161,6 +161,7 @@ final class MacCompositionRoot {
   private var keyRevision = 0
   /// The ask panel, made when it is first asked for.
   @ObservationIgnored private var madeAskPanel: AskPanelController?
+  @ObservationIgnored private var services: MacServices?
   /// The stalled-upload panel: the outbox's queue, Retry now and Discard.
   let outbox: MacOutboxModel
   /// The device log (`service.name=iris-macos`) and the Mac's own records on it.
@@ -581,6 +582,13 @@ final class MacCompositionRoot {
     askHotkeyListening = Task { [weak self] in
       for await _ in askPresses { self?.askPanel.toggle() }
     }
+  }
+
+  /// Registers the Services menu's provider. At launch, before the first event, so a call that starts the app is served.
+  func installServices() {
+    let provider = services ?? MacServices(root: self)
+    services = provider
+    NSApplication.shared.servicesProvider = provider
   }
 
   /// The floating panel that asks Hermes from any app.

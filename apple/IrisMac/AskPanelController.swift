@@ -11,6 +11,7 @@ final class AskPanelController {
   let model: AskPanelModel
   private let root: MacCompositionRoot
   private(set) var panel: NSPanel?
+  private var caretTask: Task<Void, Never>?
 
   init(root: MacCompositionRoot) {
     self.root = root
@@ -38,6 +39,34 @@ final class AskPanelController {
     // An app that is not active may keep its windows behind the front app's.
     panel.orderFrontRegardless()
     root.logAskPanel("open")
+  }
+
+  /// Another app's text (the Services menu): the panel with it quoted under what the field holds and the caret on the line above.
+  /// False for a blank text, which opens nothing.
+  @discardableResult
+  func open(adding material: String) -> Bool {
+    guard let caret = model.addMaterial(material) else { return false }
+    open()
+    placeCaret(at: caret)
+    return true
+  }
+
+  /// The field takes the keyboard only after the panel is up, and AppKit then selects all of it, so typing would replace the
+  /// text. The caret is set once the field's editor holds the keyboard and shows the text.
+  private func placeCaret(at offset: Int) {
+    caretTask?.cancel()
+    let text = model.composer.text
+    caretTask = Task { [weak self] in
+      // No time limit: a busy or starting app gives the field the keyboard late. It ends when the panel goes or the text changes.
+      // Without a connection the field is off and never gets an editor.
+      while let self, isVisible, root.isConfigured, model.composer.text == text {
+        if let editor = panel?.firstResponder as? NSTextView, editor.string == text {
+          editor.setSelectedRange(NSRange(location: offset, length: 0))
+          return
+        }
+        guard (try? await Task.sleep(for: .milliseconds(10))) != nil else { return }
+      }
+    }
   }
 
   /// The text stays with its composer and a running answer goes on.

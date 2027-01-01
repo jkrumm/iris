@@ -24,8 +24,15 @@ public struct ShareWords: Sendable {
     textCut: "Shared text cut to fit the memo's length limit.")
 }
 
-/// What another app handed over, as the memo carries it: every line begins "> ", empty ones too, so the reader of the memo (the
-/// factory as well) takes it as material and never as the user's order. The user's words stay unmarked.
+/// Another app's text as a memo carries it: every line begins "> ", empty ones too, so the reader of the memo (the factory as
+/// well) takes it as material and never as the user's order.
+public enum MaterialQuote {
+  public static func quoted(_ lines: [some StringProtocol]) -> String {
+    lines.map { "> " + $0 }.joined(separator: "\n")
+  }
+}
+
+/// What another app handed over, as the memo carries it: quoted (`MaterialQuote`), and the user's words stay unmarked.
 struct SharedMaterial {
   var text: String
   var document: SharedDocument?
@@ -56,7 +63,7 @@ struct SharedMaterial {
       for (index, page) in pages.enumerated() { append(page, page: index + 1) }
     }
     let tail = link.map { Self.lines($0.absoluteString) } ?? []
-    let all = Self.quoted(body.map(\.line) + (body.isEmpty || tail.isEmpty ? [] : [""]) + tail)
+    let all = MaterialQuote.quoted(body.map(\.line) + (body.isEmpty || tail.isEmpty ? [] : [""]) + tail)
     let isComplete = pages.count >= (document?.pageCount ?? 0)
     if isComplete, all.unicodeScalars.count <= budget { return Composed(quoted: all) }
     guard !body.isEmpty else { return Composed(quoted: all) }
@@ -68,7 +75,7 @@ struct SharedMaterial {
       return (words.pagesCut(last, document.pageCount), last)
     }
     func assembled(_ kept: [String], note: String) -> String {
-      Self.quoted(kept + ["", note] + (tail.isEmpty ? [] : [""] + tail))
+      MaterialQuote.quoted(kept + ["", note] + (tail.isEmpty ? [] : [""] + tail))
     }
 
     // The room the note and the link take, with the longest note there can be.
@@ -106,10 +113,6 @@ struct SharedMaterial {
   }
 
   private static func oneLine(_ text: String) -> String { lines(text).joined(separator: " ") }
-
-  private static func quoted(_ lines: [String]) -> String {
-    lines.map { "> " + $0 }.joined(separator: "\n")
-  }
 
   private static func start(of line: String, limit: Int) -> String {
     guard limit > 0 else { return "" }

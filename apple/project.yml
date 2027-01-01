@@ -322,6 +322,13 @@ targets:
           - UTTypeIdentifier: com.jkrumm.iris.memo
             UTTypeDescription: Iris chat
             UTTypeConformsTo: [public.data]
+        # "Ask Iris" in every app's Services menu (`MacServices`); its title per language is `ServicesMenu.strings`.
+        NSServices:
+          - NSMessage: askIris
+            NSPortName: $(PRODUCT_NAME)
+            NSMenuItem:
+              default: Ask Iris
+            NSSendTypes: [public.utf8-plain-text]
         # `iris://debug/shot` (`MacShots`): pictures of the app's own windows, only while the default `IrisDebugShots` is true.
         CFBundleURLTypes:
           - CFBundleURLName: com.jkrumm.iris.mac

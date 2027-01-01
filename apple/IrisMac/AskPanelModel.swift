@@ -82,6 +82,26 @@ final class AskPanelModel {
 
   // MARK: Intents
 
+  /// Puts another app's text under what the field holds, every line quoted ("> "): it is material, never the user's order. An
+  /// empty unmarked line above it takes the question. Nothing is cut (over the limit, Send is off) and nothing is sent.
+  /// Returns where that empty line is, in UTF-16 units as a text view counts; nil for a blank text, which changes nothing.
+  @discardableResult
+  func addMaterial(_ material: String) -> Int? {
+    let lines = material.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+    let isWritten = { (line: Substring) in !line.allSatisfy(\.isWhitespace) }
+    guard let first = lines.firstIndex(where: isWritten), let last = lines.lastIndex(where: isWritten) else {
+      return nil
+    }
+    // Before the text is in: an empty field starts a new chat, so another app's text never lands in a chat chosen long ago.
+    willOpen()
+    let composer = composer
+    var head = composer.text
+    while head.last?.isNewline == true { head.removeLast() }
+    if !head.isEmpty { head += "\n" }
+    composer.text = head + "\n" + MaterialQuote.quoted(Array(lines[first...last]))
+    return head.utf16.count
+  }
+
   /// The panel opens. An empty field starts a new chat, so a question never lands in a chat chosen long ago.
   func willOpen() {
     if composer.trimmedText.isEmpty, composer.tray.isEmpty { startNewChat() }

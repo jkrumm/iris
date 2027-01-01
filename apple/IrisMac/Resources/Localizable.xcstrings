@@ -3664,6 +3664,17 @@
         }
       }
     },
+    "Iris got no text." : {
+      "comment" : "Services menu: the marked text is empty or unreadable",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris hat keinen Text erhalten."
+          }
+        }
+      }
+    },
     "Iris, a question is waiting" : {
       "comment" : "Menu bar item title while a question is open",
       "localizations" : {
