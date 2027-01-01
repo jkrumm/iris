@@ -19,6 +19,21 @@ struct MacTextSizeTests {
     NSHostingView(rootView: view.frame(width: 320).environment(\.macTextScale, scale)).fittingSize.height
   }
 
+  /// The answer hosted at one text size in a window of its own. Textual parses in an `onChange`, so the first layout is empty.
+  private func window(_ view: some View, scale: CGFloat) -> NSWindow {
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 320, height: 800), styleMask: [.borderless], backing: .buffered,
+      defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: view.frame(width: 320).environment(\.macTextScale, scale))
+    return window
+  }
+
+  private func parsedHeight(_ window: NSWindow) -> CGFloat {
+    window.contentView?.layoutSubtreeIfNeeded()
+    return window.contentView?.fittingSize.height ?? 0
+  }
+
   @Test("a list row and an answer are taller at the last step than at the system's size")
   func taller() async throws {
     let root = makeRoot()
@@ -32,7 +47,10 @@ struct MacTextSizeTests {
     #expect(height(row, scale: largest) > height(row, scale: 1))
     let answer = MessageContentView(
       markdown: "A first paragraph of the answer.\n\n- one\n- two\n\n```\nlet code = 1\n```", textRole: .footnote)
-    #expect(height(answer, scale: largest) > height(answer, scale: 1))
+    let standard = window(answer, scale: 1)
+    let biggest = window(answer, scale: largest)
+    // Two paragraphs, a list and a code block are over 100 points once both are parsed.
+    #expect(await eventually { parsedHeight(standard) > 100 && parsedHeight(biggest) > parsedHeight(standard) })
   }
 
   @Test("the chosen step is there after a second start")

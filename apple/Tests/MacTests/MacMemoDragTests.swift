@@ -16,7 +16,8 @@ struct MacMemoDragTests {
       arguments: [MacCompositionRoot.fakeDataArgument], credentials: InMemoryCredentialStore(),
       poster: RecordingNotificationPoster(), takeEngine: FakeTakeEngine(), permission: FakeMicrophonePermission(),
       hotkey: FakeTakeHotkey())
-    root.begin()
+    // Seeded here, not by `begin()`: its follow task would seed only after the load below had asked.
+    await SampleData.seed(try #require(root.fakeAPI))
     let model = root.detailModel(for: Self.finished)
     await model.load()
     let memo = try #require(model.memo(id: Self.finished))
