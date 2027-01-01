@@ -70,19 +70,19 @@ struct MacMemoSections: View {
     if !parts.isEmpty {
       MacSection(
         String(localized: "Transcript", comment: "Section label of the transcript"),
-        accessory: { transcriptCopy }
-      ) {
-        VStack(alignment: .leading, spacing: Theme.Spacing.macSectionGap) {
-          ForEach(parts) { part in
-            Text(verbatim: part.transcript ?? "")
-              .macFont(.body)
-              .lineSpacing(Theme.Spacing.macLineSpacing)
-              .foregroundStyle(Theme.Ink.primary)
-              .textSelection(.enabled)
-              .accessibilityIdentifier(part.id == memo.id ? "mac.detail.transcript" : "mac.detail.transcript.part")
+        accessory: { transcriptCopy },
+        content: {
+          VStack(alignment: .leading, spacing: Theme.Spacing.macSectionGap) {
+            ForEach(parts) { part in
+              Text(verbatim: part.transcript ?? "")
+                .macFont(.body)
+                .lineSpacing(Theme.Spacing.macLineSpacing)
+                .foregroundStyle(Theme.Ink.primary)
+                .textSelection(.enabled)
+                .accessibilityIdentifier(part.id == memo.id ? "mac.detail.transcript" : "mac.detail.transcript.part")
+            }
           }
-        }
-      }
+        })
     }
   }
 }

@@ -1,9 +1,9 @@
 import AppKit
+import CryptoKit
 import Foundation
 import IrisCapture
 import IrisCore
 import IrisUI
-import CryptoKit
 import Observation
 import SwiftUI
 import Synchronization

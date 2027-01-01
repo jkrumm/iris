@@ -139,7 +139,8 @@ struct EngineResumeTests {
     let resumed = try await EngineStartup.resume(
       engine,
       replacement: {
-        replacements += 1; return FakeTapEngine()
+        replacements += 1
+        return FakeTapEngine()
       }, attempts: 3, pause: { true })
     #expect(resumed === engine)
     #expect(replacements == 0)
@@ -181,7 +182,9 @@ struct EngineResumeTests {
     let resumed = try await EngineStartup.resume(
       stale,
       replacement: {
-        let engine = FakeTapEngine(); engine.failStart = true; return engine
+        let engine = FakeTapEngine()
+        engine.failStart = true
+        return engine
       }, attempts: 4,
       pause: { false })
     #expect(resumed == nil)

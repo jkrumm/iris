@@ -85,7 +85,8 @@ struct ArtifactIslandTests {
         await wait(
           "ready",
           until: {
-            await island.refreshHeight(); return island.isReady && island.height > 20
+            await island.refreshHeight()
+            return island.isReady && island.height > 20
           })
       else {
         return false
@@ -95,7 +96,8 @@ struct ArtifactIslandTests {
       return await wait(
         "the island to grow to its content",
         until: {
-          await island.refreshHeight(); return island.height > 100
+          await island.refreshHeight()
+          return island.height > 100
         })
     }
 
@@ -168,12 +170,14 @@ struct ArtifactIslandTests {
         "const d = document.createElement('div'); d.id = 'tall'; d.style.height = '400px'; document.body.append(d); return null"
       )
       await wait("growth") {
-        await island.refreshHeight(); return island.height >= base + 399
+        await island.refreshHeight()
+        return island.height >= base + 399
       }
       let grown = island.height
       _ = await script(island, "document.getElementById('tall').remove(); return null")
       await wait("shrink") {
-        await island.refreshHeight(); return island.height <= grown - 399
+        await island.refreshHeight()
+        return island.height <= grown - 399
       }
       #expect(abs(island.height - base) < 2)
     }
@@ -191,7 +195,8 @@ struct ArtifactIslandTests {
       let data = try JSONEncoder().encode(many)
       island.render(payloadJSON: try #require(String(data: data, encoding: .utf8)))
       await wait("taller") {
-        await island.refreshHeight(); return island.height > base + 20
+        await island.refreshHeight()
+        return island.height > base + 20
       }
       #expect(await text(island, "#title") == "Many")
     }
@@ -205,7 +210,8 @@ struct ArtifactIslandTests {
       let island = try makeIsland(.html(html), payload: Optional<String>.none)
       defer { island.teardown() }
       await wait("height") {
-        await island.refreshHeight(); return island.isReady && island.height >= 1
+        await island.refreshHeight()
+        return island.isReady && island.height >= 1
       }
       #expect(await text(island, "#r") == "x")
       #expect(

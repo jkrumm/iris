@@ -1,8 +1,8 @@
 import Foundation
 import IrisCapture
 import IrisCore
-import IrisUI
 import IrisTelemetry
+import IrisUI
 import Observation
 import UIKit
 import notify

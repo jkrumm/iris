@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "bun@1.5.0",
   "devDependencies": {
-    "basalt-config": "2.6.1",
+    "basalt-config": "2.6.2",
     "changie": "1.27.0"
   }
 }

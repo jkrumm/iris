@@ -36,7 +36,7 @@ struct AgentCardsTests {
 
   @Test("a time of today is the clock, another day adds the date")
   func clock() {
-    let later = Date(timeIntervalSince1970: 1797444000)  // 2026-12-16T18:00:00Z
+    let later = Date(timeIntervalSince1970: 1_797_444_000)  // 2026-12-16T18:00:00Z
     let tomorrow = later.addingTimeInterval(86_400)
     #expect(AgentsText.clock(later, now: now, locale: Locale(identifier: "de_DE"), timeZone: .gmt) == "18:00")
     #expect(AgentsText.clock(tomorrow, now: now, locale: Locale(identifier: "de_DE"), timeZone: .gmt).contains("18:00"))

@@ -2,8 +2,8 @@ import Foundation
 import IrisCapture
 import IrisCore
 import IrisTelemetry
-import Synchronization
 import SwiftUI
+import Synchronization
 import os
 
 #if canImport(UIKit)

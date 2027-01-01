@@ -3,10 +3,10 @@ import Foundation
 /// Sample asks for previews, snapshot tests and the fake composition. Senders are "builder" and "reports"; every URL is example.com.
 public enum AskSamples {
   /// The instant the samples are written against: "now".
-  public static let now = Date(timeIntervalSince1970: 1797430200)
-  private static let created = Date(timeIntervalSince1970: 1797429720)
-  private static let fallbackAt = Date(timeIntervalSince1970: 1797444000)
-  private static let lapsedAt = Date(timeIntervalSince1970: 1797429900)
+  public static let now = Date(timeIntervalSince1970: 1_797_430_200)
+  private static let created = Date(timeIntervalSince1970: 1_797_429_720)
+  private static let fallbackAt = Date(timeIntervalSince1970: 1_797_444_000)
+  private static let lapsedAt = Date(timeIntervalSince1970: 1_797_429_900)
 
   public static let deploy = AskOption(
     id: "deploy", label: "Deploy now", detail: "Starts the rollout; it takes about four minutes.", recommended: true)
@@ -70,11 +70,11 @@ public enum AskSamples {
   /// Answered from this phone, with the sender's outcome.
   public static let answered = Ask(
     id: "ask-answered", from: "builder", question: "Deploy build 1742 to production?", options: [deploy, wait],
-    text: .allowed, state: .answered, createdAt: created, closedAt: Date(timeIntervalSince1970: 1797429780),
-    answer: AskAnswer(option: "deploy", device: "iphone", at: Date(timeIntervalSince1970: 1797429780)),
+    text: .allowed, state: .answered, createdAt: created, closedAt: Date(timeIntervalSince1970: 1_797_429_780),
+    answer: AskAnswer(option: "deploy", device: "iphone", at: Date(timeIntervalSince1970: 1_797_429_780)),
     outcome: AskOutcome(
       text: "Deployed; the rollout finished in four minutes.", tone: .success,
-      at: Date(timeIntervalSince1970: 1797430080)))
+      at: Date(timeIntervalSince1970: 1_797_430_080)))
 
   /// A question a reply held (`origin == .reply`): the card in a conversation.
   public static let reply = Ask(
@@ -92,8 +92,8 @@ public enum AskSamples {
 
 /// Sample pins: a fresh show pin, a stale document and a quiet one.
 public enum PinSamples {
-  private static let created = Date(timeIntervalSince1970: 1797426000)
-  private static let checkedFresh = Date(timeIntervalSince1970: 1797429960)
+  private static let created = Date(timeIntervalSince1970: 1_797_426_000)
+  private static let checkedFresh = Date(timeIntervalSince1970: 1_797_429_960)
 
   public static let fresh = Pin(
     key: "agents", title: "Agents", from: "builder", summary: "3 running, 1 waiting", tone: .info, kind: .show,

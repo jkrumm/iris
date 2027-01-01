@@ -61,15 +61,15 @@ nonisolated struct MediaDownloader: Sendable {
     let evictions = evictions
     let key = "\(request.url.absoluteString)|\(name)"
     return try await flights.join(
-      key, name: name, mark: mark, isDoomed: { evictions.evicted(name, since: $0) }
-    ) { flight in
-      try await Self.download(
-        request, to: destination, in: directory, with: session,
-        land: {
-          try await flights.land(
-            $0, as: destination, flight: flight, key: key, evicted: { evictions.evicted(name, since: mark) })
-        })
-    }
+      key, name: name, mark: mark, isDoomed: { evictions.evicted(name, since: $0) },
+      start: { flight in
+        try await Self.download(
+          request, to: destination, in: directory, with: session,
+          land: {
+            try await flights.land(
+              $0, as: destination, flight: flight, key: key, evicted: { evictions.evicted(name, since: mark) })
+          })
+      })
   }
 
   /// Removes the cached files of a memo that was deleted or purged: its recording, its spoken reply and the images of

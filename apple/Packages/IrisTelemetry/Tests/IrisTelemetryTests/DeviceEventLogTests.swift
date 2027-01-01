@@ -32,7 +32,8 @@ private final class Counter: Sendable {
   private let value = Mutex(0)
   func next() -> Int {
     value.withLock { current in
-      current += 10; return current
+      current += 10
+      return current
     }
   }
 }

@@ -154,7 +154,8 @@ struct ServerBindingTests {
       }
       func read() throws -> ConnectionCredentials? {
         reads.withLock { n in
-          defer { n += 1 }; return n == 0 ? first : later
+          defer { n += 1 }
+          return n == 0 ? first : later
         }
       }
       func save(_ credentials: ConnectionCredentials) throws {}

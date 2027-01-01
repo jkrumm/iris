@@ -92,10 +92,8 @@ struct MacComposerBar: View {
   private var field: some View {
     MacPromptField(
       model: model, placeholder: placeholder, isEnabled: root.isConfigured, identifier: "mac.composer.field",
-      onLeave: { root.leaveComposer() }, focus: $focused
-    ) {
-      submit(.hermes)
-    }
+      onLeave: { root.leaveComposer() }, focus: $focused,
+      onSend: { submit(.hermes) })
   }
 
   // MARK: Buttons

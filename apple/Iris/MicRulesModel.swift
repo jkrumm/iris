@@ -1,8 +1,8 @@
 import Foundation
 import IrisCapture
 import IrisUI
-import Observation
 import OSLog
+import Observation
 
 /// Settings → Microphone: the rule of the audio route that is active right now ("car → built-in mic", R-CAP-4). A rule is
 /// keyed by the route's fingerprint (its output ports) and applied by the capture session whenever a take starts on that
