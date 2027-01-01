@@ -68,7 +68,10 @@ struct MacFocusTests {
     /// From the New memo page, where the window opens, to the list.
     func enterList() async throws {
       try #require(rows.count >= 3, "the list has the sample chats")
-      try #require(await eventually { self.fieldHasKeyboard }, "the window opens in the New memo page's field")
+      // Escape before the request for the field is done can leave the keyboard there.
+      try #require(
+        await eventually { self.fieldHasKeyboard && self.root.focus.pending == nil },
+        "the window opens in the New memo page's field")
       try press(.escape)
       try #require(await eventually { self.tableHasKeyboard }, "Escape gives the keyboard to the list")
     }
@@ -97,7 +100,7 @@ struct MacFocusTests {
     #expect(await eventually { rig.root.detailModel(for: SampleData.hermesThreadID).thread != nil })
     #expect(rig.tableHasKeyboard)
     try rig.press(.returnKey)
-    #expect(await eventually { rig.fieldHasKeyboard })
+    #expect(await eventually { rig.fieldHasKeyboard && rig.root.focus.pending == nil })
     try rig.press(.escape)
     #expect(await eventually { rig.tableHasKeyboard })
   }
