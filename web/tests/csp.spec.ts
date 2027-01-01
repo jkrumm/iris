@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openFixture, recordViolations, SHOW_FIXTURES, violations } from "./helpers";
-import { DOCUMENT_POLICY, HOST_POLICY } from "./policy";
+import { chartDocumentPolicy, DOCUMENT_POLICY, HOST_POLICY } from "./policy";
 
 const swift = readFileSync(
   join(
@@ -31,6 +31,16 @@ test("the test server sends the host's documentPolicy: no script, no network, in
   expect(host).toContain("default-src 'none'");
   expect(host).not.toContain("script-src");
   expect(host).toContain("img-src data:");
+});
+
+test("a document with charts gets a nonce for one script, never a scheme or 'unsafe-inline'", () => {
+  const declaration = /func chartDocumentPolicy[\s\S]*?\n  }/.exec(swift)?.[0] ?? "";
+  const host = [...declaration.matchAll(/"([^"]*)"/g)].map((m) => m[1]).join("");
+  expect(chartDocumentPolicy("N")).toBe(
+    host.replace("\\(nonce)", "N").replaceAll("iris-artifact:", "'self'"),
+  );
+  expect(host).toContain("script-src 'nonce-\\(nonce)';");
+  expect(host).toContain("default-src 'none'");
 });
 
 test("the page's meta CSP lists the same origins as the host header", () => {

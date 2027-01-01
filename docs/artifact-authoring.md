@@ -21,7 +21,7 @@ A caption makes a picture a figure. In HTML wrap it in `<figure>` with a `<figca
 
 ## The classes
 
-HTML documents have these classes and no others. Markdown has none (no raw HTML): it uses blockquotes, tables, task lists and figures.
+HTML documents have these classes and no others, besides `pre.chart` (**Charts** below). Markdown has none (no raw HTML): it uses blockquotes, tables, task lists and figures.
 
 | Class | Use |
 |-|-|
@@ -52,6 +52,24 @@ HTML documents have these classes and no others. Markdown has none (no raw HTML)
   <figcaption>What to take from it.</figcaption>
 </figure>
 ```
+
+## Charts
+
+An HTML document holds a real chart as a `pre` with the class `chart` whose text is an `iris-show` spec of type `chart`, as JSON with `<` written `&lt;` and `&` written `&amp;`:
+
+```html
+<h2>Memos per day</h2>
+<pre class="chart">
+{ "type": "chart", "kind": "bar", "x": ["Mon", "Tue", "Wed"],
+  "series": [{ "name": "Memos", "values": [4, 7, 5] }] }
+</pre>
+```
+
+Iris draws it in place of the `pre`, in the reader's scheme and language. The fields and limits are the show spec's (`contracts/schema/artifacts.show-spec.json`): `kind` is `bar`, `line`, `area` or `pie`, and every series has one value per `x`.
+
+- A spec that does not validate, and any other type, stays readable as code. At most 12 charts per document.
+- A shared file or a browser has no Iris, so the spec reads as code there: say the finding in the text too.
+- Only a document has this. In Markdown, put an `iris-show` fence beside it.
 
 ## A complete HTML report
 
@@ -207,4 +225,4 @@ make logs | grep step.done | jq -s 'group_by(.step) | map({step: .[0].step, n: l
 
 ## Limits
 
-No script and no network: the page is served under a policy that blocks both, so a `<script>`, a remote image or a web font does nothing. Inline `<style>` and `style=""` work. Mermaid inside documents comes later.
+Your own scripts never run and there is no network: a `<script>`, an `onclick`, a remote image or a web font does nothing. The one script on the page is Iris' own chart renderer, which the app adds to a document with a `pre.chart`. Inline `<style>` and `style=""` work. Mermaid inside documents comes later.

@@ -71,6 +71,40 @@ struct ArtifactDocumentStyleTests {
     #expect(ArtifactSchemeHandler.documentPolicy.contains("img-src data:"))
   }
 
+  @Test("A document without a pre.chart is answered with documentPolicy exactly and no script")
+  func noChart() throws {
+    let plain = [
+      "<p>x</p>", #"<pre>{"type":"chart"}</pre>"#, #"<pre class="chart-notes">x</pre>"#, #"<div class="chart">x</div>"#,
+      #"<p>&lt;pre class="chart"&gt;</p>"#,
+    ]
+    for html in plain {
+      let answer = ArtifactSchemeHandler.answer(for: URL(string: "iris-artifact://doc/page"), document: html)
+      #expect(answer.headers["Content-Security-Policy"] == ArtifactSchemeHandler.documentPolicy, "\(html)")
+      #expect(answer.body == Data(ArtifactDocumentStyle.inject(html, css: try Self.stylesheet()).utf8), "\(html)")
+    }
+  }
+
+  @Test("A chart document gets one script under a fresh nonce, before any of its own bytes; the shared file gets none")
+  func chart() throws {
+    let html = #"<!doctype html><html><head></head><body><pre class="wide chart">{}</pre></body></html>"#
+    let first = ArtifactDocumentStyle.served(html, locale: Locale(identifier: "de_DE"))
+    let nonce = try #require(first.nonce)
+    #expect(Data(base64Encoded: nonce)?.count == 16)
+    #expect(ArtifactDocumentStyle.served(html).nonce != nonce)
+    #expect(first.html.hasPrefix("<!doctype html><script nonce=\"\(nonce)\" src=\"iris-artifact://app/artifact.js\""))
+    #expect(first.html.contains(#"data-locale="de-DE""#))
+    for other in ["<pre class=chart>{}</pre>", "<PRE id='a' CLASS='chart'>{}</PRE>"] {
+      #expect(ArtifactDocumentStyle.served(other).html.hasPrefix("<script nonce="), "\(other)")
+    }
+    let answer = ArtifactSchemeHandler.answer(for: URL(string: "iris-artifact://doc/page"), document: html)
+    let policy = try #require(answer.headers["Content-Security-Policy"])
+    let body = try #require(String(data: answer.body, encoding: .utf8))
+    let sent = try #require(body.firstMatch(of: /<script nonce="([^"]+)"/)).1
+    #expect(policy == ArtifactSchemeHandler.chartDocumentPolicy(nonce: String(sent)))
+    #expect(!ArtifactDocumentStyle.shared(html).contains("<script"))
+    #expect(ArtifactSchemeHandler.bundledFile(named: "chart.css") != nil)
+  }
+
   @Test("The shared file carries the stylesheet, both schemes' variables, a viewport and a charset")
   func shared() throws {
     let html = "<!doctype html><html><head><title>T</title></head><body><p>x</p></body></html>"

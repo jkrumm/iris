@@ -42,7 +42,7 @@ export function assertBudget(dir: string): number {
   const sizes = gzipSizes(dir);
   const total = Object.values(sizes).reduce((sum, n) => sum + n, 0);
   const js = sizes["artifact.js"] ?? 0;
-  const css = sizes["artifact.css"] ?? 0;
+  const css = (sizes["artifact.css"] ?? 0) + (sizes["chart.css"] ?? 0);
   const fonts = total - js - css - (sizes["index.html"] ?? 0);
   console.log(
     `bundle gzip: ${total} B total (js ${js}, css ${css}, fonts ${fonts}), budget ${BUDGET_BYTES}`,

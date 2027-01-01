@@ -101,6 +101,60 @@ test("a script and a remote image stay blocked, and nothing is requested from ou
   }
 });
 
+test("a pre.chart draws its chart while the document's own scripts stay off", async ({ page }) => {
+  await openDocument(page, "doc-chart", "dark");
+  await expect(page.locator(".iris-chart .basalt-chart svg .ts-chart__bar rect")).toHaveCount(3);
+  await expect(page.locator("pre.chart").first()).toBeHidden();
+  await expect(page.locator(".iris-chart .card-title")).toHaveText("Memos");
+  await page.locator("#click").click();
+  expect(
+    await page.evaluate(() => {
+      const flags = window as unknown as Record<string, unknown>;
+      return ["inlineRan", "guessedRan", "clickRan"].filter((name) => flags[name] !== undefined);
+    }),
+  ).toEqual([]);
+  // The document names itself as a script: refused before it is fetched.
+  expect(await violations(page)).toContainEqual(
+    expect.stringMatching(/^script-src-elem .*\/doc\/doc-chart$/),
+  );
+  // A bad spec, another type and no JSON at all stay readable as code.
+  for (const id of ["bad", "other", "broken"]) await expect(page.locator(`#${id}`)).toBeVisible();
+  await expect(page.locator(".iris-chart")).toHaveCount(1);
+});
+
+test("the chart renderer's stylesheet leaves the document's own look alone", async ({ page }) => {
+  const looks = async (url: string) => {
+    await page.goto(url);
+    await page.waitForLoadState("load");
+    await page.evaluate(() => document.fonts.ready);
+    return page.evaluate(() =>
+      [...document.querySelectorAll("body, body *")].map((el) => {
+        const computed = getComputedStyle(el);
+        const names = [
+          "display",
+          "box-sizing",
+          "margin",
+          "padding",
+          "border",
+          "width",
+          "height",
+          "font-size",
+          "font-weight",
+          "line-height",
+          "list-style-type",
+          "color",
+          "background-color",
+          "text-decoration-line",
+        ];
+        return `${el.tagName} ${names.map((n) => `${n}:${computed.getPropertyValue(n)}`).join(";")}`;
+      }),
+    );
+  };
+  for (const name of ["report", "doc-legacy"]) {
+    expect(await looks(`/doc/${name}?charts=1`), name).toEqual(await looks(`/doc/${name}`));
+  }
+});
+
 test("the example report shows its figure with a caption and raises no violation", async ({
   page,
 }) => {

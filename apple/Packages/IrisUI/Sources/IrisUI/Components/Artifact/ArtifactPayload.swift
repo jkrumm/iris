@@ -5,8 +5,8 @@ import SwiftUI
 /// `window.iris.render({artifact, theme, locale, now})` receives (`web/src/payload.ts`).
 ///
 /// A show spec and a markdown document render in the bundled page (`index.html`). An HTML document is served on its own as
-/// the island's inline page (`ArtifactEntry.html`): the document CSP forbids every script and every load from outside, so it
-/// gets no network and no bridge beyond the island's height and theme.
+/// the island's inline page (`ArtifactEntry.html`): the document CSP forbids its scripts and every load from outside, so it
+/// gets no network and no bridge beyond the island's height and theme. The host's chart renderer is the one script it may get.
 struct ArtifactContent: Equatable {
   static let rendererPage = "index.html"
 

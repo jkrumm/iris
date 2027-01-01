@@ -15,3 +15,8 @@ export const HOST_POLICY =
 export const DOCUMENT_POLICY =
   "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; " +
   "frame-ancestors 'none'";
+
+/** Mirrors `ArtifactSchemeHandler.chartDocumentPolicy`, with `'self'` for the iris-artifact: scheme in `style-src`. */
+export const chartDocumentPolicy = (nonce: string): string =>
+  `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline' 'self'; img-src data:; font-src data:; ` +
+  "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";

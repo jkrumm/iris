@@ -25,7 +25,8 @@ test("the build is flat and stably named", () => {
   for (const file of files) expect(file).toMatch(/^[A-Za-z0-9._-]+$/);
   expect(files).toContain("document.css");
   for (const file of files.filter(
-    (f) => f !== "index.html" && f !== "document.css" && !f.startsWith("artifact."),
+    (f) =>
+      f !== "index.html" && f !== "document.css" && f !== "chart.css" && !f.startsWith("artifact."),
   )) {
     expect(file).toMatch(/^KaTeX_[A-Za-z0-9-]+\.woff2$/);
   }

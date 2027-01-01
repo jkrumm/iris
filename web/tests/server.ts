@@ -3,8 +3,8 @@
 import { readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { devTheme } from "../src/dev/theme";
-import { DOCUMENT_POLICY, HOST_POLICY } from "./policy";
-import { injectDocumentStyle } from "./document-style";
+import { chartDocumentPolicy, DOCUMENT_POLICY, HOST_POLICY } from "./policy";
+import { injectCharts, injectDocumentStyle } from "./document-style";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -21,7 +21,7 @@ const webRoot = join(import.meta.dir, "..");
  * front of its head content, served under the document policy. The island's bridge sets the --iris-* variables on <html> at document
  * start; here a style element in the page does the same.
  */
-function documentPage(name: string, scheme: string): Response {
+function documentPage(name: string, scheme: string, forced: boolean): Response {
   const file = join(webRoot, "fixtures", `${name}.html`);
   if (!/^[a-z0-9-]+$/.test(name) || !Bun.file(file).size)
     return new Response("Not found", { status: 404 });
@@ -40,10 +40,13 @@ function documentPage(name: string, scheme: string): Response {
     page,
     `:root { color-scheme: ${scheme}; ${variables} }\n${css}`,
   ).replace(/<html(?=[\s>])/i, `<html data-theme="${scheme}"`);
-  return new Response(body, {
+  // Like the host: a document with a `pre.chart` gets the renderer under a nonce (`charts=1` forces it on one without).
+  const charts = forced || /<pre[^>]*\sclass="chart"/.test(page);
+  const nonce = crypto.randomUUID();
+  return new Response(charts ? injectCharts(body, nonce) : body, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": DOCUMENT_POLICY,
+      "Content-Security-Policy": charts ? chartDocumentPolicy(nonce) : DOCUMENT_POLICY,
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "no-store",
     },
@@ -56,7 +59,11 @@ export function serve(port: number) {
     async fetch(request) {
       const { pathname, searchParams } = new URL(request.url);
       if (pathname.startsWith("/doc/")) {
-        return documentPage(pathname.slice("/doc/".length), searchParams.get("scheme") ?? "light");
+        return documentPage(
+          pathname.slice("/doc/".length),
+          searchParams.get("scheme") ?? "light",
+          searchParams.has("charts"),
+        );
       }
       const harness = pathname.startsWith("/harness/");
       const dir = join(webRoot, harness ? "dist-harness" : "dist");

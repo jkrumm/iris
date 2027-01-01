@@ -13,10 +13,17 @@ struct ArtifactSchemeHandler: URLSchemeHandler {
   static let bundledPolicy =
     "default-src 'none'; script-src iris-artifact:; style-src iris-artifact:; img-src iris-artifact: data:; "
     + "font-src iris-artifact:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-  /// Generated documents get inline styles (the document's own and the host's reading stylesheet) and data images, no script at all.
+  /// Generated documents get inline styles (the document's own and the host's reading stylesheet) and data images, no script at all. A document with charts gets `chartDocumentPolicy`.
   static let documentPolicy =
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; "
     + "frame-ancestors 'none'"
+
+  /// `documentPolicy` for a document with charts: the one script the host put in, by its nonce, and the bundled chart
+  /// stylesheet. A nonce and not the scheme: the document is served from that scheme too and could name itself as a script.
+  static func chartDocumentPolicy(nonce: String) -> String {
+    "default-src 'none'; script-src 'nonce-\(nonce)'; style-src 'unsafe-inline' iris-artifact:; img-src data:; font-src data:; "
+      + "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  }
 
   /// The island's own HTML, served at `iris-artifact://doc/page`.
   let document: String?
@@ -53,9 +60,12 @@ struct ArtifactSchemeHandler: URLSchemeHandler {
     switch url.host?.lowercased() {
     case documentHost:
       guard url.path == documentPath, let document else { return notFound(policy: documentPolicy) }
+      let served = ArtifactDocumentStyle.served(document)
       return Answer(
-        status: 200, headers: headers(type: "text/html; charset=utf-8", policy: documentPolicy),
-        body: Data(ArtifactDocumentStyle.served(document).utf8))
+        status: 200,
+        headers: headers(
+          type: "text/html; charset=utf-8", policy: served.nonce.map(chartDocumentPolicy) ?? documentPolicy),
+        body: Data(served.html.utf8))
     case bundledHost:
       let name = String(url.path.dropFirst())
       guard isFlatFileName(name), let (data, type) = bundledFile(named: name) else {

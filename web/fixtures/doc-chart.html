@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A document with a chart</title>
+    <script>
+      window.inlineRan = true;
+    </script>
+    <script nonce="guessed">
+      window.guessedRan = true;
+    </script>
+    <script src="/doc/doc-chart"></script>
+  </head>
+  <body>
+    <h1>Memos per day</h1>
+    <button id="click" type="button" onclick="window.clickRan = true">Press</button>
+    <pre class="chart">
+{ "type": "chart", "title": "Memos", "kind": "bar", "x": ["Mon", "Tue", "Wed"],
+  "series": [{ "name": "Memos &lt;all&gt;", "values": [4, 7, 5] }] }
+    </pre>
+    <pre class="chart" id="bad">{ "type": "chart", "kind": "bar" }</pre>
+    <pre class="chart" id="other">{ "type": "stat", "items": [] }</pre>
+    <pre class="chart" id="broken">not JSON</pre>
+  </body>
+</html>

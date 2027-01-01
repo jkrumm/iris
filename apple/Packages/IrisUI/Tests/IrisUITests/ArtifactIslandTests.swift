@@ -221,6 +221,34 @@ struct ArtifactIslandTests {
       #expect(island.page.url?.absoluteString == "iris-artifact://doc/page")
     }
 
+    @Test("A document's pre.chart is drawn by the host's renderer while its own scripts and the network stay off")
+    func documentChart() async throws {
+      let html = """
+        <!doctype html><html><head><script>window.inlineRan = true</script>\
+        <script nonce="guessed">window.guessedRan = true</script></head>\
+        <body><button id="b" onclick="window.clickRan = true">x</button>\
+        <pre class="chart">{"type":"chart","kind":"bar","x":["Mon","Tue","Wed"],\
+        "series":[{"name":"Memos","values":[4,7,5]}]}</pre>\
+        <pre class="chart" id="bad">not JSON</pre></body></html>
+        """
+      let island = try makeIsland(.html(html), payload: Optional<String>.none)
+      defer { island.teardown() }
+      let bars = "return document.querySelectorAll('.iris-chart svg .ts-chart__bar rect').length"
+      await wait("the three bars") { await script(island, bars) as? Int == 3 }
+      let display = "return getComputedStyle(document.querySelector('pre.chart')).display"
+      #expect(await script(island, display) as? String == "none")
+      #expect(await text(island, "#bad") == "not JSON")
+      _ = await script(island, "document.getElementById('b').click(); return null")
+      #expect(
+        await script(island, "return [window.inlineRan, window.guessedRan, window.clickRan].some(Boolean)") as? Bool
+          == false)
+      let fetched =
+        await script(
+          island, "try { await fetch('https://example.com/data.json'); return 'loaded' } catch { return 'refused' }")
+        as? String
+      #expect(fetched == "refused")
+    }
+
     @Test("A generated document reads in the Iris style and its own CSS wins; a text size changes it")
     func documentStyle() async throws {
       let html = """

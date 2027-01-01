@@ -1,4 +1,17 @@
 /**
+ * Mirrors `ArtifactDocumentStyle.injectCharts`: the chart script and stylesheet go in front of everything but the doctype. The
+ * test server's flat paths stand for `iris-artifact://app/`.
+ */
+export function injectCharts(html: string, nonce: string): string {
+  const element =
+    `<script nonce="${nonce}" src="/artifact.js" data-locale="en" defer></script>` +
+    `<style>@import url("/chart.css") layer(page);</style>`;
+  const doctype = /^(?:\s|<!--(?:(?!-->)[\s\S])*-->)*<!doctype[^>]*>/i.exec(html);
+  const end = doctype?.[0].length ?? 0;
+  return html.slice(0, end) + element + html.slice(end);
+}
+
+/**
  * Mirrors `ArtifactDocumentStyle.inject` (apple/Packages/IrisUI/Sources/IrisUI/Components/Artifact/ArtifactDocumentStyle.swift):
  * the style element goes right after the document's opening <head> tag, so the document's own head content comes after it; a
  * document without a head gets it after <html>, one without either after its doctype, or at the very start.

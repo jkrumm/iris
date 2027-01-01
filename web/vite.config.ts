@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { chartSheet } from "./scripts/chartSheet";
 
 /**
  * The host serves flat files and runs the page as a classic script. This plugin rewrites the emitted
@@ -22,6 +23,23 @@ function classicScript(): Plugin {
         .replace(script, "")
         .replace(/\scrossorigin(="[^"]*")?/g, "")
         .replace("</body>", `  <script src="${src}"></script>\n  </body>`);
+    },
+  };
+}
+
+/** Emits `chart.css`, the page's sheet held inside a document's charts (`scripts/chartSheet.ts`). */
+function chartStyles(): Plugin {
+  return {
+    name: "iris-chart-styles",
+    enforce: "post",
+    generateBundle(_, bundle) {
+      const sheet = bundle["artifact.css"];
+      if (sheet?.type !== "asset") return;
+      this.emitFile({
+        type: "asset",
+        fileName: "chart.css",
+        source: chartSheet(String(sheet.source)),
+      });
     },
   };
 }
@@ -152,6 +170,7 @@ export default defineConfig(({ mode }) => {
       basaltSheet(),
       tailwindcss(),
       classicScript(),
+      chartStyles(),
     ],
     build: {
       outDir: process.env.WEB_OUT ?? (harness ? "dist-harness" : "dist"),

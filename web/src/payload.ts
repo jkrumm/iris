@@ -40,7 +40,7 @@ function parseTheme(value: unknown): Theme | null {
   return { scheme, vars: Object.fromEntries(entries) as Record<string, string> };
 }
 
-function isLocale(value: unknown): value is string {
+export function isLocale(value: unknown): value is string {
   if (typeof value !== "string" || value === "") return false;
   try {
     // Well-formed is enough: a tag the engine has no data for makes Intl fall back, and must not make the payload bad.

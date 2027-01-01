@@ -16,11 +16,47 @@ enum ArtifactDocumentStyle {
     return String(data: data, encoding: .utf8)
   }
 
-  /// The document as the island serves it: the stylesheet in front of the head content. The island's bridge sets the `--iris-*`
-  /// variables on `<html>` itself, so none are written here.
-  static func served(_ html: String) -> String {
-    guard let stylesheet else { return html }
-    return inject(html, css: stylesheet)
+  /// The document as the island serves it; `nonce` is set when the host put its chart script in.
+  struct Served {
+    var html: String
+    var nonce: String?
+  }
+
+  /// The stylesheet in front of the head content. The island's bridge sets the `--iris-*` variables on `<html>` itself, so
+  /// none are written here. A document with a `<pre class="chart">` also gets the bundled renderer, which draws it.
+  static func served(_ html: String, locale: Locale = .current) -> Served {
+    let styled = stylesheet.map { inject(html, css: $0) } ?? html
+    guard hasChart(html) else { return Served(html: styled) }
+    var generator = SystemRandomNumberGenerator()
+    let bytes = (0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
+    let nonce = Data(bytes).base64EncodedString()
+    return Served(html: injectCharts(styled, nonce: nonce, locale: ArtifactContent.languageTag(locale)), nonce: nonce)
+  }
+
+  /// Whether the document has a `<pre>` with the class `chart`.
+  static func hasChart(_ html: String) -> Bool {
+    let pre =
+      #/
+      <pre (?: \s [^>]* )? \s class \s* = \s*
+      (?: "(?: [^"]* \s )? chart (?: \s [^"]* )?"
+        | '(?: [^']* \s )? chart (?: \s [^']* )?'
+        | chart (?= [\s/>] ) )
+      /#
+    return html.contains(pre.ignoresCase())
+  }
+
+  /// Puts the chart script and stylesheet in front of everything but the doctype, so none of the document's own bytes
+  /// come before the nonce: they open the head the parser builds. The stylesheet is imported into a layer, so the
+  /// document's and the reading style's own rules win.
+  static func injectCharts(_ html: String, nonce: String, locale: String) -> String {
+    let element =
+      #"<script nonce="\#(nonce)" src="\#(ArtifactSchemeHandler.scheme)://\#(ArtifactSchemeHandler.bundledHost)/artifact.js" "#
+      + #"data-locale="\#(locale)" defer></script>"#
+      + #"<style>@import url("\#(ArtifactSchemeHandler.scheme)://\#(ArtifactSchemeHandler.bundledHost)/chart.css") layer(page);</style>"#
+    var result = html
+    let doctype = html.prefixMatch(of: /(?:\s|\u{FEFF}|<!--(?:(?!-->)[\s\S])*-->)*<!doctype[^>]*>/.ignoresCase())
+    result.insert(contentsOf: element, at: doctype?.range.upperBound ?? result.startIndex)
+    return result
   }
 
   /// The document as a file to hand on: the stylesheet and both colour schemes' variables, so it looks the same in a browser, in the

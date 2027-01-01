@@ -569,10 +569,11 @@ A reply's `iris-show` and `iris-doc` fences (server: "Reply artifacts") are show
   color scheme) at its last height, and comes back live when it scrolls in again. Before a first snapshot it holds its web view (over the budget) until the first render makes that snapshot.
 - **Failure.** A file that fails to load, a file that is not what its kind says (not a JSON object, not UTF-8), a page that fails to load, and a spec the renderer refuses (it
   answers with its one notice, `p.notice[role=status]`, checked by the host after each render) show the fence as code with "Could not show this. Tap to retry." (`ArtifactStore.retry`).
-- **HTML documents** never reach the bundled renderer: the island serves the document itself as its inline page (`ArtifactEntry.html`, `iris-artifact://doc/page`) under the
-  document CSP (`default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:`): no script, no request leaves (`ArtifactIslandTests.htmlDocumentNetworkRefused`:
+- **HTML documents** stay out of the bundled page: the island serves the document itself as its inline page (`ArtifactEntry.html`, `iris-artifact://doc/page`) under the
+  document CSP (`default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:`): none of the document's scripts runs, no request leaves (`ArtifactIslandTests.htmlDocumentNetworkRefused`:
   `fetch` is refused with a `connect-src` violation, a remote `<img>` stays empty). The only bridge is the island's own isolated world (height, theme variables). This also
-  settles the web renderer's open CSP question: the page's `srcdoc` frame path is not used by the host.
+  settles the web renderer's open CSP question: the page's `srcdoc` frame path is not used by the host. Only a document with a
+  `pre.chart` gets one host script, the bundled chart renderer under a per-answer nonce (`docs/web-renderer.md` §Charts in HTML documents).
 - **Viewer** (`ArtifactViewer`, `ArtifactViewerRequest`): full screen on the iPhone (`fullScreenCover`), a window on the Mac (`openArtifact` → `openWindow`). The same island,
   scrollable, with Copy (the file's text to the pasteboard, "Copied" for 2 s), Share (`ShareLink` of the raw file in the temporary directory, named after the title:
   `.json`, `.md`, `.html`) and, on the iPhone, Close.
