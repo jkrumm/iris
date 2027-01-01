@@ -65,6 +65,7 @@ const basaltSheetFile = fileURLToPath(new URL("./src/basalt.css", import.meta.ur
 
 /** The basalt-ui modules this page draws. A part added in src/ is added here, or its classes get no CSS. */
 const BASALT_PARTS = [
+  "cards/row-list",
   "cards/stat-cell",
   "cards/stat-group",
   "charts/parts/bars",

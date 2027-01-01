@@ -30,6 +30,7 @@ export const fixtures: Record<string, Artifact> = {};
 /** A fixture whose text is German renders in German (relative times, tone words); the harness's locale param overrides. */
 export const fixtureLocales: Record<string, string> = {
   "list-german": "de",
+  "list-plain": "de",
   usage: "de",
   factory: "de",
 };

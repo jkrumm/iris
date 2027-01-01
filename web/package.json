@@ -22,7 +22,7 @@
   "dependencies": {
     "@cfworker/json-schema": "4.1.6",
     "@tailwindcss/vite": "4.3.5",
-    "basalt-ui": "3.91.0",
+    "basalt-ui": "3.94.0",
     "highlight.js": "11.12.0",
     "katex": "0.18.2",
     "lowlight": "3.3.0",

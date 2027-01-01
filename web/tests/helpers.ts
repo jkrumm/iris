@@ -18,6 +18,7 @@ export const BLOCK_FIXTURES = [
   "board",
   "table-wide",
   "list-german",
+  "list-plain",
   "tones",
   "callouts",
   "usage",

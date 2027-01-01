@@ -1,5 +1,6 @@
+import { RowList } from "basalt-ui/cards";
 import type { ListSpec } from "../spec";
-import { Time, ToneMark, toneClass } from "./format";
+import { formatInstant, Time, ToneMark, toneClass, useFormat } from "./format";
 
 type Item = ListSpec["items"][number];
 
@@ -53,7 +54,45 @@ function Row({
   );
 }
 
+/** RowList never wraps the figure at a row's end: a longer one squeezes the name at 320 px. */
+const VALUE_FITS = 16;
+
+/**
+ * RowList has no number, no dot without a word beside it, no link with a chevron and no wrapping figure: a list that needs one of
+ * these keeps our markup.
+ */
+const isPlain = (spec: ListSpec) =>
+  !spec.ordered &&
+  spec.items.every((item) => !item.tone && !item.url && (item.value?.length ?? 0) <= VALUE_FITS);
+
+/** basalt-ui's rows: name, second line and figure, each whole. */
+function PlainList({ spec }: { spec: ListSpec }) {
+  const clock = useFormat();
+  return (
+    <RowList
+      title={spec.title ?? ""}
+      bodyRows="fit"
+      separator="hairline"
+      items={spec.items.map((item, index) => {
+        const time = item.time ? formatInstant(item.time, clock).text : undefined;
+        const detail = [item.detail, time].filter(Boolean).join(" · ");
+        return {
+          key: String(index),
+          label: item.text,
+          ...(detail ? { detail } : {}),
+          ...(item.value ? { value: item.value } : {}),
+        };
+      })}
+    />
+  );
+}
+
 export function ListView({ spec }: { spec: ListSpec }) {
+  return isPlain(spec) ? <PlainList spec={spec} /> : <MarkedList spec={spec} />;
+}
+
+/** The list with a number, a tone dot or a link. */
+function MarkedList({ spec }: { spec: ListSpec }) {
   const Tag = spec.ordered ? "ol" : "ul";
   const ordered = spec.ordered === true;
   const marked = spec.items.some((item) => item.tone);

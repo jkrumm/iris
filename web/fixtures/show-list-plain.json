@@ -1,0 +1,24 @@
+{
+  "type": "list",
+  "title": "Offene Punkte",
+  "items": [
+    {
+      "text": "Wöchentliche Zusammenfassung der Rechnungsprüfungsergebnisse",
+      "detail": "Verschickt an die Geschäftsführung, Rückfragen der Buchhaltung offen",
+      "value": "erledigt",
+      "time": "2026-12-16T06:00:00Z"
+    },
+    {
+      "text": "Kostenübersicht Infrastruktur",
+      "detail": "Die Abrechnungsdaten des Vormonats sind noch unvollständig",
+      "value": "in Bearbeitung…"
+    },
+    {
+      "text": "Sicherheitsüberprüfungsberichtsentwurfsfassungsnachbearbeitung",
+      "time": "2026-12-18T09:00:00Z"
+    },
+    {
+      "text": "Archiv"
+    }
+  ]
+}

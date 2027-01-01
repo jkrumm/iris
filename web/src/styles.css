@@ -263,18 +263,6 @@ html[data-bare] .card {
   overflow: visible;
 }
 
-/* Stat: basalt-ui's tiles. A cell cuts its title and its line under the figure to one line and this page has nothing to expand them, so both wrap. */
-
-[data-slot="stat-cell"] :is([data-slot="stat-caption"], [data-slot="stat-foot"]) {
-  height: auto;
-}
-
-[data-slot="stat-cell"] :is([data-slot="stat-caption"], [data-slot="stat-foot"]) p {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  hyphens: manual;
-}
-
 /* Meters: one table, so the meters of all rows start and end at the same edge */
 
 .meters tr {
@@ -453,6 +441,42 @@ html[data-bare] .card {
   width: 0.5em;
   color: var(--iris-faint, #656569);
   line-height: 1.4;
+}
+
+/*
+ * A plain list is basalt-ui's RowList, which draws a card and a head of its own: this page already has the card and the title.
+ */
+[data-slot="row-list"] [data-slot="card"] {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+[data-slot="row-list"] [data-slot="card"]::after,
+[data-slot="row-list"] [data-slot="card-band"] {
+  display: none;
+}
+
+[data-slot="row-list"] [data-slot="inset"] {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+/* A card's least height: a list of one short row takes one row. */
+[data-slot="row-list"] [data-slot="card-phase"] {
+  min-height: 0;
+}
+
+[data-slot="row-list"] ul {
+  margin: 0;
+}
+
+[data-slot="row-list-row"],
+[data-slot="row-list-row"] > * {
+  padding-inline: 0;
+  border-radius: 0;
 }
 
 /* Board: the blocks of one card, apart by space and a hairline, no card inside the card */
