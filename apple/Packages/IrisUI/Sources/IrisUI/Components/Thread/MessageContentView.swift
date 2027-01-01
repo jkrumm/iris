@@ -196,6 +196,7 @@ private struct BlockLead: ViewModifier {
 
   let gap: Gap
   @ScaledMetric private var size: CGFloat
+  @Environment(\.macTextScale) private var scale
 
   init(gap: Gap, role: Theme.TextRole) {
     self.gap = gap
@@ -206,7 +207,7 @@ private struct BlockLead: ViewModifier {
     switch gap {
     case .none: content
     case .cozy: content.padding(.top, Theme.Spacing.cozy)
-    case .text(let em): content.padding(.top, em * size)
+    case .text(let em): content.padding(.top, em * size * scale)
     }
   }
 }
@@ -224,7 +225,7 @@ struct MarkdownBlockView: View {
       .textual.textSelection(.enabled)
       .textual.paragraphStyle(IrisParagraphStyle())
       .textual.listItemSpacing(IrisParagraphStyle.listItemSpacing)
-      .themeFont(textRole)
+      .irisThemeFont(textRole)
       .foregroundStyle(Theme.Ink.primary)
       .frame(maxWidth: .infinity, alignment: .leading)
   }

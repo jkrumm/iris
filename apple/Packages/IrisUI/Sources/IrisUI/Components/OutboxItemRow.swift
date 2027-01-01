@@ -26,12 +26,12 @@ public struct OutboxItemRow: View {
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: Theme.Spacing.hair) {
         Text(verbatim: title)
-          .themeFont(.subheadline, weight: .medium)
+          .irisThemeFont(.subheadline, weight: .medium)
           .foregroundStyle(Theme.Ink.primary)
           .lineLimit(1)
         if let detail {
           Text(verbatim: detail)
-            .themeFont(.footnote)
+            .irisThemeFont(.footnote)
             .foregroundStyle(Theme.Ink.muted)
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
@@ -40,7 +40,7 @@ public struct OutboxItemRow: View {
         HStack(spacing: Theme.Spacing.xs) {
           if status == .sending { ProgressView().controlSize(.small) }
           Text(verbatim: statusText)
-            .themeFont(.footnote)
+            .irisThemeFont(.footnote)
             .foregroundStyle(status == .failed ? Theme.Status.warn : Theme.Ink.muted)
             .fixedSize(horizontal: false, vertical: true)
         }

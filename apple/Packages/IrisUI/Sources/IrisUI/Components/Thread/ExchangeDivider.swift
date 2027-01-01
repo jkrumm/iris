@@ -15,7 +15,7 @@ public struct ExchangeDivider: View {
       rule
       if let title {
         Text(verbatim: title)
-          .themeFont(.caption, weight: .semibold)
+          .irisThemeFont(.caption, weight: .semibold)
           .foregroundStyle(Theme.Ink.faint)
           .textCase(.uppercase)
         rule

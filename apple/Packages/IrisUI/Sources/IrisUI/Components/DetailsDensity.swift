@@ -60,8 +60,8 @@ private struct DetailFontModifier: ViewModifier {
 
   func body(content: Content) -> some View {
     switch density {
-    case .phone: content.themeFont(phone, weight: weight)
-    case .desktop: content.macFont(mac, weight: weight)
+    case .phone: content.irisThemeFont(phone, weight: weight)
+    case .desktop: content.irisMacFont(mac, weight: weight)
     }
   }
 }

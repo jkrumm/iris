@@ -134,7 +134,7 @@ struct IrisCodeBlockStyle: StructuredText.CodeBlockStyle {
       HStack(spacing: 0) {
         if let language = configuration.languageHint, !language.isEmpty {
           Text(verbatim: language)
-            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+            .modifier(CodeLanguageFont())
             .textCase(.uppercase)
             .foregroundStyle(CodeColors.label)
         }
@@ -152,6 +152,14 @@ struct IrisCodeBlockStyle: StructuredText.CodeBlockStyle {
       RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(Theme.Surface.border, lineWidth: 0.5)
     }
     .textual.blockSpacing(.fontScaled(top: 0.8, bottom: 0))
+  }
+}
+
+private struct CodeLanguageFont: ViewModifier {
+  @Environment(\.macTextScale) private var scale
+
+  func body(content: Content) -> some View {
+    content.font(.system(size: 11 * scale, weight: .semibold, design: .monospaced))
   }
 }
 

@@ -115,12 +115,12 @@ public struct AskCardContent: View {
       VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
         if showsSender {
           Text(verbatim: "\(ask.from) · \(AgentsText.age(ask.createdAt, now: now, locale: locale))")
-            .themeFont(.caption)
+            .irisThemeFont(.caption)
             .foregroundStyle(Theme.Ink.muted)
             .accessibilityHidden(true)
         }
         Text(verbatim: ask.question)
-          .themeFont(.title3, weight: .semibold)
+          .irisThemeFont(.title3, weight: .semibold)
           .foregroundStyle(Theme.Ink.primary)
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityLabel(Text(verbatim: "\(ask.from): \(ask.question)"))
@@ -138,7 +138,7 @@ public struct AskCardContent: View {
           "The answer was not accepted.", bundle: #bundle,
           comment: "Under an open question: the server refused the answer that was sent"
         )
-        .themeFont(.footnote)
+        .irisThemeFont(.footnote)
         .foregroundStyle(Theme.Status.bad)
       }
       if wasUnsaved, isOpenForAnswer {
@@ -146,7 +146,7 @@ public struct AskCardContent: View {
           "Could not save your answer. Try again.", bundle: #bundle,
           comment: "Under an open question: the answer was neither sent nor kept on this device"
         )
-        .themeFont(.footnote)
+        .irisThemeFont(.footnote)
         .foregroundStyle(Theme.Status.bad)
         .accessibilityIdentifier("ask.unsaved")
       }
@@ -165,7 +165,7 @@ public struct AskCardContent: View {
           if case .confirming(let confirming) = phase, confirming == option.id {
             Button(action: onCancelConfirmation) {
               Text("Cancel", bundle: #bundle, comment: "Backs out of a destructive answer that asked for confirmation")
-                .themeFont(.footnote, weight: .semibold)
+                .irisThemeFont(.footnote, weight: .semibold)
                 .foregroundStyle(Theme.Ink.secondary)
                 .frame(maxWidth: .infinity, minHeight: Theme.Spacing.tapTarget)
                 .contentShape(.rect)
@@ -215,7 +215,7 @@ public struct AskCardContent: View {
         if case .sending = phase { ProgressView() } else { Image(systemName: "clock") }
         Text("Sending", bundle: #bundle, comment: "An answer kept until the server is reachable, or on its way")
       }
-      .themeFont(.footnote, weight: .semibold)
+      .irisThemeFont(.footnote, weight: .semibold)
       .foregroundStyle(Theme.Ink.secondary)
       .frame(minHeight: Theme.Spacing.tapTarget)
     }
@@ -228,7 +228,7 @@ public struct AskCardContent: View {
         "Own answer", bundle: #bundle,
         comment: "A line under a question's options: type or dictate an answer of your own"
       )
-      .themeFont(.footnote, weight: .semibold)
+      .irisThemeFont(.footnote, weight: .semibold)
       .foregroundStyle(Theme.Accent.tint)
       Spacer(minLength: 0)
       Button {
@@ -240,7 +240,7 @@ public struct AskCardContent: View {
         }
       } label: {
         Image(systemName: "keyboard")
-          .themeFont(.body)
+          .irisThemeFont(.body)
           .foregroundStyle(Theme.Accent.tint)
           .frame(minWidth: Theme.Spacing.tapTarget, minHeight: Theme.Spacing.tapTarget)
           .contentShape(.rect)
@@ -253,7 +253,7 @@ public struct AskCardContent: View {
       if let onDictate {
         Button(action: onDictate) {
           Image(systemName: "mic")
-            .themeFont(.body)
+            .irisThemeFont(.body)
             .foregroundStyle(Theme.Accent.tint)
             .frame(minWidth: Theme.Spacing.tapTarget, minHeight: Theme.Spacing.tapTarget)
             .contentShape(.rect)
@@ -272,7 +272,7 @@ public struct AskCardContent: View {
       TextField(text: $draft, axis: .vertical) {
         Text("Your answer", bundle: #bundle, comment: "Placeholder of the field for an answer of your own")
       }
-      .themeFont(.callout)
+      .irisThemeFont(.callout)
       .lineLimit(1...4)
       .focused($isFocused)
       .padding(.horizontal, Theme.Spacing.inset)
@@ -317,7 +317,7 @@ public struct AskCardContent: View {
         bundle: #bundle,
         comment: "Last line of a question: the time its sender stops waiting and the option it then takes"
       )
-      .themeFont(.footnote)
+      .irisThemeFont(.footnote)
       .foregroundStyle(Theme.Ink.muted)
       .fixedSize(horizontal: false, vertical: true)
       .accessibilityIdentifier("ask.fallback")
@@ -326,7 +326,7 @@ public struct AskCardContent: View {
         "Expires at \(AgentsText.clock(expires, now: now, locale: locale, timeZone: timeZone))",
         bundle: #bundle, comment: "Last line of a question without a fallback: when it lapses"
       )
-      .themeFont(.footnote)
+      .irisThemeFont(.footnote)
       .foregroundStyle(Theme.Ink.muted)
       .accessibilityIdentifier("ask.fallback")
     }
@@ -338,17 +338,17 @@ public struct AskCardContent: View {
     VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
       HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
         Image(systemName: foldedSymbol)
-          .themeFont(.callout)
+          .irisThemeFont(.callout)
           .foregroundStyle(foldedColor)
           .accessibilityHidden(true)
         foldedLine
-          .themeFont(.callout, weight: .semibold)
+          .irisThemeFont(.callout, weight: .semibold)
           .foregroundStyle(Theme.Ink.primary)
           .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: Theme.Spacing.sm)
         if showsSender {
           Text(verbatim: AgentsText.age(ask.closedAt ?? ask.createdAt, now: now, locale: locale))
-            .themeFont(.caption)
+            .irisThemeFont(.caption)
             .foregroundStyle(Theme.Ink.muted)
         }
       }
@@ -360,17 +360,17 @@ public struct AskCardContent: View {
           "Already answered on another device", bundle: #bundle,
           comment: "Under an answered question: the answer that stands is not the one just given"
         )
-        .themeFont(.footnote)
+        .irisThemeFont(.footnote)
         .foregroundStyle(Theme.Ink.muted)
       }
       if let outcome = ask.outcome {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
           Image(systemName: AgentsText.symbol(for: outcome.tone))
-            .themeFont(.footnote)
+            .irisThemeFont(.footnote)
             .foregroundStyle(AgentsText.color(for: outcome.tone))
             .accessibilityHidden(true)
           Text(verbatim: outcome.text)
-            .themeFont(.footnote)
+            .irisThemeFont(.footnote)
             .foregroundStyle(Theme.Ink.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }

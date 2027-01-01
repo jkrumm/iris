@@ -15,12 +15,12 @@ public struct ThreadLoadNotice: View {
   public var body: some View {
     VStack(spacing: Theme.Spacing.sm) {
       Text(verbatim: text)
-        .themeFont(.footnote)
+        .irisThemeFont(.footnote)
         .foregroundStyle(Theme.Ink.muted)
         .multilineTextAlignment(.center)
         .accessibilityIdentifier("thread.load.failed")
       Button(action: onRetry) {
-        Text(verbatim: retryTitle).themeFont(.footnote, weight: .semibold)
+        Text(verbatim: retryTitle).irisThemeFont(.footnote, weight: .semibold)
       }
       .buttonStyle(.bordered)
       .buttonBorderShape(.capsule)

@@ -13,7 +13,7 @@ struct MacListFilter: View {
     VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
       HStack {
         Text("Filter", comment: "Filter popover: narrows the memo list by kind and state")
-          .macFont(.caption, weight: .semibold)
+          .irisMacFont(.caption, weight: .semibold)
           .foregroundStyle(Theme.Ink.muted)
           .textCase(.uppercase)
         Spacer(minLength: 0)
@@ -22,7 +22,7 @@ struct MacListFilter: View {
             root.clearKindAndStateFilter()
           }
           .buttonStyle(.link)
-          .macFont(.caption)
+          .irisMacFont(.caption)
           .macTip(
             MacTip(
               String(localized: "Clear", comment: "Filter popover: removes the kind and state filter"),
@@ -71,7 +71,7 @@ struct MacListFilter: View {
 
   private func group(_ title: String, @ViewBuilder chips: () -> some View) -> some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-      Text(verbatim: title).macFont(.caption).foregroundStyle(Theme.Ink.muted)
+      Text(verbatim: title).irisMacFont(.caption).foregroundStyle(Theme.Ink.muted)
       ChipFlowLayout(spacing: Theme.Spacing.xs, lineSpacing: Theme.Spacing.xs) { chips() }
     }
   }
@@ -94,7 +94,7 @@ struct MacFilterChip: View {
           .accessibilityHidden(true)
         Text(verbatim: title).lineLimit(1)
       }
-      .macFont(.caption, weight: .medium)
+      .irisMacFont(.caption, weight: .medium)
       .foregroundStyle(isOn ? Theme.Accent.onFill : Theme.Ink.secondary)
       .padding(.horizontal, Theme.Spacing.snug)
       .padding(.vertical, Theme.Spacing.xs)

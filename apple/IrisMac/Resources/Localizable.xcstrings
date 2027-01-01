@@ -1,6 +1,39 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Bigger" : {
+      "comment" : "Menu bar: larger text",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größer"
+          }
+        }
+      }
+    },
+    "Smaller" : {
+      "comment" : "Menu bar: smaller text",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleiner"
+          }
+        }
+      }
+    },
+    "Actual Size" : {
+      "comment" : "Menu bar: the text size as the system gives it",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Originalgröße"
+          }
+        }
+      }
+    },
     "Back to Chats" : {
       "comment" : "Menu bar and toolbar: from a chat to the list in a narrow window",
       "localizations" : {

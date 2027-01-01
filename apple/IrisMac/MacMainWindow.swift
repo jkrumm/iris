@@ -102,6 +102,14 @@ struct MacMainWindow: View {
       }
       .accessibilityIdentifier("mac.window")
       .replyLinks()
+      // Command-= is Bigger too: on many layouts plus needs Shift. A menu entry carries one key, so the second one is here.
+      .background {
+        Button(MacCommand.biggerText.title(in: MacCommandState())) { root.perform(.biggerText) }
+          .keyboardShortcut("=", modifiers: .command)
+          .opacity(0)
+          .accessibilityHidden(true)
+      }
+      .environment(\.macTextScale, root.textSize.scale)
   }
 
   private var isListElsewhere: Bool { root.scope == .agents || root.canGoBackToChats }

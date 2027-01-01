@@ -10,6 +10,7 @@ struct MacMemoListRow: View {
   let memo: Memo
   @State private var hovering = false
   @State private var overCopy = false
+  @Environment(\.macTextScale) private var textScale
 
   var body: some View {
     HStack(alignment: .top, spacing: Theme.Spacing.cozy) {
@@ -22,7 +23,7 @@ struct MacMemoListRow: View {
               .accessibilityHidden(true)
           }
           Text(verbatim: memo.listHeadline)
-            .macFont(.body, weight: memo.hasUnreadPosts ? .bold : .semibold)
+            .irisMacFont(.body, weight: memo.hasUnreadPosts ? .bold : .semibold)
             .macRowInk(Theme.Ink.primary)
             .lineLimit(2)
         }
@@ -30,7 +31,7 @@ struct MacMemoListRow: View {
           MacRowStatusMark(memo: memo)
           Text(verbatim: memo.macRowMeta.text).lineLimit(1)
         }
-        .macFont(.caption)
+        .irisMacFont(.caption)
         .macRowInk(Theme.Ink.muted)
       }
       Spacer(minLength: 0)
@@ -58,11 +59,11 @@ struct MacMemoListRow: View {
         }
         .frame(height: memo.macRowCopyText == nil ? nil : Theme.Spacing.macRowCopySize)
       }
-      .macFont(.caption)
+      .irisMacFont(.caption)
       .macRowInk(Theme.Ink.muted)
     }
     .opacity(memo.done ? 0.6 : 1)
-    .frame(minHeight: Theme.Spacing.macRowMinHeight, alignment: .topLeading)
+    .frame(minHeight: Theme.Spacing.macRowMinHeight * max(1, textScale), alignment: .topLeading)
     .padding(.vertical, Theme.Spacing.macRowVertical)
     .onHover {
       hovering = $0

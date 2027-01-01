@@ -13,12 +13,12 @@ public struct HistoryNotice: View {
   public var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.rowColumnGap) {
       Text(verbatim: text)
-        .themeFont(.footnote)
+        .irisThemeFont(.footnote)
         .foregroundStyle(Theme.Ink.muted)
         .frame(maxWidth: .infinity, alignment: .leading)
       Button(action: onRetry) {
         Text("Retry", bundle: #bundle, comment: "Asks the server for the list again")
-          .themeFont(.footnote, weight: .semibold)
+          .irisThemeFont(.footnote, weight: .semibold)
           .foregroundStyle(Theme.Accent.tint)
       }
       .buttonStyle(.borderless)

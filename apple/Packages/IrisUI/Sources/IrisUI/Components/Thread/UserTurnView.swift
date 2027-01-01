@@ -49,7 +49,7 @@ public struct UserTurnView: View {
             text: text, gist: gist, role: textRole, lineLimit: collapsedLineLimit, startsExpanded: startsExpanded)
         } else {
           Text(verbatim: text)
-            .themeFont(textRole)
+            .irisThemeFont(textRole)
             .foregroundStyle(Theme.Ink.primary)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)

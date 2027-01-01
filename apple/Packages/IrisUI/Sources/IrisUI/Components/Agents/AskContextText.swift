@@ -23,7 +23,7 @@ struct AskContextText: View {
         MarkdownBlockView(text: markdown, textRole: .callout)
       } else {
         Text(Self.inline(Self.folded(markdown)))
-          .themeFont(.callout)
+          .irisThemeFont(.callout)
           .foregroundStyle(Theme.Ink.primary)
           .lineLimit(Self.lineLimit)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -42,7 +42,7 @@ struct AskContextText: View {
                 comment: "Opens the rest of a question's context, which is folded to four lines")
             }
           }
-          .themeFont(.footnote, weight: .semibold)
+          .irisThemeFont(.footnote, weight: .semibold)
           .foregroundStyle(Theme.Accent.tint)
           .frame(minHeight: Theme.Spacing.tapTarget, alignment: .leading)
           .contentShape(.rect)
@@ -57,11 +57,11 @@ struct AskContextText: View {
   private var measures: some View {
     ZStack {
       Text(Self.inline(Self.folded(markdown)))
-        .themeFont(.callout)
+        .irisThemeFont(.callout)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { fullHeight = $0 }
       Text(Self.inline(Self.folded(markdown)))
-        .themeFont(.callout)
+        .irisThemeFont(.callout)
         .lineLimit(Self.lineLimit)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { clampedHeight = $0 }

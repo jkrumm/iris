@@ -6,7 +6,7 @@ public struct KeychainUnreadableLine: View {
 
   public var body: some View {
     Text("The Keychain cannot be read.", bundle: #bundle, comment: "Connection: the saved token could not be read")
-      .themeFont(.footnote)
+      .irisThemeFont(.footnote)
       .foregroundStyle(Theme.Status.bad)
       .accessibilityIdentifier("keychain.unreadable")
   }

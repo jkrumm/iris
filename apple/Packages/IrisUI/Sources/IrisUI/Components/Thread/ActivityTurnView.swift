@@ -55,7 +55,7 @@ public struct LiveStepsView: View {
           "\(digest.hiddenCount) more steps", bundle: #bundle,
           comment: "Line of a running answer: how many earlier steps are not listed"
         )
-        .themeFont(compact ? .micro : .caption)
+        .irisThemeFont(compact ? .micro : .caption)
         .foregroundStyle(Theme.Ink.faint)
         .accessibilityIdentifier("thread.turn.activity.more")
       }
@@ -77,7 +77,7 @@ public struct LiveStepsView: View {
         Text("Working…", bundle: #bundle, comment: "Header of a running answer when its start is unknown")
       }
     }
-    .themeFont(compact ? .caption : .footnote, weight: .medium)
+    .irisThemeFont(compact ? .caption : .footnote, weight: .medium)
     .foregroundStyle(Theme.Ink.muted)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("thread.turn.activity.header")
@@ -105,7 +105,7 @@ struct ActivityStepRow: View {
   var body: some View {
     if step.isCommentary {
       Text(verbatim: step.title)
-        .themeFont(compact ? .footnote : .subheadline)
+        .irisThemeFont(compact ? .footnote : .subheadline)
         .foregroundStyle(Theme.Ink.primary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("thread.turn.activity.comment")
@@ -128,7 +128,7 @@ struct ActivityStepRow: View {
         }
         if listsDetail, let detail = step.detail, !detail.isEmpty {
           Text(verbatim: detail)
-            .themeFont(compact ? .micro : .caption)
+            .irisThemeFont(compact ? .micro : .caption)
             .foregroundStyle(Theme.Ink.faint)
             .lineLimit(1)
         }
@@ -136,7 +136,7 @@ struct ActivityStepRow: View {
       Spacer(minLength: Theme.Spacing.sm)
       trailing
     }
-    .themeFont(compact ? .caption : .footnote)
+    .irisThemeFont(compact ? .caption : .footnote)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("thread.turn.activity.row")
   }
@@ -227,7 +227,7 @@ public struct ActivityRecapView: View {
         line.accessibilityIdentifier("thread.turn.recap")
       }
     }
-    .themeFont(compact ? .caption : .footnote)
+    .irisThemeFont(compact ? .caption : .footnote)
     .foregroundStyle(Theme.Ink.muted)
   }
 

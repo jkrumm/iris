@@ -25,7 +25,7 @@ public struct CopyButton: View {
         Text(verbatim: isCopied ? copiedTitle : title)
           .contentTransition(reduceMotion ? .identity : .interpolate)
       }
-      .themeFont(.footnote, weight: .semibold)
+      .irisThemeFont(.footnote, weight: .semibold)
       .foregroundStyle(isCopied ? Theme.Status.good : Theme.Accent.tint)
       .padding(.horizontal, Theme.Spacing.md)
       .padding(.vertical, Theme.Spacing.sm)

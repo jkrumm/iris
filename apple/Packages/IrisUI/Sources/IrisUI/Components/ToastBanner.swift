@@ -16,13 +16,13 @@ public struct ToastBanner: View {
   public var body: some View {
     HStack(spacing: Theme.Spacing.md) {
       Text(verbatim: message)
-        .themeFont(.footnote, weight: .medium)
+        .irisThemeFont(.footnote, weight: .medium)
         .foregroundStyle(Theme.Ink.primary)
         .frame(maxWidth: .infinity, alignment: .leading)
       if let actionTitle, let action {
         Button(action: action) {
           Text(verbatim: actionTitle)
-            .themeFont(.footnote, weight: .semibold)
+            .irisThemeFont(.footnote, weight: .semibold)
             .foregroundStyle(Theme.Accent.tint)
         }
         .buttonStyle(.plain)

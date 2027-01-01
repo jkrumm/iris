@@ -18,12 +18,12 @@ struct MacOnboardingView: View {
           .foregroundStyle(Theme.Accent.tint)
           .accessibilityHidden(true)
         Text("Welcome to Iris", comment: "Onboarding title")
-          .macFont(.title, weight: .semibold)
+          .irisMacFont(.title, weight: .semibold)
         Text(
           "Record a voice memo with one key. Iris transcribes it, sends it where it belongs and tells you when it is done.",
           comment: "Onboarding: what the app does"
         )
-        .macFont(.body)
+        .irisMacFont(.body)
         .foregroundStyle(Theme.Ink.secondary)
         .fixedSize(horizontal: false, vertical: true)
       }
@@ -43,10 +43,10 @@ struct MacOnboardingView: View {
       .formStyle(.columns)
       HStack(spacing: Theme.Spacing.sm) {
         MacTestResultLine(outcome: tester.outcome)
-          .macFont(.body)
+          .irisMacFont(.body)
         if let failure = model.failure {
           Text(verbatim: failure.message).foregroundStyle(Theme.Status.bad)
-            .macFont(.body)
+            .irisMacFont(.body)
         }
         Spacer(minLength: 0)
       }

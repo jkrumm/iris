@@ -18,7 +18,7 @@ public struct KindChip: View {
       Text(verbatim: label)
         .lineLimit(1)
     }
-    .themeFont(.footnote, weight: .medium)
+    .irisThemeFont(.footnote, weight: .medium)
     .foregroundStyle(Theme.Ink.primary)
     .padding(.horizontal, Theme.Spacing.md)
     .padding(.vertical, Theme.Spacing.sm)

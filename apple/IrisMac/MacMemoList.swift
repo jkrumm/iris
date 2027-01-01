@@ -11,6 +11,7 @@ struct MacMemoList: View {
   let player: MacAudioPlayer
   @FocusState private var focused: Bool
   @FocusState private var searchFocused: Bool
+  @Environment(\.macTextScale) private var textScale
 
   var body: some View {
     List(selection: $root.selectedMemoID) {
@@ -30,7 +31,7 @@ struct MacMemoList: View {
           }
         } header: {
           Text(verbatim: section.title())
-            .macFont(.caption, weight: .semibold)
+            .irisMacFont(.caption, weight: .semibold)
             .textCase(.uppercase)
             .foregroundStyle(Theme.Ink.muted)
         }
@@ -45,7 +46,7 @@ struct MacMemoList: View {
     .focused($focused)
     .listStyle(.inset)
     .macShellList(Theme.Surface.background)
-    .environment(\.defaultMinListRowHeight, Theme.Spacing.macRowMinHeight)
+    .environment(\.defaultMinListRowHeight, Theme.Spacing.macRowMinHeight * max(1, textScale))
     .overlay { emptyState }
     .safeAreaInset(edge: .top, spacing: 0) {
       VStack(spacing: 0) {

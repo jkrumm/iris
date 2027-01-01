@@ -298,6 +298,10 @@
       await pictures("window-700")
       resize(windowTitled: Self.mainTitle, width: Theme.Spacing.windowMinWidth, height: height)
       await pictures("window-480-chat")
+      // The narrowest window at the largest text, where something would be cut first.
+      root.textSize.set(MacTextScale.steps.count - 1)
+      await pictures("window-480-largest")
+      root.textSize.set(MacTextScale.standardStep)
       root.backToChats()
       await pictures("window-480-list")
       await root.seedSampleAgents()
@@ -670,13 +674,19 @@
     private func writeConversationPlayer() async {
       guard let memo = try? await root.fakeAPI?.memo(id: threadMemoID).memo else { return }
       let size = NSSize(width: 560, height: 640)
-      for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
+      // At the system's text size and at the largest step.
+      let largest = MacTextScale.steps[MacTextScale.steps.count - 1]
+      for (suffix, appearance, scale) in [
+        ("", NSAppearance.Name.aqua, CGFloat(1)), ("-dark", .darkAqua, 1), ("-largest", .aqua, largest),
+        ("-largest-dark", .darkAqua, largest),
+      ] {
         let player = MacAudioPlayer()
         let host = NSHostingView(
           rootView: MacMemoDetailPane(root: root, model: root.detailModel(for: threadMemoID), player: player)
             .tint(Theme.Accent.fill)
             .environment(\.replyImageStore, root.replyImages)
             .environment(\.artifactStore, root.artifacts)
+            .environment(\.macTextScale, scale)
             .frame(width: size.width, height: size.height))
         host.appearance = NSAppearance(named: appearance)
         host.frame = NSRect(origin: .zero, size: size)

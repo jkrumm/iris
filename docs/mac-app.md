@@ -65,6 +65,8 @@ The app is in the menu bar while a titled window is open (`MacActivationPolicy`)
 |View|Refresh|⌘R|
 |View|Back to Chats|⌘[|
 |View|Toggle Sidebar|⌃⌘S|
+|View|Bigger (⌘= too), Smaller|⌘+, ⌘−|
+|View|Actual Size|⌘0|
 |Chat|Reply|⌘L|
 |Chat|Reply by Voice|⇧⌘R|
 |Chat|Play Reply (the summary)|⌥⌘P|
@@ -75,6 +77,10 @@ The app is in the menu bar while a titled window is open (`MacActivationPolicy`)
 |Chat|Play Recording, Continue Recording, Copy Transcript, Send to a chat, Done, Details, Retry|none|
 
 The Chat entries act on the open chat and are off without one, without a connection or without an open window. ⌘⌫ is off while a text field has the keyboard; Delete alone still deletes the selected row. ⌘1 to ⌘3 leave Agents for Chats and are off in a search. New Memo and Transcribe open the window; Ask Iris opens the panel and needs no window. The popover and the ask panel bind their own keys (§Mac popover, §Ask panel).
+
+## Text size
+
+macOS has no system text size for an app like this one, so Iris applies its own: View, Bigger and Smaller, in the steps of `MacTextScale` (0.9, 1, 1.1, 1.25, 1.4), kept as `macTextStep` (`MacTextSize`; not under the fakes). The main window, with its Details and Filter popovers, and the ask panel set `\.macTextScale`; the menu-bar popover, Settings, the recording panel and the tooltips do not, and the artifact viewer keeps its own size. A view that should follow uses `irisMacFont`, or `irisThemeFont` where the iPhone draws it too (both `IrisUI/Theme/MacTextScale.swift`), never a fixed font. List rows grow by the scale and never go below 44 pt.
 
 ## Posts
 

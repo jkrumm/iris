@@ -125,7 +125,7 @@ public struct ReplyPlayer: View {
   /// The time left once the length is known, else the zero it starts from.
   private var time: some View {
     Text(verbatim: playback.duration > 0 ? PlayerTime.string(max(playback.duration - shown, 0)) : PlayerTime.string(0))
-      .themeFont(.caption)
+      .irisThemeFont(.caption)
       .monospacedDigit()
       .foregroundStyle(Theme.Ink.muted)
       .accessibilityHidden(true)

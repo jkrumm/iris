@@ -165,7 +165,7 @@ struct MacAgentsView: View {
             DetailSectionLabel(
               String(localized: "Done", comment: "Agents tab section: answered questions, folded"), isUppercase: false)
             Image(systemName: showsDone ? "chevron.up" : "chevron.down")
-              .macFont(.caption, weight: .semibold)
+              .irisMacFont(.caption, weight: .semibold)
               .foregroundStyle(Theme.Ink.faint)
               .accessibilityHidden(true)
             Spacer(minLength: Theme.Spacing.sm)
@@ -221,7 +221,7 @@ struct MacAgentsView: View {
 
   private var empty: some View {
     Text("Agents can ask you questions and pin live cards here.", comment: "Agents tab with no questions and no pins")
-      .macFont(.body)
+      .irisMacFont(.body)
       .foregroundStyle(Theme.Ink.muted)
       .multilineTextAlignment(.center)
       .frame(maxWidth: .infinity)
@@ -235,18 +235,18 @@ struct MacAgentsView: View {
     } label: {
       HStack(spacing: Theme.Spacing.md) {
         Image(systemName: "square.grid.2x2")
-          .macFont(.body)
+          .irisMacFont(.body)
           .foregroundStyle(Theme.Ink.muted)
           .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: Theme.Spacing.macRowLineGap) {
-          Text("All artifacts", comment: "Agents tab row").macFont(.body).foregroundStyle(Theme.Ink.primary)
+          Text("All artifacts", comment: "Agents tab row").irisMacFont(.body).foregroundStyle(Theme.Ink.primary)
           Text("Charts, tables and documents from replies", comment: "Agents tab row detail")
-            .macFont(.caption)
+            .irisMacFont(.caption)
             .foregroundStyle(Theme.Ink.muted)
         }
         Spacer(minLength: 0)
         Image(systemName: "chevron.right")
-          .macFont(.caption, weight: .semibold)
+          .irisMacFont(.caption, weight: .semibold)
           .foregroundStyle(Theme.Ink.faint)
           .accessibilityHidden(true)
       }
@@ -271,7 +271,7 @@ struct MacAgentsView: View {
         Text("Offline. Nothing was loaded yet.", comment: "Agents tab without a connection and no saved state")
       }
     }
-    .macFont(.caption)
+    .irisMacFont(.caption)
     .foregroundStyle(Theme.Status.warn)
     .padding(.horizontal, Theme.Spacing.xs)
     .accessibilityElement(children: .combine)

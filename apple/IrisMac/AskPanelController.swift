@@ -54,7 +54,7 @@ final class AskPanelController {
   }
 
   private func makePanel() -> NSPanel {
-    let view = AskPanelView(model: model) { [weak self] size in
+    let view = ScaledAskPanel(textSize: root.textSize, model: model) { [weak self] size in
       guard let self, let panel = self.panel, panel.isVisible else { return }
       self.place(panel, size: size)
     }
@@ -84,5 +84,16 @@ final class AskPanelController {
     let frame = screen.visibleFrame
     let top = recording.map { $0.frame.minY - Theme.Spacing.sm } ?? frame.maxY - Theme.Spacing.xl
     panel.setFrameOrigin(NSPoint(x: frame.midX - size.width / 2, y: top - size.height))
+  }
+}
+
+/// The ask panel at the main window's text size.
+private struct ScaledAskPanel: View {
+  let textSize: MacTextSize
+  let model: AskPanelModel
+  let onSize: (CGSize) -> Void
+
+  var body: some View {
+    AskPanelView(model: model, onResize: onSize).environment(\.macTextScale, textSize.scale)
   }
 }

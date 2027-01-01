@@ -46,7 +46,7 @@ struct MacPromptField: View {
     TextField(placeholder, text: $model.text, selection: $selection, axis: .vertical)
       .textFieldStyle(.plain)
       .lineLimit(1...8)
-      .macFont(.body)
+      .irisMacFont(.body)
       .focused(focus)
       .disabled(!isEnabled)
       .onKeyPress(keys: [.return]) { press in handleReturn(press) }

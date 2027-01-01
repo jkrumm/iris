@@ -97,6 +97,8 @@ final class MacCompositionRoot {
   @ObservationIgnored private var isPlaceClaimed = false
   /// What the main window shows at its width.
   let columns: MacWindowColumns
+  /// View, Bigger and Smaller.
+  let textSize: MacTextSize
   /// Requests for the main window's keyboard.
   let focus = MacFocus()
   /// The main window's one player: its toolbar, its list and the Chat menu drive it.
@@ -257,6 +259,7 @@ final class MacCompositionRoot {
   ) {
     updater = updateEngine.map(Updater.init(engine:))
     columns = MacWindowColumns(defaults: arguments.contains(Self.fakeDataArgument) ? nil : .standard)
+    textSize = MacTextSize(defaults: arguments.contains(Self.fakeDataArgument) ? nil : .standard)
     // A demo run (`-IrisDemoServer`, `DemoConnection`) is the production composition on a connection held in memory.
     let demoStore = DemoConnection.store(arguments: arguments)
     let isSample = arguments.contains(Self.fakeDataArgument) || demoStore != nil

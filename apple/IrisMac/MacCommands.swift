@@ -62,6 +62,7 @@ struct MacCommandState: Equatable {
   var isEditingText = false
   /// A narrow window shows a chat in the place of the list.
   var canGoBack = false
+  var textStep = MacTextScale.standardStep
   var chat: Chat?
 }
 
@@ -72,6 +73,7 @@ enum MacCommand: CaseIterable {
   case find
   case chats, transcripts, all, agents, refresh
   case backToChats, toggleSidebar
+  case biggerText, smallerText, actualTextSize
   case reply, replyByVoice
   case playReply, playRecording, continueRecording
   case copyReply, copyTranscript, sendToFactory
@@ -82,7 +84,9 @@ enum MacCommand: CaseIterable {
     switch self {
     case .newMemo, .askIris, .transcribe: .file
     case .find: .edit
-    case .chats, .transcripts, .all, .agents, .refresh, .backToChats, .toggleSidebar: .view
+    case .chats, .transcripts, .all, .agents, .refresh, .backToChats, .toggleSidebar, .biggerText, .smallerText,
+      .actualTextSize:
+      .view
     default: .chat
     }
   }
@@ -93,7 +97,7 @@ enum MacCommand: CaseIterable {
     case .newMemo, .askIris, .transcribe, .find, .chats, .transcripts, .all, .agents, .reply, .replyByVoice: 0
     case .refresh, .playReply, .playRecording, .continueRecording: 1
     case .copyReply, .copyTranscript, .sendToFactory, .backToChats, .toggleSidebar: 2
-    case .favorite, .done, .archive: 3
+    case .favorite, .done, .archive, .biggerText, .smallerText, .actualTextSize: 3
     case .details, .retry, .delete: 4
     }
   }
@@ -117,6 +121,9 @@ enum MacCommand: CaseIterable {
     case .favorite: MacCommandKey(character: "d")
     case .archive: MacCommandKey(character: "a", modifiers: [.command, .control])
     case .delete: MacCommandKey(character: KeyEquivalent.delete.character)
+    case .biggerText: MacCommandKey(character: "+")
+    case .smallerText: MacCommandKey(character: "-")
+    case .actualTextSize: MacCommandKey(character: "0")
     // Ask Iris shows the recorded global key (`MacCompositionRoot.menuShortcut(for:)`).
     case .askIris, .playRecording, .continueRecording, .copyTranscript, .sendToFactory, .done, .details, .retry: nil
     }
@@ -141,6 +148,9 @@ enum MacCommand: CaseIterable {
       String(localized: "Back to Chats", comment: "Menu bar and toolbar: from a chat to the list in a narrow window")
     case .toggleSidebar:
       String(localized: "Toggle Sidebar", comment: "Menu bar and toolbar: shows or hides the sidebar")
+    case .biggerText: String(localized: "Bigger", comment: "Menu bar: larger text")
+    case .smallerText: String(localized: "Smaller", comment: "Menu bar: smaller text")
+    case .actualTextSize: String(localized: "Actual Size", comment: "Menu bar: the text size as the system gives it")
     case .reply: String(localized: "Reply", comment: "Menu bar: puts the keyboard into the reply field")
     case .replyByVoice:
       String(localized: "Reply by Voice", comment: "Menu bar: records a spoken reply in the conversation")
@@ -182,6 +192,9 @@ enum MacCommand: CaseIterable {
     case .refresh: return state.isConfigured && state.isWindowOpen && !state.isRefreshing
     case .backToChats: return state.isWindowOpen && state.canGoBack
     case .toggleSidebar: return state.isWindowOpen
+    case .biggerText: return state.isWindowOpen && state.textStep < MacTextScale.steps.count - 1
+    case .smallerText: return state.isWindowOpen && state.textStep > 0
+    case .actualTextSize: return state.isWindowOpen && state.textStep != MacTextScale.standardStep
     default: break
     }
     guard state.isConfigured, state.isWindowOpen, let chat = state.chat else { return false }
@@ -216,7 +229,7 @@ extension MacCompositionRoot {
     var state = MacCommandState(
       isConfigured: isConfigured, isWindowOpen: isWindowOpen, isSearching: windowHistory.filters.isSearching,
       isRecording: recording.isRecording, isRefreshing: isRefreshing, isEditingText: focus.isEditingText,
-      canGoBack: canGoBackToChats)
+      canGoBack: canGoBackToChats, textStep: textSize.step)
     guard let (model, memo, row) = openChat else { return state }
     state.chat = MacCommandState.Chat(
       canReply: model.isChat && model.replyThreadID != nil,
@@ -255,6 +268,9 @@ extension MacCompositionRoot {
     case .refresh: Task { await refresh() }
     case .backToChats: backToChats()
     case .toggleSidebar: toggleSidebar()
+    case .biggerText: textSize.set(textSize.step + 1)
+    case .smallerText: textSize.set(textSize.step - 1)
+    case .actualTextSize: textSize.set(MacTextScale.standardStep)
     case .reply, .replyByVoice, .playReply, .playRecording, .continueRecording, .copyReply, .copyTranscript,
       .sendToFactory, .favorite, .done, .archive, .details, .retry, .delete:
       performOnChat(command)
@@ -300,7 +316,7 @@ extension MacCompositionRoot {
       if let step = model.retrySteps.last { Task { await model.retry(from: step) } }
     case .delete: actions.requestDelete(row)
     case .newMemo, .askIris, .transcribe, .find, .chats, .transcripts, .all, .agents, .refresh, .backToChats,
-      .toggleSidebar:
+      .toggleSidebar, .biggerText, .smallerText, .actualTextSize:
       break
     }
   }

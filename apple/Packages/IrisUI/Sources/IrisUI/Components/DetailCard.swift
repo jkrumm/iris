@@ -45,7 +45,7 @@ public struct DetailSectionLabel: View {
       Spacer(minLength: Theme.Spacing.sm)
       if let trailing { Text(verbatim: trailing) }
     }
-    .themeFont(.caption, weight: .semibold)
+    .irisThemeFont(.caption, weight: .semibold)
     .textCase(isUppercase ? .uppercase : nil)
     .foregroundStyle(Theme.Ink.muted)
     .accessibilityAddTraits(.isHeader)

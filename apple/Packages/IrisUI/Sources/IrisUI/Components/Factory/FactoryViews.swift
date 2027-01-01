@@ -85,7 +85,7 @@ public struct FactorySendRow: View {
         .foregroundStyle(tint)
         .accessibilityHidden(true)
       Text(verbatim: status)
-        .themeFont(.footnote)
+        .irisThemeFont(.footnote)
         .foregroundStyle(Theme.Ink.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("factory.status")
@@ -242,7 +242,7 @@ private struct FactoryChatPicker: View {
           .lineLimit(2)
         if let detail {
           Text(verbatim: detail)
-            .themeFont(.footnote)
+            .irisThemeFont(.footnote)
             .foregroundStyle(Theme.Ink.muted)
         }
       }

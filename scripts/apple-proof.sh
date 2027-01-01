@@ -41,6 +41,7 @@ MAC_EXPECTED=(menu menu-dark window-all window-all-dark window-shell window-shel
   window-library-transcripts window-library-transcripts-dark window-library-all window-library-all-dark window-library-favorites
   window-library-favorites-dark window-library-archive window-library-archive-dark artifact-cards artifact-cards-dark artifact-viewer
   artifact-viewer-dark window-thread-failed window-details-transcript window-details-transcript-dark window-conversation window-conversation-dark
+  window-conversation-largest window-conversation-largest-dark window-480-largest window-480-largest-dark
   window-toolbar-detail-conversation window-toolbar-detail-conversation-dark window-toolbar-detail-transcript window-toolbar-detail-transcript-dark
   window-transcript-pane window-transcript-pane-dark recording-longmic recording-nopreview agents agents-dark
   window-700 window-700-dark window-480-chat window-480-chat-dark window-480-list window-480-list-dark window-480-agents window-480-agents-dark

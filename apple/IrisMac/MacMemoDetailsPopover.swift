@@ -66,7 +66,7 @@ struct MacMemoDetailsPopover: View {
           localized: "Answer \(index + 1) of \(memos.count)",
           comment: "Details popover: which memo of the conversation")
       )
-      .macFont(.caption)
+      .irisMacFont(.caption)
       .foregroundStyle(Theme.Ink.muted)
       Spacer()
       Button(
@@ -113,7 +113,7 @@ private struct MacMemoDetailsPage: View {
           }
         }
         if let failure = model.failure {
-          Text(verbatim: failure).macFont(.body).foregroundStyle(Theme.Status.bad)
+          Text(verbatim: failure).irisMacFont(.body).foregroundStyle(Theme.Status.bad)
             .fixedSize(horizontal: false, vertical: true)
         }
       }
@@ -128,10 +128,10 @@ private struct MacMemoDetailsPage: View {
         KindChip(label: memo.kindLabel, systemImage: memo.kindIcon).layoutPriority(1)
         Text(verbatim: metadata(memo)).lineLimit(1).truncationMode(.middle)
       }
-      .macFont(.caption)
+      .irisMacFont(.caption)
       .foregroundStyle(Theme.Ink.muted)
       if memo.state == .failed, let error = memo.error {
-        Text(verbatim: error).macFont(.body).foregroundStyle(Theme.Status.bad).textSelection(.enabled)
+        Text(verbatim: error).irisMacFont(.body).foregroundStyle(Theme.Status.bad).textSelection(.enabled)
           .fixedSize(horizontal: false, vertical: true)
       }
     }

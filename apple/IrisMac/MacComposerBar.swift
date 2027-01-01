@@ -257,13 +257,13 @@ struct MacComposerBar: View {
   @ViewBuilder private var notes: some View {
     if let failure = model.failure {
       Text(verbatim: failure)
-        .macFont(.caption)
+        .irisMacFont(.caption)
         .foregroundStyle(Theme.Status.bad)
         .accessibilityIdentifier("mac.composer.error")
     }
     if let notice = model.tray.notice {
       Text(verbatim: notice.macText)
-        .macFont(.caption)
+        .irisMacFont(.caption)
         .foregroundStyle(Theme.Status.bad)
         .accessibilityIdentifier("mac.composer.attachments.notice")
     }
@@ -272,13 +272,13 @@ struct MacComposerBar: View {
         "Queued. It is sent as soon as the server answers.",
         comment: "Note under the composer after a memo went to the outbox"
       )
-      .macFont(.caption)
+      .irisMacFont(.caption)
       .foregroundStyle(Theme.Ink.muted)
       .accessibilityIdentifier("mac.composer.queued")
     }
     if showsCounter {
       Text(verbatim: counter)
-        .macFont(.caption)
+        .irisMacFont(.caption)
         .foregroundStyle(model.isOverLimit ? Theme.Status.bad : Theme.Ink.muted)
         .accessibilityIdentifier("mac.composer.counter")
     }

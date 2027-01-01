@@ -16,7 +16,7 @@ public struct PendingTurnView: View {
       HStack(spacing: Theme.Spacing.md) {
         StepProgressDashes(progress: progress)
         Text(verbatim: caption)
-          .themeFont(.footnote)
+          .irisThemeFont(.footnote)
           .foregroundStyle(Theme.Ink.muted)
       }
     }

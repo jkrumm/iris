@@ -211,7 +211,7 @@ struct MacRowCopyButton: View {
         systemImage: copied ? "checkmark" : "doc.on.doc"
       )
       .labelStyle(.iconOnly)
-      .macFont(.caption)
+      .irisMacFont(.caption)
       .frame(width: Theme.Spacing.macRowCopySize, height: Theme.Spacing.macRowCopySize)
       .contentShape(.rect)
     }
