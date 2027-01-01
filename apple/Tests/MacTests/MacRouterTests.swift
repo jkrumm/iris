@@ -77,6 +77,15 @@ struct MacRouterTests {
     #expect(log.results == ["handoff:other_server"])
   }
 
+  @Test("only a memo the window has read is offered to the other device")
+  func offered() async throws {
+    let root = makeRoot()
+    root.windowDidAppear()
+    #expect(root.handoff(for: root.detailModel(for: "one")) == nil)
+    let memo = try await threadedMemo(root)
+    #expect(root.handoff(for: root.detailModel(for: memo.id))?.memoID == memo.id)
+  }
+
   @Test("another activity is not taken")
   func foreignActivity() {
     let root = makeRoot()

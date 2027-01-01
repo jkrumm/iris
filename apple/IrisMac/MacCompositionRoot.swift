@@ -969,10 +969,10 @@ final class MacCompositionRoot {
   /// The server a conversation on this Mac belongs to, as the other device compares it.
   private var activityServerKey: String? { mode == .fake ? "fake" : connection.credentials?.serverKey }
 
-  /// The conversation of `model` as the other device can open it; nil while the server does not have its memo (it waits in
-  /// the outbox).
+  /// The conversation of `model` as the other device can open it; nil until its memo is read, and while the server does not
+  /// have it (it waits in the outbox).
   func handoff(for model: MacMemoDetailModel) -> ConversationActivity? {
-    guard isWindowOpen, let activityServerKey, model.memo?.isOutgoing != true else { return nil }
+    guard isWindowOpen, let activityServerKey, let memo = model.memo, !memo.isOutgoing else { return nil }
     return ConversationActivity(memoID: model.memoID, serverKey: activityServerKey)
   }
 
