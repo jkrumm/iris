@@ -123,9 +123,9 @@ export const callInstructions = (language: CallLanguage): string =>
 
 const clip = (text: string, max: number) => clipCodePoints(text.replace(/\s+/g, " ").trim(), max);
 
-/** Words a German or English sentence does not stop on: conjunctions, `denn` and the articles that are no verb prefix (so no `an` or `ein`). */
+/** Words a German or English sentence does not stop on: conjunctions, `denn`, the clause-opening question words that need their clause (`was`, `wie`), and the articles that are no verb prefix (so no `an` or `ein`). */
 const LEADS_ON = new Set(
-  "und oder aber weil dass ob wenn denn sondern der eine einen einem einer mein meine meinen and or but because if the a my".split(
+  "und oder aber weil dass ob wenn denn was wie wo wann wer welche welcher welches warum wieso weshalb sondern der eine einen einem einer mein meine meinen and or but because if the a my".split(
     " ",
   ),
 );

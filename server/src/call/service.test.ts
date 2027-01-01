@@ -561,6 +561,51 @@ describe("a delegation", () => {
     expect(contents(commentaries(ctx))).toEqual(["Drei sind offen."]);
   });
 
+  it("joins words that start in lower case to the task delegated a moment ago", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    hear(ctx, "Schau bitte in die Software Factory");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the first turn");
+    hear(ctx, " wie viele Issues haben wir noch");
+    delegate(ctx, "d2");
+    await until(() => ctx.hermes.gates.length === 2, "the joined turn");
+
+    expect(ctx.hermes.stopped).toEqual([ctx.hermes.calls()[0]?.memoId ?? ""]);
+    expect(ctx.hermes.calls()[1]?.transcript).toBe(
+      "Schau bitte in die Software Factory wie viele Issues haben wir noch",
+    );
+  });
+
+  it("joins a task that ends on `was` to the rest that begins with `denn`", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    hear(ctx, "Schau erst mal bitte jetzt in die Software Factory, was");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the first turn");
+    hear(ctx, " denn wie viele Issues haben wir denn noch gequeued");
+    delegate(ctx, "d2");
+    await until(() => ctx.hermes.gates.length === 2, "the joined turn");
+
+    expect(ctx.hermes.stopped).toEqual([ctx.hermes.calls()[0]?.memoId ?? ""]);
+    expect(ctx.hermes.calls()[1]?.transcript).toBe(
+      "Schau erst mal bitte jetzt in die Software Factory, was denn wie viele Issues haben wir denn noch gequeued",
+    );
+  });
+
+  it("keeps a question that ends on a question mark apart from lower-case words after it", async () => {
+    const ctx = setup({ steps: [] });
+    await started(ctx);
+    hear(ctx, "Was steht heute an?");
+    delegate(ctx, "d1");
+    await until(() => ctx.hermes.gates.length === 1, "the first turn");
+    hear(ctx, " und die Mails");
+    delegate(ctx, "d2");
+    await until(() => commentaries(ctx, "d2").length === 1, "the announcement");
+
+    expect(ctx.hermes.stopped).toEqual([]);
+  });
+
   it("asks Hermes again when a stop fails", async () => {
     const ctx = setup({ steps: [] });
     await started(ctx);

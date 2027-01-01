@@ -14,6 +14,7 @@ import {
   spokenPart,
   taskPreface,
   taskText,
+  unfinished,
 } from "./call.js";
 
 const NOW = new Date("2026-12-19T12:00:00.000Z");
@@ -34,6 +35,19 @@ const pin = (
   updatedAt: over.updatedAt ?? "2026-12-19T11:00:00.000Z",
   checkedAt: over.checkedAt ?? "2026-12-19T11:55:00.000Z",
   stale: over.stale ?? false,
+});
+
+describe("unfinished", () => {
+  it("holds a task that ends on a word that asks for more, also without punctuation", () => {
+    expect(unfinished("Schau erst mal bitte jetzt in die Software Factory, was")).toBe(true);
+    expect(unfinished("Schau in die Fabrik, was denn")).toBe(true);
+    expect(unfinished("Schau in die Fabrik und")).toBe(true);
+  });
+
+  it("does not hold a whole question that has no question mark", () => {
+    expect(unfinished("Was steht heute in meinem Kalender")).toBe(false);
+    expect(unfinished("Was steht heute an")).toBe(false);
+  });
 });
 
 describe("languageOf", () => {

@@ -97,6 +97,8 @@ const DEFAULT_SETTLE_MS = 800;
 const SETTLE_CAP = 4;
 /** This much of the voice (characters) is an answer, not a filler: what the caller said before it is dealt with, not part of the next task. */
 const ANSWERED_CHARS = 100;
+/** Words that start in lower case (a German sentence starts in a capital) continue a task delegated this recently. */
+const CONTINUATION_MS = 10_000;
 const DEFAULT_PROGRESS_GAP_MS = 3_000;
 const DEFAULT_FLUSH_MS = 1_500;
 /** A stop Hermes does not take (turn queued, run not named, request failed) is asked again this often, until the turn ends or the server stops. */
@@ -109,12 +111,15 @@ interface Task {
   text: string;
   /** The task waited behind another and was announced. */
   queued: boolean;
+  /** `Timer.now()` when the task was delegated. */
+  openedAt: number;
 }
 
 /** The task whose Hermes turn runs and whose result the voice model has not been given. */
 interface Waiting {
   memoId: string;
   text: string;
+  openedAt: number;
   /** Gives the task up: its turn is stopped and its result is never said. */
   supersede: () => void;
 }
@@ -428,7 +433,7 @@ export function createCallService(deps: {
     const superseded = new Promise<"superseded">((resolve) => {
       giveUp = () => resolve("superseded");
     });
-    call.waiting = { memoId, text: task.text, supersede: () => giveUp() };
+    call.waiting = { memoId, text: task.text, openedAt: task.openedAt, supersede: () => giveUp() };
     waiting.check();
     try {
       const outcome = await Promise.race([waiting.done, call.over, superseded]);
@@ -463,22 +468,39 @@ export function createCallService(deps: {
   };
 
   /**
-   * The words of a delegation that finish the sentence the task before it was cut from join that task: the waiting one is
+   * Whether a delegation's words go on an open task: the task stops mid-sentence, or the words start in lower case soon after
+   * the task was delegated and the task does not end on sentence punctuation. The transcript lags the speech, so the list of
+   * words alone cannot tell every break: a German sentence starts in a capital, a noun or a verb ending a break does not.
+   */
+  const continues = (open: Pick<Task, "text" | "openedAt">, text: string, now: number): boolean => {
+    if (unfinished(open.text)) return true;
+    const endsSentence = /[?!.]$/.test(open.text.trimEnd());
+    return !endsSentence && /^\p{Ll}/u.test(text) && now - open.openedAt <= CONTINUATION_MS;
+  };
+
+  /**
+   * The words of a delegation that continue the task before it: the waiting one is
    * rewritten, the running one is stopped and run again with both. False when they are a task of their own.
    */
   const join = (call: Active, delegationId: string | null, text: string): boolean => {
+    const now = settleTimer.now();
     const last = call.queue.at(-1);
     if (last) {
-      if (!unfinished(last.text)) return false;
+      if (!continues(last, text, now)) return false;
       last.text = taskText(`${last.text} ${text}`);
       last.delegationId = delegationId;
       return true;
     }
     const running = call.waiting;
-    if (!running || !unfinished(running.text)) return false;
+    if (!running || !continues(running, text, now)) return false;
     call.waiting = null;
     call.activity = null;
-    call.queue.push({ delegationId, text: taskText(`${running.text} ${text}`), queued: false });
+    call.queue.push({
+      delegationId,
+      text: taskText(`${running.text} ${text}`),
+      queued: false,
+      openedAt: now,
+    });
     log("call.task_joined", { call_id: call.record.id, memo_id: running.memoId });
     running.supersede();
     track(call, stopTurn(running.memoId));
@@ -511,7 +533,7 @@ export function createCallService(deps: {
       }
       if (join(call, delegationId, text)) return;
       const queued = call.running || call.queue.length > 0;
-      call.queue.push({ delegationId, text, queued });
+      call.queue.push({ delegationId, text, queued, openedAt: settleTimer.now() });
       if (queued) say(call, delegationId, queuedCommentary(call.language));
       track(call, drain(call));
     };
