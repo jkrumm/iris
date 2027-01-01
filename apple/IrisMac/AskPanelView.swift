@@ -82,10 +82,10 @@ struct AskPanelView: View {
       )
       MacPromptField(
         model: composer, placeholder: placeholder, isEnabled: isSetUp, identifier: "mac.ask.field",
-        onLeave: { model.close() }, onTab: { model.switchChat() }, focus: $focused
-      ) {
-        send()
-      }
+        onLeave: { model.close() }, onTab: { model.switchChat() }, focus: $focused,
+        onSend: {
+          send()
+        })
       microphone
       sendButton(composer)
     }
@@ -140,7 +140,7 @@ struct AskPanelView: View {
         if composer.isSending {
           ProgressView().controlSize(.small)
         } else {
-          Image(systemName: "arrow.up").fontWeight(.semibold)
+          Image(systemName: "arrow.up").accessibilityHidden(true).fontWeight(.semibold)
         }
       }
       .foregroundStyle(ready ? Theme.Accent.onFill : Theme.Ink.muted)

@@ -204,8 +204,8 @@ struct ArtifactContentTests {
     struct Failure: Error {}
     let calls: Calls
 
+    // Tests only, touched from the main actor's tasks one at a time.
     final class Calls: @unchecked Sendable {
-      // Tests only, touched from the main actor's tasks one at a time.
       var count = 0
       var fail = true
     }

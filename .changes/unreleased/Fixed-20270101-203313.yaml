@@ -1,0 +1,3 @@
+kind: Fixed
+body: VoiceOver now skips decorative icons and says "Selected" for the checkmark on the chosen preset.
+time: 2027-01-01T20:33:13.137296+01:00

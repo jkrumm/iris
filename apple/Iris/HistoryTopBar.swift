@@ -105,7 +105,7 @@ struct HistoryTopBar: View {
 
   /// A plain glyph in the accent on a 44 pt target: no glass, no fill.
   private func glyph(_ name: String) -> some View {
-    Image(systemName: name)
+    Image(systemName: name).accessibilityHidden(true)
       // A fixed size: the 44 pt target does not grow with Dynamic Type, and neither does its glyph.
       .font(.system(size: 18))
       .foregroundStyle(Theme.Accent.tint)

@@ -42,6 +42,7 @@ struct IrisMacApp: App {
   private let activation = MacActivationPolicy()
 
   init() {
+    // swiftlint:disable:previous function_body_length - one sequence, a split for the number alone hides it
     // Sparkle only on a real launch: fake runs (screenshots, tests) get no updater, no network, no window.
     let isFake = ProcessInfo.processInfo.arguments.contains(MacCompositionRoot.fakeDataArgument)
     // The screenshot proof shows Settings' version and update state, so its fake run gets a scripted engine.
@@ -198,10 +199,13 @@ private struct MenuBarLabel: View {
   /// template, because the menu bar tints templates itself.
   @ViewBuilder private var icon: some View {
     if root.recording.isRecording {
+      // swiftlint:disable:next accessibility_label_for_image - `body` labels the whole menu-bar item
       Image(nsImage: Self.recordingIcon)
     } else if root.hasOpenAsk {
+      // swiftlint:disable:next accessibility_label_for_image - `body` labels the whole menu-bar item
       Image(nsImage: Self.askIcon)
     } else {
+      // swiftlint:disable:next accessibility_label_for_image - `body` labels the whole menu-bar item
       Image(systemName: "waveform")
     }
   }

@@ -144,7 +144,7 @@ struct FixtureConformanceTests {
     struct Stamp: Codable { var at: Date }
     let json = #"{"at":"2026-03-14T09:20:50.440Z"}"#
     let stamp = try IrisJSON.makeDecoder().decode(Stamp.self, from: Data(json.utf8))
-    #expect(String(decoding: try IrisJSON.makeEncoder().encode(stamp), as: UTF8.self) == json)
+    #expect(String(bytes: try IrisJSON.makeEncoder().encode(stamp), encoding: .utf8) == json)
   }
 
   @Test("Dates without fractional seconds decode too")
@@ -188,7 +188,7 @@ struct FixtureConformanceTests {
     let bare = try decoder.decode(
       MemoDetail.self, from: Contracts.fixtureData("memos.detail.response.hermes-no-block"))
     #expect(bare.memo.kind == nil && bare.memo.actions.isEmpty && bare.memo.summary != nil)
-    let encoded = String(decoding: try IrisJSON.makeEncoder().encode(bare), as: UTF8.self)
+    let encoded = try #require(String(bytes: try IrisJSON.makeEncoder().encode(bare), encoding: .utf8))
     #expect(!encoded.contains("\"kind\"") && !encoded.contains("\"actions\""))
   }
 
@@ -197,7 +197,7 @@ struct FixtureConformanceTests {
     let page = try IrisJSON.makeDecoder().decode(
       MemoPage.self, from: Data(#"{"items":[],"pinned":[],"pinnedTruncated":true,"nextCursor":null}"#.utf8))
     #expect(page.items.isEmpty && page.nextCursor == nil)
-    let encoded = String(decoding: try IrisJSON.makeEncoder().encode(page), as: UTF8.self)
+    let encoded = try #require(String(bytes: try IrisJSON.makeEncoder().encode(page), encoding: .utf8))
     #expect(!encoded.contains("pinned"))
   }
 
@@ -206,7 +206,7 @@ struct FixtureConformanceTests {
     let stats = try IrisJSON.makeDecoder().decode(Stats.self, from: Contracts.fixtureData("stats.response"))
     #expect(stats.perDay.map(\.kind) == [nil, "task", "note", "question"])
     #expect(stats.costPerKind.map(\.kind) == [nil, "note", "question", "task"])
-    let encoded = String(decoding: try IrisJSON.makeEncoder().encode(stats), as: UTF8.self)
+    let encoded = try #require(String(bytes: try IrisJSON.makeEncoder().encode(stats), encoding: .utf8))
     #expect(encoded.contains("costPerKind") && !encoded.contains("costPerRoute") && !encoded.contains("\"route\""))
   }
 
@@ -215,7 +215,7 @@ struct FixtureConformanceTests {
     let decoder = IrisJSON.makeDecoder()
     let plain = try decoder.decode(Memo.self, from: Contracts.fixtureData("memos.create.response"))
     #expect(!plain.done && !plain.favorite && !plain.archived && !plain.isDeleted)
-    let encoded = String(decoding: try IrisJSON.makeEncoder().encode(plain), as: UTF8.self)
+    let encoded = try #require(String(bytes: try IrisJSON.makeEncoder().encode(plain), encoding: .utf8))
     #expect(encoded.contains("\"done\":false") && encoded.contains("\"archived\":false"))
     #expect(!encoded.contains("deletedAt") && !encoded.contains("purgeAt"))
 
@@ -287,7 +287,7 @@ struct FixtureConformanceTests {
   @Test("A flags request omits the flags it does not change")
   func flagsRequest() throws {
     let encoded = try IrisJSON.makeEncoder().encode(SetFlagsRequest(favorite: true))
-    #expect(String(decoding: encoded, as: UTF8.self) == #"{"favorite":true}"#)
+    #expect(String(bytes: encoded, encoding: .utf8) == #"{"favorite":true}"#)
   }
 
   @Test("`typed` is explicit: true on a typed memo, absent on a recording, in a memo and in the detail")
@@ -303,7 +303,7 @@ struct FixtureConformanceTests {
 
     let recorded = try decoder.decode(Memo.self, from: Contracts.fixtureData("memos.create.response"))
     #expect(!recorded.isTyped)
-    let encoded = String(decoding: try IrisJSON.makeEncoder().encode(recorded), as: UTF8.self)
+    let encoded = try #require(String(bytes: try IrisJSON.makeEncoder().encode(recorded), encoding: .utf8))
     #expect(!encoded.contains("\"typed\""))
   }
 
@@ -369,7 +369,7 @@ struct FixtureConformanceTests {
     #expect(failed.steps.map(\.attempts) == [3])
     let notified = try decoder.decode(MemoDetail.self, from: Contracts.fixtureData("memos.detail.response"))
     #expect(notified.steps.allSatisfy { $0.attempts == 1 })
-    let encoded = String(decoding: try IrisJSON.makeEncoder().encode(failed), as: UTF8.self)
+    let encoded = try #require(String(bytes: try IrisJSON.makeEncoder().encode(failed), encoding: .utf8))
     #expect(encoded.contains("\"attempts\":3"))
   }
 
@@ -391,7 +391,7 @@ struct FixtureConformanceTests {
 
     let plain = try decoder.decode(MemoDetail.self, from: Contracts.fixtureData("memos.detail.response.chat"))
     #expect(plain.memo.replyBlocks.isEmpty)
-    let encoded = String(decoding: try IrisJSON.makeEncoder().encode(plain), as: UTF8.self)
+    let encoded = try #require(String(bytes: try IrisJSON.makeEncoder().encode(plain), encoding: .utf8))
     #expect(!encoded.contains("replyBlocks"))
   }
 
@@ -404,7 +404,7 @@ struct FixtureConformanceTests {
 
     let plain = try decoder.decode(Memo.self, from: Contracts.fixtureData("memos.create.response"))
     #expect(plain.threadId == nil)
-    let encoded = String(decoding: try IrisJSON.makeEncoder().encode(plain), as: UTF8.self)
+    let encoded = try #require(String(bytes: try IrisJSON.makeEncoder().encode(plain), encoding: .utf8))
     #expect(!encoded.contains("threadId"))
   }
 
@@ -417,7 +417,7 @@ struct FixtureConformanceTests {
     #expect(text.threadId == create.threadId)
     let plain = try decoder.decode(CreateMemoRequest.self, from: Contracts.fixtureData("memos.create.request"))
     #expect(plain.threadId == nil)
-    let encoded = String(decoding: try IrisJSON.makeEncoder().encode(plain), as: UTF8.self)
+    let encoded = try #require(String(bytes: try IrisJSON.makeEncoder().encode(plain), encoding: .utf8))
     #expect(!encoded.contains("threadId"))
 
     let detail = try decoder.decode(ThreadDetail.self, from: Contracts.fixtureData("threads.detail.response"))

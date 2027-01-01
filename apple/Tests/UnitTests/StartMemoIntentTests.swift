@@ -202,6 +202,7 @@ struct AppShortcutsTests {
   private struct Metadata: Decodable {
     struct Shortcut: Decodable {
       struct Phrase: Decodable { let key: String }
+      // swiftlint:disable:previous nesting - the shape of the decoded payload
       let actionIdentifier: String
       let phraseTemplates: [Phrase]
     }

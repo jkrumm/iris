@@ -15,8 +15,8 @@ struct ServerBindingTests {
     var all: [(URL, TelemetryBatch)] { batches.withLock { $0 } }
   }
 
-  private let a = URL(string: "https://a.example.com")!
-  private let b = URL(string: "https://b.example.com")!
+  private let urlA = URL(string: "https://a.example.com")!
+  private let urlB = URL(string: "https://b.example.com")!
 
   private func record(_ body: String, server: URL?) -> LogRecord {
     var attributes: [String: AttributeValue] = [:]
@@ -30,28 +30,28 @@ struct ServerBindingTests {
 
   @Test("a queue written for server A is not delivered to server B after a switch")
   func switchDropsTheOldQueue() async throws {
-    let store = credentials(b)
+    let store = credentials(urlB)
     let sent = Sent()
     let transport = CredentialedTelemetryTransport(credentials: store, sender: sent.sender)
     let batch = TelemetryBatch(
       resource: TelemetryResource(serviceName: .ios, deviceName: "x", appVersion: "dev"),
-      logs: [record("for-a", server: a), record("for-b", server: b), record("before-any-server", server: nil)])
+      logs: [record("for-a", server: urlA), record("for-b", server: urlB), record("before-any-server", server: nil)])
 
     try await transport.send(batch)
 
     #expect(sent.all.count == 1)
-    #expect(sent.all.first?.0 == b)
+    #expect(sent.all.first?.0 == urlB)
     #expect(sent.all.first?.1.logs.map(\.body) == ["for-b", "before-any-server"])
   }
 
   @Test("a batch with nothing for the current server reports the records it leaves behind as dropped")
   func nothingForThisServer() async throws {
     let sent = Sent()
-    let transport = CredentialedTelemetryTransport(credentials: credentials(b), sender: sent.sender)
+    let transport = CredentialedTelemetryTransport(credentials: credentials(urlB), sender: sent.sender)
     try await transport.send(
       TelemetryBatch(
         resource: TelemetryResource(serviceName: .ios, deviceName: "x", appVersion: "dev"),
-        logs: [record("for-a", server: a), record("also-for-a", server: a)], dropped: 3))
+        logs: [record("for-a", server: urlA), record("also-for-a", server: urlA)], dropped: 3))
     #expect(sent.all.count == 1)
     #expect(sent.all.first?.1.logs.isEmpty == true)
     #expect(sent.all.first?.1.dropped == 5, "the overflow count plus the two records of the other server")
@@ -60,11 +60,11 @@ struct ServerBindingTests {
   @Test("records left behind for another server are counted once the current server takes the batch")
   func leftBehindIsCounted() async throws {
     let sent = Sent()
-    let transport = CredentialedTelemetryTransport(credentials: credentials(b), sender: sent.sender)
+    let transport = CredentialedTelemetryTransport(credentials: credentials(urlB), sender: sent.sender)
     try await transport.send(
       TelemetryBatch(
         resource: TelemetryResource(serviceName: .ios, deviceName: "x", appVersion: "dev"),
-        logs: [record("for-a", server: a), record("for-b", server: b)]))
+        logs: [record("for-a", server: urlA), record("for-b", server: urlB)]))
     #expect(sent.all.first?.1.logs.map(\.body) == ["for-b"])
     #expect(sent.all.first?.1.dropped == 1)
   }
@@ -72,12 +72,12 @@ struct ServerBindingTests {
   @Test("an unreachable server keeps the whole batch: the send throws and nothing is counted as dropped")
   func unreachableServerKeepsTheBatch() async {
     let transport = CredentialedTelemetryTransport(
-      credentials: credentials(b), sender: { _, _, _ in throw URLError(.cannotConnectToHost) })
+      credentials: credentials(urlB), sender: { _, _, _ in throw URLError(.cannotConnectToHost) })
     await #expect(throws: URLError.self) {
       try await transport.send(
         TelemetryBatch(
           resource: TelemetryResource(serviceName: .ios, deviceName: "x", appVersion: "dev"),
-          logs: [record("for-a", server: a), record("for-b", server: b)]))
+          logs: [record("for-a", server: urlA), record("for-b", server: urlB)]))
     }
   }
 
@@ -86,7 +86,7 @@ struct ServerBindingTests {
     let id = TelemetryBootstrap.serverID(URL(string: "https://A.example.com/")!)
     #expect(id == TelemetryBootstrap.serverID(URL(string: "https://a.example.com")!))
     #expect(!id.contains("example"))
-    #expect(id != TelemetryBootstrap.serverID(b))
+    #expect(id != TelemetryBootstrap.serverID(urlB))
   }
 
   @Test("the id ignores the case of scheme and host but not of the path: /Iris and /iris are two servers")
@@ -122,6 +122,7 @@ struct ServerBindingTests {
 
     let finished = Mutex(false)
     let saver = Task.detached {
+      // swiftlint:disable:next silent_write - the readers judge the pair, a failed save changes no assertion
       for round in 0..<300 { try? store.save(round.isMultiple(of: 2) ? two : one) }
       finished.withLock { $0 = true }
     }
@@ -161,8 +162,8 @@ struct ServerBindingTests {
       func save(_ credentials: ConnectionCredentials) throws {}
       func clear() {}
     }
-    let first = try #require(ConnectionCredentials(urlText: a.absoluteString, token: "token-a"))
-    let later = try #require(ConnectionCredentials(urlText: b.absoluteString, token: "token-b"))
+    let first = try #require(ConnectionCredentials(urlText: urlA.absoluteString, token: "token-a"))
+    let later = try #require(ConnectionCredentials(urlText: urlB.absoluteString, token: "token-b"))
     let seen = Mutex<[(URL, String)]>([])
     let transport = CredentialedTelemetryTransport(
       credentials: Switching(first: first, later: later),
@@ -171,11 +172,11 @@ struct ServerBindingTests {
     try await transport.send(
       TelemetryBatch(
         resource: TelemetryResource(serviceName: .ios, deviceName: "x", appVersion: "dev"),
-        logs: [record("for-a", server: a), record("for-b", server: b)]))
+        logs: [record("for-a", server: urlA), record("for-b", server: urlB)]))
 
     let sent = seen.withLock { $0 }
     #expect(sent.count == 1)
-    #expect(sent.first?.0 == a && sent.first?.1 == "token-a")
+    #expect(sent.first?.0 == urlA && sent.first?.1 == "token-a")
   }
 
   @Test("a connection change binds the records after it to the new server")
@@ -183,14 +184,14 @@ struct ServerBindingTests {
     let file = FileManager.default.temporaryDirectory.appending(path: "iris-dump-\(UUID().uuidString).jsonl")
     defer { try? FileManager.default.removeItem(at: file) }
     let log = TelemetryBootstrap.makeDeviceLog(arguments: ["-IrisFakeCapture", "-IrisTelemetryDump", file.path])
-    log.serverChanged(a)
+    log.serverChanged(urlA)
     log.event("one")
-    log.serverChanged(b)
+    log.serverChanged(urlB)
     log.event("two")
     await log.flush()
 
     let text = try String(contentsOf: file, encoding: .utf8)
-    #expect(text.contains(TelemetryBootstrap.serverID(a)))
-    #expect(text.contains(TelemetryBootstrap.serverID(b)))
+    #expect(text.contains(TelemetryBootstrap.serverID(urlA)))
+    #expect(text.contains(TelemetryBootstrap.serverID(urlB)))
   }
 }

@@ -115,8 +115,7 @@
     @Test("island: compact and minimal across the phases", .tags(.snapshot))
     func compactAndMinimal() {
       let rows = VStack(spacing: 12) {
-        ForEach([ActivityPhase.recording, .paused, .uploading, .processing, .done, .failed], id: \.self) {
-          phase in
+        ForEach([ActivityPhase.recording, .paused, .uploading, .processing, .done, .failed], id: \.self) { phase in
           HStack(spacing: 12) {
             compact(phase)
             minimal(phase)

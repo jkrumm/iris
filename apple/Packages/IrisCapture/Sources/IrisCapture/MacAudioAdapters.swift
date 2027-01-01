@@ -144,6 +144,7 @@
     private let broadcast = Broadcast<Void>()
     private let listeners: [Listener]
 
+    // `@unchecked`: both are set once in `init`, and only `deinit` reads them again.
     private struct Listener: @unchecked Sendable {
       var address: AudioObjectPropertyAddress
       let block: AudioObjectPropertyListenerBlock

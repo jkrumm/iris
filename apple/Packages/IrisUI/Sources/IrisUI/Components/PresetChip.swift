@@ -40,7 +40,11 @@ public struct PresetChip: View {
           onSelect(option.preset.id)
         } label: {
           // A second Text is the item's subtitle; the image is its leading icon, here the check of the one in use.
-          if option.isSelected { Image(systemName: "checkmark") }
+          if option.isSelected {
+            Image(systemName: "checkmark")
+              .accessibilityLabel(
+                Text("Selected", bundle: #bundle, comment: "VoiceOver label of the check on the chosen model"))
+          }
           Text(verbatim: option.preset.label)
           Text(verbatim: option.preset.detail)
         }

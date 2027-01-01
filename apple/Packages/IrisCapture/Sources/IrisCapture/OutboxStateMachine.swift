@@ -584,6 +584,7 @@ public struct OutboxStateMachine: Sendable {
   /// that memo can move before its create), then completions, then segments. `serverKey` is the server configured now;
   /// work bound to another one is not handed out.
   public mutating func dispatch(now: Date, inFlight: Int, serverKey: String? = nil) -> [OutboxWork] {
+    // swiftlint:disable:previous function_body_length - one sequence, a split for the number alone hides it
     var capacity = policy.maxConcurrentUploads - inFlight
     var work: [OutboxWork] = []
     guard capacity > 0 else { return work }

@@ -154,6 +154,7 @@ public struct ConversationScroll<Content: View>: View {
         guard isConversation, !place.isSettling else { return }
         place.follows = true
         place.held = nil
+        // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
         withAnimation(reduceMotion ? nil : .smooth) { proxy.scrollTo(Self.bottom, anchor: .bottom) }
       }
       // Rendering that lands late (diagrams, pictures) moves the opening position until here.

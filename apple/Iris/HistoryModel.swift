@@ -260,6 +260,7 @@ final class HistoryModel {
   }
 
   private func fetch(
+    // swiftlint:disable:previous cyclomatic_complexity - one decision in order, a split for the number alone hides it
     _ current: Int, _ requested: HistoryFilters, server: String?, quiet: Bool, fromTop: Bool
   ) async {
     defer { if current == generation { isLoading = false } }

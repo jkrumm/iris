@@ -45,7 +45,7 @@ public struct ReplyPlayButton: View {
         label {
           Text("Stop reply", bundle: #bundle, comment: "Label of the stop button while the reply plays")
         } icon: {
-          Image(systemName: "stop.fill")
+          Image(systemName: "stop.fill").accessibilityHidden(true)
         }
       }
       .buttonStyle(.plain)
@@ -76,7 +76,7 @@ public struct ReplyPlayButton: View {
         label {
           Text("Play reply", bundle: #bundle, comment: "Label of the button that speaks the reply")
         } icon: {
-          Image(systemName: "speaker.wave.2")
+          Image(systemName: "speaker.wave.2").accessibilityHidden(true)
         }
       }
       .menuStyle(.button)

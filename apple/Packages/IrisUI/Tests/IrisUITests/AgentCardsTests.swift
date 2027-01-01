@@ -51,9 +51,10 @@ struct AgentCardsTests {
       InlineArtifactFile(AskSamples.releaseNotes, memoID: "ask-1", assetID: "attachment"))
     #expect(document.asset.kind == .doc && document.asset.format == .markdown)
     #expect(document.asset.title == "Release notes")
-    #expect(String(decoding: document.data, as: UTF8.self) == document.source)
+    #expect(String(bytes: document.data, encoding: .utf8) == document.source)
 
-    let show = try #require(InlineArtifactFile(PinSamples.fresh.content!, memoID: "pin", assetID: "agents-1"))
+    let content = try #require(PinSamples.fresh.content)
+    let show = try #require(InlineArtifactFile(content, memoID: "pin", assetID: "agents-1"))
     #expect(show.asset.kind == .show && show.asset.ref == ReplyAssetRef(memoID: "pin", assetID: "agents-1"))
     let object = try JSONSerialization.jsonObject(with: show.data) as? [String: Any]
     #expect(object?["type"] as? String == "stat")
@@ -80,7 +81,7 @@ struct AgentCardsTests {
 
     #expect(opened == [request])
     #expect(heldWhenOpened == .loaded(file.data))
-    #expect(String(decoding: file.data, as: UTF8.self) == request.source)
+    #expect(String(bytes: file.data, encoding: .utf8) == request.source)
   }
 
   #if os(macOS)

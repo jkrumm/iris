@@ -262,6 +262,7 @@ public struct ConversationTurnList: View {
   /// The one call site of the answer bubble: a streaming turn and the finished reply share it, so SwiftUI keeps the view
   /// (and its state) when `.streaming` becomes `.assistant`.
   private func assistant(
+    // swiftlint:disable:previous function_parameter_count - each argument is a separate collaborator
     _ turn: ConversationTurn, markdown: String, mermaid: [Int: MermaidAsset],
     artifacts: [ArtifactAsset.Key: ArtifactAsset], isStreaming: Bool, live: ActivityLive?, recap: ActivityRecap?
   ) -> some View {

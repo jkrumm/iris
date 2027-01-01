@@ -224,6 +224,7 @@ final class MemoNotifier {
   }
 
   private func runCatchUp(generation mine: Int, shared: (@MainActor () async -> [Memo]?)?) async {
+    // swiftlint:disable:previous cyclomatic_complexity function_body_length - one decision in order, a split for the number alone hides it
     guard mine == generation else { return }
     var fetched = await shared?()
     guard mine == generation else { return }
@@ -314,6 +315,7 @@ final class MemoNotifier {
   private enum Outcome { case settled, gaveUp }
 
   private func attempt(id: String, generation mine: Int, known: Memo?) async -> Outcome {
+    // swiftlint:disable:previous cyclomatic_complexity - one decision in order, a split for the number alone hides it
     var prefetched = known
     for delay in [nil] + retryDelays.map({ Optional($0) }) {
       if let delay {

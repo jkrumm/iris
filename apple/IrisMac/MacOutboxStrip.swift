@@ -114,7 +114,7 @@ struct MacOutboxStrip: View {
 
   private func notice(_ text: String, id: String) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
-      Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.Status.warn)
+      Image(systemName: "exclamationmark.triangle.fill").accessibilityHidden(true).foregroundStyle(Theme.Status.warn)
       Text(verbatim: text).frame(maxWidth: .infinity, alignment: .leading)
     }
     .themeFont(.footnote)

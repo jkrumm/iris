@@ -11,7 +11,8 @@ private func jsonValue(_ data: Data) throws -> JSONValue {
 
 /// A fixture re-serialized onto one line, as it travels in an SSE `data:` field.
 private func compactFixture(_ name: String) throws -> String {
-  String(decoding: try IrisJSON.makeEncoder().encode(jsonValue(Contracts.fixtureData(name))), as: UTF8.self)
+  try #require(
+    String(bytes: try IrisJSON.makeEncoder().encode(jsonValue(Contracts.fixtureData(name))), encoding: .utf8))
 }
 
 @Suite("URLSessionAPIClient")
@@ -55,7 +56,7 @@ struct URLSessionAPIClientTests {
   func unreadableMemo() async throws {
     let fixture = try Contracts.fixtureData("memos.create.request")
     let body = try IrisJSON.makeDecoder().decode(CreateMemoRequest.self, from: fixture)
-    let answer = String(decoding: try Contracts.fixtureData("memos.create.response.hermes"), as: UTF8.self)
+    let answer = try #require(String(bytes: try Contracts.fixtureData("memos.create.response.hermes"), encoding: .utf8))
       .replacingOccurrences(of: "\"receiving\"", with: "\"new_state\"")
     let named = StubServer { _ in .text(200, answer) }
     await #expect(throws: APIError.unreadableMemo(body.id)) { try await named.makeClient().createMemo(body) }

@@ -56,7 +56,7 @@ public struct DetailActionBar: View {
 
   /// A disabled action keeps its glass but its symbol drops to the faint ink.
   private func icon(_ name: String, isEnabled: Bool) -> some View {
-    Image(systemName: name)
+    Image(systemName: name).accessibilityHidden(true)
       .font(.system(size: 20, weight: .semibold))
       .foregroundStyle(isEnabled ? Theme.Ink.primary : Theme.Ink.faint)
       .frame(width: 56, height: 56)

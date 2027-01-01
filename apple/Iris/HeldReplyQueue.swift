@@ -294,6 +294,7 @@ final class HeldReplyQueue {
   private func write() {
     load()
     guard isLoaded, let file else { return }
+    // swiftlint:disable:next silent_write - DurableFile reports a failed write itself
     try? file.save(replies)
   }
 

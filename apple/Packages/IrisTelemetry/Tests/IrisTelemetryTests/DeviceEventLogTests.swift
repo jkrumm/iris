@@ -45,13 +45,13 @@ private func logs(_ buffer: TelemetryBuffer) async -> [LogRecord] {
 }
 
 struct DeviceEventLogTests {
-  @Test func recordCarriesTheReservedAttributesAndTheMemoTrace() async {
+  @Test func recordCarriesTheReservedAttributesAndTheMemoTrace() async throws {
     let (log, buffer, _) = makeLog()
     log.setAmbient("app.state", "active")
     log.event("take.phase", memoID: Fixtures.memoID, ["phase": "recording", "mode": "auto"])
     await log.settle()
 
-    let record = try! #require(await logs(buffer).first)
+    let record = try #require(await logs(buffer).first)
     #expect(record.body == "take.phase")
     #expect(record.traceID == Fixtures.traceID)
     #expect(record.timestamp == Fixtures.epoch)
@@ -100,12 +100,12 @@ struct DeviceEventLogTests {
     #expect(pairs.map(\.1) == pairs.map(\.1).sorted())
   }
 
-  @Test func reservedAttributesBeatTheCallers() async {
+  @Test func reservedAttributesBeatTheCallers() async throws {
     let (log, buffer, _) = makeLog()
     log.event("app.launch", ["seq": 999, "app.pid": 1, "event.name": "forged"])
     await log.settle()
 
-    let record = try! #require(await logs(buffer).first)
+    let record = try #require(await logs(buffer).first)
     #expect(record.attributes["seq"] == 1)
     #expect(record.attributes["app.pid"] == 4242)
     #expect(record.attributes["event.name"] == "app.launch")
@@ -199,7 +199,7 @@ struct DeviceEventLogTests {
     #expect(await logs(buffer).map(\.body) == ["take.phase"])
   }
 
-  @Test func tokensTranscriptsAndRepliesNeverReachARecord() async {
+  @Test func tokensTranscriptsAndRepliesNeverReachARecord() async throws {
     let console = ConsoleLines()
     let (log, buffer, _) = makeLog(console: console.console)
     log.event(
@@ -215,7 +215,7 @@ struct DeviceEventLogTests {
       ])
     await log.settle()
 
-    let record = try! #require(await logs(buffer).first)
+    let record = try #require(await logs(buffer).first)
     #expect(record.attributes["ok"] == true)
     for key in ["push_token", "Authorization", "transcript", "reply_text", "deviceToken"] {
       #expect(record.attributes[key] == nil, "\(key) must be dropped")

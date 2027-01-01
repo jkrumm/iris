@@ -62,6 +62,7 @@ struct MacSidebar: View {
   private func row(
     _ scope: MacLibraryScope, _ title: String, _ systemImage: String, help: String, badge: String? = nil
   ) -> some View {
+    // swiftlint:disable:next accessibility_trait_for_button - the row is no button: the list selects it, the tap only repeats a choice
     Label {
       Text(verbatim: title).macFont(.body).macRowInk(Theme.Ink.primary)
     } icon: {

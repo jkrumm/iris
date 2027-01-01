@@ -64,31 +64,31 @@ enum MathSpans {
   /// dollar counts only on the last line (it cannot span lines) and not when it reads as a price ("$12.50").
   static func unclosedSpanStart(in markdown: String) -> String.Index? {
     guard markdown.contains("$"), case .text(let tail)? = tokens(in: markdown).last else { return nil }
-    let c = Array(tail)
-    let base = markdown.index(markdown.endIndex, offsetBy: -c.count)
+    let chars = Array(tail)
+    let base = markdown.index(markdown.endIndex, offsetBy: -chars.count)
     func position(_ offset: Int) -> String.Index { markdown.index(base, offsetBy: offset) }
     var index = 0
-    while index < c.count {
-      if c[index] == "\\" {
+    while index < chars.count {
+      if chars[index] == "\\" {
         index += 2
-      } else if c[index] == "$", index + 1 < c.count, c[index + 1] == "$" {
+      } else if chars[index] == "$", index + 1 < chars.count, chars[index + 1] == "$" {
         return position(index)
       } else {
         index += 1
       }
     }
     var last: Int?
-    var scan = c.lastIndex(of: "\n").map { $0 + 1 } ?? 0
-    while scan < c.count {
-      if c[scan] == "\\" {
+    var scan = chars.lastIndex(of: "\n").map { $0 + 1 } ?? 0
+    while scan < chars.count {
+      if chars[scan] == "\\" {
         scan += 2
         continue
       }
-      if c[scan] == "$" { last = scan }
+      if chars[scan] == "$" { last = scan }
       scan += 1
     }
-    guard let last, last + 1 < c.count, !c[last + 1].isWhitespace else { return nil }
-    let word = c[(last + 1)...].prefix { !$0.isWhitespace }
+    guard let last, last + 1 < chars.count, !chars[last + 1].isWhitespace else { return nil }
+    let word = chars[(last + 1)...].prefix { !$0.isWhitespace }
     if word.first?.isWholeNumber == true, word.allSatisfy({ $0.isWholeNumber || $0 == "." || $0 == "," }) { return nil }
     return position(last)
   }
@@ -152,14 +152,15 @@ enum MathSpans {
 
   /// `$$..$$` (anything between, newlines too) or `$..$`: the opening dollar is followed by a non-space, the closing one is
   /// the first unescaped dollar on the line, follows a non-space and is not followed by a digit (or another dollar).
-  private static func mathSpan(in c: [Character], at start: Int) -> (latex: String, isBlock: Bool, end: Int)? {
-    if start + 1 < c.count, c[start + 1] == "$" {
+  private static func mathSpan(in chars: [Character], at start: Int) -> (latex: String, isBlock: Bool, end: Int)? {
+    // swiftlint:disable:previous cyclomatic_complexity - one decision in order, a split for the number alone hides it
+    if start + 1 < chars.count, chars[start + 1] == "$" {
       var close = start + 2
-      while close + 1 < c.count {
-        if c[close] == "\\" {
+      while close + 1 < chars.count {
+        if chars[close] == "\\" {
           close += 2
-        } else if c[close] == "$", c[close + 1] == "$" {
-          let latex = String(c[start + 2..<close]).trimmingCharacters(in: .whitespacesAndNewlines)
+        } else if chars[close] == "$", chars[close + 1] == "$" {
+          let latex = String(chars[start + 2..<close]).trimmingCharacters(in: .whitespacesAndNewlines)
           return latex.isEmpty ? nil : (latex, true, close + 2)
         } else {
           close += 1
@@ -167,20 +168,20 @@ enum MathSpans {
       }
       return nil
     }
-    guard start + 1 < c.count, !c[start + 1].isWhitespace else { return nil }
+    guard start + 1 < chars.count, !chars[start + 1].isWhitespace else { return nil }
     var close = start + 1
-    while close < c.count {
-      if c[close] == "\n" { return nil }
-      if c[close] == "\\" {
+    while close < chars.count {
+      if chars[close] == "\n" { return nil }
+      if chars[close] == "\\" {
         close += 2
         continue
       }
-      if c[close] == "$" { break }
+      if chars[close] == "$" { break }
       close += 1
     }
-    guard close < c.count, !c[close - 1].isWhitespace else { return nil }
-    if close + 1 < c.count, c[close + 1] == "$" || c[close + 1].isWholeNumber { return nil }
-    return (String(c[start + 1..<close]), false, close + 1)
+    guard close < chars.count, !chars[close - 1].isWhitespace else { return nil }
+    if close + 1 < chars.count, chars[close + 1] == "$" || chars[close + 1].isWholeNumber { return nil }
+    return (String(chars[start + 1..<close]), false, close + 1)
   }
 
   // MARK: Rewriting

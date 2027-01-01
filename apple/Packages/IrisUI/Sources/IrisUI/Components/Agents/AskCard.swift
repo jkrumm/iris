@@ -212,7 +212,7 @@ public struct AskCardContent: View {
       if isTyping || typesByDefault { field } else { ownAnswerLine }
     } else if allowsText, textInFlight {
       HStack(spacing: Theme.Spacing.sm) {
-        if case .sending = phase { ProgressView() } else { Image(systemName: "clock") }
+        if case .sending = phase { ProgressView() } else { Image(systemName: "clock").accessibilityHidden(true) }
         Text("Sending", bundle: #bundle, comment: "An answer kept until the server is reachable, or on its way")
       }
       .themeFont(.footnote, weight: .semibold)

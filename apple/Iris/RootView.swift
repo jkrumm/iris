@@ -137,11 +137,14 @@ struct RootView: View {
     }
     .tint(Theme.Accent.tint)
     .sheet(item: $composer, onDismiss: sheetClosed) { request in
-      BuiltOnce(make: { makeComposer(request) }) { composer in
-        ComposerView(
-          model: composer, onSent: { history.insert($0) }, onQueued: { history.didQueue() },
-          onConversation: { router.start($0) })
-      }
+      BuiltOnce(
+        make: { makeComposer(request) },
+        content: { composer in
+          ComposerView(
+            model: composer, onSent: { history.insert($0) }, onQueued: { history.didQueue() },
+            onConversation: { router.start($0) })
+        }
+      )
       .id(request.id)
       .onAppear { isSheetUp = true }
     }

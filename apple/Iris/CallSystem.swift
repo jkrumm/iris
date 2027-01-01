@@ -142,6 +142,7 @@ final class CallKitSystem: CallSystem {
   weak var handler: (any CallSystemHandler)?
   private let provider: CXProvider
   private let controller = CXCallController()
+  // swiftlint:disable:next weak_delegate - `CXProvider` holds its delegate weakly, this is the owner
   private var delegate: CallKitProviderDelegate?
 
   init() {

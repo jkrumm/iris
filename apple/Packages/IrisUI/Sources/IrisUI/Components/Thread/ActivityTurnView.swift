@@ -64,7 +64,7 @@ public struct LiveStepsView: View {
           .transition(.opacity)
       }
     }
-    .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: digest)
+    .basaltAnimation(.smooth(duration: 0.3), value: digest)
     .task(id: live.current.map { "\($0.id)/\($0.title)" }) { await announceCurrentStep() }
   }
 
@@ -194,6 +194,7 @@ public struct ActivityRecapView: View {
     VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
       if recap.canOpen {
         Button {
+          // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
           withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { isOpen.toggle() }
         } label: {
           HStack(spacing: Theme.Spacing.snug) {

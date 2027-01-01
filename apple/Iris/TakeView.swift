@@ -159,9 +159,11 @@ private struct TakeBannerInset: ViewModifier {
       // Not while the app is off screen: a take that ends in the background (the Live Activity's Stop, a locked phone) swaps the
       // banner without an animation. The device's 10 s scene-update watchdog hit an animated navigation-bar layout of a
       // backgrounded scene (Wave 17 D2 crash report); whether this is the trigger is still to be shown on the phone.
+      // swiftlint:disable:next raw_animation - also stands still in an inactive scene, `basaltAnimation` takes no `nil`
       .animation(
         scenePhase == .active && !reduceMotion ? .snappy : nil, value: take.map { $0.isActive && !$0.showsFull }
       )
+      // swiftlint:disable:next raw_animation - also stands still in an inactive scene, `basaltAnimation` takes no `nil`
       .animation(
         scenePhase == .active && !reduceMotion ? .snappy : nil, value: call.map { $0.isActive && !$0.showsFull })
   }

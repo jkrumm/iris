@@ -112,7 +112,7 @@ public struct AttachmentMenu: View {
   }
 
   @ViewBuilder private var icon: some View {
-    let image = Image(systemName: "plus")
+    let image = Image(systemName: "plus").accessibilityHidden(true)
       .font(.system(size: 20, weight: .semibold))
       .foregroundStyle(Theme.Accent.tint)
       .frame(width: size, height: size)

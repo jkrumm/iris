@@ -84,9 +84,12 @@ struct HistoryView: View {
           if memo.isConversation {
             threadView(memo)
           } else {
-            BuiltOnce(make: { makeDetail(memo) }) { detail in
-              MemoDetailView(model: detail, refreshToken: { model.transcriptRevision(of: memo) })
-            }
+            BuiltOnce(
+              make: { makeDetail(memo) },
+              content: { detail in
+                MemoDetailView(model: detail, refreshToken: { model.transcriptRevision(of: memo) })
+              }
+            )
             .id(memo.id)
           }
         }
@@ -197,17 +200,20 @@ struct HistoryView: View {
   }
 
   private func threadView(_ memo: Memo) -> some View {
-    BuiltOnce(make: { makeThread(memo) }) { thread in
-      ThreadView(
-        model: thread,
-        refreshToken: {
-          model.conversationRevision(thread: $0.threadID, anchor: $0.anchor.id, memos: $0.revisions)
-        },
-        counts: { model.revisions },
-        makeDetail: makeDetail, memoRevision: { model.revision(of: $0) }, onSent: { model.insert($0) },
-        liveEvents: model.liveEvents,
-        onRead: { model.apply(unread: $1, toThread: $0) })
-    }
+    BuiltOnce(
+      make: { makeThread(memo) },
+      content: { thread in
+        ThreadView(
+          model: thread,
+          refreshToken: {
+            model.conversationRevision(thread: $0.threadID, anchor: $0.anchor.id, memos: $0.revisions)
+          },
+          counts: { model.revisions },
+          makeDetail: makeDetail, memoRevision: { model.revision(of: $0) }, onSent: { model.insert($0) },
+          liveEvents: model.liveEvents,
+          onRead: { model.apply(unread: $1, toThread: $0) })
+      }
+    )
     .id(memo.id)
   }
 

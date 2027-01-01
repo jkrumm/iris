@@ -114,8 +114,8 @@
     private func row(_ run: Run) -> String {
       let samples = Array(run.samples.dropFirst(Self.warmUp)).sorted()
       guard !samples.isEmpty else { return "| \(run.name) | 0 | | | | | | |" }
-      func percentile(_ p: Double) -> Double {
-        samples[min(max(Int((p / 100 * Double(samples.count)).rounded(.up)) - 1, 0), samples.count - 1)]
+      func percentile(_ fraction: Double) -> Double {
+        samples[min(max(Int((fraction / 100 * Double(samples.count)).rounded(.up)) - 1, 0), samples.count - 1)]
       }
       func f(_ value: Double) -> String { String(format: "%.2f", value) }
       let total = samples.reduce(0, +)
@@ -129,11 +129,11 @@
     func benchmark() throws {
       let snapshots = ProseFixture.snapshots(step: 20)
       #expect(snapshots.count > 100)
-      let a = variantA(snapshots)
-      let b = buffered(
+      let plain = variantA(snapshots)
+      let halved = buffered(
         snapshots, name: "B whole string behind the buffer (50 ms arrivals)", render: { whole($0) },
         finish: { whole($0) })
-      let c = buffered(
+      let quartered = buffered(
         snapshots, name: "C final design: chunks + tail + buffer (50 ms arrivals)",
         render: { streaming($0, isStreaming: true) }, finish: { streaming($0, isStreaming: false) })
 
@@ -150,26 +150,28 @@
           "",
           "| variant | updates | mean | p50 | p95 | p99 | max | total |",
           "|-|-|-|-|-|-|-|-|",
-          row(a), row(b), row(c),
+          row(plain), row(halved), row(quartered),
           "",
-          "Publishes: B \(b.updates), C \(c.updates) of \(snapshots.count) arrivals. "
-            + "Final heights: A \(a.finalHeight), B \(b.finalHeight), C \(c.finalHeight) pt. "
+          "Publishes: B \(halved.updates), C \(quartered.updates) of \(snapshots.count) arrivals. "
+            + "Final heights: A \(plain.finalHeight), B \(halved.finalHeight), C \(quartered.finalHeight) pt. "
             + "Stream end (the update with isStreaming false): B "
-            + "\(String(format: "%.2f", b.streamEnd ?? 0)) ms, C \(String(format: "%.2f", c.streamEnd ?? 0)) ms (remount).",
+            + "\(String(format: "%.2f", halved.streamEnd ?? 0)) ms, C \(String(format: "%.2f", quartered.streamEnd ?? 0)) ms (remount).",
         ]).joined(separator: "\n")
       print(table)
       try table.write(
         toFile: (NSTemporaryDirectory() as NSString).appendingPathComponent("prose-benchmark.md"), atomically: true,
         encoding: .utf8)
 
-      for run in [a, b, c] {
+      for run in [plain, halved, quartered] {
         #expect(run.heights.allSatisfy { $0 > 0 }, "\(run.name) has a height of zero")
         #expect((run.heights.last ?? 0) > (run.heights.first ?? .infinity), "\(run.name) grows")
         #expect(run.finalHeight > 0)
       }
-      #expect(abs(c.finalHeight - a.finalHeight) <= 1, "C ends \(c.finalHeight) vs A \(a.finalHeight)")
-      #expect(abs(b.finalHeight - a.finalHeight) <= 1)
-      #expect(c.streamEnd != nil)
+      #expect(
+        abs(quartered.finalHeight - plain.finalHeight) <= 1, "C ends \(quartered.finalHeight) vs A \(plain.finalHeight)"
+      )
+      #expect(abs(halved.finalHeight - plain.finalHeight) <= 1)
+      #expect(quartered.streamEnd != nil)
     }
   }
 #endif

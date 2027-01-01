@@ -5,7 +5,6 @@ import SwiftUI
 public struct LevelWaveform: View {
   private let levels: [Float]
   private let isActive: Bool
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init(levels: [Float], isActive: Bool = true) {
     self.levels = levels
@@ -30,7 +29,7 @@ public struct LevelWaveform: View {
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .animation(reduceMotion ? nil : .linear(duration: 0.1), value: levels)
+      .basaltAnimation(.linear(duration: 0.1), value: levels)
     }
     .accessibilityHidden(true)
   }

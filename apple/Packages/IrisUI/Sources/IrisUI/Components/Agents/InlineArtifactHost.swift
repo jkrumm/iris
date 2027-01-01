@@ -1,5 +1,6 @@
 import Foundation
 import IrisCore
+import OSLog
 import SwiftUI
 
 /// An ask's attachment or a pin's content shown by the artifact views a reply uses: the content is seeded into a private
@@ -96,9 +97,17 @@ struct InlineArtifactFile {
         ref: ref, kind: .doc, index: 0, title: title, format: format == .html ? .html : .markdown, bytes: data.count)
     case .show(let spec):
       let encoder = IrisJSON.makeEncoder()
-      guard let encoded = try? encoder.encode(spec) else { return nil }
+      let encoded: Data
+      do {
+        encoded = try encoder.encode(spec)
+      } catch {
+        Logger(subsystem: "com.jkrumm.iris", category: "artifact").error(
+          "the shown artifact could not be encoded: \(String(describing: error), privacy: .private)")
+        return nil
+      }
       data = encoded
-      source = String(decoding: encoded, as: UTF8.self)
+      guard let text = String(bytes: encoded, encoding: .utf8) else { return nil }
+      source = text
       asset = ArtifactAsset(ref: ref, kind: .show, index: 0, title: spec.title, bytes: encoded.count)
     }
   }

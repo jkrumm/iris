@@ -15,7 +15,6 @@ public struct StepProgress: Equatable, Sendable {
 /// running, empty for the rest. A step finishing fills its dash with a short fade (none under Reduce Motion).
 public struct StepProgressDashes: View {
   private let progress: StepProgress
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init(progress: StepProgress) {
     self.progress = progress
@@ -29,7 +28,7 @@ public struct StepProgressDashes: View {
           .frame(width: 10, height: 3)
       }
     }
-    .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: progress)
+    .basaltAnimation(.smooth(duration: 0.35), value: progress)
     .accessibilityHidden(true)
   }
 

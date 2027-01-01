@@ -1,5 +1,6 @@
 import Foundation
 import IrisCapture
+import OSLog
 import Synchronization
 
 /// The system default input a Mac take replaced, written down before it was replaced: a kill mid-take must not leave the
@@ -44,8 +45,13 @@ nonisolated struct UserDefaultsInputRecoveryStore: InputRecoveryStore {
   }
 
   func save(_ recovery: InputRecovery) {
-    guard let data = try? JSONEncoder().encode(recovery) else { return }
-    defaults.set(data, forKey: Self.key)
+    do {
+      defaults.set(try JSONEncoder().encode(recovery), forKey: Self.key)
+    } catch {
+      Logger(subsystem: "com.jkrumm.iris", category: "preferences").error(
+        "\(Self.key, privacy: .public) could not be written: \(String(describing: error), privacy: .private)")
+      return
+    }
     // The write must be on disk before the call that changes the Mac's input: the kill this guards against is not graceful.
     defaults.synchronize()
   }

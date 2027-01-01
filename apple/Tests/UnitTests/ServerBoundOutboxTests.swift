@@ -11,7 +11,9 @@ import Testing
 @MainActor
 @Suite("Server-bound outbox")
 struct ServerBoundOutboxTests {
+  // swiftlint:disable:next force_unwrapping - a literal the test wrote, a wrong one should crash the run
   private let serverA = ConnectionCredentials(urlText: "https://a.example.com", token: "token-a")!
+  // swiftlint:disable:next force_unwrapping - a literal the test wrote, a wrong one should crash the run
   private let serverB = ConnectionCredentials(urlText: "https://b.example.com", token: "token-b")!
   private let fakeA = FakeAPIClient(now: { MemoFactory.now })
   private let fakeB = FakeAPIClient(now: { MemoFactory.now })

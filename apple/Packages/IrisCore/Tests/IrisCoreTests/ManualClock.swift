@@ -22,24 +22,26 @@ final class ManualClock: Clock, Sendable {
   var now: Instant { state.withLock { $0.now } }
   var minimumResolution: Duration { .zero }
   /// The deadlines being waited for, from now.
-  var waits: [Duration] { state.withLock { s in s.sleepers.values.map { s.now.duration(to: $0.deadline) }.sorted() } }
+  var waits: [Duration] {
+    state.withLock { locked in locked.sleepers.values.map { locked.now.duration(to: $0.deadline) }.sorted() }
+  }
 
   func sleep(until deadline: Instant, tolerance: Duration?) async throws {
     let id = UUID()
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { (wake: CheckedContinuation<Void, any Error>) in
-        let ready: Result<Void, any Error>? = state.withLock { s in
-          if s.cancelled.remove(id) != nil { return .failure(CancellationError()) }
-          if deadline <= s.now { return .success(()) }
-          s.sleepers[id] = (deadline, wake)
+        let ready: Result<Void, any Error>? = state.withLock { locked in
+          if locked.cancelled.remove(id) != nil { return .failure(CancellationError()) }
+          if deadline <= locked.now { return .success(()) }
+          locked.sleepers[id] = (deadline, wake)
           return nil
         }
         if let ready { wake.resume(with: ready) }
       }
     } onCancel: {
-      let sleeper = state.withLock { s in
-        if let found = s.sleepers.removeValue(forKey: id) { return Optional(found.wake) }
-        s.cancelled.insert(id)
+      let sleeper = state.withLock { locked in
+        if let found = locked.sleepers.removeValue(forKey: id) { return Optional(found.wake) }
+        locked.cancelled.insert(id)
         return nil
       }
       sleeper?.resume(throwing: CancellationError())
@@ -47,10 +49,10 @@ final class ManualClock: Clock, Sendable {
   }
 
   func advance(by duration: Duration) {
-    let due = state.withLock { s in
-      s.now = s.now.advanced(by: duration)
-      let ids = s.sleepers.filter { $0.value.deadline <= s.now }.map(\.key)
-      return ids.compactMap { s.sleepers.removeValue(forKey: $0)?.wake }
+    let due = state.withLock { locked in
+      locked.now = locked.now.advanced(by: duration)
+      let ids = locked.sleepers.filter { $0.value.deadline <= locked.now }.map(\.key)
+      return ids.compactMap { locked.sleepers.removeValue(forKey: $0)?.wake }
     }
     for wake in due { wake.resume() }
   }

@@ -34,15 +34,18 @@
     /// The list rows of `HistoryView`: a transcript with Copy beside its link and tighter insets, a chat as before.
     @ViewBuilder private static func cell(_ entry: Entry, showsGlyph: Bool) -> some View {
       if entry.isTranscript {
-        HistoryRowCell(onCopy: { true }) {
-          NavigationLink(value: entry.id) {
-            HistoryRow(
-              status: .settled(kind: "Transkript", dot: Theme.Ink.faint, duration: entry.duration),
-              headline: entry.title, timeText: entry.time,
-              layout: .transcript(duration: entry.duration, showsGlyph: showsGlyph))
+        HistoryRowCell(
+          onCopy: { true },
+          content: {
+            NavigationLink(value: entry.id) {
+              HistoryRow(
+                status: .settled(kind: "Transkript", dot: Theme.Ink.faint, duration: entry.duration),
+                headline: entry.title, timeText: entry.time,
+                layout: .transcript(duration: entry.duration, showsGlyph: showsGlyph))
+            }
+            .navigationLinkIndicatorVisibility(.hidden)
           }
-          .navigationLinkIndicatorVisibility(.hidden)
-        }
+        )
         .listRowInsets(HistoryListInsets.transcript)
         .listRowBackground(HistoryRowBackground(needsAttention: false))
       } else {
@@ -110,12 +113,15 @@
 
     @Test("a transcript row is at most 64 pt high at the default text size")
     func rowHeight() {
-      let row = HistoryRowCell(onCopy: { true }) {
-        HistoryRow(
-          status: .settled(kind: "Transkript", dot: Theme.Ink.faint, duration: "7 s"),
-          headline: "Nur ein Gedanke für später: die Aufnahme beim Anruf nicht abbrechen", timeText: "07:43",
-          layout: .transcript(duration: "7 s", showsGlyph: true))
-      }
+      let row = HistoryRowCell(
+        onCopy: { true },
+        content: {
+          HistoryRow(
+            status: .settled(kind: "Transkript", dot: Theme.Ink.faint, duration: "7 s"),
+            headline: "Nur ein Gedanke für später: die Aufnahme beim Anruf nicht abbrechen", timeText: "07:43",
+            layout: .transcript(duration: "7 s", showsGlyph: true))
+        }
+      )
       // The insets `HistoryView` gives a transcript row in the List.
       .padding(HistoryListInsets.transcript)
       .frame(width: 390)

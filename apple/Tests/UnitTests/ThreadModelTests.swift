@@ -53,7 +53,8 @@ struct ThreadModelTests {
     }
     return ThreadDetail(
       thread: MemoThread(
-        id: threadID, kind: "hermes", title: "Title", createdAt: memos[0].createdAt, updatedAt: memos.last!.updatedAt,
+        id: threadID, kind: "hermes", title: "Title", createdAt: memos[0].createdAt,
+        updatedAt: memos[memos.count - 1].updatedAt,
         lastMemoId: memos.last?.id),
       memos: memos, messages: messages)
   }

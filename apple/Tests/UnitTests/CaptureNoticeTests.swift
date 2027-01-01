@@ -69,7 +69,7 @@ struct CaptureNoticeTests {
 
   @Test("a stalled item is told once, not when it was stalled at launch, and its notice goes with it")
   func stalled() {
-    var told: Set<String>? = nil
+    var told: Set<String>?
     var changes: [CaptureNoticeChange] = []
     func look(_ stalled: Set<String>) {
       changes += CaptureNoticeChange.changes(told: told, stalled: stalled)

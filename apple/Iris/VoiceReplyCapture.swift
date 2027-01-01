@@ -120,6 +120,7 @@ final class OutboxVoiceReplyCapture: VoiceReplyCapture, AttachmentSink {
   }
 
   func end(cancelled: Bool, holding: Bool) async throws -> VoiceReplyOutcome {
+    // swiftlint:disable:previous cyclomatic_complexity - one decision in order, a split for the number alone hides it
     let heard = preview
     preview = nil
     defer { heard?.end() }

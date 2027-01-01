@@ -8,7 +8,6 @@ import SwiftUI
 struct MacMainWindow: View {
   @Bindable var root: MacCompositionRoot
   @Environment(\.controlActiveState) private var activeState
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var columns: MacWindowColumns { root.columns }
 
@@ -17,7 +16,7 @@ struct MacMainWindow: View {
       .navigationTitle(String(localized: "Iris", comment: "Main window title"))
       .navigationSubtitle(subtitle)
       .overlay(alignment: .leading) { sidebarOver }
-      .animation(reduceMotion ? nil : .snappy, value: columns.isSidebarOver)
+      .basaltAnimation(.snappy, value: columns.isSidebarOver)
       .frame(minWidth: Theme.Spacing.windowMinWidth, minHeight: 480)
       .onGeometryChange(for: MacWindowLayout.self) {
         MacWindowLayout(width: $0.size.width)

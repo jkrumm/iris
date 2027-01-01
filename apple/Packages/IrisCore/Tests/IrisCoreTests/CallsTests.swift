@@ -13,7 +13,7 @@ struct CallsTests {
 
   @Test("call.updated decodes to the call, its state and the line of what Hermes does")
   func decodesEvent() throws {
-    let data = try String(decoding: Contracts.fixtureData("events.call-updated.activity"), as: UTF8.self)
+    let data = try #require(String(bytes: try Contracts.fixtureData("events.call-updated.activity"), encoding: .utf8))
     let event = try ServerEvent.decode(SSEEvent(event: "call.updated", data: data))
     #expect(
       event == .callUpdated(CallEvent(id: callID, state: .live, activity: "Ich schaue in den Kalender", tasks: 1)))
@@ -21,7 +21,7 @@ struct CallsTests {
 
   @Test("an ended call event carries the reason")
   func decodesEnded() throws {
-    let data = try String(decoding: Contracts.fixtureData("events.call-updated.ended"), as: UTF8.self)
+    let data = try #require(String(bytes: try Contracts.fixtureData("events.call-updated.ended"), encoding: .utf8))
     let event = try ServerEvent.decode(SSEEvent(event: "call.updated", data: data))
     #expect(event == .callUpdated(CallEvent(id: callID, state: .ended, reason: .client, tasks: 0)))
   }

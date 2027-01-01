@@ -17,6 +17,27 @@ included:
   - apple/Packages/IrisUI/Tests
   - apple/Packages/IrisTelemetry/Sources
   - apple/Packages/IrisTelemetry/Tests
+# Wire fields and units the code is read in (`to`, `at`, `ms`, `q`, coordinates and deltas): short because the domain names them so.
+identifier_name:
+  excluded: [id, to, at, ms, ok, on, of, up, de, en, q, n, x, y, dx, dy, em, cg, t0]
+type_name:
+  excluded: [ID]
+
+# A payload's nested types hold their own CodingKeys, and a three-part tuple (a case table, a colour) reads as it is.
+nesting:
+  type_level: 2
+large_tuple:
+  warning: 3
+  error: 4
+
+# A switch over wire cases is one decision, not one branch per case.
+cyclomatic_complexity:
+  ignores_case_statements: true
+
+disabled_rules:
+  # basalt: a PATCH flag or a wire field that is absent means something else than false
+  - discouraged_optional_boolean
+
 excluded:
   - apple/.dd.noindex
   - apple/Packages/*/.build

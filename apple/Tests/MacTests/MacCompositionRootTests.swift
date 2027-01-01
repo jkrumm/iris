@@ -991,15 +991,15 @@ struct MacServerBindingTests {
 
   @Test("the capture stack's server key follows the saved connection, and is nil without one")
   func stackServerKey() throws {
-    let a = try credentials("https://a.example.com")
-    let b = try credentials("https://b.example.com")
+    let alpha = try credentials("https://a.example.com")
+    let beta = try credentials("https://b.example.com")
     let root = FileManager.default.temporaryDirectory.appending(path: "iris-mac-bind-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
     let log = MacTelemetry.makeDeviceLog(fake: true, credentials: InMemoryCredentialStore())
-    let stack = MacCaptureStack.production(credentials: a, log: log, root: root)
-    #expect(stack.serverKey == a.serverKey)
-    stack.reconnect(b)
-    #expect(stack.serverKey == b.serverKey && b.serverKey != a.serverKey)
+    let stack = MacCaptureStack.production(credentials: alpha, log: log, root: root)
+    #expect(stack.serverKey == alpha.serverKey)
+    stack.reconnect(beta)
+    #expect(stack.serverKey == beta.serverKey && beta.serverKey != alpha.serverKey)
     stack.reconnect(nil)
     #expect(stack.serverKey == nil)
   }

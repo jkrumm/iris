@@ -127,6 +127,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   @ObservationIgnored var isAppActive: @MainActor () -> Bool = { UIApplication.shared.applicationState == .active }
 
   init(
+    // swiftlint:disable:previous function_body_length - one sequence, a split for the number alone hides it
     arguments: [String] = ProcessInfo.processInfo.arguments,
     credentials: any CredentialStore = KeychainCredentialStore()
   ) {
@@ -352,7 +353,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
     CaptureIntents.handler = self
     PlaybackIntents.handler = self
     if let connection = self.connection {
-      connectionForm = ConnectionModel(connection: connection) { [unowned self] in connectionChanged() }
+      connectionForm = ConnectionModel(connection: connection) { [weak self] in self?.connectionChanged() }
     }
     CallIntents.handler = self
     AskIntents.handler = self
@@ -539,6 +540,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   /// Fakes: seeds the sample memos. Then, when there is a connection: loads the list and follows the server's events
   /// until the app's task is cancelled. After a connection change Settings and Stats reload too.
   func start() async {
+    // swiftlint:disable:previous cyclomatic_complexity function_body_length - one decision in order, a split for the number alone hides it
     // On its own task in production: a slow answer holds nothing else back.
     if mode == .production { Task { await call.refreshOffer() } }
     if simulatesOffline, let fakeAPI {
@@ -836,6 +838,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   /// The call model on the adapters of the mode: fakes (no network, no microphone, no system call screen) or CallKit with WebRTC.
   /// `-IrisFakeCallSpeaker you|hermes` sets who the fake meter hears, `-IrisFakeCallMicDenied` refuses the microphone.
   private static func makeCall(
+    // swiftlint:disable:previous function_parameter_count - each argument is a separate collaborator
     arguments: [String], fake: FakeAPIClient?, production: ReconfigurableAPIClient?, take: TakeModel,
     controller: TakeController, isUnreadable: @escaping () -> Bool,
     openConversation: @escaping CallModel.OpenConversation

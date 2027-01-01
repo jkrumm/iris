@@ -336,13 +336,13 @@ struct EngineRunTests {
 }
 
 struct PauseGateTests {
-  @Test func aRunningTakeStampsEveryBufferWithTheCurrentEpoch() {
+  @Test func aRunningTakeStampsEveryBufferWithTheCurrentEpoch() throws {
     let gate = PauseGate()
     gate.begin()
     let epoch = gate.stamp()
     #expect(epoch != nil)
     #expect(gate.stamp() == epoch)
-    #expect(gate.accepts(epoch!))
+    #expect(gate.accepts(try #require(epoch)))
   }
 
   @Test func aPausedGateDropsBuffersAtCapture() {

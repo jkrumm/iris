@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Synchronization
 
 /// Remembers History's switch (Chats, Transcripts, All) between launches.
@@ -81,7 +82,12 @@ nonisolated struct UserDefaultsHistorySeenStore: HistorySeenStore {
   }
 
   func save(_ seen: HistorySeen) {
-    if let data = try? JSONEncoder().encode(seen) { defaults.set(data, forKey: Self.key) }
+    do {
+      defaults.set(try JSONEncoder().encode(seen), forKey: Self.key)
+    } catch {
+      Logger(subsystem: "com.jkrumm.iris", category: "preferences").error(
+        "\(Self.key, privacy: .public) could not be written: \(String(describing: error), privacy: .private)")
+    }
   }
 }
 
@@ -138,7 +144,12 @@ nonisolated struct UserDefaultsLastPlaceStore: LastPlaceStore {
   }
 
   func save(_ place: LastPlace, server: String) {
-    if let data = try? JSONEncoder().encode(place) { defaults.set(data, forKey: Self.keyPrefix + server) }
+    do {
+      defaults.set(try JSONEncoder().encode(place), forKey: Self.keyPrefix + server)
+    } catch {
+      Logger(subsystem: "com.jkrumm.iris", category: "preferences").error(
+        "\(Self.keyPrefix, privacy: .public) could not be written: \(String(describing: error), privacy: .private)")
+    }
   }
 }
 

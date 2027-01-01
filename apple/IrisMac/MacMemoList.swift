@@ -18,6 +18,7 @@ struct MacMemoList: View {
       ForEach(model.sections) { section in
         Section {
           ForEach(section.memos) { memo in
+            // swiftlint:disable:next accessibility_trait_for_button - the row is no button: the list selects it, the tap only repeats a choice
             MacMemoListRow(root: root, memo: memo)
               .tag(memo.rowID)
               .draggable(MacMemoDrag(memo))

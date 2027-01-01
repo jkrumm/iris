@@ -15,6 +15,7 @@ struct AskNotificationAnswererTests {
   private func make(
     unlocked: Bool = true, connected: Bool = true, ask: Ask = AskSamples.twoOptions, saveError: (any Error)? = nil
   ) async -> (
+    // swiftlint:disable:previous large_tuple - a test rig handed out in one piece
     answerer: AskNotificationAnswerer, fake: FakeAPIClient, store: InMemoryPendingAskAnswerStore, notices: Notices
   ) {
     let fake = FakeAPIClient(deviceID: "iphone", now: { AskSamples.now })

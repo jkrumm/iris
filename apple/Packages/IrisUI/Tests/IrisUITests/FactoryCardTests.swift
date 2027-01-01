@@ -15,6 +15,7 @@ struct FactoryCardTests {
   private static let id = "artifact_0f8fad5b-d9cb-469f-a165-70867728950e"
   private static let fence = "```iris-doc artifact=\(id)\n```"
   private static let console = URL(string: "https://console.example.com")!
+  // swiftlint:disable:next force_unwrapping - a literal the test wrote, a wrong one should crash the run
   private static let page = URL(string: "https://console.example.com/artifacts/\(id)")!
 
   private static func asset(_ assetID: String, format: ArtifactAsset.Format? = nil, title: String? = nil)

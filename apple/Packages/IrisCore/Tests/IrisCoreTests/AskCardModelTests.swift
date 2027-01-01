@@ -374,11 +374,15 @@ struct AskWireTests {
   @Test("ask.updated and pin.updated decode as typed events")
   func events() throws {
     let ask = try ServerEvent.decode(
-      SSEEvent(event: "ask.updated", data: String(decoding: Contracts.fixtureData("events.ask-updated"), as: UTF8.self))
+      SSEEvent(
+        event: "ask.updated",
+        data: try #require(String(bytes: try Contracts.fixtureData("events.ask-updated"), encoding: .utf8)))
     )
     #expect(ask == .askUpdated(AskEvent(id: "5f0c2a9e-8d3b-4f61-a2c7-1e9b4d6f3a20", state: .answered)))
     let pin = try ServerEvent.decode(
-      SSEEvent(event: "pin.updated", data: String(decoding: Contracts.fixtureData("events.pin-updated"), as: UTF8.self))
+      SSEEvent(
+        event: "pin.updated",
+        data: try #require(String(bytes: try Contracts.fixtureData("events.pin-updated"), encoding: .utf8)))
     )
     #expect(pin == .pinUpdated(PinEvent(key: "agents")))
   }

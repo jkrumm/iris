@@ -44,6 +44,7 @@ public struct PinCard: View {
   private static func assetID(of pin: Pin) -> String { "\(pin.key)-\(Int(pin.updatedAt.timeIntervalSince1970))" }
 
   private func toggle() {
+    // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
     withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { isCollapsed.toggle() }
   }
 

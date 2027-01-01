@@ -30,6 +30,7 @@ final class AgentsDemoUITests: IrisUITestCase {
 
   @MainActor
   func testWalk() throws {
+    // swiftlint:disable:previous function_body_length - one sequence, a split for the number alone hides it
     let app = try launch()
     // The flow the owner walks: the Agents tab (tap 1), the option (tap 2). Timed from the app up to the answer in the log.
     var flowSeconds = 0.0

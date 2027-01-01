@@ -229,7 +229,7 @@ struct MacComposerBar: View {
     .accessibilityIdentifier("mac.composer.send")
     .background {
       // The guaranteed key: a multi-line field may keep Return for itself.
-      Button(action: { if model.canSend { submit(.hermes) } }) { Color.clear }
+      Button(action: { if model.canSend { submit(.hermes) } }, label: { Color.clear })
         .keyboardShortcut(.return, modifiers: .command)
         .opacity(0)
         .accessibilityHidden(true)
@@ -268,7 +268,7 @@ struct MacComposerBar: View {
       if model.isSending {
         ProgressView().controlSize(.small)
       } else {
-        Image(systemName: "arrow.up").fontWeight(.semibold)
+        Image(systemName: "arrow.up").accessibilityHidden(true).fontWeight(.semibold)
       }
     }
     .foregroundStyle(ready ? Theme.Accent.onFill : Theme.Ink.muted)

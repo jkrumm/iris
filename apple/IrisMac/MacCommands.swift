@@ -134,12 +134,14 @@ enum MacCommand: CaseIterable {
   }
 
   func title(in state: MacCommandState) -> String {
+    // swiftlint:disable:previous function_body_length - one sequence, a split for the number alone hides it
     let chat = state.chat
     return switch self {
     case .newMemo: String(localized: "New Memo", comment: "Menu bar: opens the New memo page")
     case .askIris: String(localized: "Ask Iris", comment: "Menu bar and Settings: the ask panel")
     case .transcribe:
       state.isRecording
+        // swiftlint:disable:next void_function_in_ternary - the ternary gives a value, the rule misreads an implicit return
         ? String(localized: "Stop", comment: "Stops the take")
         : String(localized: "Transcribe", comment: "Starts a transcript-only take from the main window's toolbar")
     case .find: String(localized: "Find", comment: "Menu bar: puts the keyboard into the list's search")
@@ -162,10 +164,12 @@ enum MacCommand: CaseIterable {
       String(localized: "Switch Recipient", comment: "Menu bar: the reply goes to the chat or to Hermes")
     case .playReply:
       chat?.isReadingReply == true
+        // swiftlint:disable:next void_function_in_ternary - the ternary gives a value, the rule misreads an implicit return
         ? String(localized: "Stop Reply", comment: "Menu bar: stops the spoken reply")
         : String(localized: "Play Reply", comment: "Menu bar: speaks the reply")
     case .playRecording:
       chat?.isPlayingRecording == true
+        // swiftlint:disable:next void_function_in_ternary - the ternary gives a value, the rule misreads an implicit return
         ? String(localized: "Stop Recording", comment: "Menu bar: stops the user's recording")
         : String(localized: "Play Recording", comment: "Menu bar: plays what the user said")
     case .continueRecording:
@@ -175,13 +179,16 @@ enum MacCommand: CaseIterable {
     case .sendToFactory: FactoryWords.send
     case .favorite:
       chat?.isFavorite == true
+        // swiftlint:disable:next void_function_in_ternary - the ternary gives a value, the rule misreads an implicit return
         ? String(localized: "Unfavorite", comment: "Context menu")
         : String(localized: "Favorite", comment: "Context menu")
     case .done:
       chat?.isDone == true
+        // swiftlint:disable:next void_function_in_ternary - the ternary gives a value, the rule misreads an implicit return
         ? String(localized: "Not done", comment: "Context menu") : String(localized: "Done", comment: "Context menu")
     case .archive:
       chat?.isArchived == true
+        // swiftlint:disable:next void_function_in_ternary - the ternary gives a value, the rule misreads an implicit return
         ? String(localized: "Unarchive", comment: "Context menu")
         : String(localized: "Archive", comment: "Context menu")
     case .details: String(localized: "Details", comment: "Detail toolbar: opens the memo's details")

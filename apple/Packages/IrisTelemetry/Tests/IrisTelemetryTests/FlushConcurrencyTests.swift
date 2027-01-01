@@ -10,9 +10,13 @@ private actor GatedTransport: TelemetryTransport {
   private(set) var attempts = 0
   private var gates: [CheckedContinuation<Void, Never>] = []
   private var open = false
+  private var watchers: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
   func send(_ batch: TelemetryBatch) async {
     attempts += 1
+    let ready = watchers.filter { attempts >= $0.count }
+    watchers.removeAll { attempts >= $0.count }
+    for watcher in ready { watcher.continuation.resume() }
     if !open { await withCheckedContinuation { gates.append($0) } }
     batches.append(batch)
   }
@@ -24,8 +28,10 @@ private actor GatedTransport: TelemetryTransport {
     for gate in waiting { gate.resume() }
   }
 
+  /// Suspends until `count` sends were tried.
   func untilAttempted(_ count: Int) async {
-    while attempts < count { await Task.yield() }
+    if attempts >= count { return }
+    await withCheckedContinuation { watchers.append((count, $0)) }
   }
 }
 

@@ -145,6 +145,7 @@
     private func finish() {
       if !problems.lines.isEmpty {
         let text = problems.lines.joined(separator: "\n") + "\n"
+        // swiftlint:disable:next silent_write - snapshot tooling: a missing report file fails the run that reads it
         try? text.write(to: directory.appending(path: "FAILED.txt"), atomically: true, encoding: .utf8)
       }
       NSApp.terminate(nil)
@@ -165,6 +166,7 @@
       guard arrived else {
         let reason = "the demo memo did not arrive from the demo server within 60 s"
         Self.logger.error("\(reason, privacy: .public)")
+        // swiftlint:disable:next silent_write - snapshot tooling: a missing report file fails the run that reads it
         try? reason.write(to: directory.appending(path: "FAILED.txt"), atomically: true, encoding: .utf8)
         NSApp.terminate(nil)
         return
@@ -1284,6 +1286,7 @@
       lines += ArtifactIslandLedger.budgetSummaries()
       lines += await ArtifactIslandLedger.probe()
       let text = lines.joined(separator: "\n") + "\n"
+      // swiftlint:disable:next silent_write - snapshot tooling: a missing report file fails the run that reads it
       try? text.write(to: directory.appending(path: "diagnostics-\(name).txt"), atomically: true, encoding: .utf8)
     }
 

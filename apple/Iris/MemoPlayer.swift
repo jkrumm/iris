@@ -119,8 +119,8 @@ final class MemoPlayer {
   private func attach(_ player: AVPlayer) {
     self.player = player
     // The observer runs on the main queue, so the closure is already on the main actor.
-    timeObserver = player.addPeriodicTimeObserver(forInterval: Self.observerInterval, queue: .main) {
-      [weak self] time in
+    let interval = Self.observerInterval
+    timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
       MainActor.assumeIsolated { self?.observe(time) }
     }
     statusObservation = player.observe(\.timeControlStatus) { @Sendable [weak self] _, _ in
@@ -159,7 +159,7 @@ final class MemoPlayer {
   }
 
   func toggle() {
-    isPlaying ? pause() : play()
+    if isPlaying { pause() } else { play() }
   }
 
   func play() {

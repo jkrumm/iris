@@ -115,6 +115,7 @@ struct MacPresenceReporterTests {
   private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
   private func make(enabled: Bool = true) -> (MacPresenceReporter, ScriptedPresenceSystem, FakeAPIClient, TestClock) {
+    // swiftlint:disable:previous large_tuple - a test rig handed out in one piece
     let system = ScriptedPresenceSystem()
     let api = FakeAPIClient()
     let clock = TestClock(start)
@@ -128,6 +129,7 @@ struct MacPresenceReporterTests {
     var all: [String] = []
   }
 
+  // swiftlint:disable:next large_tuple - a test rig handed out in one piece
   private func running(enabled: Bool = true) -> (MacPresenceReporter, ScriptedPresenceSystem, FakeAPIClient, SleepClock)
   {
     let system = ScriptedPresenceSystem()

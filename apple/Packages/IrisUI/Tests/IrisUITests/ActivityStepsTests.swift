@@ -147,13 +147,13 @@ struct ActivityStepsTests {
 
   @Test("VoiceOver hears a step at once the first time, then at most every five seconds")
   func pacing() {
-    let t = Date(timeIntervalSince1970: 100)
-    #expect(AnnouncementPacing.delay(since: nil, now: t) == 0)
-    #expect(AnnouncementPacing.delay(since: t, now: t) == 5)
-    #expect(AnnouncementPacing.delay(since: t, now: t.addingTimeInterval(3.5)) == 1.5)
-    #expect(AnnouncementPacing.delay(since: t, now: t.addingTimeInterval(9)) == 0)
+    let start = Date(timeIntervalSince1970: 100)
+    #expect(AnnouncementPacing.delay(since: nil, now: start) == 0)
+    #expect(AnnouncementPacing.delay(since: start, now: start) == 5)
+    #expect(AnnouncementPacing.delay(since: start, now: start.addingTimeInterval(3.5)) == 1.5)
+    #expect(AnnouncementPacing.delay(since: start, now: start.addingTimeInterval(9)) == 0)
     #expect(
-      AnnouncementPacing.delay(since: t, now: t.addingTimeInterval(-50)) == 5,
+      AnnouncementPacing.delay(since: start, now: start.addingTimeInterval(-50)) == 5,
       "a clock that went back never waits longer")
   }
 }

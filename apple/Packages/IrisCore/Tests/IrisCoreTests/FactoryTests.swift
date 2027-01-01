@@ -243,4 +243,20 @@ struct FactoryTests {
     #expect(server.requests.last?.method == "POST" && server.requests.last?.url.path == "/v1/threads/12/read")
     await #expect(throws: FactoryError.away) { try await factory.markRead(chat: 6, upTo: 1) }
   }
+
+  @Test("a message that cannot be encoded is refused, and nothing is sent")
+  func unencodableMessage() async {
+    struct Unencodable: LocalizedError {
+      var errorDescription: String? { "cannot be encoded" }
+    }
+    let server = StubServer { _ in .empty(401) }
+    let factory = URLSessionFactoryClient(
+      baseURL: server.baseURL(), session: server.makeSession(), encode: { _ in throw Unencodable() })
+
+    await #expect(throws: FactoryError.refused("cannot be encoded")) {
+      try await factory.send("a", id: "memo", to: .chat(12))
+    }
+    await #expect(throws: FactoryError.refused("cannot be encoded")) { try await factory.markRead(chat: 12, upTo: 5) }
+    #expect(server.requests.isEmpty)
+  }
 }

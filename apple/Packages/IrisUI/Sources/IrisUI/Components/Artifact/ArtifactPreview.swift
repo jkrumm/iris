@@ -289,6 +289,7 @@ enum ArtifactExcerpt {
   private static let readLimit = 64_000
 
   static func text(for asset: ArtifactAsset, data: Data) -> String? {
+    // swiftlint:disable:next optional_data_string_conversion - the cut may split a character, an excerpt keeps the rest
     let source = String(decoding: data.prefix(readLimit), as: UTF8.self)
     let lines = asset.format == .html ? htmlLines(source) : markdownLines(source)
     let title = asset.title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

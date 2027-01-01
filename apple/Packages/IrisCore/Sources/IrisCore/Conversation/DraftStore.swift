@@ -131,6 +131,7 @@ public final class DraftStore {
     load()
     guard isDirty, isLoaded, let file else { return }
     // The file reports a failure itself; the change stays and goes out with the next write.
+    // swiftlint:disable:next silent_write - DurableFile reports a failed write itself
     guard (try? file.save(Array(entries.values))) != nil else { return }
     isDirty = false
   }

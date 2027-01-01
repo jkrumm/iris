@@ -418,6 +418,7 @@ public actor Outbox: SegmentOutbox {
   }
 
   private func finished(_ id: TransferID, _ outcome: Result<String?, any Error>) async {
+    // swiftlint:disable:previous function_body_length - one sequence, a split for the number alone hides it
     // Counted so `settled()` does not return between this transfer ending and the follow-up dispatch.
     finishing += 1
     let now = await clock.now()

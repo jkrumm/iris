@@ -24,9 +24,9 @@ struct TextSubmission: Sendable, Equatable {
   var threadId: String?
   var startedAt: Date
   /// The model preset the memo asks for; `nil` leaves it to the server.
-  var preset: String? = nil
+  var preset: String?
   /// A factory chat instead of Hermes.
-  var to: MemoReceiver? = nil
+  var to: MemoReceiver?
   /// The pictures that go with the text (at most six); the memo is created once every one is uploaded. The text may be empty then.
   var pictures: [PreparedPicture] = []
 }

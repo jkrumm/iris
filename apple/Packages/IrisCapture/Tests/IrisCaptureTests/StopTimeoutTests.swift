@@ -26,6 +26,7 @@ struct StopTimeoutTests {
   private let request = TakeRequest(mode: "auto", title: "Voice memo")
 
   private func rig(_ directory: URL) async throws -> (CaptureSession, SilentStopRecorder, FakeCapture, OutboxHarness) {
+    // swiftlint:disable:previous large_tuple - a test rig handed out in one piece
     let harness = try await OutboxHarness()
     let fake = FakeCapture(directory: directory, clock: harness.clock)
     let recorder = SilentStopRecorder(base: fake.recorder)
@@ -192,6 +193,7 @@ struct HungStopTests {
   private func rig(
     _ directory: URL, reportsBeforeHanging: Bool
   ) async throws -> (CaptureSession, FakeCapture, OutboxHarness, AsyncStream<Void>.Continuation) {
+    // swiftlint:disable:previous large_tuple - a test rig handed out in one piece
     let harness = try await OutboxHarness()
     let fake = FakeCapture(directory: directory, clock: harness.clock)
     let (release, releaseSignal) = AsyncStream.makeStream(of: Void.self)

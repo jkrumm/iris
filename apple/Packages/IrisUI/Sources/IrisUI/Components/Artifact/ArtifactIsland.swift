@@ -200,6 +200,7 @@ final class ArtifactIsland {
   ///   - titled: The host shows the artifact's title itself, so the page leaves its own out. Ignored for an HTML document,
   ///     whose headings are its own.
   init(
+    // swiftlint:disable:previous function_body_length - one sequence, a split for the number alone hides it
     entry: ArtifactEntry, payloadJSON: String, colorScheme: ColorScheme, id: String? = nil, scrollable: Bool = false,
     textScale: Double = 1, bare: Bool = false, titled: Bool = false,
     openExternal: @escaping @MainActor (URL) -> Void

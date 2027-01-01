@@ -116,7 +116,7 @@ struct MacHomePage: View {
         root.recording.toggle(mode: .hermes)
       } label: {
         HStack(spacing: Theme.Spacing.xs) {
-          Image(systemName: "stop.fill")
+          Image(systemName: "stop.fill").accessibilityHidden(true)
           Text(String(localized: "Stop", comment: "Stops the take"))
         }
         .modifier(TakeButtonStyle(prominent: true))
@@ -136,7 +136,7 @@ struct MacHomePage: View {
           root.recording.toggle(mode: .transcribe)
         } label: {
           HStack(spacing: Theme.Spacing.xs) {
-            Image(systemName: "text.alignleft")
+            Image(systemName: "text.alignleft").accessibilityHidden(true)
             Text(String(localized: "Transcribe", comment: "Starts a transcript-only take from the menu-bar panel"))
           }
           .modifier(TakeButtonStyle(prominent: false))
@@ -153,7 +153,7 @@ struct MacHomePage: View {
           root.recording.toggle(mode: .hermes)
         } label: {
           HStack(spacing: Theme.Spacing.xs) {
-            Image(systemName: Self.hermesSymbol)
+            Image(systemName: Self.hermesSymbol).accessibilityHidden(true)
             Text(String(localized: "Hermes", comment: "Starts a take Hermes acts on, from the menu-bar panel"))
             if let shortcut = root.hotkey.shortcutDescription {
               Text(verbatim: shortcut).fontWeight(.medium).opacity(0.7)

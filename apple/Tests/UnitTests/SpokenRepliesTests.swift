@@ -29,8 +29,8 @@ private nonisolated final class SlowSpeechStub: URLProtocol {
   nonisolated(unsafe) static var onRequest: @Sendable () -> Void = {}
   nonisolated(unsafe) static var clip = Data()
 
-  override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "speech.stub.example.com" }
-  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override static func canInit(with request: URLRequest) -> Bool { request.url?.host == "speech.stub.example.com" }
+  override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
   override func stopLoading() {}
   override func startLoading() {
     Self.onRequest()

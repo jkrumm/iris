@@ -94,7 +94,7 @@ struct MacReceiverTests {
       let (root, conversation, _) = try await open(fromChat: fromChat, offersChats: offersChats)
       let target = root.replyTarget(for: conversation)
       #expect(!target.isOffered && target.to == nil)
-      #expect(!root.commandState.chat!.canSwitchReceiver)
+      #expect(try !#require(root.commandState.chat).canSwitchReceiver)
     }
   }
 }

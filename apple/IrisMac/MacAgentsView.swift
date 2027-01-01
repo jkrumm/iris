@@ -134,6 +134,7 @@ struct MacAgentsView: View {
       section(String(localized: "Needs you", comment: "Agents tab section: open questions"), count: model.openCount) {
         ForEach(cards, id: \.ask.id) { card in
           if card.ask.state != .open || card.ask.id == model.mostUrgentID || model.isExpanded(card.ask.id) {
+            // swiftlint:disable:next accessibility_trait_for_button - the row is no button: the list selects it, the tap only repeats a choice
             AskCard(model: card, showsKeys: card.ask.id == activeID)
               .overlay { focusRing(card) }
               // Once shown in full it stays so: a more urgent newcomer must not fold the card being typed into.
@@ -141,6 +142,7 @@ struct MacAgentsView: View {
               .simultaneousGesture(TapGesture().onEnded { focusedID = card.ask.id })
           } else {
             AskRow(ask: card.ask, now: now) {
+              // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
               withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { focus(card.ask.id) }
             }
           }
@@ -162,6 +164,7 @@ struct MacAgentsView: View {
     if !cards.isEmpty {
       VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
         Button {
+          // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
           withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { showsDone.toggle() }
         } label: {
           HStack {

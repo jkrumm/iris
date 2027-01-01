@@ -101,23 +101,24 @@ enum StreamingTail {
   }
 
   private static func closing(_ region: String) -> String {
-    let c = Array(region)
+    // swiftlint:disable:previous cyclomatic_complexity function_body_length - one decision in order, a split for the number alone hides it
+    let chars = Array(region)
     var deleted = Set<Int>()
-    var end = c.count
+    var end = chars.count
     var openers: [Opener] = []
     var codeCloser = ""
     var index = 0
 
     scan: while index < end {
-      switch c[index] {
+      switch chars[index] {
       case "\\":
         index += 2
       case "`":
-        let length = MessageBlock.backtickRun(in: c, at: index)
-        if let close = MathSpans.codeSpanClose(in: c, opening: index, length: length), close + length <= end {
+        let length = MessageBlock.backtickRun(in: chars, at: index)
+        if let close = MathSpans.codeSpanClose(in: chars, opening: index, length: length), close + length <= end {
           index = close + length
         } else {
-          if c[(index + length)..<end].contains(where: { !$0.isWhitespace }) {
+          if chars[(index + length)..<end].contains(where: { !$0.isWhitespace }) {
             codeCloser = String(repeating: "`", count: length)
           } else {
             end = index
@@ -125,7 +126,7 @@ enum StreamingTail {
           break scan
         }
       case "!", "[":
-        guard let step = link(in: c, at: index, end: end) else {
+        guard let step = link(in: chars, at: index, end: end) else {
           index += 1
           continue
         }
@@ -133,30 +134,30 @@ enum StreamingTail {
         end = step.end ?? end
         index = step.next
       case "<":
-        let next = index + 1 < end ? c[index + 1] : nil
-        if let next, next.isLetter || next == "/" || next == "!", !c[index..<end].contains(">") {
+        let next = index + 1 < end ? chars[index + 1] : nil
+        if let next, next.isLetter || next == "/" || next == "!", !chars[index..<end].contains(">") {
           end = index
         } else {
           index += 1
         }
       case "*", "_", "~":
-        let mark = c[index]
+        let mark = chars[index]
         var length = 1
-        while index + length < end, c[index + length] == mark { length += 1 }
+        while index + length < end, chars[index + length] == mark { length += 1 }
         defer { index += length }
         if mark == "~", length != 2 { continue }
-        delimiter(mark, length: length, at: index, in: c, end: end, openers: &openers, deleted: &deleted)
+        delimiter(mark, length: length, at: index, in: chars, end: end, openers: &openers, deleted: &deleted)
       default:
         index += 1
       }
     }
     // The cases that advance by a run length do it in a `defer`; the others above set `index` themselves.
 
-    while let top = openers.last, !hasText(in: c, from: top.range.upperBound, to: end, skipping: deleted) {
+    while let top = openers.last, !hasText(in: chars, from: top.range.upperBound, to: end, skipping: deleted) {
       deleted.formUnion(top.range)
       openers.removeLast()
     }
-    let kept = c[..<end].indices.filter { !deleted.contains($0) }.map { c[$0] }
+    let kept = chars[..<end].indices.filter { !deleted.contains($0) }.map { chars[$0] }
     var result = String(kept)
     if codeCloser.isEmpty, openers.isEmpty { return result }
     if codeCloser.isEmpty { result = String(result.reversed().drop { $0.isWhitespace }.reversed()) }
@@ -165,17 +166,18 @@ enum StreamingTail {
     return result
   }
 
-  private static func hasText(in c: [Character], from start: Int, to end: Int, skipping deleted: Set<Int>) -> Bool {
+  private static func hasText(in chars: [Character], from start: Int, to end: Int, skipping deleted: Set<Int>) -> Bool {
     guard start < end else { return false }
-    return (start..<end).contains { !deleted.contains($0) && !c[$0].isWhitespace }
+    return (start..<end).contains { !deleted.contains($0) && !chars[$0].isWhitespace }
   }
 
   private static func delimiter(
-    _ mark: Character, length: Int, at index: Int, in c: [Character], end: Int, openers: inout [Opener],
+    // swiftlint:disable:previous function_parameter_count - each argument is a separate collaborator
+    _ mark: Character, length: Int, at index: Int, in chars: [Character], end: Int, openers: inout [Opener],
     deleted: inout Set<Int>
   ) {
-    let before = index > 0 ? c[index - 1] : nil
-    let after = index + length < end ? c[index + length] : nil
+    let before = index > 0 ? chars[index - 1] : nil
+    let after = index + length < end ? chars[index + length] : nil
     var canOpen = after.map { !$0.isWhitespace } ?? false
     var canClose = before.map { !$0.isWhitespace } ?? false
     if mark == "_" {
@@ -195,7 +197,7 @@ enum StreamingTail {
     guard remaining == length else { return }
     if canOpen {
       openers.append(Opener(mark: mark, length: length, range: index..<index + length))
-    } else if !hasText(in: c, from: index + length, to: end, skipping: []) {
+    } else if !hasText(in: chars, from: index + length, to: end, skipping: []) {
       deleted.formUnion(index..<index + length)
     }
   }
@@ -203,39 +205,39 @@ enum StreamingTail {
   /// A link or image starting at `index` (`[` or `!`): what to delete, where the text ends if it is cut short, and where the
   /// scan goes on. Nil when it is plain brackets or a text that is not one. A complete link is skipped whole.
   private static func link(
-    in c: [Character], at index: Int, end: Int
+    in chars: [Character], at index: Int, end: Int
   ) -> (deleted: Set<Int>, end: Int?, next: Int)? {
-    let isImage = c[index] == "!"
+    let isImage = chars[index] == "!"
     let open = isImage ? index + 1 : index
-    guard open < end, c[open] == "[" else { return nil }
-    guard let close = matching(c, open: open, opening: "[", closing: "]", end: end) else {
+    guard open < end, chars[open] == "[" else { return nil }
+    guard let close = matching(chars, open: open, opening: "[", closing: "]", end: end) else {
       return isImage ? ([], index, index) : ([open], nil, open + 1)
     }
-    let label = String(c[(open + 1)..<close])
+    let label = String(chars[(open + 1)..<close])
     guard !(label == " " || label == "x" || label == "X") else { return nil }
     if close + 1 == end {
       return isImage ? ([], index, index) : ([open, close], nil, open + 1)
     }
-    guard c[close + 1] == "(" else { return nil }
-    guard let paren = matching(c, open: close + 1, opening: "(", closing: ")", end: end) else {
+    guard chars[close + 1] == "(" else { return nil }
+    guard let paren = matching(chars, open: close + 1, opening: "(", closing: ")", end: end) else {
       return isImage ? ([], index, index) : ([open], close, open + 1)
     }
     return ([], nil, paren + 1)
   }
 
   private static func matching(
-    _ c: [Character], open: Int, opening: Character, closing: Character, end: Int
+    _ chars: [Character], open: Int, opening: Character, closing: Character, end: Int
   ) -> Int? {
     var depth = 0
     var index = open
     while index < end {
-      if c[index] == "\\" {
+      if chars[index] == "\\" {
         index += 2
         continue
       }
-      if c[index] == opening {
+      if chars[index] == opening {
         depth += 1
-      } else if c[index] == closing {
+      } else if chars[index] == closing {
         depth -= 1
         if depth == 0 { return index }
       }

@@ -133,6 +133,7 @@ extension Memo {
       String(localized: "Transcribing", comment: "History row status while the recording is turned into text")
     case .transcribed, .routed:
       mode == .transcribe
+        // swiftlint:disable:next void_function_in_ternary - the ternary gives a value, the rule misreads an implicit return
         ? String(localized: "Summarizing", comment: "History row status while the headline is written")
         : String(localized: "Acting", comment: "History row status")
     case .acted:

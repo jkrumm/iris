@@ -9,6 +9,7 @@ import Testing
 struct HistoryScopeTests {
   private let calendar: Calendar = {
     var calendar = Calendar(identifier: .gregorian)
+    // swiftlint:disable:next force_unwrapping - a literal the test wrote, a wrong one should crash the run
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!
     return calendar
   }()

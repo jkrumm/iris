@@ -201,7 +201,7 @@ struct HistoryModelTests {
   // MARK: Live events
 
   @Test("liveEvents multicasts ready, delta and activity, and nothing else; a finished stream is forgotten")
-  func liveEvents() async {
+  func liveEvents() async throws {
     var first: AsyncStream<ServerEvent>? = model.liveEvents()
     var second: AsyncStream<ServerEvent>? = model.liveEvents()
     #expect(model.liveStreamCount == 2)
@@ -213,7 +213,7 @@ struct HistoryModelTests {
     await model.handle(delta)
     await model.handle(.memoDone(MemoEvent(id: "m", state: .notified, at: MemoFactory.now)))
 
-    var iterators = [first!.makeAsyncIterator(), second!.makeAsyncIterator()]
+    var iterators = try [#require(first).makeAsyncIterator(), #require(second).makeAsyncIterator()]
     for index in iterators.indices {
       var received: [ServerEvent] = []
       for _ in 0..<3 { if let event = await iterators[index].next() { received.append(event) } }
@@ -552,15 +552,15 @@ struct HistoryModelTests {
   }
 
   @Test("dismissing a stale toast leaves the newer one")
-  func dismissIsKeyed() async {
+  func dismissIsKeyed() async throws {
     await seed(MemoFactory.memo("a", age: 1), MemoFactory.memo("b", age: 2))
     await model.load()
     await model.delete(model.memos[0])
     let first = model.toast
     await model.delete(model.memos[0])
-    model.dismissToast(id: first!.id)
+    model.dismissToast(id: try #require(first).id)
     #expect(model.toast != nil)
-    model.dismissToast(id: model.toast!.id)
+    model.dismissToast(id: try #require(model.toast).id)
     #expect(model.toast == nil)
   }
 

@@ -379,6 +379,7 @@ final class TakeLiveActivityCoordinator {
     var registered = false
     if await settle(memoID, outbox: outbox, registered: &registered) { return }
     for await _ in changes {
+      // swiftlint:disable:next for_where - `where` cannot await
       if await settle(memoID, outbox: outbox, registered: &registered) { return }
     }
   }

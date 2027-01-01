@@ -40,9 +40,12 @@ struct MemoDetailsSheet: View {
   }
 
   private func page(of memo: Memo) -> some View {
-    BuiltOnce(make: { makeDetail(memo) }) { detail in
-      MemoDetailsPage(model: detail, refreshToken: { memoRevision(memo.id) }, showsPlayers: showsPlayers)
-    }
+    BuiltOnce(
+      make: { makeDetail(memo) },
+      content: { detail in
+        MemoDetailsPage(model: detail, refreshToken: { memoRevision(memo.id) }, showsPlayers: showsPlayers)
+      }
+    )
     .id(memo.id)
     .navigationTitle(String(localized: "Details", comment: "Title of a memo's details sheet"))
     .navigationSubtitle(position)

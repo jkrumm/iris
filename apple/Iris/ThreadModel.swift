@@ -667,6 +667,7 @@ final class ThreadModel {
 
   /// Sends the draft: into the thread, or held while the first memo has none yet.
   func sendDraft() async {
+    // swiftlint:disable:previous function_body_length - one sequence, a split for the number alone hides it
     guard canType else { return }
     let failed = heldReplies.failed(anchorID: anchor.id, threadID: threadID).filter { isInField($0.text) }
     guard let draft = replyBar.takeSend() else { return }

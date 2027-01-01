@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Observation
 
 /// Where the last known presets are kept, so the chip works offline and before the first answer of a launch.
@@ -41,8 +42,12 @@ public struct UserDefaultsPresetCache: PresetCache, @unchecked Sendable {
   }
 
   public func save(_ catalog: PresetCatalog) {
-    guard let data = try? JSONEncoder().encode(PresetList(items: catalog.items)) else { return }
-    defaults.set(data, forKey: key)
+    do {
+      defaults.set(try JSONEncoder().encode(PresetList(items: catalog.items)), forKey: key)
+    } catch {
+      Logger(subsystem: "com.jkrumm.iris", category: "preferences").error(
+        "\(key, privacy: .public) could not be written: \(String(describing: error), privacy: .private)")
+    }
   }
 }
 

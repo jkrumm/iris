@@ -74,9 +74,15 @@ public struct URLSessionFactoryClient: FactoryAPI {
   private let baseURL: URL
   private let session: URLSession
 
-  public init(baseURL: URL, session: URLSession = URLSession(configuration: .ephemeral)) {
+  private let encode: @Sendable (any Encodable) throws -> Data
+
+  public init(
+    baseURL: URL, session: URLSession = URLSession(configuration: .ephemeral),
+    encode: @escaping @Sendable (any Encodable) throws -> Data = { try JSONEncoder().encode($0) }
+  ) {
     self.baseURL = baseURL
     self.session = session
+    self.encode = encode
   }
 
   /// The page of a chat, the way back to it.
@@ -108,7 +114,7 @@ public struct URLSessionFactoryClient: FactoryAPI {
     }
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = try? JSONEncoder().encode(message)
+    request.httpBody = try body(message)
     return try await answer(Stored.self, for: request).thread
   }
 
@@ -120,8 +126,17 @@ public struct URLSessionFactoryClient: FactoryAPI {
     var request = self.request("v1/threads/\(chat)/read")
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = try? JSONEncoder().encode(Mark(n: message))
+    request.httpBody = try body(Mark(n: message))
     _ = try await answer(Stored.self, for: request)
+  }
+
+  /// A message that cannot be encoded is refused here: sent with an empty body it would read as the factory's fault.
+  private func body(_ value: some Encodable) throws(FactoryError) -> Data {
+    do {
+      return try encode(value)
+    } catch {
+      throw .refused(error.localizedDescription)
+    }
   }
 
   private func request(_ path: String) -> URLRequest {

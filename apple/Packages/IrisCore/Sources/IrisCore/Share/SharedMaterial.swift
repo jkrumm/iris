@@ -49,6 +49,7 @@ struct SharedMaterial {
   /// The quoted lines in at most `budget` code points, cut at a paragraph where they do not fit. The link is never cut. Where not
   /// even a first word fits, everything is returned, so the memo counts as too long instead of losing the material.
   func composed(budget: Int, words: ShareWords) -> Composed {
+    // swiftlint:disable:previous cyclomatic_complexity function_body_length - one decision in order, a split for the number alone hides it
     let pages = document?.pages ?? []
     var body: [(line: String, page: Int?)] = []
     func append(_ block: String, page: Int?) {

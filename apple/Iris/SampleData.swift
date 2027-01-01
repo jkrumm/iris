@@ -31,6 +31,7 @@ enum SampleData {
   }
 
   private static func baseDetails(now: Date) -> [MemoDetail] {
+    // swiftlint:disable:previous function_body_length - one sequence, a split for the number alone hides it
     [
       MemoDetail(
         memo: Memo(

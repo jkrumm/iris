@@ -28,7 +28,8 @@ enum ConversationFixtures {
     }
     return ThreadDetail(
       thread: MemoThread(
-        id: "t", kind: "hermes", title: "Title", createdAt: memos[0].createdAt, updatedAt: memos.last!.updatedAt,
+        id: "t", kind: "hermes", title: "Title", createdAt: memos[0].createdAt,
+        updatedAt: memos[memos.count - 1].updatedAt,
         lastMemoId: memos.last?.id),
       memos: memos, messages: messages)
   }

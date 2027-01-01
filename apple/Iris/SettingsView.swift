@@ -147,7 +147,7 @@ struct SettingsView: View {
     return SettingsGroup(title: String(localized: "Playback", comment: "Settings section")) {
       Toggle(isOn: $spokenReplies.isOn) {
         HStack(spacing: Theme.Spacing.rowColumnGap) {
-          Image(systemName: "speaker.wave.2").foregroundStyle(Theme.Accent.tint).frame(
+          Image(systemName: "speaker.wave.2").accessibilityHidden(true).foregroundStyle(Theme.Accent.tint).frame(
             width: SettingsRowMetrics.iconWidth)
           Text("Spoken replies", comment: "Settings toggle")
             .themeFont(.subheadline)
@@ -289,7 +289,7 @@ struct SettingsView: View {
   /// A warning line with its triangle, one row of a group.
   private func notice(_ text: String, id: String) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.rowColumnGap) {
-      Image(systemName: "exclamationmark.triangle.fill")
+      Image(systemName: "exclamationmark.triangle.fill").accessibilityHidden(true)
         .foregroundStyle(Theme.Status.warn)
         .frame(width: SettingsRowMetrics.iconWidth)
       Text(verbatim: text)

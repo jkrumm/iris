@@ -61,6 +61,7 @@
     static func diagram(dark: Bool) -> CGImage {
       let context = CGContext(
         data: nil, width: 640, height: 280, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+        // swiftlint:disable:next force_unwrapping - a fixed bitmap the system always makes
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
       context.setStrokeColor(dark ? CGColor(gray: 0.9, alpha: 1) : CGColor(gray: 0.1, alpha: 1))
       context.setLineWidth(3)
@@ -72,6 +73,7 @@
       context.move(to: CGPoint(x: 400, y: 140))
       context.addLine(to: CGPoint(x: 460, y: 140))
       context.strokePath()
+      // swiftlint:disable:next force_unwrapping - a fixed bitmap the system always makes
       return context.makeImage()!
     }
 

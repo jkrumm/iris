@@ -19,6 +19,7 @@
 
     static let week: [VolumeBar] = {
       let days: [(String, String, String, [Int])] = [
+        // swiftlint:disable:previous large_tuple - a test rig handed out in one piece
         ("2026-10-21", "W", "Wed 21", [3, 2, 1, 0, 1, 0]), ("2026-10-22", "T", "Thu 22", [2, 3, 2, 1, 0, 0]),
         ("2026-10-23", "F", "Fri 23", [1, 1, 0, 0, 0, 1]), ("2026-10-24", "S", "Sat 24", [0, 2, 0, 1, 0, 0]),
         ("2026-10-25", "S", "Sun 25", [1, 0, 0, 1, 1, 0]), ("2026-10-26", "M", "Mon 26", [4, 2, 1, 1, 0, 1]),

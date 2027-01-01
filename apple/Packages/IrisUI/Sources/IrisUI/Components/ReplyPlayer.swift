@@ -155,8 +155,8 @@ public struct ReplyPlayer: View {
       .accessibilityIdentifier("thread.reply.full")
     } label: {
       HStack(spacing: Theme.Spacing.hair) {
-        Image(systemName: playback.choice == .full ? "text.alignleft" : "text.quote")
-        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+        Image(systemName: playback.choice == .full ? "text.alignleft" : "text.quote").accessibilityHidden(true)
+        Image(systemName: "chevron.down").accessibilityHidden(true).font(.system(size: 9, weight: .semibold))
       }
       .font(.system(size: 13))
       .foregroundStyle(Theme.Ink.muted)

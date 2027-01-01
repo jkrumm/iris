@@ -54,8 +54,8 @@ final class MacCompositionRoot {
   /// The last rows of both lists, for the next start; on disk in production.
   private let historySnapshots: HistorySnapshotStore
   /// The editable connection (server URL + token).
-  @ObservationIgnored private(set) lazy var connectionForm = ConnectionModel(connection: connection) {
-    [unowned self] in connectionChanged()
+  @ObservationIgnored private(set) lazy var connectionForm = ConnectionModel(connection: connection) { [weak self] in
+    self?.connectionChanged()
   }
   /// Probes a server with the values typed in Settings, before or after saving them.
   @ObservationIgnored private(set) lazy var connectionTest = ConnectionTester { [fakeAPI] credentials in
@@ -250,6 +250,7 @@ final class MacCompositionRoot {
   private var clickHandler: NotificationClickHandler?
 
   init(
+    // swiftlint:disable:previous function_body_length - one sequence, a split for the number alone hides it
     arguments: [String] = ProcessInfo.processInfo.arguments,
     credentials: (any CredentialStore)? = nil,
     poster: (any NotificationPoster)? = nil,
@@ -467,9 +468,9 @@ final class MacCompositionRoot {
 
   /// The store writes shortly after the last change: a quit, or the relaunch of an update, writes at once.
   private func keepDraftsOverQuit() {
+    // swiftlint:disable:next discarded_notification_center_observer - observes as long as the app runs, never removed
     NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main)
-    {
-      [drafts] _ in
+    { [drafts] _ in
       MainActor.assumeIsolated { drafts.flush() }
     }
     updater?.beforeRelaunch = { [drafts] in drafts.flush() }
@@ -515,9 +516,9 @@ final class MacCompositionRoot {
     metricKit.start()
     self.metricKit = metricKit
     // Delivered on the main queue, so the main actor is where this runs.
+    // swiftlint:disable:next discarded_notification_center_observer - observes as long as the app runs, never removed
     NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main)
-    {
-      [events] _ in
+    { [events] _ in
       MainActor.assumeIsolated { events.lifecycle(.quit) }
     }
   }
@@ -844,6 +845,7 @@ final class MacCompositionRoot {
   /// Production: the lists' last rows are written when the app leaves the front, not only after the store's delay.
   func installSnapshotFlush() {
     guard mode == .production else { return }
+    // swiftlint:disable:next discarded_notification_center_observer - observes as long as the app runs, never removed
     NotificationCenter.default.addObserver(
       forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
     ) { [historySnapshots] _ in
@@ -1664,6 +1666,7 @@ final class MacCompositionRoot {
   /// The saved connection changed: everything that belongs to the old server goes (its lists, the selected memo,
   /// what was announced), the client points at the new one, and following starts over.
   private func connectionChanged() {
+    // swiftlint:disable:previous function_body_length - one sequence, a split for the number alone hides it
     following?.cancel()
     // The chat it continues is of the old server; its text goes back to that server's new-chat draft.
     madeAskPanel?.model.startNewChat()

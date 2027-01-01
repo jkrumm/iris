@@ -155,6 +155,7 @@ extension Outbox {
   /// files.
   @discardableResult
   public func sweepOrphans(using files: any SegmentFileStore) async -> SweepReport {
+    // swiftlint:disable:previous cyclomatic_complexity - one decision in order, a split for the number alone hides it
     var report = SweepReport()
     let owned = segmentFileNames()
     // By take and index, so a take that grows is adopted in order.

@@ -73,6 +73,7 @@ struct AgentsView: View {
               .onAppear { model.expand(card.ask.id) }
           } else {
             AskRow(ask: card.ask, now: now) {
+              // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
               withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { model.expand(card.ask.id) }
             }
           }
@@ -86,6 +87,7 @@ struct AgentsView: View {
     if !cards.isEmpty {
       VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
         Button {
+          // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
           withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { showsDone.toggle() }
         } label: {
           HStack {
@@ -128,6 +130,7 @@ struct AgentsView: View {
               String(localized: "Hide on this device", comment: "Long press on a pinned card"),
               systemImage: "eye.slash"
             ) {
+              // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
               withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { model.hide(pin.key) }
             }
           }

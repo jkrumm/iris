@@ -109,6 +109,7 @@ public actor FilePendingAskAnswerStore: PendingAskAnswerStore {
   public func remove(askID: String) {
     // The file reports a failure itself; the answer then stays and is settled by its next send.
     guard var current = try? load(), current.removeValue(forKey: askID) != nil else { return }
+    // swiftlint:disable:next silent_write - DurableFile reports a failed write itself
     try? write(current)
   }
 

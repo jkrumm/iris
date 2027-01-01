@@ -256,6 +256,7 @@ public actor CaptureSession {
   /// which is not the same as nothing having been said.
   @discardableResult
   public func stop() async throws -> TakeResult? {
+    // swiftlint:disable:previous cyclomatic_complexity function_body_length - one decision in order, a split for the number alone hides it
     await enter()
     defer { leave() }
     guard let memoID = state.memoID, state.phase == .recording || state.phase == .paused || state.phase == .failed,
@@ -479,6 +480,7 @@ public actor CaptureSession {
   }
 
   private func startPumps() {
+    // swiftlint:disable:previous cyclomatic_complexity function_body_length - one decision in order, a split for the number alone hides it
     guard pumps.isEmpty else { return }
     let events = recorder.events
     let interruptions = session.interruptions

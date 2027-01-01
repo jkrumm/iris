@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Observation
 
 /// The share sheet's state: what was shared (up to six pictures, one web link, text, one PDF as its text; or one recording, which
@@ -151,6 +152,16 @@ public final class ShareModel {
     }
   }
 
+  /// A record that cannot be written does not hold a send back (the sheet still has everything), so it is only logged.
+  private func writeDown(_ record: PendingShare) {
+    do {
+      try store.save(record)
+    } catch {
+      Logger(subsystem: "com.jkrumm.iris", category: "share").error(
+        "pending-share.json could not be written: \(String(describing: error), privacy: .private)")
+    }
+  }
+
   private func addText(_ text: String) {
     sharedText = sharedText.isEmpty ? text : sharedText + "\n\n" + text
   }
@@ -299,6 +310,7 @@ public final class ShareModel {
   /// Uploads the pictures that the server does not have yet, then creates the memo. The outcome is `phase`: `.sent`, or `.failed`
   /// with everything still in place for another try.
   public func send() async {
+    // swiftlint:disable:previous function_body_length - one sequence, a split for the number alone hides it
     guard canSend, let client else { return }
     phase = .sending
     var record =
@@ -324,7 +336,7 @@ public final class ShareModel {
         // The record is written before the first request of this memo, so a kill in the middle loses nothing. One that cannot be
         // written does not hold the send back: the sheet still has everything.
         pending = record
-        try? store.save(record)
+        writeDown(record)
         let image = try await client.uploadImage(data: picture.jpeg, contentType: "image/jpeg")
         uploaded[picture.id] = image.ref
         refs.append(image.ref)
@@ -339,7 +351,7 @@ public final class ShareModel {
       }
       record.attempted = body
       pending = record
-      try? store.save(record)
+      writeDown(record)
       let request = CreateTextMemoRequest(
         id: record.id, mode: .hermes, startedAt: record.startedAt, text: text, preset: preset,
         images: refs.isEmpty ? nil : refs, language: refs.isEmpty ? nil : language)
@@ -362,6 +374,7 @@ public final class ShareModel {
   /// A recording as a memo: create, send the parts the server does not have, complete. Each step is safe to repeat; another
   /// action, or parts that are gone after a memo was begun, make it a new memo.
   private func send(_ pendingRecord: PendingShare, recording: SharedAudio, with client: any APIClient) async {
+    // swiftlint:disable:previous cyclomatic_complexity function_body_length - one decision in order, a split for the number alone hides it
     var record = pendingRecord
     defer { audioStep = nil }
     let mode = audioMode
@@ -401,7 +414,7 @@ public final class ShareModel {
     func keep() {
       record.audio = progress
       pending = record
-      try? store.save(record)
+      writeDown(record)
     }
     record.attempted = mode.rawValue
     keep()
@@ -458,7 +471,7 @@ public final class ShareModel {
     }
     record.attempted = body
     pending = record
-    try? store.save(record)
+    writeDown(record)
     guard let factory else {
       phase = .failed(.factoryAway)
       return

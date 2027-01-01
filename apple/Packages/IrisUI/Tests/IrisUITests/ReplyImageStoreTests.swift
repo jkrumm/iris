@@ -67,10 +67,10 @@ private final class FlakyLoader: ReplyAssetLoader {
   var calls: Int { state.withLock { $0.calls } }
 
   func data(for ref: ReplyAssetRef) async throws -> Data {
-    let fails = state.withLock { s -> Bool in
-      s.calls += 1
-      guard s.failuresLeft > 0 else { return false }
-      s.failuresLeft -= 1
+    let fails = state.withLock { locked -> Bool in
+      locked.calls += 1
+      guard locked.failuresLeft > 0 else { return false }
+      locked.failuresLeft -= 1
       return true
     }
     if fails { throw Failure() }

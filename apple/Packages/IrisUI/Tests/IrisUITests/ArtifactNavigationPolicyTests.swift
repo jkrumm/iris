@@ -27,6 +27,7 @@ struct ArtifactNavigationPolicyTests {
   }
 
   private static func external(_ text: String) -> ArtifactNavigationPolicy.Decision {
+    // swiftlint:disable:next force_unwrapping - a literal the test wrote, a wrong one should crash the run
     .openExternally(URL(string: text)!)
   }
 

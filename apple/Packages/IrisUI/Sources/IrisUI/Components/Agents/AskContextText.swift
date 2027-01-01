@@ -32,6 +32,7 @@ struct AskContextText: View {
       }
       if isExpanded || !fits {
         Button {
+          // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
           withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { isExpanded.toggle() }
         } label: {
           Group {
@@ -60,12 +61,12 @@ struct AskContextText: View {
       Text(Self.inline(Self.folded(markdown)))
         .themeFont(.callout)
         .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { fullHeight = $0 }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { fullHeight = $0 })
       Text(Self.inline(Self.folded(markdown)))
         .themeFont(.callout)
         .lineLimit(Self.lineLimit)
         .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { clampedHeight = $0 }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { clampedHeight = $0 })
     }
     .hidden()
   }

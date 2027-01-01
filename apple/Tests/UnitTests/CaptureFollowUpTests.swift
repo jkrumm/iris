@@ -48,14 +48,14 @@ struct CaptureFollowUpTests {
 
     async let first = controller.start(mode: .hermes)
     async let second = controller.start(mode: .hermes)
-    let (a, b) = try await (first, second)
+    let (firstID, secondID) = try await (first, second)
 
-    #expect(a == b, "both callers got the one take")
+    #expect(firstID == secondID, "both callers got the one take")
     let session = try await rig.stack.session()
-    #expect(await session.current.memoID == a)
+    #expect(await session.current.memoID == firstID)
     #expect(activity.starts.count == 1)
     // A start that finds the take already running is that take too, not an error.
-    #expect(try await controller.start(mode: .hermes) == a)
+    #expect(try await controller.start(mode: .hermes) == firstID)
     try await controller.stop()
   }
 
@@ -68,9 +68,11 @@ struct CaptureFollowUpTests {
 
     async let first = controller.start(mode: .hermes)
     async let second = controller.start(mode: .hermes)
-    let (a, b) = try await (first, second)
+    let (firstID, secondID) = try await (first, second)
 
-    #expect(a == running && b == running, "the joined caller recovers the running take too, not alreadyRecording")
+    #expect(
+      firstID == running && secondID == running, "the joined caller recovers the running take too, not alreadyRecording"
+    )
     #expect(activity.starts.count == 1)
     try await controller.stop()
   }

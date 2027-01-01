@@ -43,8 +43,8 @@ public struct StepWaterfall<Footer: View>: View {
         footer
       }
     }
-    .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: rows)
-    .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: isExpanded.wrappedValue)
+    .basaltAnimation(.smooth(duration: 0.4), value: rows)
+    .basaltAnimation(.smooth(duration: 0.25), value: isExpanded.wrappedValue)
     .detailCard(.flush)
   }
 
@@ -54,7 +54,7 @@ public struct StepWaterfall<Footer: View>: View {
       isExpanded.wrappedValue.toggle()
     } label: {
       HStack(spacing: Theme.Spacing.sm) {
-        Image(systemName: "chevron.right")
+        Image(systemName: "chevron.right").accessibilityHidden(true)
           .font(.system(size: metrics.chevronSize, weight: .semibold))
           .foregroundStyle(Theme.Ink.muted)
           .rotationEffect(.degrees(isExpanded.wrappedValue ? 90 : 0))

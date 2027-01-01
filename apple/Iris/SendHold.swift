@@ -68,6 +68,7 @@ final class SendHold {
       let changes = await outbox.changes()
       if await Self.isOver(memoID, in: outbox) { return end() }
       for await _ in changes {
+        // swiftlint:disable:next for_where - `where` cannot await
         if await Self.isOver(memoID, in: outbox) { return end() }
       }
     }

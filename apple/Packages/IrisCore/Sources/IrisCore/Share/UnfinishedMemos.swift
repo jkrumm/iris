@@ -15,6 +15,7 @@ struct UnfinishedMemos {
 
   /// Best effort: a note that cannot be written leaves a memo that waits for parts, nothing of the user's is lost.
   func add(_ id: String) {
+    // swiftlint:disable:next silent_write - best effort: the memo then waits for parts, nothing of the user's is lost
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     FileManager.default.createFile(atPath: folder.appending(path: id).path, contents: nil)
   }

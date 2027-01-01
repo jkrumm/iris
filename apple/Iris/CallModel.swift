@@ -179,6 +179,7 @@ final class CallModel: CallSystemHandler {
   /// Starts a call that continues `conversationID`, or a new conversation. Refused with a line when a take runs, nothing is
   /// connected or the microphone is refused. A start while a call runs only opens its screen.
   func start(conversationID: String? = nil) async {
+    // swiftlint:disable:previous cyclomatic_complexity function_body_length - one decision in order, a split for the number alone hides it
     guard phase == .idle else {
       showsFull = true
       return

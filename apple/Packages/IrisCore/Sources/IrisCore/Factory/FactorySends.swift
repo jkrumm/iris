@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Observation
 
 /// One memo whose words were sent to a chat by hand ("Send to a chat"), and how that went.
@@ -147,6 +148,7 @@ public final class FactorySends {
   /// the last of it. A memo that still has no words after the queue's 7 days is dropped, as the queue did. A file that does
   /// not decode is left where it is.
   public func sendLeftovers(
+    // swiftlint:disable:previous cyclomatic_complexity - one decision in order, a split for the number alone hides it
     file: URL = FactorySends.leftoverFile, now: Date = Date(), memo: @MainActor (String) async throws -> Memo
   ) async {
     guard let data = try? Data(contentsOf: file),
@@ -181,10 +183,16 @@ public final class FactorySends {
       if sends[entry.memoID]?.state == .away { left.append(entry) }
     }
     // A write that fails leaves the old file: the memo's id keeps a second send from doubling.
-    if left.isEmpty {
-      try? FileManager.default.removeItem(at: file)
-    } else if let rest = try? JSONEncoder().encode(left) {
-      try? rest.write(to: file, options: .atomic)
+    do {
+      if left.isEmpty {
+        try FileManager.default.removeItem(at: file)
+      } else {
+        try JSONEncoder().encode(left).write(to: file, options: .atomic)
+      }
+    } catch {
+      Logger(subsystem: "com.jkrumm.iris", category: "factory").error(
+        "\(file.lastPathComponent, privacy: .public) could not be written: \(String(describing: error), privacy: .private)"
+      )
     }
   }
 

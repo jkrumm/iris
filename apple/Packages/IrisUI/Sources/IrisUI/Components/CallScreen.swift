@@ -268,6 +268,7 @@ public struct CallScreen: View {
   }
 
   private func toggle(
+    // swiftlint:disable:previous function_parameter_count - each argument is a separate collaborator
     isOn: Bool, onImage: String, offImage: String, label: String, identifier: String, action: @escaping () -> Void
   ) -> some View {
     Button(action: action) {

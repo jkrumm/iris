@@ -24,6 +24,7 @@ extension Memo {
   }
 
   nonisolated static func outgoingText(
+    // swiftlint:disable:previous function_parameter_count - each argument is a separate collaborator
     _ id: MemoID, words: String, mode: MemoMode, threadId: String?, preset: String?, startedAt: Date
   ) -> Memo {
     Memo(

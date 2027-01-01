@@ -27,7 +27,6 @@ struct ThreadView: View {
   private let onRead: (_ threadID: String, _ unread: Int) -> Void
   /// How long a conversation with unread posts is on screen before it counts as read.
   private let readDelay: Duration
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.scenePhase) private var scenePhase
   @Environment(ConversationRouter.self) private var router: ConversationRouter?
   @Environment(ConversationPresence.self) private var presence: ConversationPresence?
@@ -91,40 +90,41 @@ struct ThreadView: View {
 
   var body: some View {
     ConversationScroll(
-      turns: model.turns, unread: model.unread, isLoaded: model.isLoaded, onInteraction: { presence?.touch() }
-    ) { window in
-      VStack(alignment: .leading, spacing: Theme.Spacing.turnGap) {
-        header
-        if let showEarlier = window.showEarlier { EarlierMessagesButton(action: showEarlier) }
-        ConversationTurnList(
-          turns: window.turns, style: .phone, dayTitle: { HistoryDaySection.title(of: $0) },
-          plainText: { PlainMarkdown.text(from: $0) }, onCopy: { model.copy($0) }, canShare: true,
-          onOpenImage: { zoomed = ZoomedImage(image: $0) },
-          onDetails: { details = DetailsTarget(memoID: $0) },
-          onRetry: { id in
-            guard let memo = model.memo(id: id) else { return }
-            Task { await model.retry(makeDetail(memo)) }
-          },
-          onStop: { id in Task { await model.stop(memoID: id) } }, stopping: model.stopping,
-          reply: replyControls, asks: askControls,
-          onResend: { id in Task { await model.resend(memoID: id) } })
-        if let notice = model.loadNotice {
-          ThreadLoadNotice(
-            text: notice,
-            retryTitle: model.detail == nil
-              ? String(localized: "Try again", comment: "Retries loading a thread")
-              : String(localized: "Retry", comment: "Loads a conversation again, under its offline line")
-          ) {
-            Task { await model.load(counts: counts()) }
+      turns: model.turns, unread: model.unread, isLoaded: model.isLoaded, onInteraction: { presence?.touch() },
+      content: { window in
+        VStack(alignment: .leading, spacing: Theme.Spacing.turnGap) {
+          header
+          if let showEarlier = window.showEarlier { EarlierMessagesButton(action: showEarlier) }
+          ConversationTurnList(
+            turns: window.turns, style: .phone, dayTitle: { HistoryDaySection.title(of: $0) },
+            plainText: { PlainMarkdown.text(from: $0) }, onCopy: { model.copy($0) }, canShare: true,
+            onOpenImage: { zoomed = ZoomedImage(image: $0) },
+            onDetails: { details = DetailsTarget(memoID: $0) },
+            onRetry: { id in
+              guard let memo = model.memo(id: id) else { return }
+              Task { await model.retry(makeDetail(memo)) }
+            },
+            onStop: { id in Task { await model.stop(memoID: id) } }, stopping: model.stopping,
+            reply: replyControls, asks: askControls,
+            onResend: { id in Task { await model.resend(memoID: id) } })
+          if let notice = model.loadNotice {
+            ThreadLoadNotice(
+              text: notice,
+              retryTitle: model.detail == nil
+                ? String(localized: "Try again", comment: "Retries loading a thread")
+                : String(localized: "Retry", comment: "Loads a conversation again, under its offline line")
+            ) {
+              Task { await model.load(counts: counts()) }
+            }
           }
         }
+        .environment(\.artifactIslandBudget, artifactBudget)
+        .padding(.horizontal, Theme.Spacing.screenMargin)
+        .padding(.top, Theme.Spacing.inset)
+        .padding(.bottom, Theme.Spacing.lg)
+        .basaltAnimation(.smooth(duration: 0.4), value: model.turns.map(\.id))
       }
-      .environment(\.artifactIslandBudget, artifactBudget)
-      .padding(.horizontal, Theme.Spacing.screenMargin)
-      .padding(.top, Theme.Spacing.inset)
-      .padding(.bottom, Theme.Spacing.lg)
-      .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: model.turns.map(\.id))
-    }
+    )
     .accessibilityIdentifier("thread.view")
     // A tap anywhere (the reply bar included) makes a restored conversation the owner's (`TakeThreadBinding`).
     .simultaneousGesture(TapGesture().onEnded { presence?.touch() })

@@ -51,10 +51,14 @@ struct MacMemoDetailsPopover: View {
     if selectedID == model.memoID {
       MacMemoDetailsPage(model: model, presets: root.presets, refreshToken: nil)
     } else if let memo = memos.first(where: { $0.id == selectedID }) {
-      BuiltOnce(make: { root.detailsModel(for: memo) }) { other in
-        // Reloads on the window's revision of the memo, as the iPhone's sheet does.
-        MacMemoDetailsPage(model: other, presets: root.presets, refreshToken: root.windowHistory.revision(of: memo.id))
-      }
+      BuiltOnce(
+        make: { root.detailsModel(for: memo) },
+        content: { other in
+          // Reloads on the window's revision of the memo, as the iPhone's sheet does.
+          MacMemoDetailsPage(
+            model: other, presets: root.presets, refreshToken: root.windowHistory.revision(of: memo.id))
+        }
+      )
       .id(memo.id)
     }
   }

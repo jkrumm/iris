@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// One dispatched server-sent event. `event` defaults to `message` when the stream names none; `data`
 /// joins multiple `data:` lines with `\n`.
@@ -67,9 +68,13 @@ public struct SSEParser: Sendable {
       name = line
       value = []
     }
-    switch String(decoding: name, as: UTF8.self) {
-    case "event": eventName = String(decoding: value, as: UTF8.self)
-    case "data": dataLines.append(String(decoding: value, as: UTF8.self))
+    guard let field = String(bytes: name, encoding: .utf8), let text = String(bytes: value, encoding: .utf8) else {
+      Logger(subsystem: "com.jkrumm.iris", category: "events").error("a line of the event stream is not UTF-8, dropped")
+      return nil
+    }
+    switch field {
+    case "event": eventName = text
+    case "data": dataLines.append(text)
     default: break
     }
     return nil

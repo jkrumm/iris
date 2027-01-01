@@ -14,10 +14,10 @@ struct OutboxItemStateMachineTests {
 
   @Test func enqueueItemIsIdempotentPerMemoId() {
     var machine = machine()
-    let r1 = machine.enqueueItem(textItem(memo(1)))
-    #expect(r1)
-    let r2 = machine.enqueueItem(textItem(memo(1), text: "another body"))
-    #expect(!r2)
+    let step1 = machine.enqueueItem(textItem(memo(1)))
+    #expect(step1)
+    let step2 = machine.enqueueItem(textItem(memo(1), text: "another body"))
+    #expect(!step2)
     #expect(machine.items.count == 1)
   }
 
@@ -36,8 +36,8 @@ struct OutboxItemStateMachineTests {
     machine.createSucceeded(memo(1))
     #expect(machine.items.isEmpty)
     // A repeat of the same id after it went through does not queue it again.
-    let r3 = machine.enqueueItem(textItem(memo(1)))
-    #expect(!r3)
+    let step3 = machine.enqueueItem(textItem(memo(1)))
+    #expect(!step3)
   }
 
   @Test func aVoiceItemHoldsItsSegmentsAndCompletionBackUntilItIsCreated() {
@@ -48,16 +48,16 @@ struct OutboxItemStateMachineTests {
 
     let first = machine.dispatch(now: t0, inFlight: 0)
     #expect(first.count == 1, "only the create goes out")
-    let r4 = machine.dispatch(now: t0, inFlight: 1)
-    #expect(r4.isEmpty, "nothing else of the memo moves before the create")
+    let step4 = machine.dispatch(now: t0, inFlight: 1)
+    #expect(step4.isEmpty, "nothing else of the memo moves before the create")
 
     machine.createSucceeded(memo(1))
     #expect(machine.items[memo(1)]?.create == .uploaded)
-    let r5 = machine.dispatch(now: t0, inFlight: 0)
-    #expect(r5 == [.upload(segment(memo(1), 0))])
+    let step5 = machine.dispatch(now: t0, inFlight: 0)
+    #expect(step5 == [.upload(segment(memo(1), 0))])
     machine.uploadSucceeded(SegmentKey(memoID: memo(1), index: 0))
-    let r6 = machine.dispatch(now: t0, inFlight: 0)
-    #expect(r6 == [.complete(memo(1), segmentCount: 1)])
+    let step6 = machine.dispatch(now: t0, inFlight: 0)
+    #expect(step6 == [.complete(memo(1), segmentCount: 1)])
     machine.completeSucceeded(memo(1))
     #expect(machine.items.isEmpty)
     #expect(machine.entries.isEmpty)
@@ -86,10 +86,10 @@ struct OutboxItemStateMachineTests {
 
     #expect(machine.items[memo(1)]?.create == .failed(retryAt: t0.addingTimeInterval(2)))
     #expect(machine.nextWake(after: t0) == t0.addingTimeInterval(2))
-    let r7 = machine.dispatch(now: t0.addingTimeInterval(1), inFlight: 0)
-    #expect(r7.isEmpty)
-    let r8 = machine.dispatch(now: t0.addingTimeInterval(2), inFlight: 0)
-    #expect(r8.count == 1)
+    let step7 = machine.dispatch(now: t0.addingTimeInterval(1), inFlight: 0)
+    #expect(step7.isEmpty)
+    let step8 = machine.dispatch(now: t0.addingTimeInterval(2), inFlight: 0)
+    #expect(step8.count == 1)
     #expect(machine.queue().first?.status == .sending)
   }
 
@@ -113,8 +113,8 @@ struct OutboxItemStateMachineTests {
     }
     #expect(machine.items[memo(1)]?.create == .stalled)
     #expect(machine.nextWake(after: t0) == nil)
-    let r9 = machine.dispatch(now: now, inFlight: 0)
-    #expect(r9.isEmpty)
+    let step9 = machine.dispatch(now: now, inFlight: 0)
+    #expect(step9.isEmpty)
     #expect(machine.queue().first?.status == .failed(retryAt: nil, reason: nil))
   }
 

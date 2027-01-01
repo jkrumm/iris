@@ -41,6 +41,7 @@ struct HistoryFilterSheet: View {
           .foregroundStyle(Theme.Ink.primary)
         Spacer()
         Button(String(localized: "Reset", comment: "Clears the sheet filters")) {
+          // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
           withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { filters.resetFilters() }
         }
         .disabled(filters.activeFilterCount == 0)
@@ -51,6 +52,7 @@ struct HistoryFilterSheet: View {
           FilterChip(
             title: filter.title, systemImage: filter.systemImage, isOn: filters.quick == filter, size: .regular
           ) {
+            // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
             withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { filters.toggle(filter) }
           }
           .accessibilityIdentifier("history.filter.quick.\(filter.identifier)")
@@ -63,6 +65,7 @@ struct HistoryFilterSheet: View {
               title: Memo.capitalizedKind(kind), dot: KindPalette.color(forKind: kind),
               isOn: filters.isSelected(kind: kind), size: .regular
             ) {
+              // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
               withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { filters.toggleKind(kind) }
             }
             .accessibilityIdentifier("history.filter.kind.\(kind)")
@@ -72,6 +75,7 @@ struct HistoryFilterSheet: View {
       group(String(localized: "State", comment: "Filter sheet group")) {
         ForEach(Self.states, id: \.self) { state in
           FilterChip(title: state.label, dot: state.color, isOn: filters.state == state, size: .regular) {
+            // swiftlint:disable:next raw_animation - already resolved against Reduce Motion, basalt-swift has no `withBasaltAnimation`
             withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { filters.toggleState(state) }
           }
         }
@@ -91,7 +95,7 @@ struct HistoryFilterSheet: View {
     .padding(.horizontal, Theme.Spacing.sheetInset)
     .padding(.top, Theme.Spacing.cozy)
     .padding(.bottom, Theme.Spacing.sheetInset)
-    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { contentHeight = $0 }
+    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { contentHeight = $0 })
     // The sheet is as tall as its content: no empty panel under the button.
     .presentationDetents([.height(max(contentHeight, Theme.Spacing.tapTarget))])
     .accessibilityIdentifier("history.filter.sheet")

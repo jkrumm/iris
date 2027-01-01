@@ -8,7 +8,8 @@ private func entry(_ version: String, _ groups: [(String, [String])]) -> Release
     version: version, date: "2026-12-01", groups: groups.map { .init(kind: $0.0, items: $0.1) })
 }
 
-/// A version the test wrote itself; tests may force-unwrap.
+// A version the test wrote itself; tests may force-unwrap.
+// swiftlint:disable:next force_unwrapping - a literal the test wrote, a wrong one should crash the run
 private func version(_ text: String) -> ReleaseVersion { ReleaseVersion(text)! }
 
 /// 0.1.0 .. 0.4.0 with notes, 0.3.0 left out (a maintenance release has no entry).

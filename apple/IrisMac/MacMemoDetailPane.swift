@@ -16,7 +16,6 @@ struct MacMemoDetailPane: View {
   @State private var zoomed: MacZoomedDiagram?
   @State private var artifactBudget = ArtifactIslandBudget()
   @Environment(\.openWindow) private var openWindow
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   init(root: MacCompositionRoot, model: MacMemoDetailModel, player: MacAudioPlayer) {
     self.root = root
@@ -140,7 +139,7 @@ struct MacMemoDetailPane: View {
         onOwnAnswer: { root.focusComposer() }),
       onStop: { id in Task { await model.stop(memoID: id) } }, stopping: model.stopping
     )
-    .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: model.turns)
+    .basaltAnimation(.smooth(duration: 0.4), value: model.turns)
     // Only a conversation of several memos is worth a warning; a memo alone in its session has its own turns to show.
     if model.threadFailed && model.continuesThread {
       Label(

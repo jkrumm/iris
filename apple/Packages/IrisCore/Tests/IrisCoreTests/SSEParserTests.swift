@@ -9,10 +9,10 @@ private struct SplitMix64: RandomNumberGenerator {
 
   mutating func next() -> UInt64 {
     state &+= 0x9E37_79B9_7F4A_7C15
-    var z = state
-    z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-    z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-    return z ^ (z >> 31)
+    var copy = state
+    copy = (copy ^ (copy >> 30)) &* 0xBF58_476D_1CE4_E5B9
+    copy = (copy ^ (copy >> 27)) &* 0x94D0_49BB_1331_11EB
+    return copy ^ (copy >> 31)
   }
 }
 
@@ -39,7 +39,7 @@ private func fixtureStream(lineEnding: String) throws -> (bytes: [UInt8], expect
   for fixture in Contracts.fixtures() {
     guard let schema = fixture.schema, let name = names[schema] else { continue }
     let value = try JSONDecoder().decode(JSONValue.self, from: fixture.data)
-    let data = String(decoding: try IrisJSON.makeEncoder().encode(value), as: UTF8.self)
+    let data = try #require(String(bytes: try IrisJSON.makeEncoder().encode(value), encoding: .utf8))
     text += "event: \(name)\(lineEnding)data: \(data)\(lineEnding)\(lineEnding)"
     text += ": keepalive\(lineEnding)\(lineEnding)"
     expected.append(SSEEvent(event: name, data: data))

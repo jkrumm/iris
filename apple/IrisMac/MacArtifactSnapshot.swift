@@ -57,6 +57,7 @@
     /// page has loaded. The snapshot of the whole web view goes into the web view's parent, just above it (the window clips what it shows, `shownRect`): what
     /// covers the web view (a preview's fade, the composer) still covers the snapshot.
     func overlayWebContent(in window: NSWindow) async -> WebContent {
+      // swiftlint:disable:previous cyclomatic_complexity - one decision in order, a split for the number alone hides it
       var result = WebContent()
       guard let content = window.contentView else { return result }
       let webViews = Self.webViews(in: content)
