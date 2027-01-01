@@ -11,7 +11,7 @@ ship:
 ciWorkflow: check.yml # the CI run `factory land` waits for; apple.yml is path-filtered
 checks: { fast: make check-fast, full: make check, ci: true } # a lead runs fast; CI (check.yml on ubuntu, apple.yml on hosted xcode-27) runs the full gate on the PR head
 lanes:
-  apple: 4 # measured for memory (a lead outside test slots peaks at 0.8 GiB, p80 of 34 attempts; admission fits it against free memory) and merges wait a median 0 min; Apple builds still queue on scripts/apple-slot
+  apple: 8 # the Apple lane's places: a landed lead keeps its place while it waits for the hosted apple.yml run on master, so the lane needs room for those beside the leads that build; Apple builds on the mini still queue on scripts/apple-slot. Memory: a lead outside test slots peaks at 0.8 GiB (p80 of 34 attempts), and admission fits it against free memory
 signals:
   github:
     author: jkrumm # the owner's new issues come in
