@@ -179,10 +179,11 @@ final class MemoDetailUITests: IrisUITestCase {
     XCTAssertTrue(waitForAbsence(stepRetry, timeout: 10), "the step's retry goes away")
   }
 
-  /// A transcript of two recordings is one text: Select All and Copy in the system's menu take the words of both. Read back
-  /// by pasting into the composer, as the test process cannot read the app's pasteboard.
+  /// A transcript of two recordings is one text: a selection dragged from its first character to its end copies the words of
+  /// both. The handle is dragged, since iOS offers no Select All for text that cannot be edited. Read back by pasting into the
+  /// composer, as the test process cannot read the app's pasteboard.
   @MainActor
-  func testSelectingAllOfATwoPartTranscriptCopiesBothParts() {
+  func testADraggedSelectionOfATwoPartTranscriptCopiesBothParts() {
     let app = launch()
     let row = revealRow(containing: "Einkaufsliste", in: app)
     gesture { row.tap() }
@@ -190,25 +191,30 @@ final class MemoDetailUITests: IrisUITestCase {
     XCTAssertTrue(waitForPresence(text, timeout: 10))
     XCTAssertEqual(app.textViews.matching(identifier: "detail.transcript.part").count, 0, "one text for both parts")
 
-    let selectAll = app.menuItems["Select All"]
-    gesture { text.press(forDuration: 1.2) }
-    // On a phone's width Select All stands on the menu's second page.
-    let nextPage = app.buttons["Next Page"]
-    XCTAssertTrue(waitForPresence(nextPage, timeout: 10))
-    gesture { nextPage.tap() }
-    XCTAssertTrue(waitForPresence(selectAll, timeout: 10))
-    gesture { selectAll.tap() }
+    let corner = text.coordinate(withNormalizedOffset: .zero)
+    gesture { corner.withOffset(CGVector(dx: 4, dy: 10)).press(forDuration: 1.2) }
+    XCTAssertTrue(waitForPresence(app.menuItems["Look Up"], timeout: 10), "the first character or word is selected")
+    // The selection's lower handle hangs under the first line, the first part's time.
+    let handle = corner.withOffset(CGVector(dx: 8, dy: 31))
+    // Well below the text, so the selection ends at its last character however far under the finger the handle hangs.
+    let end = text.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -2, dy: 150))
+    gesture { handle.press(forDuration: 0.3, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.5) }
+    let picture = XCTAttachment(screenshot: app.screenshot())
+    picture.name = "transcript-selected"
+    picture.lifetime = .keepAlways
+    add(picture)
     let copy = app.menuItems["Copy"]
     XCTAssertTrue(waitForPresence(copy, timeout: 10))
     gesture { copy.tap() }
 
-    app.navigationBars.buttons.element(boundBy: 0).tap()
+    let back = app.navigationBars.buttons.element(boundBy: 0)
+    gesture { back.tap() }
     let record = app.descendants(matching: .any)["record.text"]
     XCTAssertTrue(waitForPresence(record, timeout: 10))
-    record.tap()
+    gesture { record.tap() }
     let field = app.textViews["composer.field"]
     XCTAssertTrue(waitForPresence(field, timeout: 10))
-    field.tap()
+    gesture { field.tap() }
     let paste = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Paste'")).firstMatch
     XCTAssertTrue(waitForPresence(paste, timeout: 10))
     gesture { paste.tap() }
