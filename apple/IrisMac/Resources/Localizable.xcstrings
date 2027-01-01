@@ -1,6 +1,156 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Iris is not ready yet. Try again in a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris ist noch nicht bereit. Versuch es gleich noch einmal."
+          }
+        }
+      }
+    },
+    "Connect Iris to your server in Settings first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinde Iris zuerst in den Einstellungen mit deinem Server."
+          }
+        }
+      }
+    },
+    "Iris could not start the recording. The app says why." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris konnte die Aufnahme nicht starten. Die App sagt, warum."
+          }
+        }
+      }
+    },
+    "That chat is gone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Chat gibt es nicht mehr."
+          }
+        }
+      }
+    },
+    "Could not load the chat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Chat konnte nicht geladen werden."
+          }
+        }
+      }
+    },
+    "Open the ask panel with your text. Nothing is sent until you send it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet das Fragefeld mit deinem Text. Gesendet wird erst, wenn du ihn sendest."
+          }
+        }
+      }
+    },
+    "Text" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text"
+          }
+        }
+      }
+    },
+    "What do you want to ask?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was möchtest du fragen?"
+          }
+        }
+      }
+    },
+    "Start Memo" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notiz starten"
+          }
+        }
+      }
+    },
+    "Start a voice memo." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet eine Sprachnotiz."
+          }
+        }
+      }
+    },
+    "Recording started." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme läuft."
+          }
+        }
+      }
+    },
+    "A recording is already running." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es läuft schon eine Aufnahme."
+          }
+        }
+      }
+    },
+    "Open Chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat öffnen"
+          }
+        }
+      }
+    },
+    "Open a chat in Iris." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet einen Chat in Iris."
+          }
+        }
+      }
+    },
+    "Which chat?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcher Chat?"
+          }
+        }
+      }
+    },
     "Switch who gets the reply (⇧⌘H)" : {
       "comment" : "Tooltip of the composer's receiver line",
       "localizations" : {

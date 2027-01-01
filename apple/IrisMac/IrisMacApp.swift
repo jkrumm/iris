@@ -67,6 +67,7 @@ struct IrisMacApp: App {
     root.installSnapshotFlush()
     root.installHotkey()
     root.installServices()
+    root.installIntents()
     root.installLaunchDetection()
     root.startTelemetry()
     root.installPresence()

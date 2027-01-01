@@ -37,21 +37,6 @@ enum AskIntents {
   static var handler: (any AskIntentHandler)?
 }
 
-/// Waits a moment for a handler: an intent that launches the app cold is performed while the composition root is still being built.
-/// `nil` when it never shows up. Throws `CancellationError` as soon as the intent is cancelled.
-@MainActor
-enum IntentHandlerWait {
-  static func ready<Handler>(timeout: Duration = .seconds(3), _ handler: () -> Handler?) async throws -> Handler? {
-    try Task.checkCancellation()
-    let deadline = ContinuousClock.now + timeout
-    while handler() == nil, ContinuousClock.now < deadline {
-      try await Task.sleep(for: .milliseconds(50))
-    }
-    try Task.checkCancellation()
-    return handler()
-  }
-}
-
 nonisolated enum AskIntentError: Error, CustomLocalizedStringResourceConvertible {
   case appNotReady
   case notConfigured
