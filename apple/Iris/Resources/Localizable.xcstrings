@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "This language has no speech model." : {
+      "comment" : "Why a speech model download failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für diese Sprache gibt es kein Sprachmodell."
+          }
+        }
+      }
+    },
     "This conversation is on another server." : {
       "comment" : "Banner when Handoff brings a conversation of a server this device is not connected to",
       "localizations" : {

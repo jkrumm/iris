@@ -138,6 +138,8 @@ final class MacCompositionRoot {
   @ObservationIgnored private(set) var presence: MacPresenceReporter?
 
   let notifier: MemoNotifier
+  /// The speech model of the live words (Settings, Recording).
+  let speechModel: MacSpeechModel
   /// The open questions and the pins (`GET /v1/asks`, `/v1/pins`), kept current by the event stream whether or not a window is open:
   /// the sidebar's count, the popover's card and the menu-bar dot read them. A connection change replaces it.
   private(set) var agents: AgentsModel
@@ -275,6 +277,7 @@ final class MacCompositionRoot {
     let client: any APIClient
     let isFakeLaunch = arguments.contains(Self.fakeDataArgument)
     let store = credentials ?? demoStore ?? (isFakeLaunch ? InMemoryCredentialStore() : KeychainCredentialStore())
+    speechModel = MacSpeechModel(status: isFakeLaunch ? FakeSpeechModelStatus() : SystemSpeechModelStatus())
     let connection = ConnectionState(store: store)
     self.connection = connection
     let saved = connection.credentials

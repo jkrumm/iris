@@ -103,6 +103,7 @@ extension Theme.Spacing {
   /// A Settings tab's form width, and the onboarding window (`≈ 480 x 420`).
   public static let macSettingsWidth: CGFloat = 460
   public static let macSettingsHeight: CGFloat = 330
+  public static let macSettingsProgressWidth: CGFloat = 140
   public static let macOnboardingWidth: CGFloat = 480
   public static let macOnboardingHeight: CGFloat = 350
   /// The What's new window and the release history sheet: a column of notes, as wide as the onboarding window.

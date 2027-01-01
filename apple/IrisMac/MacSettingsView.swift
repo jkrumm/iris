@@ -200,6 +200,7 @@ struct MacRecordingForm: View {
           identifier: "mac.settings.hotkey-warning")
       }
       .macSettingsRow()
+      MacLiveWordsSection(model: root.speechModel)
       Section {
         LabeledContent(String(localized: "Ask Iris", comment: "Menu bar and Settings: the ask panel")) {
           KeyboardShortcuts.Recorder(for: .askIris) { _ in recorded() }
@@ -237,6 +238,52 @@ struct MacRecordingForm: View {
       )
       .foregroundStyle(Theme.Status.warn)
       .accessibilityIdentifier(identifier)
+    }
+  }
+}
+
+/// The words shown while a take records need Apple's speech model of the Mac's language; here it is fetched.
+struct MacLiveWordsSection: View {
+  let model: MacSpeechModel
+
+  var body: some View {
+    Section {
+      LabeledContent {
+        control
+      } label: {
+        Text("Live words", comment: "Settings: the words shown while a take records")
+        Text(verbatim: model.languageName)
+      }
+      .accessibilityIdentifier("mac.settings.live-words")
+      .task {
+        repeat {
+          await model.refresh()
+          try? await Task.sleep(for: .seconds(2))
+        } while model.isFollowing && !Task.isCancelled
+      }
+    } footer: {
+      if let note = model.note {
+        Text(verbatim: note)
+          .foregroundStyle(isFailed ? Theme.Status.bad : Theme.Ink.muted)
+      }
+    }
+    .macSettingsRow()
+  }
+
+  private var isFailed: Bool {
+    if case .failed = model.state { true } else { false }
+  }
+
+  @ViewBuilder private var control: some View {
+    if let title = model.buttonTitle {
+      Button(title) { model.startDownload() }
+        .accessibilityIdentifier("mac.settings.live-words.download")
+    } else if let ready = model.readyText {
+      Text(verbatim: ready).foregroundStyle(Theme.Ink.muted)
+    } else if case .downloading(let fraction?) = model.state {
+      ProgressView(value: fraction).frame(width: Theme.Spacing.macSettingsProgressWidth)
+    } else if model.state != .unsupported {
+      ProgressView().controlSize(.small)
     }
   }
 }

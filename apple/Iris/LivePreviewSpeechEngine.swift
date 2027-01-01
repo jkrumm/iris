@@ -20,12 +20,12 @@ nonisolated struct SpeechAnalyzerPreviewEngine: LivePreviewEngine {
   /// Where a conversion failure is recorded.
   var log: DeviceLog = DeviceLog.shared
 
+  /// Where the model's state is read (a test scripts it).
+  var model: any SpeechModelStatus = SystemSpeechModelStatus()
+
+  /// Only an installed model: no download is requested here, ever.
   func isAvailable(for locale: Locale) async -> Bool {
-    guard SpeechTranscriber.isAvailable else { return false }
-    guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else { return false }
-    // `installedLocales` is the gate, not `AssetInventory.status`: no download is requested here, ever.
-    let installed = await SpeechTranscriber.installedLocales
-    return installed.contains { $0.identifier(.bcp47) == supported.identifier(.bcp47) }
+    await model.state(for: locale) == .installed
   }
 
   func transcribe(_ audio: AsyncStream<PreviewAudio>, locale: Locale) -> AsyncThrowingStream<PreviewUpdate, any Error> {
@@ -51,9 +51,7 @@ nonisolated struct SpeechAnalyzerPreviewEngine: LivePreviewEngine {
     guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else {
       throw Failure.unsupportedLocale
     }
-    let transcriber = SpeechTranscriber(
-      locale: supported, transcriptionOptions: [],
-      reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
+    let transcriber = SystemSpeechModelStatus.transcriber(supported)
     guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
       throw Failure.noAudioFormat
     }

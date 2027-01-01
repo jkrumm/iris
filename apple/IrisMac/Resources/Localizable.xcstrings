@@ -1,6 +1,83 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Download %@" : {
+      "comment" : "Settings: fetches the speech model of a language",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ laden"
+          }
+        }
+      }
+    },
+    "Ready" : {
+      "comment" : "Settings: the speech model is installed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit"
+          }
+        }
+      }
+    },
+    "Apple's speech model. It stays on this Mac." : {
+      "comment" : "Settings: what the download is",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apples Sprachmodell. Es bleibt auf diesem Mac."
+          }
+        }
+      }
+    },
+    "This Mac has no speech model for %@, so no words appear while a recording runs." : {
+      "comment" : "Settings: the live words cannot work here",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac hat kein Sprachmodell für %@, daher erscheinen während der Aufnahme keine Wörter."
+          }
+        }
+      }
+    },
+    "Live words" : {
+      "comment" : "Settings: the words shown while a take records",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wörter beim Sprechen"
+          }
+        }
+      }
+    },
+    "This language has no speech model." : {
+      "comment" : "Why a speech model download failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für diese Sprache gibt es kein Sprachmodell."
+          }
+        }
+      }
+    },
+    "The Internet connection appears to be offline." : {
+      "comment" : "Sample failure",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es besteht anscheinend keine Internetverbindung."
+          }
+        }
+      }
+    },
     "Iris is not ready yet. Try again in a moment." : {
       "localizations" : {
         "de" : {

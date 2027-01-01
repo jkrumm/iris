@@ -1003,6 +1003,7 @@
       root.settingsTab = .recording
       try? await Task.sleep(for: .seconds(1))
       await writeSettingsWindow(as: "settings-recording")
+      await writeSpeechModelStates()
       root.settingsTab = .general
       updateEngine?.status = .upToDate
       try? await Task.sleep(for: .seconds(1))
@@ -1010,6 +1011,35 @@
       updateEngine?.status = .available(version: "0.3.2", build: "820")
       try? await Task.sleep(for: .seconds(1))
       await writeSettingsWindow(as: "settings-general-update")
+    }
+
+    /// The Recording tab's other states of the speech model (`settings-recording` shows the missing one).
+    private func writeSpeechModelStates() async {
+      let model = root.speechModel
+      guard let fake = model.status as? FakeSpeechModelStatus else { return }
+      func picture(_ name: String) async {
+        try? await Task.sleep(for: .seconds(1))
+        await writeSettingsWindow(as: "settings-recording-\(name)")
+      }
+      model.startDownload()
+      var tries = 0
+      while tries < 100, !(await fake.isWaiting) {
+        tries += 1
+        try? await Task.sleep(for: .milliseconds(20))
+      }
+      await fake.advance(to: 0.4)
+      await picture("downloading")
+      await fake.finish(
+        failure: String(localized: "The Internet connection appears to be offline.", comment: "Sample failure"))
+      await model.settled()
+      await picture("failed")
+      for (state, name) in [(SpeechModelState.installed, "ready"), (.unsupported, "unsupported")] {
+        await fake.set(state)
+        await model.refresh()
+        await picture(name)
+      }
+      await fake.set(.missing)
+      await model.refresh()
     }
 
     /// A locked Keychain: the connection tab and the sidebar say so, with Try Again.

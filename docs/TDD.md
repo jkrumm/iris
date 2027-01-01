@@ -997,8 +997,8 @@ run shows nothing and never blocks or fails a take.
   (tap + engine + locale), `nil` means no preview. The view is IrisUI's `LiveTranscript` (settled text primary, still-changing text secondary, the newest lines
   in view; nothing in the compact banner). The Mac's recording panel draws its own two lines from the same `LiveTranscriptText` (`docs/mac-app.md`).
 - **Language:** the device's (`Locale.current`), mapped with `SpeechTranscriber.supportedLocale(equivalentTo:)`; German is never assumed. **Available** means:
-  `SpeechTranscriber.isAvailable`, the locale is supported, and it is in `SpeechTranscriber.installedLocales` (compared by BCP-47 identifier). **The app never starts a
-  model download** (no `AssetInstallationRequest`): a missing model is just no preview. (Apple documents `AssetInventory.status` as advisory; one report has it say
+  `SpeechTranscriber.isAvailable`, the locale is supported, and it is in `SpeechTranscriber.installedLocales` (compared by BCP-47 identifier). **The preview never starts a
+  model download**: a missing model is just no preview. Only a press in the Mac's Settings downloads it (`docs/mac-app.md`). (Apple documents `AssetInventory.status` as advisory; one report has it say
   `supported` for an installed model, so `installedLocales` is the gate.)
 - **Audio into the analyzer:** `bestAvailableAudioFormat(compatibleWith:)` (nil while assets are missing), then `AVAudioConverter` per buffer (`LivePreviewConverter`,
   `primeMethod = .none`): the analyzer never resamples. Input is an `AsyncStream<AnalyzerInput>` (bounded) given to `analyzer.start(inputSequence:)`; the results loop

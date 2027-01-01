@@ -295,6 +295,8 @@ targets:
       - Iris/LivePreviewModel.swift
       - Iris/LivePreviewEngine.swift
       - Iris/LivePreviewSpeechEngine.swift
+      - Iris/SpeechModelStatus.swift
+      - Iris/FakeSpeechModelStatus.swift
       - Iris/LivePreviewConverter.swift
       - Iris/FakeLivePreviewEngine.swift
     # Developer ID, not the App Store: no App Sandbox (Sparkle swaps the bundle in place, the microphone is the Hardened Runtime
