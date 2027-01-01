@@ -2,9 +2,14 @@
   import Foundation
   import SnapshotTesting
   import SwiftUI
+  import Testing
   import UIKit
 
   @testable import IrisUI
+
+  extension Tag {
+    @Tag static var snapshot: Self
+  }
 
   /// Shared by the component snapshot suites. References come from one pinned simulator (iPhone 17, iOS 27.0);
   /// record with `RECORD=1` (via xcodebuild: `TEST_RUNNER_RECORD=1`).
