@@ -22,16 +22,29 @@ function Value({ cell, row }: { cell: MeterCell; row: MeterRow }) {
   );
 }
 
+/**
+ * The name column is as wide as its longest word, so a name never breaks inside one. A word past these lengths would push the meters
+ * out of a phone's card, so such a label may break anywhere.
+ */
+const LONGEST_WHOLE_WORD = 12;
+
+const breaksAnywhere = (text: string) =>
+  text.split(/\s+/).some((word) => word.length > LONGEST_WHOLE_WORD);
+
 function Label({ row }: { row: MeterRow }) {
   const { locale } = useFormat();
   return (
-    <TableHead scope="row" className="meters-label">
+    <TableHead
+      scope="row"
+      className="meters-label"
+      data-long={breaksAnywhere(row.label) || undefined}
+    >
       <span className="meters-name">
         {row.tone && !row.note ? <ToneMark tone={row.tone} /> : null}
         {row.label}
       </span>
       {row.note ? (
-        <span className="meters-note">
+        <span className="meters-note" data-long={breaksAnywhere(row.note) || undefined}>
           {row.tone ? <span className="sr-only">{wordsFor(locale).tone[row.tone]}: </span> : null}
           {row.note}
         </span>
@@ -64,6 +77,7 @@ export function MetersView({ spec }: { spec: MetersSpec }) {
     <Table
       className="meters"
       style={{ "--cells": spec.rows[0]?.cells.length ?? 1 } as CSSProperties}
+      data-cells={spec.rows[0]?.cells.length}
       data-form={spec.columns ? "columns" : "progress"}
       aria-label={spec.title}
     >

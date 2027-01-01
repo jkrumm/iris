@@ -286,7 +286,12 @@ html[data-bare] .card::after {
   white-space: normal;
 }
 
-.meters :is(th, td):last-child {
+/* Three meters and a time leave a phone no room for wide gaps beside a whole name. */
+.meters[data-cells="3"] :is(th, td) {
+  padding-right: var(--iris-space-xs, 4px);
+}
+
+.meters.meters :is(th, td):last-child {
   padding-right: 0;
 }
 
@@ -303,6 +308,13 @@ html[data-bare] .card::after {
   font-size: var(--iris-text-md, 15px);
   font-weight: 400;
   text-align: left;
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+/* anywhere also lets the column shrink below the word; break-word does not. */
+.meters .meters-label[data-long],
+.meters .meters-note[data-long] {
   overflow-wrap: anywhere;
 }
 
@@ -326,19 +338,22 @@ html[data-bare] .card::after {
   font-size: var(--iris-text-sm, 13px);
 }
 
+/* In a column too narrow for both, the number goes under its bar, so a long name cannot push the table out of the card. */
 .meters-cell {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--iris-space-sm, 8px);
+  column-gap: var(--iris-space-sm, 8px);
 }
 
 .meters-cell > :first-child {
-  flex: 1;
+  flex: 1 1 24px;
   min-width: 0;
 }
 
 .meter-text {
   min-width: 4ch;
+  margin-left: auto;
   font-size: var(--iris-text-sm, 13px);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
