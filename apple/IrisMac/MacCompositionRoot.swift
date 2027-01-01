@@ -1547,15 +1547,16 @@ final class MacCompositionRoot {
     baseAPI = base
     presets.use(client: base)
     let server = saved?.serverKey
-    let isFirstServer = serverBox.value == nil
-    // The connection only now became readable, and something was opened meanwhile: that stays.
-    let opened = isFirstServer && isPlaceClaimed ? selectedMemoID : nil
+    // The Keychain was unreadable at launch and only now answers: what was opened meanwhile stays. No saved server is not
+    // that case, so a first save or a switch clears the selection as ever.
+    let adopts = isSnapshotServerUnknown
+    isSnapshotServerUnknown = false
+    let isClaimedLaunch = adopts && isPlaceClaimed
+    let opened = isClaimedLaunch ? selectedMemoID : nil
     // The new lists start at their defaults and the selection goes: neither is where the user left this server.
     isPlacing = true
     if let old = serverBox.value, old != server { router.serverReplaced() }
     serverBox.value = server
-    let adopts = isSnapshotServerUnknown
-    isSnapshotServerUnknown = false
     Task { [historySnapshots] in
       if adopts, let server {
         await historySnapshots.adopt(server: server)
@@ -1590,7 +1591,7 @@ final class MacCompositionRoot {
     isPlacing = false
     if let opened {
       selectedMemoID = opened
-    } else if !(isFirstServer && isPlaceClaimed) {
+    } else if !isClaimedLaunch {
       restorePlace()
     }
     begin()
