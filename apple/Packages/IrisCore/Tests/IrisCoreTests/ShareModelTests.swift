@@ -174,7 +174,7 @@ struct ShareModelTests {
     let again = makeModel(client: fake, store: store)
     await again.add(.pdf(.success(document(pages: 2))))
     await again.add(.text("A marked sentence"))
-    again.adoptPending()
+    await again.adoptPending()
     #expect(again.text == "Compare")
     await model.send()
     let sent = await requests(fake)
@@ -316,7 +316,7 @@ struct ShareModelTests {
 
     let second = makeModel(client: fake, store: store)
     await second.add(.image(png(100)))
-    second.adoptPending()
+    await second.adoptPending()
     #expect(second.text == "Compare these" && second.chosenPreset == "deep")
     await second.send()
     #expect(second.phase == .sent)
@@ -329,7 +329,7 @@ struct ShareModelTests {
       PendingShare(id: "old", startedAt: Self.epoch, fingerprint: "other", text: "Not mine"))
     let model = makeModel(client: FakeAPIClient(), store: store)
     await model.add(.image(png(100)))
-    model.adoptPending()
+    await model.adoptPending()
     #expect(model.text.isEmpty && store.load() == nil)
 
     let digest = PendingShare.fingerprint(link: nil, pictures: [])
@@ -338,7 +338,7 @@ struct ShareModelTests {
         id: "aged", startedAt: Self.epoch.addingTimeInterval(-ShareModel.pendingLifetime - 1), fingerprint: digest,
         text: "Too old"))
     let empty = makeModel(client: FakeAPIClient(), store: aged)
-    empty.adoptPending()
+    await empty.adoptPending()
     #expect(empty.text.isEmpty && aged.load() == nil)
   }
 

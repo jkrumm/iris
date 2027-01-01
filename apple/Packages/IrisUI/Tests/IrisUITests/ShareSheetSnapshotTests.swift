@@ -118,6 +118,39 @@
       SnapshotSupport.assertLightAndDark(Self.sheet(model), width: 390, height: 560)
     }
 
+    private static func recording() -> SharedAudio {
+      SharedAudio(
+        name: "voice message.m4a", url: URL(filePath: "/nowhere/voice message.m4a"), seconds: 754, digest: "sample")
+    }
+
+    @Test(
+      "a recording with its name and length, Transcribe chosen", .tags(.snapshot),
+      .disabled("reference pictures not recorded yet"))
+    func audio() async {
+      let model = await Self.model(pictures: 0)
+      await model.add(.audio(.success(Self.recording())))
+      SnapshotSupport.assertLightAndDark(Self.sheet(model), width: 390, height: 560)
+    }
+
+    @Test(
+      "a recording to ask Iris about, with the model chip", .tags(.snapshot),
+      .disabled("reference pictures not recorded yet"))
+    func audioAsk() async {
+      let model = await Self.model(pictures: 0)
+      await model.add(.audio(.success(Self.recording())))
+      model.audioMode = .hermes
+      SnapshotSupport.assertLightAndDark(Self.sheet(model), width: 390, height: 560)
+    }
+
+    @Test(
+      "a recording that cannot be read is refused by name", .tags(.snapshot),
+      .disabled("reference pictures not recorded yet"))
+    func audioRefused() async {
+      let model = await Self.model(pictures: 0)
+      await model.add(.audio(.failure(SharedAudio.Refusal(name: "voice message.opus", reason: .unreadable))))
+      SnapshotSupport.assertLightAndDark(Self.sheet(model), width: 390, height: 560)
+    }
+
     @Test("no saved connection says so", .tags(.snapshot))
     func notConnected() async {
       let model = await Self.model(pictures: 1, connected: false)

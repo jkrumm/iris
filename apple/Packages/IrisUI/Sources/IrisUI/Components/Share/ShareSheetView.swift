@@ -1,7 +1,7 @@
 import IrisCore
 import SwiftUI
 
-/// The share extension's sheet: what was shared (pictures, a PDF, text, a link), a field for what Hermes should do with them, the model
+/// The share extension's sheet: what was shared (pictures, a PDF, text, a link, or a recording with the choice to transcribe it or ask about it), a field for what Hermes should do with them, the model
 /// chip when the server has presets, and Send. It sends from here; a failure keeps everything and the button turns to Try again.
 /// `onFinished` is called once the confirmation has been shown; `onCancel` when the user closes the sheet.
 public struct ShareSheetView: View {
@@ -54,10 +54,15 @@ public struct ShareSheetView: View {
         .foregroundStyle(Theme.Ink.primary)
         .accessibilityAddTraits(.isHeader)
       HStack {
-        Button(action: onCancel) {
+        Button {
+          Task {
+            await model.discard()
+            onCancel()
+          }
+        } label: {
           Text("Cancel", bundle: #bundle, comment: "Closes the share sheet")
         }
-        .disabled(isSending)
+        .disabled(isSending || model.isDiscarding)
         .accessibilityIdentifier("share.cancel")
         Spacer(minLength: 0)
       }
@@ -72,12 +77,17 @@ public struct ShareSheetView: View {
         pictures: model.tray.pictures, preparing: model.tray.preparing,
         onRemove: { id in Task { await model.remove(picture: id) } })
       documentRow
+      audioRow
       refusalRow
       sharedTextRow
       linkRow
-      field
+      if model.audio != nil {
+        audioModePicker
+      } else if model.audioRefusal == nil {
+        field
+      }
       destinationRow
-      if model.destination == nil { presetRow }
+      if model.destination == nil, model.audio == nil || model.audioMode == .hermes { presetRow }
       status
       Spacer(minLength: 0)
       sendButton
@@ -127,7 +137,69 @@ public struct ShareSheetView: View {
     }
   }
 
+  @ViewBuilder private var audioRow: some View {
+    if let audio = model.audio {
+      HStack(spacing: Theme.Spacing.sm) {
+        Image(systemName: "waveform")
+          .foregroundStyle(Theme.Accent.tint)
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: Theme.Spacing.hair) {
+          Text(verbatim: audio.name)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .foregroundStyle(Theme.Ink.primary)
+          Text(verbatim: Duration.seconds(audio.seconds.rounded()).formatted(.time(pattern: .minuteSecond)))
+            .monospacedDigit()
+            .foregroundStyle(Theme.Ink.secondary)
+        }
+        Spacer(minLength: 0)
+      }
+      .themeFont(.footnote)
+      .irisDetailCard()
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("share.audio")
+    }
+  }
+
+  private var audioModePicker: some View {
+    Picker(selection: $model.audioMode) {
+      Text("Transcribe", bundle: #bundle, comment: "Share sheet: turn a shared recording into text")
+        .tag(MemoMode.transcribe)
+      Text("Ask Iris about it", bundle: #bundle, comment: "Share sheet: hand a shared recording to the assistant")
+        .tag(MemoMode.hermes)
+    } label: {
+      Text("Action", bundle: #bundle, comment: "VoiceOver label of the choice for a shared recording")
+    }
+    .pickerStyle(.segmented)
+    .labelsHidden()
+    .accessibilityIdentifier("share.audio.mode")
+  }
+
+  private func message(for refusal: SharedAudio.Refusal) -> String {
+    switch refusal.reason {
+    case .notCopied:
+      String(
+        localized: "The audio could not be prepared. Is the storage full?", bundle: #bundle,
+        comment: "Share sheet error when a recording cannot be converted")
+    case .unreadable:
+      String(
+        localized: "Iris can't read the audio file \(refusal.name).", bundle: #bundle,
+        comment: "Share sheet: a shared recording cannot be read")
+    case .tooLong:
+      String(
+        localized: "\(refusal.name) is longer than 60 minutes.", bundle: #bundle,
+        comment: "Share sheet: a shared recording is too long")
+    }
+  }
+
   @ViewBuilder private var refusalRow: some View {
+    if let refusal = model.audioRefusal {
+      Text(verbatim: message(for: refusal))
+        .themeFont(.footnote)
+        .foregroundStyle(Theme.Status.bad)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("share.audio.refusal")
+    }
     if let refusal = model.refusal {
       Text(verbatim: message(for: refusal))
         .themeFont(.footnote)
@@ -301,7 +373,7 @@ public struct ShareSheetView: View {
     if isSending {
       HStack(spacing: Theme.Spacing.sm) {
         ProgressView()
-        Text("Sending…", bundle: #bundle, comment: "Share sheet while the pictures upload and the memo is created")
+        sendingText
           .themeFont(.footnote)
           .foregroundStyle(Theme.Ink.secondary)
       }
@@ -321,6 +393,17 @@ public struct ShareSheetView: View {
         .themeFont(.footnote)
         .foregroundStyle(Theme.Status.bad)
         .monospacedDigit()
+    }
+  }
+
+  private var sendingText: Text {
+    switch model.audioStep {
+    case .preparing:
+      Text("Preparing the audio…", bundle: #bundle, comment: "Share sheet while a recording is converted")
+    case .sending(let part, let parts):
+      Text("Sending part \(part) of \(parts)…", bundle: #bundle, comment: "Share sheet while a recording uploads")
+    case nil:
+      Text("Sending…", bundle: #bundle, comment: "Share sheet while the pictures upload and the memo is created")
     }
   }
 
@@ -364,7 +447,9 @@ public struct ShareSheetView: View {
         .themeFont(.title3, weight: .semibold)
         .foregroundStyle(Theme.Ink.primary)
       Group {
-        if model.destination == nil {
+        if model.audio != nil, model.audioMode == .transcribe {
+          Text("The text comes as a notification.", bundle: #bundle, comment: "Second line after a recording was sent")
+        } else if model.destination == nil {
           Text(
             "Hermes answers as a notification.", bundle: #bundle,
             comment: "Second line of the share sheet's confirmation")
@@ -423,10 +508,18 @@ public struct ShareSheetView: View {
 
   private func message(for failure: ShareModel.Failure) -> String {
     switch failure {
+    case .offline where model.audio != nil:
+      String(
+        localized: "Could not reach Iris. The audio is still here.", bundle: #bundle,
+        comment: "Share sheet error when a recording cannot be sent")
     case .offline:
       String(
         localized: "Could not reach Iris. Your text is still here.", bundle: #bundle,
         comment: "Share sheet error when the server cannot be reached")
+    case .cannotPrepare:
+      String(
+        localized: "The audio could not be prepared. Is the storage full?", bundle: #bundle,
+        comment: "Share sheet error when a recording cannot be converted")
     case .factoryAway:
       String(
         localized: "The factory does not answer. Your text is still here.", bundle: #bundle,

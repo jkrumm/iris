@@ -17,7 +17,41 @@ struct ShareItemLoaderTests {
   }
 
   private func read(_ provider: NSItemProvider) async -> ShareInput? {
-    await ShareItemLoader.read(ProviderBox(provider: provider))
+    await ShareItemLoader.read(ProviderBox(provider: provider), audioDirectory: audioDirectory)
+  }
+
+  private let audioDirectory = FileManager.default.temporaryDirectory.appending(
+    path: "iris-loader-\(UUID().uuidString)")
+
+  @Test("a short m4a and a wav are read as a copy, with name and length")
+  func recordings() async throws {
+    let folder = try TemporaryFolder()
+    for name in ["voice.m4a", "voice.wav"] {
+      let source = folder.file(name)
+      try AudioFixtures.write(source, seconds: 2)
+      let read = await read(try #require(NSItemProvider(contentsOf: source)))
+      guard case .audio(.success(let audio)) = read else {
+        Issue.record("not read: \(String(describing: read))")
+        continue
+      }
+      #expect(audio.name == name && abs(audio.seconds - 2) < 0.2 && audio.url != source)
+      #expect(FileManager.default.contentsEqual(atPath: audio.url.path, andPath: source.path))
+    }
+  }
+
+  @Test("a file that is no audio is refused by name, and so is one over 60 minutes")
+  func refusedRecordings() async throws {
+    let broken = await read(provider(.mpeg4Audio, data: Data("no audio".utf8)))
+    guard case .audio(.failure(let refusal)) = broken else {
+      Issue.record("taken: \(String(describing: broken))")
+      return
+    }
+    #expect(refusal.reason == .unreadable)
+    let folder = try TemporaryFolder()
+    let long = folder.file("long.wav")
+    try AudioFixtures.write(long, seconds: Int(SharedAudio.maxSeconds) + 1)
+    let read = SharedAudio.read(fileAt: long, name: "long.wav", into: audioDirectory)
+    #expect(read == .failure(SharedAudio.Refusal(name: "long.wav", reason: .tooLong)))
   }
 
   @Test("a picture's bytes are read as they are, whatever image type they come as")

@@ -133,6 +133,13 @@ public actor FakeAPIClient: APIClient {
 
   private var listIsDown = false
 
+  /// Makes the next upload of segment `index` throw `error`.
+  public func failSegment(_ index: Int, with error: APIError) {
+    segmentFailures[index] = error
+  }
+
+  private var segmentFailures: [Int: APIError] = [:]
+
   /// Every thread request fails until this is set back.
   public func setThreadDown(_ down: Bool) {
     threadIsDown = down
@@ -333,6 +340,7 @@ public actor FakeAPIClient: APIClient {
   public func uploadSegment(memoID: String, index: Int, data: Data) async throws {
     calls.append(.uploadSegment(memoID: memoID, index: index, byteCount: data.count))
     try failIfScripted(.uploadSegment)
+    if let error = segmentFailures.removeValue(forKey: index) { throw error }
     guard let detail = memos[memoID] else { throw notFound("memo not found") }
     guard !detail.memo.isDeleted else { throw badState("memo \(memoID) is deleted") }
     segments[memoID, default: [:]][index] = data

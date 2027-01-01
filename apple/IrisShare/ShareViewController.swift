@@ -58,7 +58,7 @@ final class ShareViewController: UIViewController {
           let address = await FactoryAddress().resolve { try await client.capabilities() }
           return address.map { URLSessionFactoryClient(baseURL: $0) }
         }
-      })
+      }, audioDirectory: caches.appending(path: "share-audio"))
   }
 
   private func cancel() {

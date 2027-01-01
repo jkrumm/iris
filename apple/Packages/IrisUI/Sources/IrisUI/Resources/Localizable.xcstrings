@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ is longer than 60 minutes." : {
+      "comment" : "Share sheet: a shared recording is too long",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist länger als 60 Minuten."
+          }
+        }
+      }
+    },
     "%@ so far" : {
       "comment" : "Details of a call: Hermes's cost while a turn's cost is still missing, the amount is data",
       "localizations" : {
@@ -78,6 +89,17 @@
         }
       }
     },
+    "Action" : {
+      "comment" : "VoiceOver label of the choice for a shared recording",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktion"
+          }
+        }
+      }
+    },
     "Answer by voice" : {
       "comment" : "Notification action of a question: opens the app to answer by voice",
       "localizations" : {
@@ -85,6 +107,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Per Sprache antworten"
+          }
+        }
+      }
+    },
+    "Ask Iris about it" : {
+      "comment" : "Share sheet: hand a shared recording to the assistant",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris dazu fragen"
           }
         }
       }
@@ -105,6 +138,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vorlesen wählen"
+          }
+        }
+      }
+    },
+    "Could not reach Iris. The audio is still here." : {
+      "comment" : "Share sheet error when a recording cannot be sent",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris ist nicht erreichbar. Die Aufnahme ist noch hier."
           }
         }
       }
@@ -172,6 +216,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hermes antwortet als Benachrichtigung."
+          }
+        }
+      }
+    },
+    "Iris can't read the audio file %@." : {
+      "comment" : "Share sheet: a shared recording cannot be read",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris kann die Audiodatei %@ nicht lesen."
           }
         }
       }
@@ -379,6 +434,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Antwort pausieren"
+          }
+        }
+      }
+    },
+    "Preparing the audio…" : {
+      "comment" : "Share sheet while a recording is converted",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio wird vorbereitet …"
           }
         }
       }
@@ -612,6 +678,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "An einen Chat senden"
+          }
+        }
+      }
+    },
+    "Sending part %lld of %lld…" : {
+      "comment" : "Share sheet while a recording uploads",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teil %1$lld von %2$lld wird gesendet …"
           }
         }
       }
@@ -1579,6 +1656,17 @@
         }
       }
     },
+    "The audio could not be prepared. Is the storage full?" : {
+      "comment" : "Share sheet error when a recording cannot be converted",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Aufnahme konnte nicht vorbereitet werden. Ist der Speicher voll?"
+          }
+        }
+      }
+    },
     "The factory does not answer" : {
       "localizations" : {
         "de" : {
@@ -1628,6 +1716,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Server hat es abgelehnt: %@. Der Text ist noch da."
+          }
+        }
+      }
+    },
+    "The text comes as a notification." : {
+      "comment" : "Second line after a recording was sent",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Text kommt als Mitteilung."
           }
         }
       }
@@ -1699,6 +1798,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Total"
+          }
+        }
+      }
+    },
+    "Transcribe" : {
+      "comment" : "Share sheet: turn a shared recording into text",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkribieren"
           }
         }
       }

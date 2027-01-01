@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 public enum ShareInput: Sendable, Equatable {
   case image(Data)
   case pdf(Result<SharedDocument, SharedDocument.Refusal>)
+  case audio(Result<SharedAudio, SharedAudio.Refusal>)
   case link(URL)
   case text(String)
   /// A text file that cannot be read.
@@ -18,13 +19,14 @@ struct ProviderBox: @unchecked Sendable {
   let provider: NSItemProvider
 }
 
-/// Reads the items a share extension is given. For an item that offers several: the picture, then the PDF, then the web link,
-/// then the text. A file of another kind or a link that is no web address is skipped.
+/// Reads the items a share extension is given. For an item that offers several: the picture, then the PDF, then the recording,
+/// then the web link, then the text. A file of another kind or a link that is no web address is skipped.
 public enum ShareItemLoader {
   /// The most of a text file that is read: more than a memo carries, whatever the bytes per character, so a longer one is cut.
   static let maxTextBytes = CreateTextMemoRequest.maxTextCharacters * 4 + 4
 
-  static func read(_ box: ProviderBox) async -> ShareInput? {
+  /// - Parameter audioDirectory: Where a recording is copied to.
+  static func read(_ box: ProviderBox, audioDirectory: URL) async -> ShareInput? {
     let provider = box.provider
     if let type = type(of: provider, conformingTo: .image) {
       guard let data = await bytes(of: provider, type: type), !data.isEmpty else { return nil }
@@ -36,6 +38,13 @@ public enum ShareItemLoader {
         SharedDocument.read(pdfAt: url, name: fileName(suggested: suggested, url: url))
       }
       return .pdf(read ?? .failure(.unreadable))
+    }
+    if let type = type(of: provider, conformingTo: .audio) {
+      let suggested = await name(of: provider)
+      let read = await file(of: provider, type: type) { url in
+        SharedAudio.read(fileAt: url, name: fileName(suggested: suggested, url: url), into: audioDirectory)
+      }
+      return .audio(read ?? .failure(SharedAudio.Refusal(name: suggested ?? "", reason: .unreadable)))
     }
     if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
       let item = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier),

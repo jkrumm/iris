@@ -35,6 +35,15 @@ struct ShareActivationRuleTests {
     #expect(try offers([link, text]))
   }
 
+  @Test("one recording offers Iris, two or one with something else do not")
+  func recording() throws {
+    let voice = ["com.apple.m4a-audio", "public.file-url"]
+    #expect(try offers([voice]))
+    #expect(try offers([["com.microsoft.waveform-audio"]]))
+    #expect(try !offers([voice, voice]))
+    #expect(try !offers([voice, text]))
+  }
+
   @Test("a zip file, a file of another kind, too many of one kind and a mix with either do not")
   func notOffered() throws {
     #expect(try !offers([zip]))

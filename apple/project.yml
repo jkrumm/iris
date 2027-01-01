@@ -183,7 +183,7 @@ targets:
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
           NSExtensionAttributes:
             # A predicate, because the dictionary form cannot name PDF. Every attachment must be a picture, a PDF, plain text or a
-            # link that is no file; at most six pictures, one PDF, one link. ShareActivationRuleTests evaluates it.
+            # link that is no file; at most six pictures, one PDF, one link. A recording only alone. ShareActivationRuleTests evaluates it.
             NSExtensionActivationRule: >-
               SUBQUERY(extensionItems, $item,
               $item.attachments.@count >= 1
@@ -191,6 +191,7 @@ targets:
               ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image"
               OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf"
               OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text"
+              OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audio"
               OR (ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url"
               AND NOT (ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url"))
               ).@count == $item.attachments.@count
@@ -201,6 +202,9 @@ targets:
               AND SUBQUERY($item.attachments, $a,
               ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url"
               AND NOT (ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url")).@count <= 1
+              AND (SUBQUERY($item.attachments, $a,
+              ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audio").@count == 0
+              OR $item.attachments.@count == 1)
               ).@count == extensionItems.@count
     settings:
       base:
