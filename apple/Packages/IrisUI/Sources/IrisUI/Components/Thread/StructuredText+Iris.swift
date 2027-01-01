@@ -200,7 +200,7 @@ private struct CopyCodeButton: View {
       do { try await Task.sleep(for: Self.confirmation) } catch { return }
       copied = false
     }
-    .animation(.default, value: copied)
+    .basaltAnimation(.default, value: copied)
   }
 }
 

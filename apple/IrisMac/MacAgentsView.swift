@@ -6,6 +6,7 @@ import SwiftUI
 /// `Theme.Spacing.macAgentsColumn`, the pins beside them while the window is wide enough and below otherwise, the last answered
 /// questions folded, and the way to every artifact. Number keys 1 to 5 choose an option of the focused question.
 struct MacAgentsView: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let root: MacCompositionRoot
 
   @Environment(\.locale) private var locale
@@ -139,7 +140,9 @@ struct MacAgentsView: View {
               .onAppear { model.expand(card.ask.id) }
               .simultaneousGesture(TapGesture().onEnded { focusedID = card.ask.id })
           } else {
-            AskRow(ask: card.ask, now: now) { withAnimation(.snappy) { focus(card.ask.id) } }
+            AskRow(ask: card.ask, now: now) {
+              withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { focus(card.ask.id) }
+            }
           }
         }
       }
@@ -159,7 +162,7 @@ struct MacAgentsView: View {
     if !cards.isEmpty {
       VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
         Button {
-          withAnimation(.snappy) { showsDone.toggle() }
+          withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { showsDone.toggle() }
         } label: {
           HStack {
             DetailSectionLabel(
@@ -250,7 +253,7 @@ struct MacAgentsView: View {
           .foregroundStyle(Theme.Ink.faint)
           .accessibilityHidden(true)
       }
-      .irisDetailCard()
+      .detailCard()
       .contentShape(.rect)
     }
     .buttonStyle(.plain)

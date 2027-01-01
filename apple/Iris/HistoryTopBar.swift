@@ -23,7 +23,7 @@ struct HistoryTopBar: View {
     }
     .padding(.horizontal, Theme.Spacing.screenMargin)
     .padding(.vertical, Theme.Spacing.sm)
-    .animation(.snappy, value: showsField)
+    .basaltAnimation(.snappy, value: showsField)
     .onChange(of: isFocused) { isEditing = isFocused }
   }
 

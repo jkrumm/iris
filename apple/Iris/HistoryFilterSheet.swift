@@ -22,6 +22,7 @@ enum HistoryResultCount {
 
 /// The bottom sheet: the view (Favorites, Threads, Archived), kind and state, applied live. The search stays as it is.
 struct HistoryFilterSheet: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Binding var filters: HistoryFilters
   /// ``HistoryResultCount/exact(memos:isSettled:)`` of the list behind the sheet.
   let resultCount: Int?
@@ -40,7 +41,7 @@ struct HistoryFilterSheet: View {
           .foregroundStyle(Theme.Ink.primary)
         Spacer()
         Button(String(localized: "Reset", comment: "Clears the sheet filters")) {
-          withAnimation(.snappy) { filters.resetFilters() }
+          withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { filters.resetFilters() }
         }
         .disabled(filters.activeFilterCount == 0)
         .accessibilityIdentifier("history.filter.reset")
@@ -50,7 +51,7 @@ struct HistoryFilterSheet: View {
           FilterChip(
             title: filter.title, systemImage: filter.systemImage, isOn: filters.quick == filter, size: .regular
           ) {
-            withAnimation(.snappy) { filters.toggle(filter) }
+            withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { filters.toggle(filter) }
           }
           .accessibilityIdentifier("history.filter.quick.\(filter.identifier)")
         }
@@ -62,7 +63,7 @@ struct HistoryFilterSheet: View {
               title: Memo.capitalizedKind(kind), dot: KindPalette.color(forKind: kind),
               isOn: filters.isSelected(kind: kind), size: .regular
             ) {
-              withAnimation(.snappy) { filters.toggleKind(kind) }
+              withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { filters.toggleKind(kind) }
             }
             .accessibilityIdentifier("history.filter.kind.\(kind)")
           }
@@ -71,7 +72,7 @@ struct HistoryFilterSheet: View {
       group(String(localized: "State", comment: "Filter sheet group")) {
         ForEach(Self.states, id: \.self) { state in
           FilterChip(title: state.label, dot: state.color, isOn: filters.state == state, size: .regular) {
-            withAnimation(.snappy) { filters.toggleState(state) }
+            withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { filters.toggleState(state) }
           }
         }
       }
@@ -82,7 +83,7 @@ struct HistoryFilterSheet: View {
           .frame(maxWidth: .infinity)
           .contentTransition(.numericText())
       }
-      .buttonStyle(.irisPrimary)
+      .buttonStyle(.primary)
       .controlSize(.large)
       .padding(.top, Theme.Spacing.sheetInset - Theme.Spacing.md)
       .accessibilityIdentifier("history.filter.show")

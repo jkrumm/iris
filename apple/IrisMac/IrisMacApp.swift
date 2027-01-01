@@ -108,6 +108,7 @@ struct IrisMacApp: App {
   var body: some Scene {
     MenuBarExtra {
       MacMenuPanel(root: root)
+        .environment(\.basaltDensity, .desktop)
     } label: {
       MenuBarLabel(root: root)
     }
@@ -116,6 +117,7 @@ struct IrisMacApp: App {
     // The main window: sidebar, memo list and the selected memo. Opened by the popover, a clicked banner and onboarding.
     Window(String(localized: "Iris", comment: "Main window title"), id: MacWindowID.main) {
       MacMainWindow(root: root)
+        .environment(\.basaltDensity, .desktop)
         .onContinueUserActivity(ConversationActivity.type) { root.continueActivity($0) }
     }
     .defaultSize(width: Theme.Spacing.windowWidth, height: Theme.Spacing.windowHeight)
@@ -129,6 +131,7 @@ struct IrisMacApp: App {
     // First launch with nothing saved, and the popover's connect prompt.
     Window(String(localized: "Welcome to Iris", comment: "Onboarding window title"), id: MacWindowID.onboarding) {
       MacOnboardingView(root: root, model: root.connectionForm, tester: root.connectionTest)
+        .environment(\.basaltDensity, .desktop)
     }
     .windowResizability(.contentSize)
     .defaultLaunchBehavior(.suppressed)
@@ -138,6 +141,7 @@ struct IrisMacApp: App {
     Window(String(localized: "What's new", comment: "Window title of the What's new window"), id: MacWindowID.whatsNew)
     {
       MacWhatsNewWindow(presenter: root.whatsNew)
+        .environment(\.basaltDensity, .desktop)
     }
     .windowResizability(.contentSize)
     .defaultLaunchBehavior(.suppressed)
@@ -155,6 +159,7 @@ struct IrisMacApp: App {
               ?? String(localized: "Document", comment: "Window title of an opened reply artifact")
           )
           .environment(\.artifactStore, root.artifacts)
+          .environment(\.basaltDensity, .desktop)
       }
     }
     .defaultSize(width: 640, height: 520)
@@ -164,11 +169,13 @@ struct IrisMacApp: App {
     // ⌘, : the native tabbed Settings window.
     Settings {
       MacSettingsView(root: root)
+        .environment(\.basaltDensity, .desktop)
     }
 
     // The panel as a regular window, only for screenshots: a menu-bar popover cannot be opened without a click.
     Window(String(localized: "Iris panel", comment: "Window title of the verification panel"), id: "panel") {
       MacMenuPanel(root: root)
+        .environment(\.basaltDensity, .desktop)
     }
     .windowResizability(.contentSize)
     .defaultLaunchBehavior(

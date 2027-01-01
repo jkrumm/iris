@@ -20,7 +20,7 @@ public struct ActivityStageDashes: View {
             .frame(height: 4)
         }
       }
-      .animation(.smooth(duration: 0.4), value: stage)
+      .basaltAnimation(.smooth(duration: 0.4), value: stage)
       .accessibilityHidden(true)
     }
   }

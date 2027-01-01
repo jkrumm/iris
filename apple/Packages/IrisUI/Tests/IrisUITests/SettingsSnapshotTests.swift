@@ -8,16 +8,6 @@
   @MainActor
   @Suite(.snapshots(record: SnapshotSupport.record))
   struct SettingsSnapshotTests {
-    @Test("the copy button before and after the copy", .tags(.snapshot))
-    func copyButton() {
-      let row = HStack(spacing: Theme.Spacing.md) {
-        CopyButton(title: "Copy memo id", copiedTitle: "Copied", isCopied: false) {}
-        CopyButton(title: "Copy memo id", copiedTitle: "Copied", isCopied: true) {}
-      }
-      .padding(Theme.Spacing.lg)
-      SnapshotSupport.assertLightAndDark(row, width: 390, height: 72)
-    }
-
     @Test("the memo id on its monospace field", .tags(.snapshot))
     func idField() {
       let field = IDValueField("0b6d1f4e-3a52-4c1d-9f0e-7a2c5d8e1b34")

@@ -4,6 +4,7 @@ import SwiftUI
 /// An ask's context: Markdown, four lines, then "More". Folded it is inline Markdown (bold, italic, code, links) in at most four
 /// lines; opened it is the whole Markdown (lists, quotes, code blocks) as a reply renders it.
 struct AskContextText: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   static let lineLimit = 4
 
   let markdown: String
@@ -31,7 +32,7 @@ struct AskContextText: View {
       }
       if isExpanded || !fits {
         Button {
-          withAnimation(.snappy) { isExpanded.toggle() }
+          withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { isExpanded.toggle() }
         } label: {
           Group {
             if isExpanded {

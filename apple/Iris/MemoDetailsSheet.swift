@@ -121,7 +121,7 @@ private struct MemoDetailsPage: View {
           MemoDetailFailureToast(model: model)
           actions
         }
-        .irisFloatingBarBackdrop(edge: .bottom)
+        .floatingBarBackdrop(edge: .bottom)
       }
     }
     // Without players the model is the transcript screen's, which reloads it on the same revision.
@@ -135,7 +135,7 @@ private struct MemoDetailsPage: View {
     let memo = model.memo
     return VStack(alignment: .leading, spacing: Theme.Spacing.cozy) {
       HStack(spacing: Theme.Spacing.sm) {
-        KindChip(label: memo.kindLabel, systemImage: memo.kindIcon)
+        LabelChip(label: memo.kindLabel, systemImage: memo.kindIcon)
         Text(verbatim: model.metaLine)
           .themeFont(.footnote)
           .foregroundStyle(Theme.Ink.muted)

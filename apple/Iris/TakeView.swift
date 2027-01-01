@@ -127,6 +127,7 @@ private struct TakeBannerInset: ViewModifier {
   @Environment(CallModel.self) private var call: CallModel?
   @Environment(ConversationRouter.self) private var router: ConversationRouter?
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   /// How long the router's line stays; UI tests stretch it with the undo toast's (`-IrisUndoSeconds 600`).
   private var announcementSeconds: Double {
@@ -158,8 +159,11 @@ private struct TakeBannerInset: ViewModifier {
       // Not while the app is off screen: a take that ends in the background (the Live Activity's Stop, a locked phone) swaps the
       // banner without an animation. The device's 10 s scene-update watchdog hit an animated navigation-bar layout of a
       // backgrounded scene (Wave 17 D2 crash report); whether this is the trigger is still to be shown on the phone.
-      .animation(scenePhase == .active ? .snappy : nil, value: take.map { $0.isActive && !$0.showsFull })
-      .animation(scenePhase == .active ? .snappy : nil, value: call.map { $0.isActive && !$0.showsFull })
+      .animation(
+        scenePhase == .active && !reduceMotion ? .snappy : nil, value: take.map { $0.isActive && !$0.showsFull }
+      )
+      .animation(
+        scenePhase == .active && !reduceMotion ? .snappy : nil, value: call.map { $0.isActive && !$0.showsFull })
   }
 }
 

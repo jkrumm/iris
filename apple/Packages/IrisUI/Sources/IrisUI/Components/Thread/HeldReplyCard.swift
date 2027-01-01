@@ -62,7 +62,7 @@ public struct HeldReplyCard: View {
       }
       .buttonStyle(.bordered)
     }
-    .irisDetailCard()
+    .detailCard()
     .padding(.horizontal, Theme.Spacing.barInset)
     .accessibilityIdentifier("thread.reply.card")
   }

@@ -85,7 +85,7 @@ private struct RecordButtonStyle: ButtonStyle {
     capsule(configuration)
       .opacity(configuration.isPressed ? (isPrimary ? 0.75 : 0.55) : 1)
       .scaleEffect(configuration.isPressed ? 0.97 : 1)
-      .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+      .basaltAnimation(.snappy(duration: 0.15), value: configuration.isPressed)
       .frame(minWidth: Theme.Spacing.tapTarget, minHeight: Theme.Spacing.tapTarget)
       .contentShape(.rect)
   }

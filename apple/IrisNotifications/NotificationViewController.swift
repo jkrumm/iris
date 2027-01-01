@@ -127,7 +127,7 @@ private struct NotificationCard: View {
           .foregroundStyle(Theme.Ink.primary)
           .frame(maxWidth: .infinity, alignment: .leading)
         if !model.kind.isEmpty {
-          KindChip(label: model.kind)
+          LabelChip(label: model.kind)
         }
       }
       .padding(Theme.Spacing.lg)

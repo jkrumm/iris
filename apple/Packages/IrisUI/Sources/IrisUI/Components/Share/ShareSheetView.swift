@@ -135,7 +135,7 @@ public struct ShareSheetView: View {
         .accessibilityIdentifier("share.document.remove")
       }
       .themeFont(.footnote)
-      .irisDetailCard()
+      .detailCard()
       .accessibilityIdentifier("share.document")
     }
   }
@@ -223,7 +223,7 @@ public struct ShareSheetView: View {
       }
       .themeFont(.footnote)
       .foregroundStyle(Theme.Ink.secondary)
-      .irisDetailCard()
+      .detailCard()
       .accessibilityElement(children: .combine)
       .accessibilityHint(
         Text("Shared text", bundle: #bundle, comment: "VoiceOver label of the text row in the share sheet")
@@ -261,7 +261,7 @@ public struct ShareSheetView: View {
       }
       .themeFont(.footnote)
       .foregroundStyle(Theme.Ink.secondary)
-      .irisDetailCard()
+      .detailCard()
       .accessibilityElement(children: .combine)
       .accessibilityHint(
         Text("Shared link", bundle: #bundle, comment: "VoiceOver label of the link row in the share sheet")
@@ -291,7 +291,7 @@ public struct ShareSheetView: View {
         }
       }
       .frame(height: 96)
-      .irisDetailCard()
+      .detailCard()
       .accessibilityLabel(Text(verbatim: placeholder))
       .accessibilityIdentifier("share.field")
       .task { isFocused = true }

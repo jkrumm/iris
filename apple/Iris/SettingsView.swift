@@ -283,7 +283,7 @@ struct SettingsView: View {
         }
       }
     }
-    .animation(.snappy, value: model.queue)
+    .basaltAnimation(.snappy, value: model.queue)
   }
 
   /// A warning line with its triangle, one row of a group.
@@ -453,7 +453,7 @@ struct SettingsGroup<Rows: View, Footer: View>: View {
           }
         }
       }
-      .irisDetailCard(.flush)
+      .detailCard(.flush)
       footer
         .themeFont(.caption)
         .foregroundStyle(Theme.Ink.faint)
@@ -504,7 +504,7 @@ extension View {
   /// The status-bar region of a screen without a navigation bar, filled solid with the screen background, so content
   /// that scrolls up under the clock is hidden instead of printed over it (no ghost text, no system blur).
   func statusBarScrim() -> some View {
-    safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).irisFloatingBarBackdrop(edge: .top) }
+    safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).floatingBarBackdrop(edge: .top) }
   }
 
   /// The padding of a row inside a settings card (`rowx`: 13 / 14 in the mockup; the scale has 12 / 14).

@@ -6,6 +6,7 @@ import SwiftUI
 /// and no padding). The sender's name is in the long-press menu (`PinSender`) and read by VoiceOver. Collapsed it is one line: the
 /// tone, the title and the summary. Every pin's island counts against the `ArtifactIslandBudget` of the environment.
 public struct PinCard: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private let pin: Pin
   @Binding private var isCollapsed: Bool
   private let now: Date
@@ -27,7 +28,7 @@ public struct PinCard: View {
           style: .island, opens: $opensContent)
       }
     }
-    .irisDetailCard()
+    .detailCard()
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("pin.card.\(pin.key)")
   }
@@ -43,7 +44,7 @@ public struct PinCard: View {
   private static func assetID(of pin: Pin) -> String { "\(pin.key)-\(Int(pin.updatedAt.timeIntervalSince1970))" }
 
   private func toggle() {
-    withAnimation(.snappy) { isCollapsed.toggle() }
+    withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { isCollapsed.toggle() }
   }
 
   private var toneColor: Color { AgentsText.color(for: pin.tone) }

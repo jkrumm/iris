@@ -91,7 +91,7 @@ public struct FactorySendRow: View {
         .accessibilityIdentifier("factory.status")
       actions()
     }
-    .irisDetailCard()
+    .detailCard()
   }
 
   private func openButton(_ url: URL) -> some View {

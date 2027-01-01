@@ -72,7 +72,7 @@ struct HistoryView: View {
       .accessibilityIdentifier("history.list")
       .scrollContentBackground(.hidden)
       .background(Theme.Surface.background)
-      .animation(.snappy, value: model.rowOrder)
+      .basaltAnimation(.snappy, value: model.rowOrder)
       .overlay { emptyState }
       .takeBanner()
       .overlay(alignment: .bottom) { toastBanner }
@@ -114,7 +114,7 @@ struct HistoryView: View {
           }
         }
         .background(Theme.Surface.background)
-        .animation(.snappy, value: model.offlineSince)
+        .basaltAnimation(.snappy, value: model.offlineSince)
       }
       .recordBar(isHidden: isSearchEditing, onCompose: onCompose)
       .statusBarScrim()
@@ -226,7 +226,7 @@ struct HistoryView: View {
           String(localized: "Try Again", comment: "Reads the saved connection from the Keychain again"),
           action: retryKeychain
         )
-        .buttonStyle(.irisPrimary)
+        .buttonStyle(.primary)
         .accessibilityIdentifier("history.keychain.retry")
       }
     } else if !isConfigured {
@@ -238,7 +238,7 @@ struct HistoryView: View {
         Text("Add your server URL and device token to see your memos.", comment: "History prompt without a connection")
       } actions: {
         Button(String(localized: "Open Settings", comment: "Opens Settings → Connection"), action: onConnect)
-          .buttonStyle(.irisPrimary)
+          .buttonStyle(.primary)
           .accessibilityIdentifier("history.connect")
       }
       .accessibilityElement(children: .contain)
@@ -257,7 +257,7 @@ struct HistoryView: View {
         Button(String(localized: "Retry", comment: "Asks the server for the list again")) {
           Task { await model.load() }
         }
-        .buttonStyle(.irisPrimary)
+        .buttonStyle(.primary)
         .accessibilityIdentifier("history.retry")
       }
     } else if model.hasLoaded && !model.isLoading && model.memos.isEmpty {

@@ -447,11 +447,5 @@
       .padding(Theme.Spacing.lg)
       Self.assert(view, width: 390, height: 320)
     }
-
-    @Test("the zoomable view of a diagram", .tags(.snapshot))
-    func zoomable() {
-      let view = ZoomableImageView(image: Self.diagram(dark: false), title: "Diagram", onClose: {})
-      Self.assert(view, width: 390, height: 500)
-    }
   }
 #endif

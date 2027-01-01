@@ -55,7 +55,7 @@ struct MemoDetailView: View {
             .padding(.horizontal, Theme.Spacing.screenMargin)
         }
       }
-      .irisFloatingBarBackdrop(edge: .bottom)
+      .floatingBarBackdrop(edge: .bottom)
     }
     .navigationTitle(String(localized: "Memo", comment: "Navigation title of the memo detail"))
     .reportsScreen("memo.detail")
@@ -143,7 +143,7 @@ struct MemoDetailView: View {
       Label(FactoryWords.send, systemImage: "paperplane")
         .frame(maxWidth: .infinity)
     }
-    .buttonStyle(.irisPrimary)
+    .buttonStyle(.primary)
     .controlSize(.large)
     .accessibilityIdentifier("detail.factory")
   }
@@ -183,7 +183,7 @@ struct MemoDetailView: View {
       )
       .contentTransition(.symbolEffect(.replace))
     }
-    .animation(.snappy(duration: 0.25), value: isCopied)
+    .basaltAnimation(.snappy(duration: 0.25), value: isCopied)
     .sensoryFeedback(.success, trigger: model.copyCount)
     .accessibilityIdentifier("detail.copy")
   }

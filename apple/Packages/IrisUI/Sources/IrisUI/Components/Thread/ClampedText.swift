@@ -8,6 +8,7 @@ import SwiftUI
 /// A text that fits has neither gist nor button. The gist is not selectable, so a long press reaches the bubble's Copy, which
 /// copies the full text.
 struct ClampedText: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let text: String
   let gist: String?
   let role: Theme.TextRole
@@ -38,10 +39,10 @@ struct ClampedText: View {
       shown
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { measures }
-        .animation(.snappy, value: shownGist != nil)
+        .basaltAnimation(.snappy, value: shownGist != nil)
       if isExpanded || !fits {
         Button {
-          withAnimation(.snappy) { isExpanded.toggle() }
+          withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { isExpanded.toggle() }
         } label: {
           Group {
             if isExpanded {

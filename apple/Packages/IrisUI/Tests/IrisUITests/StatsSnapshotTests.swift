@@ -40,17 +40,6 @@
       SnapshotSupport.assertLightAndDark(chart, width: 390, height: 300)
     }
 
-    @Test("stat tiles side by side", .tags(.snapshot))
-    func tiles() {
-      let row = HStack(spacing: Theme.Spacing.sm) {
-        StatTile(title: "Memos", value: "38", caption: "▲ +27 % vs prior")
-        StatTile(title: "Busiest", value: "Mon 26", caption: "9 memos")
-        StatTile(title: "Cost · 56 d", value: "$1.62", caption: "$0.03 / memo")
-      }
-      .padding(Theme.Spacing.lg)
-      SnapshotSupport.assertLightAndDark(row, width: 390, height: 120)
-    }
-
     @Test("trend rows with a rise, a fall and no change", .tags(.snapshot))
     func trends() {
       let rows = VStack(spacing: 0) {
@@ -63,7 +52,7 @@
         TrendRow(
           series: Self.note, name: "Note", points: [1, 2, 0, 0, 0, 1, 1], total: 5, changeText: "▬ 0", direction: .flat)
       }
-      .irisDetailCard(.flush)
+      .detailCard(.flush)
       .padding(Theme.Spacing.lg)
       SnapshotSupport.assertLightAndDark(rows, width: 390, height: 190)
     }

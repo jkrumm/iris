@@ -125,7 +125,7 @@ private struct MacMemoDetailsPage: View {
   private func header(_ memo: Memo) -> some View {
     VStack(alignment: .leading, spacing: Theme.Spacing.macHeaderGap) {
       HStack(spacing: Theme.Spacing.snug) {
-        KindChip(label: memo.kindLabel, systemImage: memo.kindIcon).layoutPriority(1)
+        LabelChip(label: memo.kindLabel, systemImage: memo.kindIcon).layoutPriority(1)
         Text(verbatim: metadata(memo)).lineLimit(1).truncationMode(.middle)
       }
       .macFont(.caption)

@@ -145,11 +145,11 @@ public struct ThreadReplyBar: View {
         }
       }
     }
-    .animation(.snappy, value: showsPresetChip)
+    .basaltAnimation(.snappy, value: showsPresetChip)
     .padding(.horizontal, Theme.Spacing.barInset)
     .padding(.vertical, Theme.Spacing.sm)
-    .animation(.snappy, value: isRecording)
-    .animation(.snappy, value: showsSend)
+    .basaltAnimation(.snappy, value: isRecording)
+    .basaltAnimation(.snappy, value: showsSend)
     // The scene leaves the foreground (Home, the lock button, Control Center): the take goes on, a held one locked. `began` stays
     // set, so a late drag event cannot start a second take.
     .onChange(of: scenePhase) {

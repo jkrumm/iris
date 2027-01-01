@@ -138,8 +138,8 @@ final class ThreadUITests: IrisUITestCase {
 
     // The diagram opens full screen and closes again.
     diagram.tap()
-    XCTAssertTrue(waitForPresence(element(app, "thread.diagram.zoom"), timeout: 10))
-    app.buttons["thread.diagram.close"].tap()
+    XCTAssertTrue(waitForPresence(element(app, "image.zoom"), timeout: 10))
+    app.buttons["image.close"].tap()
     XCTAssertTrue(waitForPresence(thread, timeout: 10))
 
     // Reply by text from the bar: the sent text joins the thread with a pending answer, then the answer.

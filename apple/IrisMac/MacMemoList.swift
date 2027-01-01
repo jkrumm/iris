@@ -59,7 +59,7 @@ struct MacMemoList: View {
         }
       }
       .background(Theme.Surface.background)
-      .animation(.snappy, value: model.offlineSince)
+      .basaltAnimation(.snappy, value: model.offlineSince)
     }
     .searchable(
       text: $model.filters.searchText, placement: .toolbar,

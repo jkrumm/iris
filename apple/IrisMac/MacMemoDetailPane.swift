@@ -201,7 +201,7 @@ private struct MacMemoHeader: View {
         .textSelection(.enabled)
         .accessibilityAddTraits(.isHeader)
       HStack(spacing: Theme.Spacing.snug) {
-        KindChip(label: memo.kindLabel, systemImage: memo.kindIcon)
+        LabelChip(label: memo.kindLabel, systemImage: memo.kindIcon)
           .accessibilityIdentifier("mac.detail.kind")
         Text(verbatim: metadata).lineLimit(1)
       }

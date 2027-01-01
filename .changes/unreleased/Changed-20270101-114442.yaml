@@ -1,0 +1,3 @@
+kind: Changed
+body: Buttons, chips and cards now come from the shared design system and stay still when Reduce Motion is on.
+time: 2027-01-01T11:44:42.697059+01:00

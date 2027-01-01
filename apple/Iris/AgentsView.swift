@@ -5,6 +5,7 @@ import SwiftUI
 /// The Agents tab: the open questions (the most urgent as a full card, the others as one line), the pinned cards, the last
 /// answered questions and the way to every artifact.
 struct AgentsView: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let model: AgentsModel
   /// A server is saved: without one there is nothing to load and nothing to mark offline.
   let isConfigured: Bool
@@ -71,7 +72,9 @@ struct AgentsView: View {
               // Once shown in full it stays so: a more urgent newcomer must not fold the card being typed into.
               .onAppear { model.expand(card.ask.id) }
           } else {
-            AskRow(ask: card.ask, now: now) { withAnimation(.snappy) { model.expand(card.ask.id) } }
+            AskRow(ask: card.ask, now: now) {
+              withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { model.expand(card.ask.id) }
+            }
           }
         }
       }
@@ -83,7 +86,7 @@ struct AgentsView: View {
     if !cards.isEmpty {
       VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
         Button {
-          withAnimation(.snappy) { showsDone.toggle() }
+          withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { showsDone.toggle() }
         } label: {
           HStack {
             DetailSectionLabel(
@@ -125,7 +128,7 @@ struct AgentsView: View {
               String(localized: "Hide on this device", comment: "Long press on a pinned card"),
               systemImage: "eye.slash"
             ) {
-              withAnimation(.snappy) { model.hide(pin.key) }
+              withAnimation(Theme.Motion.resolved(.snappy, reduceMotion: reduceMotion)) { model.hide(pin.key) }
             }
           }
         }

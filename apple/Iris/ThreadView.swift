@@ -139,7 +139,7 @@ struct ThreadView: View {
         heldCard
         replyBar
       }
-      .irisFloatingBarBackdrop(edge: .bottom)
+      .floatingBarBackdrop(edge: .bottom)
     }
     // Solid behind the status bar and the inline navigation bar: scrolled text never ghosts through the glass.
     .statusBarScrim()
