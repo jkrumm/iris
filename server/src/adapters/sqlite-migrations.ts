@@ -466,4 +466,8 @@ export const MIGRATIONS: readonly string[] = [
   // NULL: the call sent none, or is older than this.
   `ALTER TABLE calls ADD COLUMN warm_up TEXT;
    ALTER TABLE calls ADD COLUMN warm_up_cost_usd REAL;`,
+  // What a retry of a call's turn would delete with its step rows: the cost the earlier attempts reported, and 1 when one of them
+  // reported none.
+  `ALTER TABLE call_tasks ADD COLUMN retried_cost_usd REAL NOT NULL DEFAULT 0;
+   ALTER TABLE call_tasks ADD COLUMN retried_unknown INTEGER NOT NULL DEFAULT 0;`,
 ];

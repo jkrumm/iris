@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import { callCost } from "../call/cost.js";
 import { createSqliteCallStore } from "./sqlite-calls.js";
-import { migrate } from "./sqlite.js";
+import { createSqliteMemoStore, migrate } from "./sqlite.js";
 
 const AT = "2026-12-30T20:41:33.630Z";
 
@@ -130,6 +130,32 @@ describe("a call's cost, read from its turns", () => {
     ctx.end();
     expect(ctx.read()).toMatchObject({ complete: false, unknownParts: 0 });
     expect(ctx.read(60_000)).toMatchObject({ totalUsd: 0.1, complete: true, unknownParts: 1 });
+  });
+
+  it("keeps what a retried turn's earlier attempts spent", () => {
+    const ctx = seeded();
+    const memos = createSqliteMemoStore({ db: ctx.db, clock: { now: () => new Date(AT) } });
+    const retry = (from: "act" | "summarize") => {
+      ctx.setState("t1", "failed");
+      expect(memos.resetForRetry({ id: "t1", from })).toBe(true);
+    };
+    const finish = (act: number) => {
+      ctx.step("t1", "act", "done", act);
+      ctx.step("t1", "summarize", "done", 0.001);
+      ctx.setState("t1", "notified");
+    };
+    ctx.turn("t1", "failed");
+    ctx.step("t1", "act", "done", 0.2);
+    ctx.end();
+
+    retry("act");
+    expect(ctx.read()).toMatchObject({ hermesUsd: 0.2, complete: false, unknownParts: 0 });
+
+    // The second attempt fails without reporting a cost: the third one's total cannot hold it.
+    ctx.step("t1", "act", "failed", null);
+    retry("act");
+    finish(0.05);
+    expect(ctx.read()).toMatchObject({ hermesUsd: 0.251, complete: true, unknownParts: 1 });
   });
 
   it("settles a purged turn as unknown", () => {

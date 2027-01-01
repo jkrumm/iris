@@ -21,11 +21,16 @@ export interface TurnStepCost {
   finishedAt: string | null;
 }
 
+/** The steps a turn's cost is made of: the Hermes turn and the summary that names it. */
+export const PRICED_STEPS = ["act", "summarize"] as const;
+
 /** A Hermes turn of a call: its memo's state (empty when the memo is purged) and its priced steps that have started. */
 export interface TurnCost {
   memoId: string;
   memoState: string;
   steps: TurnStepCost[];
+  /** What the priced steps a retry replaced had spent; `unknown` when one of them never reported its cost. */
+  retried: { usd: number; unknown: boolean };
 }
 
 /** What the store holds of a call's cost. */
@@ -46,7 +51,6 @@ export interface TurnShare {
 }
 
 const settled = (usd: number, unknown = false): TurnShare => ({ usd, pending: false, unknown });
-const PENDING: TurnShare = { usd: 0, pending: true, unknown: false };
 
 const within = (since: string | null, now: Date) =>
   since !== null && now.getTime() - Date.parse(since) < REPORT_GRACE_MS;
@@ -54,18 +58,20 @@ const within = (since: string | null, now: Date) =>
 /**
  * A turn's share of the call's cost. It is pending until its memo is `notified` or `failed` (the pipeline is over) and adds nothing
  * until then. Then each priced step that started counts its cost; one without (a turn stopped before Hermes counted a model call, a
- * failed step, a model with no rate) counts zero and makes the share unknown. A step that never started spent nothing.
+ * failed step, a model with no rate) counts zero and makes the share unknown. A step that never started spent nothing. What earlier
+ * attempts spent (`retried`) counts at once, and stays unknown once it is.
  */
 export function turnShare(turn: TurnCost, now: Date): TurnShare {
   // Purged: its step costs went with its memo.
-  if (turn.memoState === "") return settled(0, true);
-  if (turn.memoState !== "notified" && turn.memoState !== "failed") return PENDING;
-  let usd = 0;
-  let unknown = false;
+  const { retried } = turn;
+  const pending = { usd: retried.usd, pending: true, unknown: retried.unknown };
+  if (turn.memoState === "") return settled(retried.usd, true);
+  if (turn.memoState !== "notified" && turn.memoState !== "failed") return pending;
+  let { usd, unknown } = retried;
   for (const step of turn.steps) {
     if (step.costUsd !== null) usd += step.costUsd;
     else if (step.step === "summarize" && step.status === "done" && within(step.finishedAt, now)) {
-      return PENDING;
+      return pending;
     } else unknown = true;
   }
   return settled(usd, unknown);

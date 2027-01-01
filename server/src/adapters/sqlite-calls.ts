@@ -158,6 +158,8 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
           {
             memo_id: string;
             memo_state: string | null;
+            retried_cost_usd: number;
+            retried_unknown: number;
             step: string | null;
             status: string | null;
             cost_usd: number | null;
@@ -165,7 +167,7 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
           },
           [string]
         >(
-          `SELECT t.memo_id, m.state AS memo_state, s.step, s.status, s.cost_usd, s.finished_at
+          `SELECT t.memo_id, t.retried_cost_usd, t.retried_unknown, m.state AS memo_state, s.step, s.status, s.cost_usd, s.finished_at
            FROM call_tasks t
            LEFT JOIN memos m ON m.id = t.memo_id
            LEFT JOIN memo_steps s ON s.memo_id = t.memo_id AND s.step IN ('act', 'summarize')
@@ -176,7 +178,12 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
       for (const row of rows) {
         let turn = turns[turns.length - 1];
         if (turn?.memoId !== row.memo_id) {
-          turn = { memoId: row.memo_id, memoState: row.memo_state ?? "", steps: [] };
+          turn = {
+            memoId: row.memo_id,
+            memoState: row.memo_state ?? "",
+            steps: [],
+            retried: { usd: row.retried_cost_usd, unknown: row.retried_unknown === 1 },
+          };
           turns.push(turn);
         }
         if (row.step !== null && row.status !== null) {

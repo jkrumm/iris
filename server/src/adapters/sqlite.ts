@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { openSqlite } from "basalt-server/sqlite";
 import { z } from "zod";
+import { PRICED_STEPS } from "../call/cost.js";
 import { MemoError } from "../memo/errors.js";
 import {
   groupReplyBlocks,
@@ -494,6 +495,19 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
     return true;
   });
 
+  /** A call's turn: what the rows a retry is about to delete had spent stays on its task, so the call's cost keeps it. */
+  const keepCallSpend = (id: string, cleared: readonly Step[]) => {
+    const priced = PRICED_STEPS.filter((step) => cleared.includes(step));
+    if (priced.length === 0) return;
+    const rows = `FROM memo_steps WHERE memo_id = call_tasks.memo_id AND step IN (${priced.map(() => "?").join(",")})`;
+    db.query(
+      `UPDATE call_tasks SET
+         retried_cost_usd = retried_cost_usd + COALESCE((SELECT sum(cost_usd) ${rows}), 0),
+         retried_unknown = retried_unknown OR EXISTS (SELECT 1 ${rows} AND cost_usd IS NULL)
+       WHERE memo_id = ?`,
+    ).run(...priced, ...priced, id);
+  };
+
   const resetForRetry = db.transaction((id: string, from: Step) => {
     const row = memoById(id);
     if (!row) return false;
@@ -541,6 +555,7 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
       db.query("DELETE FROM reply_assets WHERE memo_id = ?").run(id);
       db.query("DELETE FROM reply_artifacts WHERE memo_id = ?").run(id);
     }
+    keepCallSpend(id, cleared);
     db.query(
       `DELETE FROM memo_steps WHERE memo_id = ? AND step IN (${cleared.map(() => "?").join(",")})`,
     ).run(id, ...cleared);

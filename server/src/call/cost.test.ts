@@ -9,6 +9,7 @@ const turn = (memoId: string, steps: TurnCost["steps"], memoState = "notified"):
   memoId,
   memoState,
   steps,
+  retried: { usd: 0, unknown: false },
 });
 const step = (name: string, costUsd: number | null, status = "done") => ({
   step: name,
