@@ -25,7 +25,7 @@ const SETTLE =
 /** A pinned clock, so "in 3 days" reads the same in every run. */
 const NOW = "2026-12-16T18:00:00Z";
 
-/** What the host serves an HTML document with (ArtifactSchemeHandler.documentPolicy): inline style, no script, no network. */
+/** What the host serves an HTML document with (ArtifactPageSource.documentPolicy): inline style, no script, no network. */
 const DOCUMENT_POLICY =
   "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 

@@ -172,7 +172,7 @@ public struct ArtifactPreviewCard: View {
   // MARK: A show spec
 
   private var fullHeight: CGFloat {
-    measured ?? ArtifactHeightCache.height(for: islandID) ?? ArtifactIsland.placeholderHeight
+    measured ?? ArtifactHeightCache.height(for: islandID) ?? ArtifactHeightCache.placeholder
   }
 
   private var isCut: Bool { fullHeight > ArtifactPreviewMetrics.contentHeight + ArtifactPreviewMetrics.cutTolerance }

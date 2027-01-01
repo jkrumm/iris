@@ -22,7 +22,6 @@ struct ThreadView: View {
   @State private var voice: MemoDetailModel?
   /// A reply was started from this screen's controls: leaving stops it, as it does on the Details screen.
   @State private var startedReply = false
-  @State private var artifactBudget = ArtifactIslandBudget()
   private let refreshToken: (ThreadModel) -> Int
   private let counts: () -> [String: Int]
   private let makeDetail: (Memo) -> MemoDetailModel
@@ -122,7 +121,6 @@ struct ThreadView: View {
             }
           }
         }
-        .environment(\.artifactIslandBudget, artifactBudget)
         .padding(.horizontal, Theme.Spacing.screenMargin)
         .padding(.top, Theme.Spacing.inset)
         .padding(.bottom, Theme.Spacing.lg)
@@ -130,6 +128,11 @@ struct ThreadView: View {
       }
     )
     .accessibilityIdentifier("thread.view")
+    // One artifact page starts once the conversation is drawn, so its first card renders warm.
+    .task {
+      guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+      ArtifactPagePool.shared.warm()
+    }
     // A tap anywhere (the reply bar included) makes a restored conversation the owner's (`TakeThreadBinding`).
     .simultaneousGesture(TapGesture().onEnded { presence?.touch() })
     .sensoryFeedback(.success, trigger: model.copyCount)

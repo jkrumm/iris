@@ -26,6 +26,7 @@
       .padding(Theme.Spacing.screenMargin)
       .environment(\.locale, locale)
       .environment(\.timeZone, .gmt)
+      .environment(\.artifactPagePool, .viewless)
     }
 
     private static func pin(_ pin: Pin, collapsed: Bool = false) -> some View {
@@ -33,6 +34,7 @@
         .padding(Theme.Spacing.screenMargin)
         .environment(\.locale, english)
         .environment(\.timeZone, .gmt)
+        .environment(\.artifactPagePool, .viewless)
     }
 
     /// Default size, then accessibility 3.

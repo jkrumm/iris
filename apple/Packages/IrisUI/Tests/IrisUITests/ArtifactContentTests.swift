@@ -6,7 +6,7 @@ import Testing
 @testable import IrisUI
 
 /// The host side of an artifact with no web view: what a file becomes (page and payload), the Share file name, the live-island
-/// budget and the file store.
+/// file store.
 @MainActor
 struct ArtifactContentTests {
   private static func asset(
@@ -86,95 +86,6 @@ struct ArtifactContentTests {
   func detailLine() {
     let line = ArtifactLabels.detail(for: Self.asset(.doc, format: .html))
     #expect(line.hasPrefix("HTML · "))
-  }
-
-  @Test("At most three islands are live: the most recently shown; one that leaves frees its place")
-  func budget() {
-    let budget = ArtifactIslandBudget()
-    for id in ["a", "b", "c", "d"] { budget.setVisible(id, true) }
-    #expect(budget.liveCount == 3)
-    #expect(!budget.isLive("a"))
-    #expect(["b", "c", "d"].allSatisfy(budget.isLive))
-    budget.setVisible("d", false)
-    #expect(budget.isLive("a"))
-    #expect(!budget.isLive("d"))
-    budget.setVisible("a", true)
-    #expect(budget.isLive("a") && budget.liveCount == 3)
-  }
-
-  @Test("An island over the budget with no snapshot yet holds a web view; its snapshot ends that")
-  func budgetFirstSnapshot() throws {
-    let budget = ArtifactIslandBudget()
-    for id in ["a", "b", "c", "d"] { budget.setVisible(id, true) }
-    #expect(!budget.isLive("a"))
-    #expect(budget.showsWebView("a", snapshotKey: "a/light"))
-    budget.store(try #require(Self.pixel()), for: "a/light")
-    #expect(!budget.showsWebView("a", snapshotKey: "a/light"))
-    #expect(budget.showsWebView("a", snapshotKey: "a/dark"))
-  }
-
-  private static func pixel() -> CGImage? {
-    CGContext(
-      data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
-  }
-
-  @Test(
-    "A card built again keeps its island: the old view's disappearance after the new one's appearance changes nothing")
-  func budgetSurvivesARebuiltCard() {
-    let budget = ArtifactIslandBudget()
-    let old = UUID()
-    let new = UUID()
-    budget.setVisible("pin", true, viewer: old)
-    // The layout changed: the new card appears first, the old one disappears after it.
-    budget.setVisible("pin", true, viewer: new)
-    budget.setVisible("pin", false, viewer: old)
-    #expect(budget.isLive("pin"))
-    // The new card's own report still takes it off screen.
-    budget.setVisible("pin", false, viewer: new)
-    #expect(!budget.isLive("pin"))
-  }
-
-  @Test("A repeated on-screen report moves the island to the newest slot")
-  func budgetRecency() {
-    let budget = ArtifactIslandBudget()
-    for id in ["a", "b", "c", "d"] { budget.setVisible(id, true) }
-    budget.setVisible("a", true, viewer: UUID())
-    #expect(budget.isLive("a"))
-    #expect(!budget.isLive("b"))
-  }
-
-  @Test("A hide that leaves the island shown by another view keeps its place in the order")
-  func budgetHideKeepsPlace() {
-    let budget = ArtifactIslandBudget()
-    let first = UUID()
-    let second = UUID()
-    budget.setVisible("x", true, viewer: first)
-    budget.setVisible("x", true, viewer: second)
-    for id in ["a", "b", "c"] { budget.setVisible(id, true) }
-    budget.setVisible("x", false, viewer: first)
-    #expect(!budget.isLive("x"))
-    #expect(["a", "b", "c"].allSatisfy(budget.isLive))
-  }
-
-  @Test("A held island stays on screen whatever its views report")
-  func budgetHold() {
-    let budget = ArtifactIslandBudget()
-    budget.hold("pin")
-    budget.setVisible("pin", false, viewer: UUID())
-    #expect(budget.isLive("pin"))
-  }
-
-  @Test("A new version of a pin replaces the snapshot of the one before, in the same colour scheme only")
-  func oldVersionsLeaveNoSnapshot() throws {
-    let budget = ArtifactIslandBudget()
-    let image = try #require(Self.pixel())
-    budget.store(image, for: "pin/my-key-100/light")
-    budget.store(image, for: "pin/my-key-101/dark")
-    budget.store(image, for: "pin/my-key-200/light")
-    #expect(budget.snapshot(for: "pin/my-key-100/light") == nil)
-    #expect(budget.snapshot(for: "pin/my-key-101/dark") != nil)
-    #expect(budget.snapshot(for: "pin/my-key-200/light") != nil)
   }
 
   private func status(

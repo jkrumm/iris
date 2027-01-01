@@ -563,19 +563,20 @@ A reply's `iris-show` and `iris-doc` fences (server: "Reply artifacts") are show
   `MediaDownloader` path of the Mermaid images (`GET /v1/memos/:id/assets/:assetId`, bearer header, disk cache). The web view never loads anything over the network: the file's
   bytes reach the page only as the `window.iris.render` payload (`ArtifactContent`: `{artifact: {kind: "show", spec} | {kind: "doc", format: "markdown", title?, content}, theme: {scheme}}`).
   IrisCore decodes the spec contract as `ShowSpec` (every `artifacts.show-spec` fixture round-trips); the client renders from the JSON the page validates itself.
-- **Inline.** A show spec is one `ArtifactWebView` island (`index.html` of the bundle) at its content height with a corner button that opens the viewer. A document is a titled
-  card (title or "Document", format, size); a tap opens the viewer, no island inline.
-- **At most three live islands per conversation** (`ArtifactIslandBudget`, `\.artifactIslandBudget`, owned by the conversation screen). An island counts while it is on screen
-  (`onScrollVisibilityChange`); the three most recently shown are live, any other one is the snapshot it took after its last render (`WebPage.exported(as: .image)`, per
-  color scheme) at its last height, and comes back live when it scrolls in again. Before a first snapshot it holds its web view (over the budget) until the first render makes that snapshot.
+- **Inline.** A show spec is the bundled page (`index.html`) at its content height inside its preview card. A document is a titled
+  card (title or "Document", format, size); a tap opens the viewer, no page inline.
+- **A few warm pages, lent out** (`ArtifactPagePool`, one per app, `\.artifactPagePool`). At most three inline pages exist; a card on screen borrows one and calls `window.iris.render`,
+  a card off screen holds none. On screen is what the card's geometry says against its scroll views. Without a free page a card shows the snapshot taken after its last render
+  (`WebPage.exported(as: .image)`, per color scheme) or an empty space at its last height; a card with no snapshot yet takes the page of one that has its own. One page is warmed
+  after the first conversation is drawn, and a memory warning drops the free ones. The page is basalt-swift's `WebIsland`.
 - **Failure.** A file that fails to load, a file that is not what its kind says (not a JSON object, not UTF-8), a page that fails to load, and a spec the renderer refuses (it
   answers with its one notice, `p.notice[role=status]`, checked by the host after each render) show the fence as code with "Could not show this. Tap to retry." (`ArtifactStore.retry`).
-- **HTML documents** stay out of the bundled page: the island serves the document itself as its inline page (`ArtifactEntry.html`, `iris-artifact://doc/page`) under the
-  document CSP (`default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:`): none of the document's scripts runs, no request leaves (`ArtifactIslandTests.htmlDocumentNetworkRefused`:
+- **HTML documents** stay out of the bundled page: a page of its own, outside the pool, serves the document itself (`ArtifactEntry.html`, `iris-artifact://app/page`) under the
+  document CSP (`default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:`): none of the document's scripts runs, no request leaves (`ArtifactPageTests.htmlDocumentNetworkRefused`:
   `fetch` is refused with a `connect-src` violation, a remote `<img>` stays empty). The only bridge is the island's own isolated world (height, theme variables). This also
   settles the web renderer's open CSP question: the page's `srcdoc` frame path is not used by the host. Only a document with a
   `pre.chart` gets one host script, the bundled chart renderer under a per-answer nonce (`docs/web-renderer.md` §Charts in HTML documents).
-- **Viewer** (`ArtifactViewer`, `ArtifactViewerRequest`): full screen on the iPhone (`fullScreenCover`), a window on the Mac (`openArtifact` → `openWindow`). The same island,
+- **Viewer** (`ArtifactViewer`, `ArtifactViewerRequest`): full screen on the iPhone (`fullScreenCover`), a window on the Mac (`openArtifact` → `openWindow`). A page of its own, released on close,
   scrollable, with Copy (the file's text to the pasteboard, "Copied" for 2 s), Share (`ShareLink` of the raw file in the temporary directory, named after the title:
   `.json`, `.md`, `.html`) and, on the iPhone, Close.
 

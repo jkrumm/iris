@@ -1,3 +1,4 @@
+import BasaltUI
 import CoreGraphics
 import SwiftUI
 
@@ -18,8 +19,8 @@ struct ArtifactBlockView: View {
   }
 }
 
-/// A pin's content inline as one island with no frame of its own (the pin's card is the frame, its header opens the viewer): live
-/// while it is on screen and within the conversation's budget, else the snapshot it left. A failed or refused file is its fence as
+/// A pin's content inline as one page with no frame of its own (the pin's card is the frame, its header opens the viewer): live
+/// while it is on screen and the pool has a page for it, else the snapshot it left. A failed or refused file is its fence as
 /// code with a retry.
 struct IslandArtifactCard: View {
   let asset: ArtifactAsset
@@ -28,7 +29,6 @@ struct IslandArtifactCard: View {
   /// What the card around the island is headed with: the page keeps its title unless this already says it.
   let heading: String
   @Environment(\.artifactStore) private var store
-  @Environment(\.artifactIslandBudget) private var budget
   @Environment(\.colorScheme) private var colorScheme
   @State private var isRefused = false
 
@@ -45,7 +45,7 @@ struct IslandArtifactCard: View {
     case .loading:
       ProgressView()
         .frame(maxWidth: .infinity)
-        .frame(height: ArtifactHeightCache.height(for: islandID) ?? ArtifactIsland.placeholderHeight)
+        .frame(height: ArtifactHeightCache.height(for: islandID) ?? ArtifactHeightCache.placeholder)
     case .failed:
       ArtifactFallbackView(source: source, textRole: textRole) { retry() }
     case .loaded(let data):
@@ -68,10 +68,10 @@ struct IslandArtifactCard: View {
   }
 }
 
-/// The live island of a loaded artifact with no frame: its web view while the conversation's budget lets it hold one, else the
-/// snapshot it left. `onHeight` hears the page's measured height.
+/// A loaded artifact with no frame: its page while the pool lends it one, else the snapshot it left, else an empty space at its
+/// last height. `onHeight` hears the page's measured height.
 ///
-/// The shown/not-shown tracking sits on a container that stays when the island and its stand-in trade places, never on the view the
+/// The on-screen tracking sits on a container that stays when the page and its stand-in trade places, never on the view the
 /// swap replaces.
 struct ArtifactIslandContent: View {
   let asset: ArtifactAsset
@@ -80,38 +80,65 @@ struct ArtifactIslandContent: View {
   let isTitled: Bool
   @Binding var isRefused: Bool
   var onHeight: (CGFloat) -> Void = { _ in }
-  @Environment(\.artifactIslandBudget) private var budget
+  @Environment(\.artifactPagePool) private var injected
   @Environment(\.colorScheme) private var colorScheme
-  /// This view's own reports to the budget (a rebuilt card is a new view with a new one).
+  @Environment(\.colorSchemeContrast) private var contrast
+  /// This view's own name in the pool (a rebuilt card is a new view with a new one).
   @State private var viewer = UUID()
 
+  private var pool: ArtifactPagePool { injected ?? .shared }
   private var islandID: String { "\(asset.ref.memoID)/\(asset.ref.assetID)" }
-  private var snapshotID: String { "\(islandID)/\(colorScheme == .dark ? "dark" : "light")" }
-
-  var body: some View {
-    ZStack(alignment: .top) {
-      if budget?.showsWebView(islandID, snapshotKey: snapshotID) ?? true {
-        ArtifactWebView(
-          entry: artifact.entry, payloadJSON: artifact.payloadJSON ?? "null", id: islandID,
-          bare: true, titled: isTitled, onHeight: onHeight, onRefused: { isRefused = true },
-          onSnapshot: { [snapshotID] image in budget?.store(image, for: snapshotID) }
-        )
-        // The page learns it once, at document start.
-        .id(isTitled)
-      } else {
-        standIn
-      }
-    }
-    // Appearing counts as shown (a host without a scroll view never reports scroll visibility); the scroll view corrects it.
-    .onAppear { budget?.setVisible(islandID, true, viewer: viewer, from: "appear:") }
-    .onScrollVisibilityChange(threshold: 0.01) { budget?.setVisible(islandID, $0, viewer: viewer, from: "scroll:") }
-    .onDisappear { budget?.setVisible(islandID, false, viewer: viewer, from: "disappear:") }
+  /// A titled page leaves its own title out, so its picture is another one.
+  private var snapshotID: String {
+    "\(islandID)/\(colorScheme == .dark ? "dark" : "light")" + (isTitled ? "/titled" : "")
+  }
+  private var content: ArtifactPageContent {
+    ArtifactPageContent(
+      entry: artifact.entry, payloadJSON: artifact.payloadJSON, colorScheme: colorScheme, contrast: contrast,
+      isTitled: isTitled)
   }
 
-  /// The snapshot of the island at its last height; an island is stood in for only once it has one.
-  @ViewBuilder private var standIn: some View {
-    let height = ArtifactHeightCache.height(for: islandID) ?? ArtifactIsland.placeholderHeight
-    if let image = budget?.snapshot(for: snapshotID) {
+  var body: some View {
+    let lease = pool.lease(for: viewer)
+    let height = lease?.height ?? ArtifactHeightCache.height(for: islandID) ?? ArtifactHeightCache.placeholder
+    Color.clear
+      .frame(maxWidth: .infinity)
+      .frame(height: height)
+      .overlay(alignment: .top) {
+        ZStack(alignment: .top) {
+          if lease == nil || lease?.isRevoked == true || lease?.isRendered == false { standIn(height: height) }
+          if let lease, !lease.isRevoked { page(of: lease) }
+        }
+      }
+      .clipped()
+      .modifier(ArtifactOnScreen { pool.setVisible(viewer, $0) })
+      .onAppear { register() }
+      .onChange(of: content) { register() }
+      .onDisappear { pool.remove(viewer: viewer) }
+      .onChange(of: lease?.height) { _, height in if let height { onHeight(height) } }
+      .onChange(of: lease?.isRefused == true || lease?.hasFailed == true) { _, refused in
+        if refused { isRefused = true }
+      }
+  }
+
+  private func register() {
+    pool.request(viewer: viewer, id: islandID, snapshotKey: snapshotID, content: content)
+  }
+
+  /// Out of sight until the page has rendered this card's content: it may still show the card it was lent to before.
+  @ViewBuilder private func page(of lease: ArtifactLease) -> some View {
+    if let page = lease.page as? ArtifactWebPage {
+      WebIslandView(page.island)
+        .opacity(lease.isRendered ? 1 : 0)
+        .onAppear { pool.mounted(lease) }
+        // The next turn: the `WebView` has left the tree by then, and only then may the page go to another one.
+        .onDisappear { Task { pool.unmounted(lease) } }
+        .id(ObjectIdentifier(lease))
+    }
+  }
+
+  @ViewBuilder private func standIn(height: CGFloat) -> some View {
+    if let image = pool.snapshot(for: snapshotID) {
       Image(decorative: image, scale: 1)
         .resizable()
         .scaledToFit()
@@ -127,6 +154,35 @@ extension ArtifactAsset {
   var ownTitle: String? {
     let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     return trimmed.isEmpty ? nil : trimmed
+  }
+}
+
+/// Reports whether the view is on screen. Inside a scroll view its geometry says so, both ways: `onAppear` alone does not
+/// count, since a conversation builds all its turns at once. Outside one, appearing is being on screen.
+private struct ArtifactOnScreen: ViewModifier {
+  let changed: (Bool) -> Void
+  @State private var isShown = false
+  @State private var hasAppeared = false
+
+  func body(content: Content) -> some View {
+    content
+      .onGeometryChange(for: Bool.self, of: Self.isInScrollBounds) { shown in
+        isShown = shown
+        if hasAppeared { changed(shown) }
+      }
+      .onAppear {
+        hasAppeared = true
+        changed(isShown)
+      }
+      .onDisappear { hasAppeared = false }
+  }
+
+  nonisolated private static func isInScrollBounds(_ proxy: GeometryProxy) -> Bool {
+    let frame = CGRect(origin: .zero, size: proxy.size)
+    let axes: [Axis] = [.vertical, .horizontal]
+    return axes.allSatisfy { axis in
+      proxy.bounds(of: .scrollView(axis: axis)).map { $0.intersects(frame) } ?? true
+    }
   }
 }
 

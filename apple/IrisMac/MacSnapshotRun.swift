@@ -215,7 +215,7 @@
       await writeHosted(as: "window-gallery", size: NSSize(width: 1000, height: Theme.Spacing.windowHeight)) {
         MacArtifactGallery(model: gallery, makeViewer: root.viewerRequest(for:))
           .environment(\.artifactStore, root.artifacts)
-          .environment(\.artifactIslandBudget, ArtifactIslandBudget(maxLive: 10))
+          .environment(\.artifactPagePool, ArtifactPagePool(maxLive: 10))
       }
     }
 
@@ -956,12 +956,12 @@
     func writeAgentsPane(as name: String) async {
       let size = NSSize(width: 1320, height: Theme.Spacing.windowHeight)
       for (suffix, appearance) in [("", NSAppearance.Name.aqua), ("-dark", .darkAqua)] {
-        let islands = ArtifactIslandBudget(maxLive: 10)
+        let pool = ArtifactPagePool(maxLive: 10)
         let host = NSHostingView(
           rootView: HStack(spacing: 0) {
             MacSidebar(root: root).frame(width: Theme.Spacing.windowSidebarIdeal)
             Theme.Surface.hairline.frame(width: 1)
-            MacAgentsView(root: root, islands: islands)
+            MacAgentsView(root: root, pool: pool)
           }
           .tint(Theme.Accent.fill)
           .environment(\.replyImageStore, root.replyImages)
@@ -981,12 +981,12 @@
           window.makeKeyAndOrderFront(nil)
         }
         // The pins sit in a scroll view, which reports nothing is on screen in a window the host does not show, and reports it again
-        // on every layout change: a pin with no place in the budget stays an empty frame. They are held on screen, their pages load
+        // on every layout change: a pin with no page from the pool stays an empty frame. They are held on screen, their pages load
         // and render in their own process, and `write` snapshots them.
-        // A demo run holds nothing: the budget decides, as it does for the owner.
+        // A demo run holds nothing: the pool decides, as it does for the owner.
         if !isDemo {
           for pin in root.agents.visiblePins {
-            islands.hold("pin/\(pin.key)-\(Int(pin.updatedAt.timeIntervalSince1970))")
+            pool.hold("pin/\(pin.key)-\(Int(pin.updatedAt.timeIntervalSince1970))")
           }
         }
         try? await Task.sleep(for: .seconds(6))
@@ -1346,7 +1346,7 @@
         lines.append("island \(status)")
         if let problem = status.problem(grace: 8) { problems.add("\(name): island \(status.id) \(problem)") }
       }
-      lines += ArtifactIslandLedger.budgetSummaries()
+      lines += ArtifactIslandLedger.poolSummaries()
       lines += await ArtifactIslandLedger.probe()
       let text = lines.joined(separator: "\n") + "\n"
       // swiftlint:disable:next silent_write - snapshot tooling: a missing report file fails the run that reads it

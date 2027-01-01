@@ -16,7 +16,6 @@ struct AgentsView: View {
   let artifacts: ArtifactStore
 
   @Environment(\.locale) private var locale
-  @State private var islands = ArtifactIslandBudget()
   @State private var showsDone = false
   @State private var path: [Screen] = []
 
@@ -56,7 +55,6 @@ struct AgentsView: View {
         }
       }
     }
-    .environment(\.artifactIslandBudget, islands)
     .onDisappear { model.leave() }
   }
 
