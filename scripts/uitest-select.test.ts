@@ -3,12 +3,7 @@ import { Glob } from "bun";
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  findProof,
-  matcher,
-  parseConfig,
-  type Run,
-} from "../node_modules/basalt-config/src/changed/select";
+import { matcher, parseConfig } from "../node_modules/basalt-config/src/changed/select";
 import changed from "../basalt-changed.json";
 import map from "./uitest-map.json";
 import { matchesPaths, readApplePaths } from "./uitest-paths";
@@ -200,34 +195,6 @@ describe("basalt-changed.json", () => {
   });
 });
 
-// Pushes to master share one concurrency group, so a waiting run can be dropped. The newest run must still test its commit.
-describe("the base after a dropped run", () => {
-  const run = (id: number, head_sha: string): Run => ({
-    id,
-    head_sha,
-    status: "completed",
-    event: "push",
-    head_commit: { tree_id: head_sha },
-    head_repository: { full_name: "o/r" },
-  });
-
-  it("is the last commit where the job was green, so the diff holds the dropped commit", async () => {
-    const jobs: Record<number, { name: string; conclusion: string }[]> = {
-      1: [{ name: "check-apple", conclusion: "success" }],
-      2: [],
-    };
-    const proof = await findProof("check-apple", {
-      repository: "o/r",
-      headTree: "newest",
-      runs: [run(2, "dropped"), run(1, "green")],
-      jobsOf: async (id) => jobs[id] ?? [],
-      isAncestor: () => true,
-      ancestorWithTree: () => undefined,
-    });
-    expect(proof).toEqual({ sha: "green", sameTree: false });
-  });
-});
-
 describe("shard", () => {
   const weights = uiTestClasses(`${root}apple/Tests/UITests`);
 
@@ -344,15 +311,15 @@ describe("the selection step of apple.yml", () => {
 
   const branch = "refs/heads/feature";
   const master = "refs/heads/master";
-  const push = () => calls({ EVENT: "push", REF: master, FULL: "" });
+  const pr = () => calls({ EVENT: "pull_request", REF: branch, FULL: "" });
 
-  it("selects on a push by what changed", () => {
-    expect(push().join("\n")).toContain("basalt-changed select");
-    expect(push().join("\n")).not.toContain("--all");
+  it("selects on a pull request by what changed", () => {
+    expect(pr().join("\n")).toContain("basalt-changed select");
+    expect(pr().join("\n")).not.toContain("--all");
   });
 
-  it("selects on a hand start on a branch exactly as on a push", () => {
-    expect(calls({ EVENT: "workflow_dispatch", REF: branch, FULL: "false" })).toEqual(push());
+  it("selects on a hand start on a branch exactly as on a pull request", () => {
+    expect(calls({ EVENT: "workflow_dispatch", REF: branch, FULL: "false" })).toEqual(pr());
   });
 
   it("runs check-apple when the pictures are asked for, though it saw no change", () => {
@@ -363,10 +330,47 @@ describe("the selection step of apple.yml", () => {
   });
 
   it.each([
-    ["a hand start on master", { EVENT: "workflow_dispatch", REF: master, FULL: "false" }],
+    [
+      "a hand start on master, a batch run included",
+      { EVENT: "workflow_dispatch", REF: master, FULL: "false" },
+    ],
     ["a full hand start on a branch", { EVENT: "workflow_dispatch", REF: branch, FULL: "true" }],
     ["the nightly", { EVENT: "schedule", REF: master, FULL: "" }],
   ])("runs everything on %s", (_name, env) => {
     expect(calls(env)).toEqual(["bun scripts/uitest-select.ts --all --outputs"]);
+  });
+});
+
+// The factory's batch (project.yaml `batch`) runs apple.yml once for many landed changes, by dispatch with the commit to test.
+describe("apple.yml as the batch workflow", () => {
+  const text = readFileSync(`${root}.github/workflows/apple.yml`, "utf8");
+  const workflow = Bun.YAML.parse(text) as {
+    "run-name": string;
+    on: Record<string, { inputs?: Record<string, unknown> }>;
+    jobs: Record<string, { steps: { uses?: string; with?: { ref?: string } }[] }>;
+  };
+  const project = Bun.YAML.parse(readFileSync(`${root}project.yaml`, "utf8")) as {
+    batch: { workflow: string; paths: string[] };
+  };
+
+  it("starts on no push and takes the commit as `sha`", () => {
+    expect(workflow.on["push"]).toBeUndefined();
+    expect(Object.keys(workflow.on["workflow_dispatch"]?.inputs ?? {})).toContain("sha");
+  });
+
+  it("names the tested commit in the run name, which the factory and the release hooks read", () => {
+    expect(workflow["run-name"]).toContain("format('CI full run of {0}', inputs.sha)");
+  });
+
+  it("checks out that commit in every job", () => {
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+      const checkout = job.steps.find((step) => step.uses?.startsWith("actions/checkout@"));
+      expect(checkout?.with?.ref, name).toBe("${{ inputs.sha }}");
+    }
+  });
+
+  it("counts a landed change as the batch's by the workflow's own paths", () => {
+    const own = (paths ?? []).filter((path) => !path.startsWith("!"));
+    expect(project.batch).toMatchObject({ workflow: "apple.yml", paths: own });
   });
 });

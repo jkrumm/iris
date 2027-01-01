@@ -1,8 +1,8 @@
-// Which UI tests does a change need? `apple.yml` runs this on a push, a pull request or a hand start on a branch, over the changed files its own path filter
+// Which UI tests does a change need? `apple.yml` runs this on a pull request or a hand start on a branch, over the changed files its own path filter
 // matches since the last commit with a green `uitest` job: the XCUITest classes whose screens they belong to (scripts/uitest-map.json), the smoke class when nothing maps, `ALL` when a
 // file the whole suite sits on changed, `NONE` when every one is on the map's `skip` list (the iOS app and its tests compile none of
 // them). The full suite runs nightly,
-// on a hand start on master and on one with `full`. Which jobs run at all is basalt-changed.json. stdout is the answer (`ALL`, `NONE` or space-separated class names), stderr the reasons.
+// on a hand start on master (a batch run is one) and on one with `full`. Which jobs run at all is basalt-changed.json. stdout is the answer (`ALL`, `NONE` or space-separated class names), stderr the reasons.
 //
 //   bun scripts/uitest-select.ts (--base <sha|ref> | --all) [--map scripts/uitest-map.json] [--outputs]
 //

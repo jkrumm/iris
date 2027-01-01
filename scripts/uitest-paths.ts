@@ -19,7 +19,7 @@ export function matchesPaths(globs: string[], files: string[]): boolean {
 
 const APPLE_WORKFLOW = ".github/workflows/apple.yml";
 
-/** The `pull_request` path filter of the workflow file (`push` holds the same list); null when it cannot be read. */
+/** The `pull_request` path filter of the workflow file; null when it cannot be read. */
 export function readApplePaths(workflow = APPLE_WORKFLOW): string[] | null {
   try {
     const doc = Bun.YAML.parse(readFileSync(workflow, "utf8")) as {

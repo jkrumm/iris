@@ -1,17 +1,22 @@
 name: apple
+# A batch run is a dispatch with `sha`: the factory starts it (project.yaml `batch`) and reads the tested commit from this name, as the
+# release hooks do. GitHub files such a run under the tip of master, never under `sha`.
+run-name: ${{ inputs.sha && format('CI full run of {0}', inputs.sha) || '' }}
+# No push trigger: a push to master starts nothing here; the batch tests it.
 on:
-  push:
-    branches: [master]
-    paths: ["apple/**", "!apple/*.md", "!apple/**/*.md", "!apple/tools/**", "contracts/**", ".swift-format", ".swiftlint.yml", ".swiftlint.base.yml", ".swiftlint.baseline.json", "scripts/swift-lint.ts", "scripts/xcodegen", "apple/Makefile.mk", "package.json", ".github/workflows/apple.yml", ".github/actions/apple/**", "scripts/uitest-*", "scripts/sim-slim", "scripts/sim-stop", "scripts/xcb-retry", "scripts/mac-shot-check.ts", "scripts/ci-mtimes.ts", "web/src/dev/theme.json"]
   pull_request:
     branches: [master]
     paths: ["apple/**", "!apple/*.md", "!apple/**/*.md", "!apple/tools/**", "contracts/**", ".swift-format", ".swiftlint.yml", ".swiftlint.base.yml", ".swiftlint.baseline.json", "scripts/swift-lint.ts", "scripts/xcodegen", "apple/Makefile.mk", "package.json", ".github/workflows/apple.yml", ".github/actions/apple/**", "scripts/uitest-*", "scripts/sim-slim", "scripts/sim-stop", "scripts/xcb-retry", "scripts/mac-shot-check.ts", "scripts/ci-mtimes.ts", "web/src/dev/theme.json"]
   # Nightly: the full UI suite, which a push or PR runs only in part (uitest job).
   schedule:
     - cron: "17 2 * * *"
-  # A hand start on master runs everything (the release gate needs such a run); on another ref it selects like a push unless `full` is set.
+  # A hand start on master, a batch run included, runs everything (the release gate needs such a run); on another ref it selects like a PR unless `full` is set.
   workflow_dispatch:
     inputs:
+      sha:
+        description: The commit to test (a whole id, on master for a batch run); empty tests the tip of the ref
+        type: string
+        default: ""
       full:
         description: Run every job and UI test on a branch too (master always does)
         type: boolean
@@ -24,11 +29,9 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels its stale run. Pushes to master share one group: the run at work ends, and of those waiting only the newest stays
-# (GitHub cancels the older pending one, which never takes a runner). The newest covers it: each job compares with the last commit where it was
-# green (uitest-select), and the release gate skips a dropped run. The nightly and each dispatch have a group of their own.
+# A new push to a PR cancels its stale run. The nightly and each dispatch have a group of their own.
 concurrency:
-  group: apple-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && 'master' || github.run_id }}
+  group: apple-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # check-apple, snapshots and the uitest shards (none to three) start when uitest-select picks them (basalt-changed.json), each on its own hosted runner
@@ -45,6 +48,8 @@ jobs:
     timeout-minutes: ${{ inputs.pictures && 75 || 45 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.sha }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
@@ -90,6 +95,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.sha }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
@@ -125,13 +132,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ inputs.sha }}
           # The subset is the diff against the base, so the history must be there.
           fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      # A push, a PR or a hand start on a branch compares each job with the last commit where it was green (basalt-changed, the parts are in basalt-changed.json):
+      # A PR or a hand start on a branch compares each job with the last commit where it was green (basalt-changed, the parts are in basalt-changed.json):
       # a job that sees none of the changes since then is skipped. The uitest job then runs IrisTests plus the XCUITest classes whose
       # screens changed (scripts/uitest-map.json; the smoke class when nothing maps, everything when a shared file changed). With no
       # green commit to compare with, everything runs. The nightly, a hand start on master and one with `full` run everything.
@@ -144,7 +152,7 @@ jobs:
           FULL: ${{ inputs.full }}
           PICTURES: ${{ inputs.pictures }}
         run: |
-          if [ "$EVENT" = push ] || [ "$EVENT" = pull_request ] ||
+          if [ "$EVENT" = pull_request ] ||
             { [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/master ] && [ "$FULL" != true ]; }; then
             base=$(bunx --no-install basalt-changed base uitest --workflow apple.yml)
             parts=$(bunx --no-install basalt-changed select --workflow apple.yml)
@@ -175,13 +183,15 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      # Only a PR's merge waits for all shards at once (three at most). A push, the nightly and a dispatch hold two hosted Macs, not three:
-      # the account runs about five for every repo. Two, not one, because the lead and the release hooks wait for the master run.
+      # Only a PR's merge waits for all shards at once (three at most). The nightly and a dispatch hold two hosted Macs, not three:
+      # the account runs about five for every repo. Two, not one, because the release hooks wait for the batch run.
       max-parallel: ${{ github.event_name == 'pull_request' && 3 || 2 }}
       matrix: ${{ fromJSON(needs.uitest-select.outputs.matrix) }}
     name: uitest (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.sha }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json

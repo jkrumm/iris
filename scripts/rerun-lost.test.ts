@@ -98,7 +98,7 @@ describe("newerRun", () => {
     id: 1,
     workflow_id: 1,
     path: ".github/workflows/apple.yml",
-    event: "push",
+    event: "schedule",
     status: "completed",
     head_branch: "master",
     run_number: 1,
@@ -108,15 +108,14 @@ describe("newerRun", () => {
   const newer = (status: string, over: Partial<Run> = {}) =>
     run({ id: 2, run_number: 2, status, ...over });
 
-  test("a master push is left alone only while a newer push waits", () => {
-    expect(newerRun(run({}), [newer("pending")])).toBe(2);
-    expect(newerRun(run({}), [newer("queued")])).toBe(2);
-    expect(newerRun(run({}), [newer("in_progress")])).toBeUndefined();
-    expect(newerRun(run({}), [newer("completed")])).toBeUndefined();
-    expect(newerRun(run({}), [newer("pending", { event: "schedule" })])).toBeUndefined();
+  test("a demo run is left alone while a newer one waits or runs", () => {
+    const demo = { path: ".github/workflows/demo-apps.yml" };
+    expect(newerRun(run(demo), [newer("pending")])).toBe(2);
+    expect(newerRun(run(demo), [newer("completed")])).toBeUndefined();
   });
 
-  test("a pull request gives way to any newer run, a dispatch to none", () => {
+  test("a pull request gives way to any newer run, a dispatch or nightly of apple to none", () => {
+    expect(newerRun(run({}), [newer("pending")])).toBeUndefined();
     expect(newerRun(run({ event: "pull_request" }), [newer("completed")])).toBe(2);
     expect(newerRun(run({ event: "workflow_dispatch" }), [newer("pending")])).toBeUndefined();
   });

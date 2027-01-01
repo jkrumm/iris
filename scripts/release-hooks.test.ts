@@ -79,12 +79,18 @@ function decide(sha: string, env: Record<string, string> = {}) {
   return String(r.stdout) + String(r.stderr);
 }
 
-type Run = [sha: string, event: "push" | "schedule" | "workflow_dispatch", conclusion: string];
+type Run = [
+  sha: string,
+  event: "push" | "schedule" | "workflow_dispatch",
+  conclusion: string,
+  title?: string,
+];
 
 // A stand-in for the apple.yml runs request. Runs are given oldest first.
 async function writeRuns(...runs: Run[]) {
-  const workflow_runs = runs.map(([head_sha, event, conclusion], i) => ({
+  const workflow_runs = runs.map(([head_sha, event, conclusion, display_title], i) => ({
     id: i + 1,
+    display_title,
     head_sha,
     event,
     conclusion,
@@ -141,8 +147,8 @@ describe.skipIf(!ready)("release-hooks gate", () => {
 
   it("several apple/ commits in a day start one release per hook", async () => {
     const base = await commit("apple/a.swift", "1");
-    await setMarker("testflight", base, 13 * HOUR);
-    await setMarker("mac-release", base, 13 * HOUR);
+    await setMarker("testflight", base, 25 * HOUR);
+    await setMarker("mac-release", base, 25 * HOUR);
     await commit("apple/a.swift", "2");
     await commit("apple/b.swift", "3");
     const head = await commitWithNote("apple/a.swift", "4", "Changed-1.yaml");
@@ -151,21 +157,21 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     expect(starts(out, "mac")).toBe(1);
   });
 
-  it("waits until the last release is 12 hours old", async () => {
+  it("waits until the last release is 24 hours old", async () => {
     const base = await commit("apple/a.swift", "1");
-    await setMarker("testflight", base, 11 * HOUR);
-    await setMarker("mac-release", base, 11 * HOUR);
+    await setMarker("testflight", base, 23 * HOUR);
+    await setMarker("mac-release", base, 23 * HOUR);
     const head = await commitWithNote("apple/a.swift", "2", "Changed-1.yaml");
     const out = decide(head);
     expect(starts(out, "testflight")).toBe(0);
     expect(starts(out, "mac")).toBe(0);
-    expect(out).toContain("minimum 12 h between automatic releases");
+    expect(out).toContain("minimum 24 h between automatic releases");
   });
 
   it("does not run without an apple/ change", async () => {
     const base = await commit("apple/a.swift", "1");
-    await setMarker("testflight", base, 13 * HOUR);
-    await setMarker("mac-release", base, 13 * HOUR);
+    await setMarker("testflight", base, 25 * HOUR);
+    await setMarker("mac-release", base, 25 * HOUR);
     const head = await commit("server/x.ts", "2");
     const out = decide(head);
     expect(starts(out, "testflight")).toBe(0);
@@ -184,8 +190,8 @@ describe.skipIf(!ready)("release-hooks gate", () => {
 
   it("an apple/ change with no new note and a marker under 7 days is not due, and says why", async () => {
     const base = await commit("apple/a.swift", "1");
-    await setMarker("testflight", base, 13 * HOUR);
-    await setMarker("mac-release", base, 13 * HOUR);
+    await setMarker("testflight", base, 25 * HOUR);
+    await setMarker("mac-release", base, 25 * HOUR);
     const head = await commit("apple/Packages/IrisUI/BasaltTokens.generated.swift", "3.32.0");
     const out = decide(head);
     expect(starts(out, "testflight")).toBe(0);
@@ -208,8 +214,8 @@ describe.skipIf(!ready)("release-hooks gate", () => {
 
   it("an apple/ change with a new note is due", async () => {
     const base = await commit("apple/a.swift", "1");
-    await setMarker("testflight", base, 13 * HOUR);
-    await setMarker("mac-release", base, 13 * HOUR);
+    await setMarker("testflight", base, 25 * HOUR);
+    await setMarker("mac-release", base, 25 * HOUR);
     const head = await commitWithNote("apple/a.swift", "2", "Fixed-1.yaml");
     const out = decide(head);
     expect(starts(out, "testflight")).toBe(1);
@@ -219,8 +225,8 @@ describe.skipIf(!ready)("release-hooks gate", () => {
 
   it("a note with no apple/ change (a server-only fragment) starts nothing", async () => {
     const base = await commit("apple/a.swift", "1");
-    await setMarker("testflight", base, 13 * HOUR);
-    await setMarker("mac-release", base, 13 * HOUR);
+    await setMarker("testflight", base, 25 * HOUR);
+    await setMarker("mac-release", base, 25 * HOUR);
     const head = await commitWithNote("server/src/a.ts", "2", "Changed-1.yaml");
     const out = decide(head);
     expect(starts(out, "testflight")).toBe(0);
@@ -230,8 +236,8 @@ describe.skipIf(!ready)("release-hooks gate", () => {
 
   it("a note the marker already had does not count", async () => {
     const shipped = await commitWithNote("apple/a.swift", "1", "Changed-1.yaml");
-    await setMarker("testflight", shipped, 13 * HOUR);
-    await setMarker("mac-release", shipped, 13 * HOUR);
+    await setMarker("testflight", shipped, 25 * HOUR);
+    await setMarker("mac-release", shipped, 25 * HOUR);
     const head = await commit("apple/a.swift", "2");
     const out = decide(head);
     expect(starts(out, "testflight")).toBe(0);
@@ -240,8 +246,8 @@ describe.skipIf(!ready)("release-hooks gate", () => {
 
   it("logs the skip once per sha, not on every tick", async () => {
     const base = await commit("apple/a.swift", "1");
-    await setMarker("testflight", base, 13 * HOUR);
-    await setMarker("mac-release", base, 13 * HOUR); // both hooks skip: nothing starts in this live tick
+    await setMarker("testflight", base, 25 * HOUR);
+    await setMarker("mac-release", base, 25 * HOUR); // both hooks skip: nothing starts in this live tick
     const head = await commit("apple/a.swift", "2");
     const live = { DRY_RUN: "0" };
     expect(decide(head, live)).toContain("testflight not due at");
@@ -285,8 +291,8 @@ describe.skipIf(!ready)("release-hooks gate", () => {
   // A marker 13 h old, then a green commit with a release note, then a head with another apple/ change and note.
   async function markerGreenHead() {
     const base = await commit("apple/a.swift", "1");
-    await setMarker("testflight", base, 13 * HOUR);
-    await setMarker("mac-release", base, 13 * HOUR);
+    await setMarker("testflight", base, 25 * HOUR);
+    await setMarker("mac-release", base, 25 * HOUR);
     const parent = await commitWithNote("apple/a.swift", "2", "Changed-1.yaml");
     const head = await commitWithNote("apple/a.swift", "3", "Changed-2.yaml");
     return { base, parent, head };
@@ -341,6 +347,36 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     await writeJobsStub("exit 22");
     expect(decide(head)).toContain("no readable answer from GitHub");
   }, 30_000);
+
+  it("takes a batch run's commit from its name, not the tip GitHub files it under", async () => {
+    const { base, parent, head } = await markerGreenHead();
+    const title = (sha: string) => `CI full run of ${sha}`;
+    await writeRuns(
+      [base, "schedule", "success"],
+      [head, "workflow_dispatch", "success", title(parent)],
+    );
+    expect(startsAt(decide(head), "testflight", parent)).toBe(true);
+    // a red batch of the head, filed under a later tip, keeps the head unreleased
+    await writeRuns(
+      [base, "schedule", "success"],
+      [head, "workflow_dispatch", "success", title(parent)],
+      [parent, "workflow_dispatch", "failure", title(head)],
+    );
+    expect(startsAt(decide(head), "testflight", parent)).toBe(true);
+    // only a dispatch's name is read: a pull request's title is somebody's words
+    await writeRuns([base, "schedule", "success"], [parent, "push", "success", title(head)]);
+    expect(startsAt(decide(head), "testflight", parent)).toBe(true);
+  }, 30_000);
+
+  it("ignores a batch run whose name is not a whole commit id", async () => {
+    const { base, parent, head } = await markerGreenHead();
+    await writeRuns(
+      [base, "schedule", "success"],
+      [parent, "push", "success"],
+      [head, "workflow_dispatch", "success", "CI full run of some-branch"],
+    );
+    expect(startsAt(decide(head), "testflight", parent)).toBe(true);
+  });
 
   it("only the newest run of a sha counts", async () => {
     const { base, parent, head } = await markerGreenHead();
@@ -416,7 +452,7 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     const filed = (await readFile(calls, "utf8")).trim().split("\n");
     expect(filed).toHaveLength(1);
     expect(filed[0]).toContain(`--key iris-no-green-apple-testflight-${base.slice(0, 12)}`);
-    await setMarker("testflight", head, 13 * HOUR); // released by hand: nothing is due
+    await setMarker("testflight", head, 25 * HOUR); // released by hand: nothing is due
     decide(head, live);
     expect(await Bun.file(since).exists()).toBe(false);
   }, 30_000);

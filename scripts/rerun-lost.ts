@@ -92,19 +92,17 @@ export interface Run {
 }
 
 /**
- * A rerun joins the run's concurrency group: on a pull request it would cancel the run of a newer head, and on `demo-apps` or a master
- * push of `apple` it would replace a newer run that waits. A master push that already runs is safe: the rerun queues behind it. The
- * nightly and a dispatch have a group of their own.
+ * A rerun joins the run's concurrency group: on a pull request it would cancel the run of a newer head, and on `demo-apps` it would
+ * replace a newer run that waits. The nightly and a dispatch of `apple` (a batch run is one) have a group of their own.
  */
 export function newerRun(run: Run, others: Run[]): number | undefined {
   const demo = run.path.endsWith("demo-apps.yml");
-  if (run.event !== "pull_request" && run.event !== "push" && !demo) return undefined;
-  return others.find((other) => {
-    if (other.run_number <= run.run_number) return false;
-    if (run.event === "pull_request") return true;
-    if (demo) return other.status !== "completed";
-    return other.event === "push" && !["completed", "in_progress"].includes(other.status);
-  })?.id;
+  if (run.event !== "pull_request" && !demo) return undefined;
+  return others.find(
+    (other) =>
+      other.run_number > run.run_number &&
+      (run.event === "pull_request" || other.status !== "completed"),
+  )?.id;
 }
 
 async function supersededBy(run: Run): Promise<number | undefined> {

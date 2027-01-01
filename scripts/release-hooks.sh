@@ -15,11 +15,12 @@
 # older than 7 days, so a dependency or security fix still ships. TestFlight also rebuilds weekly without any change (builds expire after 90 days); a Mac
 # release with no apple/** change is never due. A tick that skips for lack of a fragment logs why once per SHA (<hook>-skip-logged in RELEASE_HOME).
 # A due hook releases only a SHA whose Apple tests are green (apple.yml, not the check.yml the poller gates the deploy on): the newest SHA up to
-# the deployed one, not behind the marker, whose newest completed run is a success and that a successful full run (schedule or workflow_dispatch) on it
-# or an ancestor covers with no red run in between (a push run tests only what its push touched, so a green push clears nothing; a run a newer push
-# dropped while it waited, cancelled with no job, is neither). It may be older than
+# the deployed one, not behind the marker, whose newest completed run is a success and that a successful full run (schedule or workflow_dispatch,
+# the factory's batch runs among them) on it or an ancestor covers with no red run in between (a PR run tests only what its branch touched, so it
+# clears nothing; a run cancelled with no job is neither). A batch run's SHA is the one its name states, not the tip of master GitHub files it
+# under. It may be older than
 # the deployed SHA, and the hook must still be due there. No answer from GitHub, or no such SHA: nothing starts; after 48 h of that, one factory Issue.
-# A due hook starts, at any hour, only when the automatic-release gate is open: the last release (the marker's mtime) is at least 12 h old, and a
+# A due hook starts, at any hour, only when the automatic-release gate is open: the last release (the marker's mtime) is at least 24 h old, and a
 # factory slot of the apple class is free: no Apple job runs and a test slot is open, so a release never runs next to another release or a lead's
 # check. So a day of apple/** commits yields at most one automatic release per hook, and no commit starts one by itself. `make testflight` /
 # `make mac-release` by hand never come through here.
@@ -36,7 +37,7 @@ APP_DIR="${APP_DIR:-$RELEASE_HOME/app}"
 RELEASE_ENV="$RELEASE_HOME/release.env"
 WEEK_SECS=604800
 FAILED_HOLD_SECS=3600
-MIN_INTERVAL_SECS="${RELEASE_MIN_INTERVAL_SECS:-43200}"
+MIN_INTERVAL_SECS="${RELEASE_MIN_INTERVAL_SECS:-86400}"
 FACTORY_BIN="${FACTORY_BIN:-factory}"
 APPLE_RUNS_BIN="${APPLE_RUNS_BIN:-apple_runs_request}"
 APPLE_JOBS_BIN="${APPLE_JOBS_BIN:-apple_jobs_request}"
@@ -169,7 +170,7 @@ github_actions_get() { # <path below actions/>
     "https://api.github.com/repos/$CI_REPO/actions/$1"
 }
 
-# Fills APPLE_RUNS with "<sha> <event> <conclusion>" lines, newest run first, once per tick. A dropped run (cancelled, no job) is left out. APPLE_RUNS_STATE is "ok" or "unreadable".
+# Fills APPLE_RUNS with "<tested sha> <event> <conclusion>" lines, newest run first, once per tick. A dropped run (cancelled, no job) is left out. APPLE_RUNS_STATE is "ok" or "unreadable".
 # Called directly, never in $(...): the answer must outlive the call.
 APPLE_RUNS=''
 APPLE_RUNS_STATE=''
@@ -181,7 +182,12 @@ fetch_apple_runs() {
   [[ -n "$resp" ]] || return 0  # jq reads an empty body as no error and no runs
   lines=$(print -r -- "$resp" | jq -r '
     if (.workflow_runs | type) != "array" then error("no workflow_runs") else . end
-    | .workflow_runs | sort_by(.created_at) | reverse[] | "\(.id) \(.head_sha) \(.event) \(.conclusion)"
+    | .workflow_runs | sort_by(.created_at) | reverse[]
+    # Only a dispatch title is read. One that names anything but a whole commit id tested an unknown commit: the run proves nothing.
+    | (if .event == "workflow_dispatch" then .display_title // "" else "" end) as $title
+    | if $title | startswith("CI full run of ") | not then .tested = .head_sha
+      else .tested = ($title | capture("^CI full run of (?<sha>[0-9a-f]{40})$").sha) end
+    | "\(.id) \(.tested) \(.event) \(.conclusion)"
   ') || return 0
   while read -r id sha event conclusion; do
     if [[ "$conclusion" == cancelled ]]; then

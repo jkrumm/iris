@@ -8,10 +8,36 @@ deploy:
   hold: 5m # the version is live before a ship is accepted (29 of 29, December 2026); 5 minutes cover two ticks of the poller and a restart
 ship:
   - { via: push }
-ciWorkflow: check.yml # the CI run `factory land` waits for; apple.yml is path-filtered
-checks: { fast: make check-fast, full: make check, ci: true } # a lead runs fast; CI (check.yml on ubuntu, apple.yml on hosted xcode-27) runs the full gate on the PR head
+ciWorkflow: check.yml # the CI run `factory land` waits for, and the gate of the server's deploy
+checks: { fast: make check-fast, full: make check, ci: true } # a lead runs fast; CI runs check.yml on every push and apple.yml once per batch
+# The Apple tests run once for many landed changes, not once per push: the factory dispatches apple.yml with `sha` on the newest commit.
+# `paths` are apple.yml's path filter (scripts/uitest-select.test.ts holds the two together): a change outside them counts as tested.
+batch:
+  changes: 10
+  after: 60m
+  workflow: apple.yml
+  paths:
+    - "apple/**"
+    - "contracts/**"
+    - ".swift-format"
+    - ".swiftlint.yml"
+    - ".swiftlint.base.yml"
+    - ".swiftlint.baseline.json"
+    - "scripts/swift-lint.ts"
+    - "scripts/xcodegen"
+    - "apple/Makefile.mk"
+    - "package.json"
+    - ".github/workflows/apple.yml"
+    - ".github/actions/apple/**"
+    - "scripts/uitest-*"
+    - "scripts/sim-slim"
+    - "scripts/sim-stop"
+    - "scripts/xcb-retry"
+    - "scripts/mac-shot-check.ts"
+    - "scripts/ci-mtimes.ts"
+    - "web/src/dev/theme.json"
 lanes:
-  apple: 8 # the Apple lane's places: a landed lead keeps its place while it waits for the hosted apple.yml run on master, so the lane needs room for those beside the leads that build; Apple builds on the mini still queue on scripts/apple-slot. Memory: a lead outside test slots peaks at 0.8 GiB (p80 of 34 attempts), and admission fits it against free memory
+  apple: 8 # the Apple lane's places. No lead waits for apple.yml (the batch judges it); Apple builds on the mini still queue on scripts/apple-slot. Memory: a lead outside test slots peaks at 0.8 GiB (p80 of 34 attempts), and admission fits it against free memory
 # Single findings the repo keeps as they are (hygiene.waive): the pass neither files nor reopens these keys.
 hygiene:
   waive:
