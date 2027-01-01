@@ -313,6 +313,16 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 
 const encoder = new TextEncoder();
 
+/** The table of a valid `iris-show` body; null for another block type or a body the asset pass refuses. */
+export function readShowTable(source: string): z.infer<typeof TableSpec> | null {
+  const outcome = readShow(source);
+  if (!outcome.ok || !("bytes" in outcome.artifact)) return null;
+  const spec = JSON.parse(new TextDecoder().decode(outcome.artifact.bytes)) as z.infer<
+    typeof ShowSpec
+  >;
+  return spec.type === "table" ? spec : null;
+}
+
 function readShow(source: string): Outcome {
   if (encoder.encode(source).byteLength > MAX_SHOW_BYTES) return { ok: false, reason: "too_large" };
   let json: unknown;

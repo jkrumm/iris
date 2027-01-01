@@ -3,11 +3,17 @@
  * reply synthesize instead of the stored markdown. Pure and derived on demand, never stored: the speech
  * cache is keyed on the variant text, so a changed reply re-synthesizes and an unchanged one hits.
  */
-import { type ArtifactKind, readArtifact } from "./reply-artifacts.js";
+import { type ArtifactKind, readArtifact, readShowTable } from "./reply-artifacts.js";
 import { readAskFence, REPLY_ASK_LANG } from "./reply-asks.js";
 
-/** Cleaned replies up to this many characters (about 40 s aloud) are spoken whole; longer ones fall back to the summary. */
-export const SPEECH_MAX_CHARS = 600;
+/** The default read speaks the cleaned reply up to this many characters (about two and a half minutes aloud). */
+export const SPEECH_MAX_CHARS = 2_400;
+
+/** A short reply (about 40 s aloud): the most `summary` speaks, and what a notification may go out ahead of triage for. */
+export const SPEECH_SHORT_CHARS = 600;
+
+/** A table with up to this many data rows is read row by row; a larger one is only named. */
+export const SPEECH_TABLE_MAX_ROWS = 5;
 
 /** What `GET /memos/:id/speech?variant=` can ask for; absent is `speechVariant`'s own choice. */
 export const SPEECH_VARIANTS = ["summary", "full"] as const;
@@ -31,6 +37,10 @@ interface Phrases {
   show: (title: string | null) => string;
   doc: (title: string | null) => string;
   table: (rows: number) => string;
+  /** Whether a small table is read row by row, and the words of a yes/no cell. */
+  readsTables: boolean;
+  bool: (value: boolean) => string;
+  locale: string;
   /** An `iris-ask` fence: the question, then the labels of its options; just the question for a free answer. */
   ask: (question: string, labels: string[]) => string;
   details: string;
@@ -49,6 +59,9 @@ const PHRASES: Record<Language, Phrases> = {
     show: (title) => (title ? `eine Darstellung: ${title}` : "eine Darstellung"),
     doc: (title) => (title ? `ein Dokument: ${title}` : "ein Dokument"),
     table: (rows: number) => `eine Tabelle mit ${rows} ${rows === 1 ? "Zeile" : "Zeilen"}`,
+    readsTables: true,
+    bool: (value) => (value ? "ja" : "nein"),
+    locale: "de-DE",
     ask: (question, labels) =>
       labels.length === 0 ? question : `${question} Zur Wahl: ${joinLabels(labels, "oder")}.`,
     details: "Details auf dem Bildschirm.",
@@ -59,6 +72,9 @@ const PHRASES: Record<Language, Phrases> = {
     show: (title) => (title ? `a visual: ${title}` : "a visual"),
     doc: (title) => (title ? `a document: ${title}` : "a document"),
     table: (rows: number) => `a table with ${rows} ${rows === 1 ? "row" : "rows"}`,
+    readsTables: true,
+    bool: (value) => (value ? "yes" : "no"),
+    locale: "en-GB",
     ask: (question, labels) =>
       labels.length === 0 ? question : `${question} Choose from: ${joinLabels(labels, "or")}.`,
     details: "Details on screen.",
@@ -72,6 +88,9 @@ const NO_PHRASES: Phrases = {
   show: () => "",
   doc: () => "",
   table: () => "",
+  readsTables: false,
+  bool: () => "",
+  locale: "de-DE",
   ask: () => "",
   details: "",
 };
@@ -201,7 +220,68 @@ function artifactTitle(params: {
   return artifact.title?.replace(/\s+/g, " ").trim() || null;
 }
 
-/** Fences and tables become one-line summaries; everything else passes through for the inline pass. */
+/** `1.5` is read "1,5" in German; no grouping, so a year stays a year. */
+const spokenNumber = (value: number, phrases: Phrases) =>
+  value.toLocaleString(phrases.locale, { useGrouping: false, maximumFractionDigits: 20 });
+
+/** Text that the later inline pass leaves as it is. */
+const literal = (text: string) => text.replace(/[\\`*_~[\]>]/g, "\\$&");
+
+/** One table row as a sentence: `column: value, column: value.`; empty cells are left out. */
+function rowSentence(columns: string[], cells: string[]): string {
+  const parts = cells.flatMap((cell, i) => {
+    if (cell === "") return [];
+    const column = columns[i] ?? "";
+    return [column === "" ? cell : `${column}: ${cell}`];
+  });
+  const text = parts.join(", ");
+  return text === "" || SENTENCE_END.test(text) ? text : `${text}.`;
+}
+
+const markdownCells = (row: string): string[] =>
+  row
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/(?<!\\)\|$/, "")
+    .split(/(?<!\\)\|/)
+    .map((cell) => literal(stripInline(cell.trim())));
+
+/** A small `iris-show` table as its title and rows; null for any other show block, which keeps its phrase. */
+function showTableLines(source: string, phrases: Phrases): string[] | null {
+  const table = phrases.readsTables ? readShowTable(source) : null;
+  if (!table || table.rows.length === 0 || table.rows.length > SPEECH_TABLE_MAX_ROWS) return null;
+  const clean = (text: string) => literal(text.replace(/\s+/g, " ").trim());
+  const columns = table.columns.map(clean);
+  const rows = table.rows.map((row) =>
+    rowSentence(
+      columns,
+      row.map((cell, i) => {
+        if (cell === null) return "";
+        if (typeof cell === "boolean") return phrases.bool(cell);
+        if (typeof cell === "number") return spokenNumber(cell, phrases);
+        const kind = table.columnKinds?.[i];
+        // A status cell is `tone:label`; the tone is a colour on screen.
+        if (kind === "status") return clean(cell.slice(cell.indexOf(":") + 1));
+        if (kind === "time") {
+          return new Date(cell).toLocaleString(phrases.locale, {
+            day: "numeric",
+            month: "long",
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+        }
+        return clean(cell);
+      }),
+    ),
+  );
+  const title = clean(table.title ?? "");
+  return [...(title ? [SENTENCE_END.test(title) ? title : `${title}.`] : []), ...rows];
+}
+
+/**
+ * Fences become one-line summaries and a large table its row count; a small table becomes one line per row. Everything
+ * else passes through for the inline pass.
+ */
 function summarizeBlocks(lines: string[], phrases: Phrases): string[] {
   const out: string[] = [];
   // Only the first `iris-ask` fence is an ask; a later one stays a code block.
@@ -235,7 +315,11 @@ function summarizeBlocks(lines: string[], phrases: Phrases): string[] {
           );
         }
       }
-      out.push("", phrase, "");
+      const rowLines =
+        fence.lang === "iris-show"
+          ? showTableLines(lines.slice(i + 1, end).join("\n"), phrases)
+          : null;
+      out.push("", ...(rowLines ?? [phrase]), "");
       i = end; // an unclosed fence runs to the end of the reply
       continue;
     }
@@ -250,7 +334,12 @@ function summarizeBlocks(lines: string[], phrases: Phrases): string[] {
       ) {
         end++;
       }
-      out.push("", phrases.table(end - (i + 2)), "");
+      const count = end - (i + 2);
+      if (phrases.readsTables && count > 0 && count <= SPEECH_TABLE_MAX_ROWS) {
+        const columns = markdownCells(line);
+        const rows = lines.slice(i + 2, end).map((row) => rowSentence(columns, markdownCells(row)));
+        out.push("", ...rows.filter((row) => row !== ""), "");
+      } else out.push("", phrases.table(count), "");
       i = end - 1;
       continue;
     }
@@ -300,13 +389,17 @@ function stripLine(raw: string): string | null {
   return (heading || item) && !SENTENCE_END.test(text) ? `${text}.` : text;
 }
 
-/** Markdown to text a voice can read: no syntax, no code, no table cells, no URLs. */
+/**
+ * Markdown to text a voice can read: no syntax, no code, no URLs. A small table is read row by row unless
+ * `readsTables` is false (a notification names it).
+ */
 export function markdownToSpeech(
   markdown: string,
   language: Language = detectLanguage(markdown),
+  { readsTables = true }: { readsTables?: boolean } = {},
 ): string {
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
-  const stripped = summarizeBlocks(lines, PHRASES[language])
+  const stripped = summarizeBlocks(lines, { ...PHRASES[language], readsTables })
     // Reference definitions (`[1]: https://…`) are all url.
     .filter((line) => !/^\s{0,3}\[[^\]]+\]:\s+\S+/.test(line))
     .map(stripLine);
@@ -347,10 +440,10 @@ function clip(text: string, max: number): string {
 }
 
 /**
- * What to speak for a memo. A reply is spoken as cleaned text when it fits `SPEECH_MAX_CHARS`; a longer one
- * speaks the triage `spoken` summary plus "details on screen" (the first sentences of the reply when the
- * summary is missing). Without a reply the summary is all there is. The summary phrases follow the reply's
- * language, since a German transcript usually gets a German answer.
+ * What to speak for a memo. A reply is spoken as cleaned text when it fits `SPEECH_MAX_CHARS`; a longer one is read
+ * from its start in whole sentences up to that length, then "details on screen". The triage `spoken` line is spoken
+ * only when there is no reply, or nothing of it is left once cleaned. The phrases follow the reply's language, since
+ * a German transcript usually gets a German answer.
  */
 export function speechVariant(params: { reply: string | null; spoken: string | null }): string {
   const reply = params.reply?.trim() ?? "";
@@ -361,36 +454,41 @@ export function speechVariant(params: { reply: string | null; spoken: string | n
 
   // The reply decides the language of everything spoken, the summary included.
   const language = detectLanguage(reply);
-  const spoken = params.spoken ? markdownToSpeech(params.spoken, language) : "";
   const cleaned = markdownToSpeech(reply, language);
-  if (cleaned.length <= SPEECH_MAX_CHARS) return cleaned || clip(spoken, SPEECH_MAX_CHARS);
+  if (cleaned === "") {
+    const spoken = params.spoken ? markdownToSpeech(params.spoken, language) : "";
+    return clip(spoken, SPEECH_MAX_CHARS);
+  }
+  if (cleaned.length <= SPEECH_MAX_CHARS) return cleaned;
 
-  // The summary is capped too (the agw schema allows 300 characters, a stored one may be anything).
   const room = SPEECH_MAX_CHARS - PHRASES[language].details.length - 1;
-  return `${clip(spoken || cleaned, room)} ${PHRASES[language].details}`;
+  return `${clip(cleaned, room)} ${PHRASES[language].details}`;
 }
 
 /**
- * Whether a reply is spoken whole (`speechVariant` does not need triage's `spoken` line for it): a reply whose cleaned
- * text is not empty and fits `SPEECH_MAX_CHARS`.
+ * Whether a reply is short: its cleaned text is not empty and fits `SPEECH_SHORT_CHARS`. Only such a reply is notified
+ * before triage; a longer one waits, so its banner and Siri's answer carry triage's line.
  */
-export function isSpokenWhole(reply: string | null): boolean {
+export function isShortReply(reply: string | null): boolean {
   const text = reply?.trim() ?? "";
   if (text === "") return false;
   // Nothing left of the reply once cleaned (a bare URL): `speechVariant` falls back to triage's line.
   const cleaned = markdownToSpeech(text, detectLanguage(text));
-  return cleaned !== "" && cleaned.length <= SPEECH_MAX_CHARS;
+  return cleaned !== "" && cleaned.length <= SPEECH_SHORT_CHARS;
 }
 
 /**
  * `variant=summary`: the triage `spoken` line alone, with no "details on screen" suffix; the first sentences of the reply
- * when the memo has none. Never longer than `SPEECH_MAX_CHARS`.
+ * when the memo has none. Never longer than `SPEECH_SHORT_CHARS`.
  */
 function summarySpeech(params: { reply: string | null; spoken: string | null }): string {
   const reply = params.reply?.trim() ?? "";
   const language = reply === "" ? undefined : detectLanguage(reply);
   const spoken = params.spoken ? markdownToSpeech(params.spoken, language) : "";
-  return clip(spoken || (reply === "" ? "" : markdownToSpeech(reply, language)), SPEECH_MAX_CHARS);
+  return clip(
+    spoken || (reply === "" ? "" : markdownToSpeech(reply, language)),
+    SPEECH_SHORT_CHARS,
+  );
 }
 
 /** `variant=full`: the whole cleaned reply up to `SPEECH_FULL_MAX_CHARS`, cut at a sentence beyond it. Without a reply, the `spoken` line. */

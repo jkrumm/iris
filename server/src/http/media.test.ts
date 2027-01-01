@@ -217,19 +217,20 @@ function withResult(h: Harness, patch: MemoPatch) {
 }
 
 describe("GET /v1/memos/:id/speech", () => {
-  it("speaks summary.spoken plus 'details on screen' for a long reply, as audio/mpeg", async () => {
+  it("speaks a long reply from its start plus 'details on screen', as audio/mpeg", async () => {
     const h = testApp();
     const id = withResult(h, {
       summary: { headline: "H", detail: "D", spoken: "Done and dusted." },
-      replyText: "This is a long sentence about the migration. ".repeat(30),
+      replyText: "This is a long sentence about the migration. ".repeat(80),
     });
     const res = await speech(h, id);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("audio/mpeg");
-    expect(new TextDecoder().decode(await res.arrayBuffer())).toBe(
-      "mp3:Done and dusted. Details on screen.",
-    );
-    expect(h.speaker?.calls).toEqual([{ memoId: id, text: "Done and dusted. Details on screen." }]);
+    const text = h.speaker?.calls[0]?.text ?? "";
+    expect(new TextDecoder().decode(await res.arrayBuffer())).toBe(`mp3:${text}`);
+    expect(h.speaker?.calls.map((c) => c.memoId)).toEqual([id]);
+    expect(text.startsWith("This is a long sentence")).toBe(true);
+    expect(text.endsWith("migration. Details on screen.")).toBe(true);
   });
 
   it("hands the variant of the query on", async () => {

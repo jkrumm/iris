@@ -825,7 +825,7 @@ describe("pipeline end to end", () => {
       expect(notifier.calls).toHaveLength(1);
     });
 
-    it("keeps triage on the path for a reply that is not spoken whole", async () => {
+    it("keeps triage on the path for a reply that is not short", async () => {
       const { summarizer, triage } = gatedSummarizer();
       const destination = fakeDestination({
         result: { replyText: "A sentence of the reply. ".repeat(40) },

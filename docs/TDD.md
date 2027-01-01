@@ -290,21 +290,22 @@ It went because 16 of 27 `auto` memos in production parked at `needs_route` on l
 every `GET /v1/memos/:id/speech` from `replyText` and `summary.spoken`, so a retry that changes the reply changes the variant, and the text-keyed
 speech cache (and the single-flight key) re-synthesizes exactly then; a changed reply whose variant is unchanged hits the cache. It is the only
 synthesis path, so [Play] and spoken replies share it.
-- **Cleaning:** fenced code blocks become "a code block", Mermaid/PlantUML/DOT/D2 fences "a diagram", tables "a table with N rows" (data rows);
+- **Cleaning:** fenced code blocks become "a code block", Mermaid/PlantUML/DOT/D2 fences "a diagram". A Markdown or `iris-show` table of up to
+  `SPEECH_TABLE_MAX_ROWS` = 5 data rows is read row by row (`column: value, column: value.`, after an `iris-show` title), a larger one is "a table with N rows"
+  (an `iris-show` block its title); a post's push and headline name every table.
   images keep their alt text, links their text, bare URLs, autolinks and reference definitions go; headings, emphasis, strikethrough, quotes,
   list markers, task boxes, escapes, inline-code ticks and inline HTML are removed. Headings and list items get a full stop so the voice pauses.
 - **Language:** the summary phrases ("ein Codeblock", "Details auf dem Bildschirm.") follow the language of the reply, found by counting German
   versus English function words outside code and URLs; German on a tie, since the transcripts are mostly German.
-- **Threshold:** a cleaned reply up to `SPEECH_MAX_CHARS` = 600 characters (about 40 s aloud) is spoken whole. Longer, the variant is
-  `summary.spoken` + "Details on screen." (the first whole sentences of the cleaned reply when there is no summary, e.g. Hermes sent no `iris` block). Measured on the cleaned
-  text, so a long code block does not push a short answer past it. Without a reply the (cleaned) `summary.spoken` is spoken. A notified memo
-  with a reply and no summary is therefore speakable (`/speech` is 409 only when there is neither).
-- **Variants** (`GET /speech?variant=summary|full`, `speechText`): the owner chooses between a short and a whole read, since 88 % of replies are under 600 characters and
-  the threshold alone never lets a longer reply be heard in full. `summary` speaks `summary.spoken` with no "details on screen" (the first whole sentences of the reply, at
-  most `SPEECH_MAX_CHARS`, when there is none). `full` speaks the whole cleaned reply up to `SPEECH_FULL_MAX_CHARS` = 12,000 characters (about 13 minutes, three door calls): the
+- **Limit:** a cleaned reply up to `SPEECH_MAX_CHARS` = 2,400 characters (about two and a half minutes aloud) is spoken whole. A longer one is read from
+  its start in whole sentences up to that length, then "Details on screen.". Measured on the cleaned text, so a long code block does not push an answer past it.
+  `summary.spoken` is spoken only without a reply (or when nothing of the reply is left once cleaned). A notified memo with a reply and no summary is therefore
+  speakable (`/speech` is 409 only when there is neither). The owner, 2027-01-01: the earlier read (600 characters, then triage's line) lost too much detail.
+- **Variants** (`GET /speech?variant=summary|full`, `speechText`): the owner chooses between a short and a whole read. `summary` speaks `summary.spoken` with no "details on screen" (the first whole sentences of the reply, at
+  most `SPEECH_SHORT_CHARS` = 600, when there is none). `full` speaks the whole cleaned reply up to `SPEECH_FULL_MAX_CHARS` = 12,000 characters (about 13 minutes, three door calls): the
   bound caps one request's spend and wait, and a longer reply is cut at a sentence. The audio door answers 400 over 4096 characters, so `createAudioDoorSpeaker` sends a text over
   `SPEECH_CHUNK_CHARS` = 3,500 in pieces (`splitForSpeech`: paragraph, sentence, word) one after the other and joins the mp3 files, which play as one stream. No `variant` is
-  the threshold behaviour above, unchanged, so shipped apps and the auto-read of finished memos do not move. Each variant has its own cache entry (`<id>.mp3`, `<id>.summary.mp3`,
+  the read above, which shipped apps and the auto-read of finished memos ask for. Each variant has its own cache entry (`<id>.mp3`, `<id>.summary.mp3`,
   `<id>.full.mp3`, each with its text beside it) and its own single-flight key; an unknown value is a 400 `bad_request`.
 
 ### Reply assets: Mermaid blocks rendered by Pele (Wave 14)

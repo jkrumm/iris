@@ -16,7 +16,7 @@ import {
 import { requestOf, type Presets } from "../memo/presets.js";
 import type { ReplyProgress } from "../memo/progress.js";
 import type { LateResult, LateWork, StepHandlers } from "../memo/runner.js";
-import { isSpokenWhole } from "../memo/speech-text.js";
+import { isShortReply } from "../memo/speech-text.js";
 import type { ReplyAssets } from "../memo/reply-assets.js";
 import type { ReplyAsks } from "../memo/reply-asks.js";
 import type { AudioStore } from "../ports/audio.js";
@@ -289,9 +289,8 @@ export function createStepHandlers(deps: {
   // Triage sees the transcript and the final reply only, never tool traffic; a `transcribe` memo has no reply and no Hermes turn.
   // Nothing but the headline waits for the notification. The gist is an extra of the extra: it lands after the step
   // (`late`), and a failed gist call leaves the headline and detail, it never fails the step. A Hermes memo that has its
-  // own headline and a reply spoken whole (`isSpokenWhole`: its speech needs no triage line) notifies with that headline
-  // and gets triage's summary late too; a longer reply is spoken from triage's `spoken` line the moment the memo is done,
-  // so that one still waits for it.
+  // own headline and a short reply (`isShortReply`) notifies with that headline and gets triage's summary late too; a
+  // longer reply's banner and Siri answer are triage's, so that one still waits for it.
   handlers.summarize = async ({ memo }) => {
     if (!summarizer) throw new Error("summarize: no summarizer configured");
     const transcript = required(memo.transcript, "transcript", "summarize");
@@ -327,7 +326,7 @@ export function createStepHandlers(deps: {
           },
         ]
       : [];
-    if (memo.hermesHeadline !== null && isSpokenWhole(memo.replyText)) {
+    if (memo.hermesHeadline !== null && isShortReply(memo.replyText)) {
       return { late: [triage, ...gist] };
     }
     const { patch, usage, costUsd } = await triage();

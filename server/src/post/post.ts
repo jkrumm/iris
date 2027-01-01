@@ -96,7 +96,9 @@ export const rateLimited = () =>
  * body's first sentence) and the push's `title` and `body`. Fences and tables are one-line summaries, as when read aloud.
  */
 export function postTexts(input: PostInput) {
-  const clean = markdownToSpeech(input.body, detectLanguage(input.body));
+  const clean = markdownToSpeech(input.body, detectLanguage(input.body), {
+    readsTables: false,
+  });
   const firstLine =
     clean
       .split("\n")

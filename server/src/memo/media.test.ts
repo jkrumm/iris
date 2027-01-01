@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { Speaker } from "../ports/speaker.js";
 import { fakeAssetStore, fakeCombiner, fakeSpeechCache } from "../ports/fakes.js";
 import { createMemoMedia } from "./media.js";
+import { SPEECH_MAX_CHARS } from "./speech-text.js";
 import { deferred, fakeAudio, markFailed, seedMemo, testStore } from "./test-support.js";
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
@@ -181,25 +182,18 @@ describe("speech", () => {
     expect(texts).toEqual(["Das ist gut, siehe Doku.\n\nein Codeblock"]);
   });
 
-  it("speaks the spoken summary plus 'details on screen' for a long reply", async () => {
+  it("speaks a long reply from its start, then 'details on screen'", async () => {
     const { speaker, texts } = countingSpeaker();
     const { media, memo, withReply } = setup(speaker);
     withReply(
-      "Das ist ein langer Satz über die Migration. ".repeat(30),
+      "Das ist ein langer Satz über die Migration. ".repeat(90),
       "Die Migration ist fertig.",
     );
     await media.speech(memo.id);
-    expect(texts).toEqual(["Die Migration ist fertig. Details auf dem Bildschirm."]);
-  });
-
-  it("speaks the clipped reply of a long answer without a summary, instead of a 409", async () => {
-    const { speaker, texts } = countingSpeaker();
-    const { media, memo, withReply } = setup(speaker);
-    withReply("Das ist ein langer Satz über die Migration. ".repeat(30));
-    await media.speech(memo.id);
     expect(texts).toHaveLength(1);
-    expect(texts[0]?.length).toBeLessThanOrEqual(600);
-    expect(texts[0]?.endsWith(" Details auf dem Bildschirm.")).toBe(true);
+    expect(texts[0]?.length).toBeLessThanOrEqual(SPEECH_MAX_CHARS);
+    expect(texts[0]?.startsWith("Das ist ein langer Satz")).toBe(true);
+    expect(texts[0]?.endsWith("Migration. Details auf dem Bildschirm.")).toBe(true);
   });
 
   it("re-synthesizes when a retry changes the variant and hits the cache when it does not", async () => {
@@ -223,9 +217,8 @@ describe("speech", () => {
 
     expect(decode(await media.speech(memo.id, "summary"))).toBe("mp3:Die Migration ist fertig.");
     expect(decode(await media.speech(memo.id, "full"))).toBe(`mp3:${reply}`);
-    expect(decode(await media.speech(memo.id))).toBe(
-      "mp3:Die Migration ist fertig. Details auf dem Bildschirm.",
-    );
+    // The default speaks this reply whole too, under its own cache entry.
+    expect(decode(await media.speech(memo.id))).toBe(`mp3:${reply}`);
     expect(texts).toHaveLength(3);
 
     await media.speech(memo.id, "summary");
