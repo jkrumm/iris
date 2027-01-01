@@ -41,7 +41,7 @@ export function rateForModel(model: string | null | undefined): TokenRate | unde
 }
 
 /** Micro-dollars: the table's resolution, and stable under float noise. */
-const roundUsd = (usd: number): number => Math.round(usd * 1e6) / 1e6;
+export const roundUsd = (usd: number): number => Math.round(usd * 1e6) / 1e6;
 
 /** What transcribing `audioSeconds` of audio costs. */
 export function estimateTranscribeCostUsd(audioSeconds: number): number {

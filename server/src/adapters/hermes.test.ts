@@ -713,6 +713,96 @@ describe("hermes destination, timing and usage", () => {
     expect(reads).toHaveLength(2);
   });
 
+  const aux = (task: string, model: string, tokens: Record<string, number>) => ({
+    task,
+    model,
+    billing_provider: "custom",
+    api_call_count: 1,
+    input_tokens: 0,
+    output_tokens: 0,
+    cache_read_tokens: 0,
+    cache_write_tokens: 0,
+    reasoning_tokens: 0,
+    ...tokens,
+  });
+  const continued = async (before: unknown, after: unknown) => {
+    const totals = { ...turn, cache_read_tokens: 0, cache_write_tokens: 0 };
+    const { destination } = fakeHermes({
+      chat: () => stream(),
+      sessions: [
+        { ...totals, api_call_count: 5, auxiliary_usage: before },
+        { ...totals, api_call_count: 6, auxiliary_usage: after },
+      ],
+    });
+    return captureLogs(() =>
+      destination.deliver({
+        memoId: MEMO_ID,
+        transcript: "and then?",
+        mode: "auto",
+        threadId: "b6d2e8a4-3f91-4c07-9a52-7e1d0c4f8b63",
+      }),
+    );
+  };
+  // The main loop of `stream()` at Haiku rates: 10 input and 5 output tokens.
+  const roundedUsd = (usd: number) => Math.round(usd * 1e6) / 1e6;
+  const MAIN_USD = roundedUsd((10 * 0.1 + 5 * 0.5) / 1e6);
+
+  it("adds the turn's share of the auxiliary requests, each at its own model's rate", async () => {
+    const title = aux("title_generation", HAIKU, { input_tokens: 800, output_tokens: 20 });
+    const { result } = await continued(
+      [title],
+      [
+        // Grown by 1000 input and 40 output.
+        { ...title, input_tokens: 1_800, output_tokens: 60 },
+        // New in this turn; its input tokens are the uncached ones.
+        aux("compression", "claude-sonnet-5-6", {
+          input_tokens: 10_000,
+          output_tokens: 2_000,
+          cache_read_tokens: 20_000,
+          cache_write_tokens: 4_000,
+          reasoning_tokens: 500,
+        }),
+      ],
+    );
+    const titleUsd = (1_000 * 0.1 + 40 * 0.5) / 1e6;
+    const compressionUsd = (10_000 * 2 + 2_000 * 10 + 20_000 * 0.1 + 4_000 * 2.5) / 1e6;
+    expect(result.costUsd).toBe(roundedUsd(MAIN_USD + titleUsd + compressionUsd));
+    // The token counts stay the main loop's.
+    expect(result.usage).toMatchObject({ inputTokens: 10, outputTokens: 5 });
+  });
+
+  it("counts the auxiliary requests of a session this call created", async () => {
+    const title = aux("title_generation", HAIKU, { input_tokens: 10_000 });
+    const { destination } = fakeHermes({
+      chat: () => stream(),
+      sessions: [{ ...turn, auxiliary_usage: [title] }],
+    });
+    expect((await deliver(destination)).costUsd).toBe(roundedUsd(MAIN_USD + 0.001));
+  });
+
+  it("leaves out an auxiliary model with no rate and says so", async () => {
+    const { result, lines } = await continued(
+      [],
+      [aux("approval", "some-other-model", { input_tokens: 500 })],
+    );
+    expect(result.costUsd).toBe(roundedUsd(MAIN_USD));
+    expect(lines.find((l) => l["event"] === "hermes.auxiliary_unpriced")).toMatchObject({
+      memo_id: MEMO_ID,
+      models: "some-other-model",
+    });
+  });
+
+  it.each([
+    ["the read before carries none", undefined, []],
+    ["the read after is unreadable", [], [{ task: "vision" }]],
+  ])("prices the main loop alone and says so when %s", async (_, before, after) => {
+    const { result, lines } = await continued(before, after);
+    expect(result.costUsd).toBe(roundedUsd(MAIN_USD));
+    expect(lines.find((l) => l["event"] === "hermes.auxiliary_usage_unknown")).toMatchObject({
+      memo_id: MEMO_ID,
+    });
+  });
+
   it("reports no cache counts for a retried session whose earlier totals cannot be read", async () => {
     // 409: the session exists from an earlier run, so its totals are not this turn's; the read before the turn fails.
     const { destination } = fakeHermes({

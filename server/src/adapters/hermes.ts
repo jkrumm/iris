@@ -8,7 +8,7 @@ import {
   threadTitle,
   type MemoMode,
 } from "../memo/memo.js";
-import { estimateTurnCostUsd } from "../memo/pricing.js";
+import { estimateTurnCostUsd, roundUsd } from "../memo/pricing.js";
 import { createStepTracker, type ToolLabelRule } from "../memo/step-label.js";
 import type { PresetRequest } from "../memo/presets.js";
 import { visiblePrefix } from "../memo/progress.js";
@@ -195,12 +195,28 @@ const RunCompleted = z.object({
 // `GET /api/sessions/{id}` answers `{object: "hermes.session", session: {...}}` (hermes-agent `_session_response`, read live
 // 2026-11-20): the session's running totals over all its turns, with the cache counts and the number of model calls that
 // `run.completed` lacks.
+// `auxiliary_usage` (single-session read only, hermes-agent docs/gateway-http-api.md "Auxiliary usage of a session") holds
+// what the counters beside it leave out: title, compression, vision, approval and background review requests, one row per
+// task, model and billing provider, running totals like the counters. Its `input_tokens` are the uncached ones and its
+// `reasoning_tokens` are inside `output_tokens`. `[]` is none recorded; an absent field is a read Hermes failed.
+const AuxiliaryRow = z.object({
+  task: z.string(),
+  model: z.string(),
+  billing_provider: z.string().nullish(),
+  input_tokens: z.number(),
+  output_tokens: z.number(),
+  cache_read_tokens: z.number(),
+  cache_write_tokens: z.number(),
+});
+type AuxiliaryRow = z.infer<typeof AuxiliaryRow>;
 const SessionCounters = z.object({
   session: z.object({
     model: z.string().nullish(),
     cache_read_tokens: z.number().nullish(),
     cache_write_tokens: z.number().nullish(),
     api_call_count: z.number().nullish(),
+    // An unreadable list costs only its own share, never the counters beside it.
+    auxiliary_usage: z.array(AuxiliaryRow).nullish().catch(undefined),
   }),
 });
 // `tool.started` frames carry the tool's name and its arguments at the top level (hermes-agent `gateway/platforms/api_server.py`,
@@ -260,6 +276,8 @@ interface SessionTotals {
   cacheReadTokens: number;
   cacheWriteTokens: number;
   apiCalls: number;
+  /** Null: the read did not carry the auxiliary rows. */
+  auxiliary: AuxiliaryRow[] | null;
 }
 
 /** A session that was just created has run no turn: its totals are zero. */
@@ -268,6 +286,7 @@ const NO_TURNS: SessionTotals = {
   cacheReadTokens: 0,
   cacheWriteTokens: 0,
   apiCalls: 0,
+  auxiliary: [],
 };
 const ErrorEnvelope = z.object({ error: z.object({ message: z.string().min(1) }) });
 
@@ -362,12 +381,14 @@ async function readSessionTotals(params: {
     if (res.status !== 200) return null;
     const parsed = SessionCounters.safeParse(await res.json());
     if (!parsed.success) return null;
-    const { model, cache_read_tokens, cache_write_tokens, api_call_count } = parsed.data.session;
+    const { model, cache_read_tokens, cache_write_tokens, api_call_count, auxiliary_usage } =
+      parsed.data.session;
     return {
       model: model ?? null,
       cacheReadTokens: cache_read_tokens ?? 0,
       cacheWriteTokens: cache_write_tokens ?? 0,
       apiCalls: api_call_count ?? 0,
+      auxiliary: auxiliary_usage ?? null,
     };
   } catch {
     return null;
@@ -391,6 +412,41 @@ async function readTurnTotals(params: {
   return totals && totals.apiCalls > before.apiCalls ? totals : null;
 }
 
+interface AuxiliaryShare {
+  costUsd: number;
+  /** The models of auxiliary requests that have no rate: their tokens are not in `costUsd`. */
+  unpricedModels: string[];
+}
+
+const auxiliaryKey = (row: AuxiliaryRow) =>
+  JSON.stringify([row.task, row.model, row.billing_provider ?? ""]);
+
+/** What the turn's auxiliary requests cost: each row's growth between the two reads, at its own model's rate. */
+function auxiliaryShare(before: AuxiliaryRow[], after: AuxiliaryRow[]): AuxiliaryShare {
+  const earlier = new Map(before.map((row) => [auxiliaryKey(row), row]));
+  let costUsd = 0;
+  const unpriced = new Set<string>();
+  for (const row of after) {
+    const was = earlier.get(auxiliaryKey(row));
+    const grew = (
+      field: "input_tokens" | "output_tokens" | "cache_read_tokens" | "cache_write_tokens",
+    ) => Math.max(0, row[field] - (was?.[field] ?? 0));
+    const uncached = grew("input_tokens");
+    const cacheReadTokens = grew("cache_read_tokens");
+    const cacheWriteTokens = grew("cache_write_tokens");
+    const inputTokens = uncached + cacheReadTokens + cacheWriteTokens;
+    const outputTokens = grew("output_tokens");
+    if (inputTokens + outputTokens === 0) continue;
+    const cost = estimateTurnCostUsd({
+      model: row.model,
+      tokens: { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens },
+    });
+    if (cost === undefined) unpriced.add(row.model);
+    else costUsd += cost;
+  }
+  return { costUsd: roundUsd(costUsd), unpricedModels: [...unpriced] };
+}
+
 function parseData(frame: SseFrame): unknown {
   try {
     return JSON.parse(frame.data);
@@ -406,13 +462,16 @@ interface TurnAccounting {
   costUsd: number | undefined;
   /** The model the turn ran on when it has tokens but no rate (logged, never silent). */
   unpricedModel: string | undefined;
+  /** Null: the auxiliary rows of one of the two reads are missing, so `costUsd` holds the main loop alone. */
+  auxiliary: AuxiliaryShare | null;
   spanAttributes: Record<string, number | string | boolean>;
 }
 
 /**
  * What a turn used and cost. The cache counts and the number of model calls come from `run.completed` when it carries them,
  * else from the growth of the session's totals over the turn (`before` to `after`; unknown when either read failed). Hermes
- * prices the turns it runs through the Claude gateway at 0, so the cost is an estimate from `memo/pricing.ts`.
+ * prices the turns it runs through the Claude gateway at 0, so the cost is an estimate from `memo/pricing.ts`. It holds the
+ * main loop (`usage`) and the auxiliary requests the two reads show (`auxiliaryShare`), which `usage` does not count.
  */
 function turnAccounting(params: {
   usage: { inputTokens: number; outputTokens: number; totalTokens: number } | undefined;
@@ -434,14 +493,22 @@ function turnAccounting(params: {
     ...(apiCalls !== undefined && { apiCalls }),
     ...(model !== undefined && { model }),
   };
-  const costUsd = usage
+  const mainCostUsd = usage
     ? estimateTurnCostUsd({ model, tokens: { ...usage, ...known } })
     : undefined;
+  const auxiliary =
+    before?.auxiliary && after?.auxiliary
+      ? auxiliaryShare(before.auxiliary, after.auxiliary)
+      : null;
+  const costUsd =
+    mainCostUsd === undefined ? undefined : roundUsd(mainCostUsd + (auxiliary?.costUsd ?? 0));
   return {
     usage: usage ? { ...usage, ...known } : undefined,
     costUsd,
     unpricedModel: usage && costUsd === undefined ? (model ?? "unknown") : undefined,
+    auxiliary,
     spanAttributes: {
+      ...(auxiliary && { auxiliary_cost_usd: auxiliary.costUsd }),
       ...(usage && { input_tokens: usage.inputTokens, output_tokens: usage.outputTokens }),
       ...(cacheReadTokens !== undefined && { cache_read_tokens: cacheReadTokens }),
       ...(cacheWriteTokens !== undefined && { cache_write_tokens: cacheWriteTokens }),
@@ -450,6 +517,18 @@ function turnAccounting(params: {
       ...(costUsd !== undefined && { cost_usd: costUsd, cost_estimated: true }),
     },
   };
+}
+
+/** Says which auxiliary requests a turn's cost had to leave out, and why. */
+function logAuxiliaryGaps(turn: TurnAccounting, fields: Record<string, string>) {
+  if (turn.costUsd === undefined) return;
+  if (turn.auxiliary === null) log("hermes.auxiliary_usage_unknown", fields);
+  else if (turn.auxiliary.unpricedModels.length > 0) {
+    log("hermes.auxiliary_unpriced", {
+      ...fields,
+      models: turn.auxiliary.unpricedModels.join(","),
+    });
+  }
 }
 
 /**
@@ -508,12 +587,14 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
       headers,
       before: NO_TURNS,
     });
-    const { costUsd } = turnAccounting({
+    const turn = turnAccounting({
       usage: tokensOf(runUsage),
       runUsage,
       before: NO_TURNS,
       after,
     });
+    logAuxiliaryGaps(turn, { session_id: sessionId });
+    const { costUsd } = turn;
     return costUsd === undefined ? {} : { costUsd };
   }
 
@@ -798,6 +879,7 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
         const usage = tokensOf(runUsage);
         const turn = turnAccounting({ usage, runUsage, before, after });
         span.setAttributes(turn.spanAttributes);
+        logAuxiliaryGaps(turn, { memo_id: memoId });
         if (after === null && usage) {
           // The cost needs the session's model: say the read is why there is none, not the price table.
           log("hermes.session_totals_unknown", {
