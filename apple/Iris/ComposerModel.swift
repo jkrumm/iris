@@ -163,7 +163,7 @@ final class ComposerModel {
     let pictures = tray.take()
     let submission = TextSubmission(
       id: makeID(), mode: mode, text: trimmedText, threadId: threadId, startedAt: now(),
-      preset: mode == .transcribe ? nil : wirePreset, pictures: pictures, to: receiver)
+      preset: mode == .transcribe ? nil : wirePreset, to: receiver, pictures: pictures)
     let outcome = await outbox.submitText(submission)
     switch outcome {
     case .refused:
