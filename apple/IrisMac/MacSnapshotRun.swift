@@ -89,6 +89,7 @@
       await seedSampleLibrary()
       await writeLibrary()
       await writeListStates()
+      await writeMenuListStates()
       await writeSettings()
       await writeOnboarding()
       await writeRecordingPanel()
@@ -604,6 +605,45 @@
       await offline.load()
       if offline.offlineSince == nil { problems.add("window-list-offline: the list has no saved rows") }
       await writeHosted(as: "window-list-offline", size: size) { list(offline) }
+    }
+
+    /// The popover while its first page is on the way, and on saved rows with the server not reached. Each is a composition of its
+    /// own, as at a launch: the run's root has its list already.
+    private func writeMenuListStates() async {
+      let folder = FileManager.default.temporaryDirectory.appending(path: "iris-menu-snapshot-\(UUID().uuidString)")
+      defer { try? FileManager.default.removeItem(at: folder) }
+      let credentials = InMemoryCredentialStore()
+      do {
+        // Rows are saved per server: without a saved connection there is no server to keep them for.
+        if let connection = ConnectionCredentials(urlText: "https://iris.example.com", token: "token") {
+          try credentials.save(connection)
+        }
+      } catch {
+        problems.add("menu-offline: the sample connection was not saved: \(error)")
+        return
+      }
+      let server = (try? credentials.read())?.serverKey
+      func launch() -> MacCompositionRoot {
+        MacCompositionRoot(
+          arguments: [MacCompositionRoot.fakeDataArgument], credentials: credentials,
+          historySnapshots: HistorySnapshotStore(folder: folder, server: server, delay: .zero))
+      }
+
+      // Not begun: nothing has answered and nothing has failed.
+      let loading = launch()
+      await writeHosted(as: "menu-loading", size: nil) { MacMenuPanel(root: loading) }
+
+      let first = launch()
+      first.begin()
+      for _ in 0..<20 where !first.history.hasLoaded { try? await Task.sleep(for: .milliseconds(250)) }
+      // The rows are written off the main actor.
+      try? await Task.sleep(for: .seconds(1))
+      let offline = launch()
+      await offline.fakeAPI?.setListDown(true)
+      offline.begin()
+      for _ in 0..<20 where offline.history.offlineSince == nil { try? await Task.sleep(for: .milliseconds(250)) }
+      if offline.history.offlineSince == nil { problems.add("menu-offline: the popover has no saved rows") }
+      await writeHosted(as: "menu-offline", size: nil) { MacMenuPanel(root: offline) }
     }
 
     /// One favorite, one archived memo and two favorites for the count, so no library entry of the fakes is empty.

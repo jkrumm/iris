@@ -18,7 +18,7 @@ cd "$(dirname "$0")/.." || exit 1
 [[ -x "$bin" ]] || { echo "FAIL: no app binary at $bin"; exit 1; }
 MAC_TIMEOUT=${MAC_TIMEOUT:-600}
 # The same names are expected from both languages.
-MAC_EXPECTED=(menu menu-dark window-all window-all-dark window-shell window-shell-dark speaker-menu window-thread window-chat-mermaid window-details
+MAC_EXPECTED=(menu menu-dark menu-loading menu-loading-dark menu-offline menu-offline-dark window-all window-all-dark window-shell window-shell-dark speaker-menu window-thread window-chat-mermaid window-details
   window-details-dark window-details-longest window-details-longest-dark window-details-failed window-delete-dialog window-details-thread window-running
   window-steps window-streaming window-filtered window-new window-composer window-sent tooltip-icon tooltip-icon-dark tooltip-disabled
   tooltip-disabled-dark tooltip-shortcut tooltip-shortcut-dark tooltip-long-de tooltip-long-de-dark window-answered window-transcript

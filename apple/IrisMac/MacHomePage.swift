@@ -214,7 +214,9 @@ struct MacHomePage: View {
           .padding(.horizontal, Theme.Spacing.menuRowHorizontal)
           .padding(.vertical, Theme.Spacing.menuLineVertical)
       }
-      if memos.isEmpty {
+      if memos.isEmpty, root.history.listState == .loading {
+        HistoryPlaceholderRows().padding(.horizontal, Theme.Spacing.menuRowHorizontal)
+      } else if memos.isEmpty {
         Text(
           root.history.loadFailed
             ? String(localized: "Could not load memos", comment: "History error title")
