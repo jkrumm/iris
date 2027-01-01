@@ -86,8 +86,11 @@ public struct ShareSheetView: View {
       } else if model.audioRefusal == nil {
         field
       }
-      destinationRow
-      if model.destination == nil, model.audio == nil || model.audioMode == .hermes { presetRow }
+      // A refused recording is shared alone and cannot be sent, so there is nothing to pick for it.
+      if model.audioRefusal == nil {
+        destinationRow
+        if model.destination == nil, model.audio == nil || model.audioMode == .hermes { presetRow }
+      }
       status
       Spacer(minLength: 0)
       sendButton

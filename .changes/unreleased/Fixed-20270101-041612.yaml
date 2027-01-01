@@ -1,3 +1,0 @@
-kind: Fixed
-body: Hanging up a call is now recorded as your hang-up, not as the voice provider ending it.
-time: 2027-01-01T04:16:12.929653809Z
