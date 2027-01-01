@@ -24,8 +24,17 @@ struct DraftStoreTests {
   func writesAfterADelay() async throws {
     let store = DraftStore(url: url, delay: .milliseconds(1))
     store.save(.init(text: "a"), server: "a", place: .newMemo)
-    try await Task.sleep(for: .milliseconds(200))
+    try await waitForWrite { DraftStore(url: url).draft(server: "a", places: [.newMemo])?.text == "a" }
     #expect(DraftStore(url: url).draft(server: "a", places: [.newMemo])?.text == "a")
+  }
+
+  /// Polls until `holds` is true, and records an issue rather than waiting forever: the delayed write is the condition, not a time.
+  private func waitForWrite(sourceLocation: SourceLocation = #_sourceLocation, _ holds: () -> Bool) async throws {
+    let deadline = ContinuousClock.now + .seconds(10)
+    while !holds(), ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(holds(), "the delayed write did not land within 10 s", sourceLocation: sourceLocation)
   }
 
   @Test("A blank text and a removal take the draft away")
