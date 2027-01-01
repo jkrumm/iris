@@ -17,6 +17,7 @@ const TEXT = {
     tomorrow: "Morgen",
     none: "keine Termine",
     allDay: "ganztägig",
+    until: (end: string) => `bis ${end}`,
     calendar: { personal: "privat", work: "Arbeit" },
     more: (count: number) => `und ${count} weitere (dafür delegieren)`,
     head: (readAt: string) => `Seine Termine von heute und morgen, gelesen ${readAt}:`,
@@ -28,6 +29,7 @@ const TEXT = {
     tomorrow: "Tomorrow",
     none: "no appointments",
     allDay: "all day",
+    until: (end: string) => `until ${end}`,
     calendar: { personal: "personal", work: "work" },
     more: (count: number) => `and ${count} more (delegate for those)`,
     head: (readAt: string) => `His appointments of today and tomorrow, read ${readAt}:`,
@@ -85,10 +87,15 @@ export function agendaDays(params: {
     month: "long",
   });
   const time = new Intl.DateTimeFormat(t.locale, { timeZone, hour: "2-digit", minute: "2-digit" });
-  const clock = (event: Appointment) =>
-    event.allDay
-      ? t.allDay
-      : `${time.format(new Date(event.start))}–${time.format(new Date(event.end))}`;
+  // A later day of a timed event never repeats its start time: that reads as a new appointment on that day.
+  const clock = (event: Appointment, day: string) => {
+    if (event.allDay) return t.allDay;
+    const start = new Date(event.start);
+    const end = new Date(event.end);
+    if (dayKey(start, timeZone) === day) return `${time.format(start)}–${time.format(end)}`;
+    // Ending at midnight closes the day before, so this day is covered whole.
+    return dayKey(end, timeZone) === day ? t.until(time.format(end)) : t.allDay;
+  };
   const order = (event: Appointment) => (event.allDay ? 0 : Date.parse(event.start));
 
   return dayKeys(now, days, timeZone)
@@ -102,7 +109,7 @@ export function agendaDays(params: {
         .slice(0, perDay)
         .map(
           (event) =>
-            `- ${clock(event)} ${clipCodePoints(event.title.replace(/\s+/g, " "), TITLE_MAX)} (${t.calendar[event.calendar]})`,
+            `- ${clock(event, day)} ${clipCodePoints(event.title.replace(/\s+/g, " "), TITLE_MAX)} (${t.calendar[event.calendar]})`,
         );
       if (events.length > perDay) lines.push(`- ${t.more(events.length - perDay)}`);
       if (lines.length === 0) lines.push(`- ${t.none}`);

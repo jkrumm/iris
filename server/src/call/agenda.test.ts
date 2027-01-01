@@ -39,6 +39,24 @@ describe("agendaDays", () => {
     expect(text).toContain("- and 2 more (delegate for those)");
   });
 
+  it("names only the end on a later day of an event that runs past midnight", () => {
+    const overnight = [
+      event("Night", "2026-03-10T18:30:00+01:00", "2026-03-11T02:00:00+01:00"),
+      event("Trip", "2026-03-10T09:00:00+01:00", "2026-03-12T00:00:00+01:00"),
+    ];
+    const text = agendaDays({ appointments: overnight, now, days: 4, language: "de", timeZone });
+    expect(text.split("\n").slice(2)).toEqual([
+      "Morgen, Dienstag, 10. März:",
+      "- 09:00–00:00 Trip (Arbeit)",
+      "- 18:30–02:00 Night (Arbeit)",
+      "Mittwoch, 11. März:",
+      "- ganztägig Trip (Arbeit)",
+      "- bis 02:00 Night (Arbeit)",
+      "Donnerstag, 12. März:",
+      "- keine Termine",
+    ]);
+  });
+
   it("tells the voice when the list was read and what it answers", () => {
     const text = agendaContext({ appointments, now, language: "de", timeZone });
     expect(text).toContain("gelesen Montag, 23:30");
