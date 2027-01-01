@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -70,6 +71,22 @@ it("trims the others when one holds a dangling link", () => {
     [true, true],
     [false, false],
   ]);
+});
+
+it("counts a worktree it could not remove against the budget", () => {
+  checkout(wt("newest"), 1);
+  const stuck = checkout(wt("stuck"), 2);
+  const older = checkout(wt("older"), 3);
+  rmSync(join(repo, wt("older"), "apple/Packages"), { recursive: true });
+  const locked = join(repo, wt("stuck"), "apple/.dd.noindex");
+  chmodSync(locked, 0o500);
+  try {
+    prune(".", 3.5);
+    expect(stuck()[0]).toBe(true);
+    expect(older()[0]).toBe(false);
+  } finally {
+    chmodSync(locked, 0o700);
+  }
 });
 
 it("keeps a worktree a process works in", async () => {

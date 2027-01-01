@@ -60,23 +60,24 @@ const found = list(worktrees)
   })
   .sort((a, b) => Number(b.current) - Number(a.current) || b.built - a.built);
 
+/** Removes a worktree's build output. False when it stays: in use, or the check or the removal failed. */
+function trim({ checkout, dirs, size }: (typeof found)[number]) {
+  try {
+    if (busy(checkout)) return false;
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+    console.log(
+      `apple-prune: ${basename(checkout)}: ${(size / 1024 / 1024).toFixed(1)} GiB of build output removed`,
+    );
+    return true;
+  } catch (error) {
+    console.error(`apple-prune: ${basename(checkout)}: not trimmed: ${String(error)}`);
+    return false;
+  }
+}
+
+// Whatever stays counts against the budget, whether it fitted or could not be removed.
 let kept = 0;
 for (const w of found) {
-  if (w.current || kept + w.size <= keep) {
-    kept += w.size;
-    continue;
-  }
-  // A check or a removal that fails keeps that worktree; the rest are still trimmed.
-  try {
-    if (busy(w.checkout)) {
-      kept += w.size;
-      continue;
-    }
-    for (const dir of w.dirs) rmSync(dir, { recursive: true, force: true });
-    console.log(
-      `apple-prune: ${basename(w.checkout)}: ${(w.size / 1024 / 1024).toFixed(1)} GiB of build output removed`,
-    );
-  } catch (error) {
-    console.error(`apple-prune: ${basename(w.checkout)}: not fully removed: ${String(error)}`);
-  }
+  if (!w.current && kept + w.size > keep && trim(w)) continue;
+  kept += w.size;
 }
