@@ -1,35 +1,42 @@
 import SwiftUI
 
 /// A long text folded to what is worth reading first, with a Show full message / Show less button. The text is folded only when it
-/// runs past `lineLimit` lines (two hidden copies, one at full height and one clamped, tell); then it shows the `gist` when there
-/// is one, else its first `lineLimit` lines. The bubble is one view whichever it shows, so the gist arriving later swaps the
-/// content in place (animated) and keeps an expansion the reader already made.
+/// runs past `lineLimit` lines (a hidden copy of each of its runs, measured at full height, tells); then it shows the `gist` when
+/// there is one, else its first `lineLimit` lines, counted across its runs. The bubble is one view whichever it shows, so the gist
+/// arriving later swaps the content in place (animated) and keeps an expansion the reader already made.
 ///
 /// A text that fits has neither gist nor button. The gist is not selectable, so a long press reaches the bubble's Copy, which
 /// copies the full text.
 struct ClampedText: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  let text: String
+  private let blocks: [TurnBlock]
   let gist: String?
   let role: Theme.TextRole
   let lineLimit: Int
   @State private var isExpanded: Bool
-  @State private var clampedHeight: CGFloat = 0
-  @State private var fullHeight: CGFloat = 0
+  @State private var lineHeight: CGFloat = 0
+  @State private var heights: [Int: CGFloat] = [:]
 
   init(text: String, gist: String? = nil, role: Theme.TextRole, lineLimit: Int, startsExpanded: Bool = false) {
     _isExpanded = State(initialValue: startsExpanded)
-    self.text = text
+    blocks = TurnBlock.blocks(of: text)
     let trimmed = gist?.trimmingCharacters(in: .whitespacesAndNewlines)
     self.gist = trimmed?.isEmpty == false ? trimmed : nil
     self.role = role
     self.lineLimit = lineLimit
   }
 
+  /// The lines of each run at the width the bubble gives it; `nil` before all are measured.
+  private var lineCounts: [Int]? {
+    let measured = blocks.indices.compactMap { heights[$0] }
+    guard lineHeight > 0, measured.count == blocks.count else { return nil }
+    return measured.map { Int(($0 / lineHeight).rounded()) }
+  }
+
   /// Before the first measure the text is taken to be long when it has a gist (the server writes one only for a long
   /// transcript), so the common case does not flash the whole text and fold it a frame later.
   private var fits: Bool {
-    fullHeight > 0 ? fullHeight <= clampedHeight + 1 : gist == nil
+    lineCounts.map { $0.reduce(0, +) <= lineLimit } ?? (gist == nil)
   }
 
   private var shownGist: String? { isExpanded || fits ? nil : gist }
@@ -76,26 +83,39 @@ struct ClampedText: View {
           .accessibilityIdentifier("thread.turn.gist")
       }
     } else {
-      Text(verbatim: text)
-        .themeFont(role)
-        .foregroundStyle(Theme.Ink.primary)
-        .textSelection(.enabled)
-        .lineLimit(isExpanded ? nil : lineLimit)
+      VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
+        ForEach(Array(shownLimits.enumerated()), id: \.offset) { index, limit in
+          TurnBlockText(block: blocks[index], role: role, lineLimit: limit)
+        }
+      }
     }
   }
 
-  /// The text at full height and clamped to `lineLimit`, both at the width the bubble gives it.
+  /// The line limit of each run that shows: all of them whole when expanded, else what is left of `lineLimit` after the runs
+  /// above, and no run once nothing is left.
+  private var shownLimits: [Int?] {
+    if isExpanded { return blocks.map { _ in nil } }
+    var left = lineLimit
+    var limits: [Int?] = []
+    for index in blocks.indices where left > 0 {
+      limits.append(left)
+      left -= lineCounts?[index] ?? 0
+    }
+    return limits
+  }
+
+  /// One line and each run at full height, at the width the bubble gives it.
   private var measures: some View {
     ZStack {
-      Text(verbatim: text)
+      Text(verbatim: "X")
         .themeFont(role)
-        .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { fullHeight = $0 }
-      Text(verbatim: text)
-        .themeFont(role)
-        .lineLimit(lineLimit)
-        .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { clampedHeight = $0 }
+        .fixedSize()
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { lineHeight = $0 })
+      ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+        TurnBlockText(block: block, role: role)
+          .fixedSize(horizontal: false, vertical: true)
+          .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { heights[index] = $0 })
+      }
     }
     .hidden()
   }

@@ -48,11 +48,9 @@ public struct UserTurnView: View {
           ClampedText(
             text: text, gist: gist, role: textRole, lineLimit: collapsedLineLimit, startsExpanded: startsExpanded)
         } else {
-          Text(verbatim: text)
-            .themeFont(textRole)
-            .foregroundStyle(Theme.Ink.primary)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
+          ForEach(Array(TurnBlock.blocks(of: text).enumerated()), id: \.offset) { _, block in
+            TurnBlockText(block: block, role: textRole)
+          }
         }
       }
     }

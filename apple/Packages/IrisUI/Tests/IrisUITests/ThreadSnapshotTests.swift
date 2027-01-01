@@ -349,6 +349,33 @@
       Self.assert(Self.twoPartTranscript(mac: true), width: 480, height: 300)
     }
 
+    /// Turns with shared material as the iPhone and the Mac draw them: own words over a PDF, material alone, no quote, and a
+    /// folded one whose first lines run from the words into the quote.
+    private static func quotedTurns(mac: Bool) -> some View {
+      let role: Theme.TextRole = mac ? .footnote : .subheadline
+      let document =
+        "> File timetable.pdf, 1 page\n>\n> Departure 9:14, platform 3\n> Arrival 11:02, change at the main station"
+      return VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
+        UserTurnView(text: "When do I have to leave?\n\n" + document, time: "9:41 AM", textRole: role)
+        UserTurnView(text: document + "\n>\n> https://example.com/timetable", time: "9:42 AM", textRole: role)
+        UserTurnView(text: "And is there a later train?", time: "9:43 AM", textRole: role)
+        UserTurnView(
+          text: "Sum this up.\n\n" + document + "\n>\n> " + dictation, time: "9:44 AM", textRole: role,
+          collapsedLineLimit: ConversationTurnList.userLineLimit)
+      }
+      .padding(Theme.Spacing.lg)
+    }
+
+    @Test("shared material stands as a quote without its marks", .tags(.snapshot))
+    func quotedTurns() {
+      Self.assert(Self.quotedTurns(mac: false), width: 390, height: 640)
+    }
+
+    @Test("the Mac's turns with shared material", .tags(.snapshot))
+    func quotedTurnsMac() {
+      Self.assert(Self.quotedTurns(mac: true), width: 480, height: 640)
+    }
+
     @Test("a short turn and a typed one look as before, with or without a gist", .tags(.snapshot))
     func shortTurnUnfolded() {
       let view = VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
