@@ -104,7 +104,6 @@ export function testApp(
     callSettleMs?: number;
     /** What times the settle wait; default the host's. */
     callTimer?: Timer;
-    callCardTickMs?: number;
     callProgressGapMs?: number;
     /** What a call reads its appointments from; default none. */
     callAgenda?: Agenda;
@@ -188,7 +187,6 @@ export function testApp(
     ...(options.callTimer && { timer: options.callTimer }),
     progressGapMs: options.callProgressGapMs ?? 0,
     ...(options.callFlushMs !== undefined && { flushMs: options.callFlushMs }),
-    ...(options.callCardTickMs !== undefined && { cardTickMs: options.callCardTickMs }),
   });
   const combiner = options.combiner ?? fakeCombiner();
   const speaker = options.speaker === false ? undefined : (options.speaker ?? fakeSpeaker());

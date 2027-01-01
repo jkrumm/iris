@@ -14,12 +14,6 @@ export const languageOf = (value: string | undefined): CallLanguage =>
 
 /** The pins in a call's context take at most this many bytes. */
 export const PIN_CONTEXT_MAX_BYTES = 6 * 1024;
-/** A card is fresh for this long after its producer last checked it: a call answers from a fresh card at once and delegates past it. */
-export const CARD_FRESH_MS = 20 * 60_000;
-/** From this far into a call the fresh cards go to the voice model again whenever they change. */
-export const CARD_REFRESH_AFTER_MS = 15 * 60_000;
-/** The card blocks of a call, before their heading: the heading and the rest of the context stay under `PIN_CONTEXT_MAX_BYTES`. */
-const CARDS_MAX_BYTES = 5 * 1024;
 /** A call that continues a conversation starts with its last messages. */
 const CONTEXT_MESSAGES = 10;
 /** A task goes to Hermes with the last exchanges of the call. */
@@ -50,29 +44,28 @@ export function reasonOf(door: string | undefined): CallReason {
 
 const TEXT = {
   de: {
-    locale: "de-DE",
     instructions: [
       "Du bist die Stimme von Hermes, dem persönlichen Assistenten deines Gesprächspartners, in einem Telefongespräch.",
       "Sprich kurz und natürlich, in ganzen Sätzen, ohne Aufzählungen und ohne Markdown.",
       "Smalltalk, Allgemeinwissen, Rückfragen und das Vorlesen von Ergebnissen sind deine Sache: dafür delegierst du nicht.",
-      "Was auf einer frischen Karte unten steht, beantwortest du immer sofort aus deren Text, ohne zu delegieren; geht es um etwas, das sich bewegt, nennst du den Stand dazu. Alles andere zu seinem Kalender, seinen Mails, Aufgaben, Projekten, seinem Zuhause und der Fabrik und jede Aktion delegierst du: du beantwortest das nie aus eigenem Wissen und rätst keine Fakten. Was keine frische Karte hergibt, delegierst du.",
+      "Alles zu seinem Kalender, seinen Mails, Aufgaben, Projekten, seinem Zuhause und der Fabrik und jede Aktion delegierst du: du beantwortest das nie aus eigenem Wissen und rätst keine Fakten.",
       "Er denkt beim Sprechen nach und macht Pausen mitten im Satz. Ist sein Satz unvollständig, schweig und warte, bis er ihn beendet hat: antworte nicht und delegiere nichts. Delegiere erst, wenn die ganze Bitte ausgesprochen ist. Stille heißt, dass er nachdenkt; fülle sie nicht.",
       "Solange eine Aufgabe läuft, sag höchstens in wenigen Worten, dass du nachschaust. Nenne kein Ergebnis, bevor es da ist.",
       "Sagt ein Ergebnis, dass etwas ins Gespräch gelegt wurde, erwähne das kurz und lies es nicht vor.",
       "Gib ein Ergebnis wieder, wie es kommt, und erfinde nichts dazu.",
     ],
-    pins: "Seine Karten, frisch (höchstens 20 Minuten alt). Nenne nur, was hier steht, mit dem Stand dazu; nicht vorlesen:",
+    pins: "Der aktuelle Stand seiner Karten (nur zum Zuhören, nicht zum Vorlesen; für jede Frage dazu frag Hermes):",
     history: "Das bisherige Gespräch (die letzten Nachrichten):",
     caller: "Er",
     voice: "Du",
     hermes: "Hermes",
-    readAt: (time: string) => `Stand ${time}`,
-    refreshed:
-      "Seine Karten, neu gelesen. Nenne nur, was hier steht, mit dem Stand dazu; nicht vorlesen:",
-    cut: "[gekürzt: den Rest dieser Karte fragst du bei Hermes]",
-    off: (titles: string) =>
-      `Nicht mehr auf den Karten: ${titles}. Fragen dazu delegierst du ab jetzt.`,
-    gone: (titles: string) => `Nicht mehr frisch: ${titles}. Fragen dazu delegierst du ab jetzt.`,
+    ago: (minutes: number) =>
+      minutes < 1
+        ? "gerade eben"
+        : minutes < 90
+          ? `vor ${minutes} Min.`
+          : `vor ${Math.round(minutes / 60)} Std.`,
+    stale: "veraltet",
     queued: "Eine Aufgabe läuft noch, diese kommt danach dran. Sag ihm das kurz.",
     started: "Die wartende Aufgabe läuft jetzt.",
     unclear: "Die Aufgabe ist nicht angekommen. Bitte ihn, sie noch einmal zu sagen.",
@@ -87,30 +80,28 @@ const TEXT = {
     headline: (time: string | null) => (time === null ? "Anruf läuft" : `Anruf, ${time} Min.`),
   },
   en: {
-    locale: "en-GB",
     instructions: [
       "You are the voice of Hermes, your caller's personal assistant, in a telephone call.",
       "Speak briefly and naturally, in whole sentences, with no lists and no Markdown.",
       "Small talk, general knowledge, asking back and reading results aloud are yours: you do not delegate them.",
-      "What stands on a fresh card below, you always answer at once from its text, without delegating; for something that moves, name the time it was read. Everything else about his calendar, mail, tasks, projects, home or the factory, and every action, you delegate: you never answer it from your own knowledge and never guess a fact. Anything no fresh card holds, you delegate.",
+      "Anything about his calendar, mail, tasks, projects, home or the factory, and every action, you delegate: you never answer it from your own knowledge and never guess a fact.",
       "He thinks while he speaks and pauses in the middle of a sentence. If his sentence is unfinished, stay silent and wait until he has finished it: do not answer and delegate nothing. Delegate only once the whole request has been said. Silence means he is thinking; do not fill it.",
       "While a task runs, at most say in a few words that you are looking. State no result before it is there.",
       "When a result says something was put into the conversation, mention it briefly and do not read it out.",
       "Report a result as it comes and add nothing to it.",
     ],
-    pins: "His cards, fresh (at most 20 minutes old). Name only what is here, with the time it was read; do not read it out:",
+    pins: "The current state of his cards (to listen to, not to read out; for any question about them ask Hermes):",
     history: "The conversation so far (the last messages):",
     caller: "He",
     voice: "You",
     hermes: "Hermes",
-    readAt: (time: string) => `read ${time}`,
-    refreshed:
-      "His cards, read again. Name only what is here, with the time it was read; do not read it out:",
-    cut: "[cut short: ask Hermes for the rest of this card]",
-    off: (titles: string) =>
-      `No longer on the cards: ${titles}. Delegate questions about them from now on.`,
-    gone: (titles: string) =>
-      `No longer fresh: ${titles}. Delegate questions about them from now on.`,
+    ago: (minutes: number) =>
+      minutes < 1
+        ? "just now"
+        : minutes < 90
+          ? `${minutes} min ago`
+          : `${Math.round(minutes / 60)} h ago`,
+    stale: "stale",
     queued: "A task is still running; this one comes after it. Tell him so briefly.",
     started: "The waiting task is running now.",
     unclear: "The task did not come through. Ask him to say it again.",
@@ -222,105 +213,29 @@ function clipBytes(text: string, max: number): string {
   return (lineEnd > max / 2 ? cut.slice(0, lineEnd) : cut).trimEnd();
 }
 
-/** A card is fresh: not stale by its producer's `staleAfter`, and checked at most `CARD_FRESH_MS` ago. */
-const isFresh = (pin: PinView, now: Date): boolean =>
-  !pin.stale && now.getTime() - Date.parse(pin.checkedAt) <= CARD_FRESH_MS;
-
-/** What the call's instructions hold of the cards: their text, and the key and title of each fresh card it was built from. */
-export interface CardsSent {
-  text: string;
-  titles: string[];
-  keys: string[];
-}
-
-const timeOf = (at: string, language: CallLanguage): string =>
-  new Intl.DateTimeFormat(TEXT[language].locale, { hour: "2-digit", minute: "2-digit" }).format(
-    new Date(at),
-  );
-
-/** The fresh cards, newest change first, each headed by its title and the time it was read; at most `CARDS_MAX_BYTES`. */
-export function freshCards(params: {
+/** The current pins, newest change first, as the text the call starts with; at most `PIN_CONTEXT_MAX_BYTES`. Empty without pins. */
+export function pinsContext(params: {
   pins: readonly PinView[];
   now: Date;
   language: CallLanguage;
-}): CardsSent {
+}) {
   const { pins, now, language } = params;
+  const t = TEXT[language];
   const blocks: string[] = [];
-  const titles: string[] = [];
-  const keys: string[] = [];
-  let used = 0;
-  const fresh = pins
-    .filter((pin) => isFresh(pin, now))
-    .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  for (const pin of fresh) {
-    const read = TEXT[language].readAt(timeOf(pin.checkedAt, language));
-    const head = `### ${pin.request.title} (${read})`;
+  let used = bytes(t.pins) + 1;
+  for (const pin of pins.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
+    const minutes = Math.max(0, Math.round((now.getTime() - Date.parse(pin.checkedAt)) / 60_000));
+    const head = `### ${pin.request.title} (${t.ago(minutes)}${pin.stale ? `, ${t.stale}` : ""})`;
     const body = [pin.request.summary, plainContent(pin.request.content)]
       .filter((part): part is string => part !== null && part !== "")
       .join("\n");
-    const room = CARDS_MAX_BYTES - used - bytes(head) - 2;
-    if (room < 80) continue;
-    const marker = TEXT[language].cut;
-    const text =
-      bytes(body) <= room ? body : `${clipBytes(body, room - bytes(marker) - 1)}\n${marker}`;
-    const block = `${head}\n${text}`;
+    const room = PIN_CONTEXT_MAX_BYTES - used - bytes(head) - 2;
+    if (room < 80) break;
+    const block = `${head}\n${clipBytes(body, room)}`;
     blocks.push(block);
-    titles.push(pin.request.title);
-    keys.push(pin.key);
     used += bytes(block) + 2;
   }
-  return { text: blocks.join("\n\n"), titles, keys };
-}
-
-/** The fresh cards as the call's instructions give them: a heading and the cards. Empty without a fresh card. */
-export function cardsInstructions(cards: CardsSent, language: CallLanguage): string {
-  return cards.text === "" ? "" : `${TEXT[language].pins}\n\n${cards.text}`;
-}
-
-/**
- * What a call sends the voice model when its fresh cards changed: the cards as they now stand, the titles of cards that are no longer
- * fresh ("Nicht mehr frisch"), and the titles of fresh cards the size cap has taken off the text ("Nicht mehr auf den Karten"), which
- * the voice still holds from its instructions. Matched by pin key, so two cards with one title stay apart. Before the refresh time only
- * the cards that are no longer fresh are named, and the text waits. Null when there is nothing to say.
- */
-export function cardsRefresh(params: {
-  pins: readonly PinView[];
-  now: Date;
-  language: CallLanguage;
-  sent: CardsSent;
-  /** False before the refresh time: only the cards that are no longer fresh are named, and the text waits. */
-  withText?: boolean;
-}): { sent: CardsSent; message: string } | null {
-  const { pins, now, language, sent, withText = true } = params;
-  const cards = freshCards(params);
-  const t = TEXT[language];
-  const pinOf = new Map(pins.map((pin) => [pin.key, pin] as const));
-  const isKept = (key: string) => {
-    const pin = pinOf.get(key);
-    return pin !== undefined && isFresh(pin, now);
-  };
-  const kept = sent.keys.flatMap((key, index) =>
-    isKept(key) ? [{ key, title: sent.titles[index] ?? "" }] : [],
-  );
-  const expired = sent.keys.flatMap((key, index) =>
-    isKept(key) ? [] : [sent.titles[index] ?? ""],
-  );
-  if (!withText) {
-    if (expired.length === 0) return null;
-    return {
-      sent: { text: sent.text, titles: kept.map((k) => k.title), keys: kept.map((k) => k.key) },
-      message: t.gone(expired.join(", ")),
-    };
-  }
-  const off = kept.filter((k) => !cards.keys.includes(k.key)).map((k) => k.title);
-  if (cards.text === sent.text && expired.length === 0 && off.length === 0) return null;
-  const parts = [
-    cards.text === sent.text || cards.text === "" ? "" : `${t.refreshed}\n\n${cards.text}`,
-    off.length === 0 ? "" : t.off(off.join(", ")),
-    expired.length === 0 ? "" : t.gone(expired.join(", ")),
-  ];
-  const message = parts.filter((part) => part !== "").join("\n\n");
-  return message === "" ? null : { sent: cards, message };
+  return blocks.length === 0 ? "" : `${t.pins}\n\n${blocks.join("\n\n")}`;
 }
 
 // ── Messages ─────────────────────────────────────────────────────────────────
