@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import KeyboardShortcuts
+import SwiftUI
 
 /// A global key, behind a port so the models test without registering a hotkey: one instance starts and stops a take, another
 /// opens the ask panel.
@@ -14,6 +15,34 @@ protocol TakeHotkey {
   var isRegistered: Bool { get }
   /// The recorded key as the system writes it ("⌃⌥M"); nil when none is set.
   var shortcutDescription: String? { get }
+  /// The recorded key as a menu entry shows it; nil when none is set or a menu cannot draw it.
+  var menuShortcut: KeyboardShortcut? { get }
+}
+
+/// Why a recorder refuses a combination: the two global keys must differ.
+enum MacKeyConflict {
+  case voiceKey, askKey
+
+  /// Nil when `shortcut` may be recorded: `other` is what the other recorder holds, `self` names that holder.
+  func refusal(of shortcut: KeyboardShortcuts.Shortcut, other: KeyboardShortcuts.Shortcut?) -> String? {
+    guard shortcut == other else { return nil }
+    return switch self {
+    case .voiceKey:
+      String(
+        localized: "This key already starts a recording.",
+        comment: "Settings: the ask key cannot be the recording key")
+    case .askKey:
+      String(
+        localized: "This key already opens the Ask panel.",
+        comment: "Settings: the recording key cannot be the ask key")
+    }
+  }
+
+  func validate(
+    _ shortcut: KeyboardShortcuts.Shortcut, other: KeyboardShortcuts.Shortcut?
+  ) -> KeyboardShortcuts.ValidationResult {
+    refusal(of: shortcut, other: other).map { .disallow(reason: $0) } ?? .allow
+  }
 }
 
 extension KeyboardShortcuts.Name {
@@ -52,6 +81,8 @@ struct KeyboardShortcutsHotkey: TakeHotkey {
   var isRegistered: Bool { KeyboardShortcuts.isEnabled(for: name) }
 
   var shortcutDescription: String? { KeyboardShortcuts.getShortcut(for: name)?.description }
+
+  var menuShortcut: KeyboardShortcut? { KeyboardShortcuts.getShortcut(for: name)?.toSwiftUI }
 }
 
 /// A key the test presses.
@@ -61,6 +92,7 @@ final class FakeTakeHotkey: TakeHotkey {
   private let sink: AsyncStream<Void>.Continuation
   var isRegistered = true
   var shortcutDescription: String?
+  var menuShortcut: KeyboardShortcut?
 
   init(shortcut: String = "⌃⌥M") {
     shortcutDescription = shortcut

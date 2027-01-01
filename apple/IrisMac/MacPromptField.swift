@@ -27,7 +27,7 @@ enum PromptCaret {
 
 /// The text field of a conversation: a field that grows from one line to eight over a ``ComposerModel``. Return sends,
 /// Shift-Return adds a line at the caret, and Escape hands the keyboard back through ``onLeave``. The composer bar,
-/// the popover's quick-ask line and the ask panel are all this field.
+/// and the ask panel are this field.
 struct MacPromptField: View {
   @Bindable var model: ComposerModel
   let placeholder: String

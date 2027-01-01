@@ -15,7 +15,7 @@ struct MacSettingsView: View {
         MacConnectionForm(root: root, model: root.connectionForm, tester: root.connectionTest)
       }
       Tab(String(localized: "Recording", comment: "Settings tab"), systemImage: "mic", value: .recording) {
-        MacRecordingForm(hotkey: root.hotkey)
+        MacRecordingForm(root: root)
       }
       Tab(String(localized: "General", comment: "Settings tab"), systemImage: "gearshape", value: .general) {
         MacGeneralForm(updater: root.updater, presence: root.presence)
@@ -167,40 +167,77 @@ struct MacTestResultLine: View {
   }
 }
 
-/// The global key that starts and stops a take, recorded by the user (default Control-Option-M). The system microphone is the Mac's
-/// own choice (System Settings → Sound); a take's mic rule lives in the recording panel, so there is nothing more to set here.
+/// The two global keys, recorded by the user: one starts and stops a take (default Control-Option-M), one opens the ask panel
+/// (Control-Option-I). The system microphone is the Mac's own choice (System Settings → Sound); a take's mic rule lives in the
+/// recording panel, so there is nothing more to set here.
 struct MacRecordingForm: View {
-  let hotkey: any TakeHotkey
+  let root: MacCompositionRoot
   /// Re-read after the user records another key: a combination another app holds is refused by the system.
-  @State private var hotkeyRegistered: Bool
+  @State private var voiceRegistered: Bool
+  @State private var askRegistered: Bool
 
-  init(hotkey: any TakeHotkey) {
-    self.hotkey = hotkey
-    _hotkeyRegistered = State(initialValue: hotkey.isRegistered)
+  init(root: MacCompositionRoot) {
+    self.root = root
+    _voiceRegistered = State(initialValue: root.hotkey.isRegistered)
+    _askRegistered = State(initialValue: root.askHotkey.isRegistered)
   }
 
   var body: some View {
     Form {
       Section {
         LabeledContent(String(localized: "Start / stop key", comment: "Settings: the global recording key")) {
-          KeyboardShortcuts.Recorder(for: .toggleTake) { _ in hotkeyRegistered = hotkey.isRegistered }
+          KeyboardShortcuts.Recorder(for: .toggleTake) { _ in recorded() }
+            .shortcutValidation {
+              MacKeyConflict.askKey.validate($0, other: KeyboardShortcuts.getShortcut(for: .askIris))
+            }
             .accessibilityIdentifier("mac.settings.hotkey")
         }
       } footer: {
-        if !hotkeyRegistered {
-          Text(
-            "This key is not active. Another app may use it; record a different one.",
-            comment: "Settings: the recording key is cleared or taken"
-          )
-          .foregroundStyle(Theme.Status.warn)
-          .accessibilityIdentifier("mac.settings.hotkey-warning")
-        } else {
-          Text("Press it anywhere to start and stop a voice memo.", comment: "Settings: what the recording key does")
+        footer(
+          registered: voiceRegistered,
+          note: Text(
+            "Press it anywhere to start and stop a voice memo.", comment: "Settings: what the recording key does"),
+          identifier: "mac.settings.hotkey-warning")
+      }
+      .macSettingsRow()
+      Section {
+        LabeledContent(String(localized: "Ask Iris", comment: "Menu bar and Settings: the ask panel")) {
+          KeyboardShortcuts.Recorder(for: .askIris) { _ in recorded() }
+            .shortcutValidation {
+              MacKeyConflict.voiceKey.validate($0, other: KeyboardShortcuts.getShortcut(for: .toggleTake))
+            }
+            .accessibilityIdentifier("mac.settings.ask-key")
         }
+      } footer: {
+        footer(
+          registered: askRegistered,
+          note: Text(
+            "Opens a panel for a typed question over any app.",
+            comment: "Tooltip of the popover's Ask Iris line and the note under the ask key in Settings"),
+          identifier: "mac.settings.ask-key-warning")
       }
       .macSettingsRow()
     }
     .macSettingsPane()
+  }
+
+  private func recorded() {
+    voiceRegistered = root.hotkey.isRegistered
+    askRegistered = root.askHotkey.isRegistered
+    root.keysChanged()
+  }
+
+  @ViewBuilder private func footer(registered: Bool, note: Text, identifier: String) -> some View {
+    if registered {
+      note
+    } else {
+      Text(
+        "This key is not active. Another app may use it; record a different one.",
+        comment: "Settings: a global key is cleared or taken"
+      )
+      .foregroundStyle(Theme.Status.warn)
+      .accessibilityIdentifier(identifier)
+    }
   }
 }
 

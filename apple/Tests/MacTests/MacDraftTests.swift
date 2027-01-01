@@ -48,12 +48,12 @@ struct MacDraftTests {
   func overARestart() {
     let first = root(delay: .seconds(60))
     first.composer(for: SampleData.hermesThreadID).text = "in the conversation"
-    first.quickAskComposer.text = "in the popover"
+    first.quickAskComposer.text = "in the panel"
     quit()
 
     let second = root()
     #expect(second.composer(for: SampleData.hermesThreadID).text == "in the conversation")
-    #expect(second.quickAskComposer.text == "in the popover")
+    #expect(second.quickAskComposer.text == "in the panel")
     #expect(second.composer(for: nil).text.isEmpty, "the quick ask is a place of its own")
   }
 

@@ -31,7 +31,7 @@ struct AskPanelView: View {
         note(composer)
         if let answer = model.answer {
           Divider().overlay(Theme.Surface.hairline).padding(.vertical, Theme.Spacing.snug)
-          MacQuickAnswerConversation(root: root, answer: answer, maxHeight: Theme.Spacing.askPanelAnswerMaxHeight) {
+          MacAskConversation(root: root, answer: answer, maxHeight: Theme.Spacing.askPanelAnswerMaxHeight) {
             model.openInWindow()
           }
           .accessibilityIdentifier("mac.ask.answer")
@@ -93,7 +93,7 @@ struct AskPanelView: View {
   }
 
   private var placeholder: String {
-    if isSetUp { return String(localized: "Ask Hermes…", comment: "Popover quick-ask placeholder") }
+    if isSetUp { return String(localized: "Ask Hermes…", comment: "Ask panel field placeholder") }
     if root.isKeychainUnreadable { return MacConnectionStatus.unreadableTitle }
     return String(localized: "Connect Iris in Settings first.", comment: "Composer placeholder without a connection")
   }
@@ -155,14 +155,14 @@ struct AskPanelView: View {
         String(localized: "Send to Hermes", comment: "Composer: sends the text to Hermes"),
         model.continues == nil
           ? String(
-            localized: "Send the question to Hermes as a new memo", comment: "Tooltip of the popover's quick-ask send")
+            localized: "Send the question to Hermes as a new memo", comment: "Tooltip of the ask panel's send")
           : String(
             localized: "Send the text to Hermes as your reply",
             comment: "Tooltip of the composer's send in a conversation"),
         shortcut: "↩",
         disabledBecause: composer.macSendBlockedReason(
           whenEmpty: String(
-            localized: "Type a question first.", comment: "Tooltip of the quick-ask send while the line is empty")))
+            localized: "Type a question first.", comment: "Tooltip of the ask panel's send while the field is empty")))
     )
     .accessibilityLabel(Text("Send to Hermes", comment: "Composer: sends the text to Hermes"))
     .accessibilityIdentifier("mac.ask.send")
@@ -306,5 +306,28 @@ struct AskPanelView: View {
     .buttonStyle(.plain)
     .accessibilityLabel(Text(verbatim: title))
     .accessibilityIdentifier(identifier)
+  }
+}
+
+/// The turns of the ask panel's answer, as tall as they are up to `maxHeight`, then scrolling. It reloads when the popover's list
+/// hears the memo change, which is when the stored answer replaces the stream.
+struct MacAskConversation: View {
+  let root: MacCompositionRoot
+  let answer: MacMemoDetailModel
+  let maxHeight: CGFloat
+  /// The panel has no reply bar for a question: "Own answer" continues in the window.
+  let onOwnAnswer: () -> Void
+
+  var body: some View {
+    ScrollView {
+      MacConversationView(
+        turns: answer.turnsSinceQuestion, onCopy: { answer.copyTurn($0) }, onOpenImage: { _ in },
+        asks: AskControls(
+          slot: { id in answer.memo(id: id).flatMap { answer.asks.slot(for: $0) } }, onOwnAnswer: onOwnAnswer),
+        onStop: { id in Task { await answer.stop(memoID: id) } }, stopping: answer.stopping)
+    }
+    .frame(maxHeight: maxHeight)
+    .fixedSize(horizontal: false, vertical: true)
+    .task(id: root.history.revision(of: answer.memoID) + root.reconnects) { await answer.load() }
   }
 }

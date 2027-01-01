@@ -1,6 +1,61 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Ask Iris" : {
+      "comment" : "Menu bar and Settings: the ask panel",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris fragen"
+          }
+        }
+      }
+    },
+    "Ask Iris…" : {
+      "comment" : "Menu line: opens the ask panel",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris fragen…"
+          }
+        }
+      }
+    },
+    "Opens a panel for a typed question over any app." : {
+      "comment" : "Tooltip of the popover's Ask Iris line and the note under the ask key in Settings",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet über jeder App ein Feld für eine getippte Frage."
+          }
+        }
+      }
+    },
+    "This key already starts a recording." : {
+      "comment" : "Settings: the ask key cannot be the recording key",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Taste startet schon eine Aufnahme."
+          }
+        }
+      }
+    },
+    "This key already opens the Ask panel." : {
+      "comment" : "Settings: the recording key cannot be the ask key",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Taste öffnet schon das Fragefeld."
+          }
+        }
+      }
+    },
     "All" : {
       "comment" : "History switch: every memo",
       "localizations" : {
@@ -2626,23 +2681,12 @@
       }
     },
     "Ask Hermes…" : {
-      "comment" : "Popover quick-ask placeholder",
+      "comment" : "Ask panel field placeholder",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hermes fragen …"
-          }
-        }
-      }
-    },
-    "Open in window" : {
-      "comment" : "Popover: continues the quick answer in the main window",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Im Fenster öffnen"
           }
         }
       }
@@ -2909,34 +2953,12 @@
       }
     },
     "Send the question to Hermes as a new memo" : {
-      "comment" : "Tooltip of the popover's quick-ask send",
+      "comment" : "Tooltip of the ask panel's send",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Frage als neues Memo an Hermes senden"
-          }
-        }
-      }
-    },
-    "Continue this answer in the main window" : {
-      "comment" : "Tooltip of the popover's Open in window",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese Antwort im Hauptfenster weiterführen"
-          }
-        }
-      }
-    },
-    "Dismiss this quick answer" : {
-      "comment" : "Tooltip of the popover's Done on a quick answer",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese Schnellantwort ausblenden"
           }
         }
       }
@@ -3861,7 +3883,7 @@
       }
     },
     "Type a question first." : {
-      "comment" : "Tooltip of the quick-ask send while the line is empty",
+      "comment" : "Tooltip of the ask panel's send while the field is empty",
       "localizations" : {
         "de" : {
           "stringUnit" : {

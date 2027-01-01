@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import IrisCore
+import KeyboardShortcuts
 import Testing
 
 @testable import IrisMac
@@ -73,6 +74,68 @@ struct AskPanelTests {
     #expect(model.copyText?.isEmpty == false)
   }
 
+  @Test("the answer streams into the panel, from a composer with a draft of its own")
+  func streamsTheAnswer() async throws {
+    let root = await loadedRoot()
+    let model = root.askPanel.model
+    #expect(model.composer !== root.composer(for: nil), "the panel's draft is its own")
+    model.composer.text = "Where do we stand?"
+    await model.send()
+
+    let answer = try #require(model.answer)
+    #expect(answer.turns.first?.content == .user("Where do we stand?"))
+    // The fake streams the answer in pieces: the first streaming turn holds a prefix, so wait for the whole text.
+    let full = "This is the fake answer to your message."
+    #expect(
+      await eventually {
+        answer.turns.contains { turn in
+          switch turn.content {
+          case .streaming(let markdown, _): markdown == full
+          case .assistant(let markdown, _, _, _): markdown == full
+          default: false
+          }
+        }
+      })
+  }
+
+  @Test("the popover's line closes the popover and opens the panel")
+  func popoverLine() async {
+    let root = await loadedRoot()
+    let popover = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.borderless], backing: .buffered,
+      defer: false)
+    popover.isReleasedWhenClosed = false
+    popover.orderFrontRegardless()
+    root.askFromMenu(closing: popover)
+    #expect(root.askPanel.isVisible && !popover.isVisible)
+    root.askPanel.close()
+  }
+
+  @Test("a draft kept from the popover's former question line shows in the panel")
+  func keptDraftShows() async {
+    let drafts = DraftStore()
+    drafts.save(.init(text: "Typed before the update"), server: nil, place: .conversation("quick-ask"))
+    let root = MacCompositionRoot(
+      arguments: [MacCompositionRoot.fakeDataArgument], credentials: InMemoryCredentialStore(), poster: poster,
+      drafts: drafts)
+    root.begin()
+    #expect(await eventually { !root.history.memos.isEmpty })
+    root.askPanel.open()
+    #expect(root.askPanel.model.composer.text == "Typed before the update")
+    root.askPanel.close()
+  }
+
+  @Test("the two global keys cannot be the same combination")
+  func sameKeyIsRefused() {
+    let voice = KeyboardShortcuts.Shortcut(.m, modifiers: [.control, .option])
+    let ask = KeyboardShortcuts.Shortcut(.i, modifiers: [.control, .option])
+    #expect(MacKeyConflict.voiceKey.refusal(of: voice, other: voice) == "This key already starts a recording.")
+    #expect(MacKeyConflict.askKey.refusal(of: ask, other: ask) == "This key already opens the Ask panel.")
+    #expect(MacKeyConflict.voiceKey.refusal(of: ask, other: voice) == nil)
+    #expect(MacKeyConflict.askKey.refusal(of: voice, other: nil) == nil)
+    #expect(MacKeyConflict.voiceKey.validate(voice, other: voice) != .allow)
+  }
+
   @Test("Tab sends the typed text into the last chat, and a second Tab takes it back to a new one")
   func tabContinues() async throws {
     let root = await loadedRoot()
@@ -110,20 +173,20 @@ struct AskPanelTests {
     }
   }
 
-  @Test("what was typed in the popover meanwhile is never wiped by the panel")
-  func keepsThePopoversText() async {
+  @Test("what already waits for a new chat is never wiped by a text that comes along")
+  func keepsTheWaitingText() async {
     let root = await loadedRoot()
     let ask = root.askPanel
     ask.model.switchChat()
     #expect(ask.model.continues != nil)
-    root.quickAskComposer.text = "typed in the popover"
+    root.quickAskComposer.text = "already waiting"
     ask.open()
-    #expect(ask.model.continues == nil && ask.model.composer.text == "typed in the popover")
+    #expect(ask.model.continues == nil && ask.model.composer.text == "already waiting")
 
     ask.model.switchChat()
     root.quickAskComposer.text = "and again"
     ask.model.switchChat()
-    #expect(ask.model.composer.text == "and again\ntyped in the popover")
+    #expect(ask.model.composer.text == "and again\nalready waiting")
     ask.close()
   }
 
@@ -157,6 +220,7 @@ struct AskPanelTests {
     let before = root.windowRequest
     ask.model.openInWindow()
     #expect(root.selectedMemoID == id && root.windowRequest == before + 1 && !ask.isVisible)
+    #expect(root.quickAnswer == nil, "the answer has moved to the window")
 
     ask.open()
     ask.model.switchChat()

@@ -5,7 +5,7 @@ import Observation
 
 /// What the ask panel (`AskPanelController`) shows and does: a question typed over any app, sent to Hermes as a new chat or into the
 /// last one, and its answer. It holds no text and no answer of its own: they are the root's quick-ask composer and quick answer, which
-/// the popover's line shows too.
+/// outlive the panel.
 @MainActor
 @Observable
 final class AskPanelModel {
@@ -110,7 +110,7 @@ final class AskPanelModel {
     old.text = ""
     continues = chat
     let new = composer
-    // The popover's line writes the same new-chat composer: what waits there stays, in front of what comes along.
+    // What already waits in that composer stays, in front of what comes along.
     if !text.isEmpty { new.text = [new.text, text].filter { !$0.isEmpty }.joined(separator: "\n") }
     new.tray.restore(pictures)
   }

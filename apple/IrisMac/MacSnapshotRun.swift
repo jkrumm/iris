@@ -99,7 +99,6 @@
       await writeRecordingPanel(as: "recording-longmic")
       await writeRefusedPanel()
       await writeArtifactScreens()
-      await writeQuickAsk()
       await writeAgents()
       await writeAskPanel()
       finish()
@@ -802,32 +801,13 @@
       await write(windowTitled: Self.mainTitle, as: "window-streaming")
     }
 
-    /// A question typed into the popover's quick-ask line and sent: the answer streams in under the line. The fake pipeline holds
-    /// the stream for a moment before the stored answer replaces it, so the picture is taken as soon as the text shows.
-    private func writeQuickAsk() async {
-      let composer = root.quickAskComposer
-      // l10n:ignore sample text typed into the field
-      composer.text = "Where do we stand on the Friday release?"
-      await root.sendTyped(composer, mode: .hermes)
-      for _ in 0..<300 where !isStreaming(root.quickAnswer) { try? await Task.sleep(for: .milliseconds(15)) }
-      // The view catches up with the model on the next turn of the run loop.
-      try? await Task.sleep(for: .milliseconds(60))
-      await write(windowTitled: Self.panelTitle, as: "menu-ask", chrome: false)
-    }
-
     /// The Agents view with the sample questions and pins, light and dark: the sidebar (Agents selected, with its count) and the wide
-    /// pane in a window of ours (the main window's own picture comes out blank on a host with no display). Then the popover with the
-    /// most urgent question open.
+    /// pane in a window of ours (the main window's own picture comes out blank on a host with no display).
     private func writeAgents() async {
       await root.seedSampleAgents()
       await root.loadAgents()
       root.scope = .agents
       await writeAgentsPane(as: "agents")
-      try? await Task.sleep(for: .seconds(1))
-      // The quick answer of the earlier picture is done with: the popover goes back to its home, now with the open question.
-      root.dismissQuickAnswer()
-      try? await Task.sleep(for: .seconds(1))
-      await write(windowTitled: Self.panelTitle, as: "menu-ask-open", chrome: false)
     }
 
     /// The sidebar and the Agents view, light and dark, as `<name>.png` and `<name>-dark.png`.

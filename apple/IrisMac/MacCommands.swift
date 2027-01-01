@@ -66,7 +66,7 @@ struct MacCommandState: Equatable {
 /// Every command of the menu bar, in menu order: its menu, title, key and when it can be used. The menus and the tests read this list,
 /// and each ``MacMemoControl`` names the command that does the same.
 enum MacCommand: CaseIterable {
-  case newMemo, transcribe
+  case newMemo, askIris, transcribe
   case find
   case chats, transcripts, all, agents, refresh
   case reply, replyByVoice
@@ -77,7 +77,7 @@ enum MacCommand: CaseIterable {
 
   var menu: MacCommandMenu {
     switch self {
-    case .newMemo, .transcribe: .file
+    case .newMemo, .askIris, .transcribe: .file
     case .find: .edit
     case .chats, .transcripts, .all, .agents, .refresh: .view
     default: .chat
@@ -87,7 +87,7 @@ enum MacCommand: CaseIterable {
   /// The group within its menu; a divider separates two groups.
   var group: Int {
     switch self {
-    case .newMemo, .transcribe, .find, .chats, .transcripts, .all, .agents, .reply, .replyByVoice: 0
+    case .newMemo, .askIris, .transcribe, .find, .chats, .transcripts, .all, .agents, .reply, .replyByVoice: 0
     case .refresh, .playReply, .playRecording, .continueRecording: 1
     case .copyReply, .copyTranscript, .sendToFactory: 2
     case .favorite, .done, .archive: 3
@@ -112,7 +112,8 @@ enum MacCommand: CaseIterable {
     case .favorite: MacCommandKey(character: "d")
     case .archive: MacCommandKey(character: "a", modifiers: [.command, .control])
     case .delete: MacCommandKey(character: KeyEquivalent.delete.character)
-    case .playRecording, .continueRecording, .copyTranscript, .sendToFactory, .done, .details, .retry: nil
+    // Ask Iris shows the recorded global key (`MacCompositionRoot.menuShortcut(for:)`).
+    case .askIris, .playRecording, .continueRecording, .copyTranscript, .sendToFactory, .done, .details, .retry: nil
     }
   }
 
@@ -120,6 +121,7 @@ enum MacCommand: CaseIterable {
     let chat = state.chat
     return switch self {
     case .newMemo: String(localized: "New Memo", comment: "Menu bar: opens the New memo page")
+    case .askIris: String(localized: "Ask Iris", comment: "Menu bar and Settings: the ask panel")
     case .transcribe:
       state.isRecording
         ? String(localized: "Stop", comment: "Stops the take")
@@ -165,7 +167,7 @@ enum MacCommand: CaseIterable {
 
   func isEnabled(in state: MacCommandState) -> Bool {
     switch self {
-    case .newMemo, .transcribe: return true
+    case .newMemo, .askIris, .transcribe: return true
     case .find, .agents: return state.isConfigured && state.isWindowOpen
     case .chats, .transcripts, .all: return state.isConfigured && state.isWindowOpen && !state.isSearching
     case .refresh: return state.isConfigured && state.isWindowOpen && !state.isRefreshing
@@ -225,6 +227,7 @@ extension MacCompositionRoot {
     guard command.isEnabled(in: commandState) else { return }
     switch command {
     case .newMemo: newMemo()
+    case .askIris: askPanel.open()
     case .transcribe:
       if !isWindowOpen { showMainWindow(source: "command") }
       toggleTranscribe()
@@ -277,7 +280,7 @@ extension MacCompositionRoot {
       // As a plain tap on the iPhone: from the step that failed.
       if let step = model.retrySteps.last { Task { await model.retry(from: step) } }
     case .delete: actions.requestDelete(row)
-    case .newMemo, .transcribe, .find, .chats, .transcripts, .all, .agents, .refresh: break
+    case .newMemo, .askIris, .transcribe, .find, .chats, .transcripts, .all, .agents, .refresh: break
     }
   }
 
@@ -334,7 +337,7 @@ private struct MacCommandItems: View {
       .disabled(!command.isEnabled(in: state))
     } else {
       Button(command.title(in: state)) { root.perform(command) }
-        .keyboardShortcut(command.key?.shortcut)
+        .keyboardShortcut(root.menuShortcut(for: command))
         .disabled(!command.isEnabled(in: state))
     }
   }

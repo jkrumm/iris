@@ -5,6 +5,7 @@ import IrisCore
 import IrisUI
 import CryptoKit
 import Observation
+import SwiftUI
 import Synchronization
 
 /// The tabs of the Settings scene.
@@ -136,6 +137,8 @@ final class MacCompositionRoot {
   let hotkey: any TakeHotkey
   /// The global key that opens and closes the ask panel.
   let askHotkey: any TakeHotkey
+  /// Bumped when a global key changes: the keys live in `UserDefaults`, which no view observes.
+  private var keyRevision = 0
   /// The ask panel, made when it is first asked for.
   @ObservationIgnored private var madeAskPanel: AskPanelController?
   /// The stalled-upload panel: the outbox's queue, Retry now and Discard.
@@ -206,7 +209,7 @@ final class MacCompositionRoot {
   private var windowEvents: AsyncStream<ServerEvent>
   /// The detail pane's model (see ``detailModel(for:)``).
   @ObservationIgnored private var detailCache: MacMemoDetailModel?
-  /// The popover's quick answer: the memo its quick-ask line just created, followed live. Nil until a question is asked.
+  /// The ask panel's answer: the memo its question just created, followed live. Nil until a question is asked.
   private(set) var quickAnswer: MacMemoDetailModel?
   @ObservationIgnored private var quickAnswerFollowing: Task<Void, Never>?
   /// The main window is on screen: its list takes the mirrored events.
@@ -506,6 +509,28 @@ final class MacCompositionRoot {
     let made = AskPanelController(root: self)
     madeAskPanel = made
     return made
+  }
+
+  /// The popover's Ask Iris line: the popover goes and the panel opens.
+  func askFromMenu(closing menu: NSWindow?) {
+    if let menu { MacMenuPopover.close(menu) }
+    askPanel.open()
+  }
+
+  /// A key was recorded or cleared in Settings: what shows a key reads it again.
+  func keysChanged() { keyRevision += 1 }
+
+  /// The ask panel's key as the system writes it; nil when none is set.
+  var askKeyDescription: String? {
+    _ = keyRevision
+    return askHotkey.shortcutDescription
+  }
+
+  /// The key a menu entry shows: the command's own, and for Ask Iris the recorded global key.
+  func menuShortcut(for command: MacCommand) -> KeyboardShortcut? {
+    guard command == .askIris else { return command.key?.shortcut }
+    _ = keyRevision
+    return askHotkey.menuShortcut
   }
 
   /// The device log's record of the ask panel opening or closing.
@@ -906,13 +931,13 @@ final class MacCompositionRoot {
     composer(key: threadId ?? "", threadId: threadId)
   }
 
-  /// The popover's quick-ask line: a new Hermes memo with a draft of its own, apart from the New memo page's.
+  /// The ask panel's composer for a new chat: a Hermes memo with a draft of its own, apart from the New memo page's.
   var quickAskComposer: ComposerModel {
     composer(key: Self.quickAskKey, threadId: nil)
   }
 
   /// The ask panel's composer while it continues the chat `threadID`. It is not the chat's own composer, whose draft stays; the
-  /// draft is kept where the quick-ask line's is, because the panel's text moves between the two.
+  /// draft is kept where the new chat's is, because the panel's text moves between the two.
   func quickAskComposer(continuing threadID: String) -> ComposerModel {
     composer(
       key: "\(Self.quickAskKey)/\(threadID)", threadId: threadID, place: .conversation(Self.quickAskKey))
@@ -921,7 +946,7 @@ final class MacCompositionRoot {
   /// Not a thread id (those are UUIDs), so it never meets a conversation's composer or draft.
   private static let quickAskKey = "quick-ask"
 
-  /// The popover's line or the ask panel sent it, so the answer shows there and not in the window.
+  /// The ask panel sent it, so the answer shows there and not in the window.
   private func isQuickAsk(_ model: ComposerModel) -> Bool {
     composers.contains { $0.value === model && $0.key.key.hasPrefix(Self.quickAskKey) }
   }
@@ -1024,8 +1049,8 @@ final class MacCompositionRoot {
 
   // MARK: Quick ask
 
-  /// The memo the quick-ask line created shows in the popover with its live turn (tools, then the streaming answer), until the
-  /// owner dismisses it or opens it in the window. The window's selection stays as it was.
+  /// The memo the ask panel created shows there with its live turn (tools, then the streaming answer), until the next question or
+  /// until it is opened in the window. The window's selection stays as it was.
   private func showQuickAnswer(for memo: Memo) {
     quickAnswerFollowing?.cancel()
     let answer = MacMemoDetailModel(
@@ -1038,7 +1063,7 @@ final class MacCompositionRoot {
     }
   }
 
-  /// The popover goes back to the newest memos.
+  /// The answer leaves the ask panel.
   func dismissQuickAnswer() {
     quickAnswerFollowing?.cancel()
     quickAnswerFollowing = nil
@@ -1350,7 +1375,7 @@ final class MacCompositionRoot {
   /// what was announced), the client points at the new one, and following starts over.
   private func connectionChanged() {
     following?.cancel()
-    // The chat it continues is of the old server; its text goes back to that server's quick-ask draft.
+    // The chat it continues is of the old server; its text goes back to that server's new-chat draft.
     madeAskPanel?.model.startNewChat()
     let saved = connection.credentials
     let direct: any APIClient = fakeAPI ?? ReconfigurableAPIClient(credentials: saved)

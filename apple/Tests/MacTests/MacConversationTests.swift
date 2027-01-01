@@ -31,55 +31,6 @@ struct MacConversationTests {
     return nil
   }
 
-  // MARK: Popover
-
-  @Test("a popover send creates a memo and shows the streamed answer in the popover, not in the window")
-  func popoverSend() async throws {
-    let root = await loadedRoot()
-    let composer = root.quickAskComposer
-    #expect(composer !== root.composer(for: nil), "the popover's draft is its own")
-    composer.text = "Where do we stand?"
-    await root.sendTyped(composer, mode: .hermes)
-
-    #expect(composer.text.isEmpty && composer.failure == nil)
-    let requests = await root.fakeAPI?.calls.compactMap { (call) -> CreateTextMemoRequest? in
-      guard case .createTextMemo(let request) = call else { return nil }
-      return request
-    }
-    let created = try #require(requests?.first)
-    #expect(requests?.count == 1 && created.text == "Where do we stand?" && created.mode == .hermes)
-    let answer = try #require(root.quickAnswer, "the answer opens in the popover")
-    #expect(answer.memoID == created.id && root.selectedMemoID == nil, "the window's selection is left alone")
-    #expect(answer.turns.first?.content == .user("Where do we stand?"))
-
-    // The fake streams the answer in pieces: the first streaming turn holds a prefix, so wait for the whole text.
-    let full = "This is the fake answer to your message."
-    #expect(await eventually { isStreaming(answer) == full }, "streamed so far: \(isStreaming(answer) ?? "nothing")")
-  }
-
-  @Test("Open in window shows the quick answer's memo in the main window and clears the popover")
-  func openInWindow() async throws {
-    let root = await loadedRoot()
-    let composer = root.quickAskComposer
-    composer.text = "Continue this in the window"
-    await root.sendTyped(composer, mode: .hermes)
-    let id = try #require(root.quickAnswer?.memoID)
-    let before = root.windowRequest
-    root.openQuickAnswerInWindow()
-    #expect(root.selectedMemoID == id && root.quickAnswer == nil && root.windowRequest == before + 1)
-  }
-
-  @Test("Done dismisses the quick answer")
-  func dismiss() async {
-    let root = await loadedRoot()
-    let composer = root.quickAskComposer
-    composer.text = "Something short"
-    await root.sendTyped(composer, mode: .hermes)
-    #expect(root.quickAnswer != nil)
-    root.dismissQuickAnswer()
-    #expect(root.quickAnswer == nil)
-  }
-
   // MARK: Streaming in the window's detail model
 
   @Test("a running turn becomes the tool list, then the streaming answer with the id of the final reply")

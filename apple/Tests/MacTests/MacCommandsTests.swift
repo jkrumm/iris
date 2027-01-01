@@ -1,5 +1,6 @@
 import AppKit
 import IrisCore
+import SwiftUI
 import Testing
 
 @testable import IrisMac
@@ -55,6 +56,23 @@ struct MacCommandsTests {
     #expect(MacCommand.playReply.key?.symbol == "⌥⌘P")
   }
 
+  @Test("Ask Iris carries the recorded global key and no second one, and opens the panel")
+  func askCommand() async {
+    let hotkey = FakeTakeHotkey(shortcut: "⌃⌥J")
+    hotkey.menuShortcut = KeyboardShortcut("j", modifiers: [.control, .option])
+    let root = MacCompositionRoot(
+      arguments: [MacCompositionRoot.fakeDataArgument], credentials: InMemoryCredentialStore(),
+      poster: RecordingNotificationPoster(), askHotkey: hotkey)
+    #expect(MacCommand.askIris.key == nil && MacCommand.askIris.menu == .file)
+    #expect(root.menuShortcut(for: .askIris) == hotkey.menuShortcut && root.askKeyDescription == "⌃⌥J")
+    hotkey.menuShortcut = nil
+    root.keysChanged()
+    #expect(root.menuShortcut(for: .askIris) == nil)
+    root.perform(.askIris)
+    #expect(root.askPanel.isVisible)
+    root.askPanel.close()
+  }
+
   @Test("without an open chat every Chat entry is off; New Memo and Transcribe stay on without a window")
   func disabledWithoutAChat() async {
     let root = await openRoot()
@@ -63,7 +81,7 @@ struct MacCommandsTests {
 
     root.windowDidDisappear()
     let closed = root.commandState
-    #expect(MacCommand.allCases.filter { $0.isEnabled(in: closed) } == [.newMemo, .transcribe])
+    #expect(MacCommand.allCases.filter { $0.isEnabled(in: closed) } == [.newMemo, .askIris, .transcribe])
   }
 
   @Test("a search locks the list's scopes, and a text field keeps Command-Delete")

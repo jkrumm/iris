@@ -1171,9 +1171,9 @@ run shows nothing and never blocks or fails a take.
     (same sources, compiled into both targets). With nothing saved the panel opens on its home page with a connect prompt and nothing loads.
   - *Panel:* a 360 pt wide `.window` popover (`docs/design/mockups/mac.html`, variant `menu`), the quick-access surface and one page
     (`MacHomePage`): the title with the Transcribe and Hermes buttons (Hermes is the hotkey's toggle; one Stop while a take runs), the open question,
-    the quick-ask line, the outbox strip, the newest five
+    the outbox strip, the newest five
     memos as compact rows (`MacMemoRow`: headline on one line, time, status dot, kind or state; a click opens the main window on that
-    memo, a context menu for done / favorite / archive / delete, the undo toast), the lines Open Iris, Settings… and Quit Iris, and the
+    memo, a context menu for done / favorite / archive / delete, the undo toast), the lines Ask Iris… (opens the ask panel), New memo…, Open Iris, Settings… and Quit Iris, and the
     connection line (`MacConnectionStatus`, from `HistoryModel.link`); with nothing saved it shows a connect prompt that opens the
     onboarding window. Its list is always the unfiltered `root.history`.
   - *Desktop windows:* History, the memo detail and Settings are windows of a desktop app, not popover pages (the owner's review of the
@@ -1186,7 +1186,7 @@ run shows nothing and never blocks or fails a take.
     colours, route dots and wording stay Iris's. `MacActivationPolicy` shows the app in the Dock and ⌘Tab while such a window is open.
     Playback uses a bare `AVPlayer` (`MacAudioPlayer`; macOS has no `AVAudioSession`). Replies are typed or spoken inside a thread (the composer's
     microphone binds the take to the thread; the global key continues the conversation in front in the main window), and the running turn streams
-    (tools, then text) as on the iPhone; the popover has a focused quick-ask line whose answer streams in the popover. The main window opens at a
+    (tools, then text) as on the iPhone; a typed question over any app goes to the ask panel (`docs/mac-app.md` §Ask panel). The main window opens at a
     launch by the user, not at login. The window's list takes the popover's one event stream by mirror (`StreamTappingClient.mirror`), not a second connection.
     Reply artifacts render inline as on the iPhone (§4 "Artifacts in the conversation"); the viewer is a window of its own (a `WindowGroup` over
     `ArtifactViewerRequest`, opened through `\.openArtifact`), one per artifact.
@@ -1251,7 +1251,7 @@ run shows nothing and never blocks or fails a take.
   shipped ad-hoc signed, so a Developer ID release re-signs them inside out, then the app, before `notarytool`. Proven on the mini
   (2026-11-05): notarytool Accepted, `stapler validate`, `spctl -a -vv -t exec` = Notarized Developer ID. *Open (needs the MacBook):*
   first install without Open Anyway, an update with no admin prompt, and `xattr -l` on the updated bundle.
-- **Outbox panel (Wave 19 M1):** a strip in the popover, below the quick-ask line, only while the queue holds something or cannot
+- **Outbox panel (Wave 19 M1):** a strip in the popover, below the open question, only while the queue holds something or cannot
   be opened or saved (`MacOutboxStrip` over `MacOutboxModel`). It reads the iPhone's `QueuedItemSource` (`OutboxService`, compiled
   in; no second model of the outbox): a count ("2 of 3 could not be sent"), the first stalled item's reason, and per item the
   iPhone Settings row (`OutboxItemRow`) with Retry now / Discard (a queued server delete says "Stop trying"). It opens by itself

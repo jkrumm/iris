@@ -3,8 +3,8 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// The popover's home (`mac.html` `.menu`): the title with the Hermes and Transcribe buttons, the quick-ask line (focused when the
-/// popover opens; its answer streams in below it), the newest memos, the menu lines and the foot (connection line and refresh).
+/// The popover's home (`mac.html` `.menu`): the title with the Hermes and Transcribe buttons, the most urgent question, the newest
+/// memos, the menu lines and the foot (connection line and refresh).
 struct MacHomePage: View {
   let root: MacCompositionRoot
   /// The mockup shows four rows; the newest five fit a popover.
@@ -16,10 +16,17 @@ struct MacHomePage: View {
     VStack(alignment: .leading, spacing: Theme.Spacing.menuGap) {
       header
       if root.isConfigured { MacMenuAskCard(root: root) }
-      if root.isConfigured { MacQuickAsk(root: root) }
       MacOutboxStrip(model: root.outbox)
-      if root.quickAnswer == nil { recent }
+      recent
       MacMenuDivider()
+      MacMenuLine(
+        title: String(localized: "Ask Iris…", comment: "Menu line: opens the ask panel"),
+        id: "mac.menu.ask",
+        help: String(
+          localized: "Opens a panel for a typed question over any app.",
+          comment: "Tooltip of the popover's Ask Iris line and the note under the ask key in Settings"),
+        hint: root.askKeyDescription ?? ""
+      ) { root.askFromMenu(closing: NSApp.keyWindow) }
       MacMenuLine(
         title: String(localized: "New memo…", comment: "Menu line: opens the main window on the New memo page"),
         id: "mac.menu.new",
@@ -270,144 +277,5 @@ private struct TakeButtonStyle: ViewModifier {
       .padding(.vertical, Theme.Spacing.menuButtonVertical)
       .background(color.opacity(prominent ? 0.18 : 0.12), in: .capsule)
       .contentShape(.capsule)
-  }
-}
-
-/// The popover's quick-ask line: Return sends the text to Hermes as a new memo, and the answer streams in under the line (the
-/// tools Hermes uses, then the text) until it is dismissed or opened in the window to continue. While an answer shows, the newest
-/// memos make room for it.
-private struct MacQuickAsk: View {
-  let root: MacCompositionRoot
-  @FocusState private var focused: Bool
-
-  var body: some View {
-    let composer = root.quickAskComposer
-    VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
-      HStack(alignment: .bottom, spacing: Theme.Spacing.macComposerGap) {
-        MacPromptField(
-          model: composer,
-          placeholder: String(localized: "Ask Hermes…", comment: "Popover quick-ask placeholder"),
-          isEnabled: true, identifier: "mac.menu.ask.field", onLeave: nil, focus: $focused
-        ) {
-          send(composer)
-        }
-        Button {
-          send(composer)
-        } label: {
-          Image(systemName: "arrow.up")
-            .fontWeight(.semibold)
-            .foregroundStyle(composer.canSend ? Theme.Accent.onFill : Theme.Ink.muted)
-            .frame(width: Theme.Spacing.macComposerButtonSize, height: Theme.Spacing.macComposerButtonSize)
-            .background(composer.canSend ? Theme.Accent.fill : Theme.Surface.elevated, in: .circle)
-            .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .disabled(!composer.canSend)
-        .macTip(
-          MacTip(
-            String(localized: "Send to Hermes", comment: "Composer: sends the text to Hermes"),
-            String(
-              localized: "Send the question to Hermes as a new memo", comment: "Tooltip of the popover's quick-ask send"
-            ),
-            shortcut: "↩",
-            disabledBecause: composer.macSendBlockedReason(
-              whenEmpty: String(
-                localized: "Type a question first.", comment: "Tooltip of the quick-ask send while the line is empty")))
-        )
-        .accessibilityLabel(Text("Send to Hermes", comment: "Composer: sends the text to Hermes"))
-        .accessibilityIdentifier("mac.menu.ask.send")
-      }
-      if let failure = composer.failure {
-        Text(verbatim: failure)
-          .themeFont(.caption)
-          .foregroundStyle(Theme.Status.bad)
-          .accessibilityIdentifier("mac.menu.ask.error")
-      }
-      if root.queuedNote == ObjectIdentifier(composer) {
-        Text(
-          "Queued. It is sent as soon as the server answers.",
-          comment: "Note under the composer after a memo went to the outbox"
-        )
-        .themeFont(.caption)
-        .foregroundStyle(Theme.Ink.muted)
-        .accessibilityIdentifier("mac.menu.ask.queued")
-      }
-      if let answer = root.quickAnswer {
-        MacQuickAnswer(root: root, answer: answer)
-      }
-    }
-    .padding(.horizontal, Theme.Spacing.menuRowHorizontal)
-    .padding(.bottom, Theme.Spacing.snug)
-    // The popover keeps its content between openings, so a first appearance is not the only moment the line takes the keyboard.
-    .task { focused = true }
-    .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in focused = true }
-  }
-
-  private func send(_ composer: ComposerModel) {
-    guard composer.canSend else { return }
-    Task { await root.sendTyped(composer, mode: .hermes) }
-  }
-}
-
-/// The question just asked and its answer as they stream: the conversation component the window uses, over the popover's own
-/// model of the memo.
-private struct MacQuickAnswer: View {
-  let root: MacCompositionRoot
-  let answer: MacMemoDetailModel
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: Theme.Spacing.snug) {
-      MacQuickAnswerConversation(root: root, answer: answer, maxHeight: Theme.Spacing.menuAnswerMaxHeight) {
-        root.openQuickAnswerInWindow()
-      }
-      HStack {
-        Button(String(localized: "Open in window", comment: "Popover: continues the quick answer in the main window")) {
-          root.openQuickAnswerInWindow()
-        }
-        .macTip(
-          MacTip(
-            String(localized: "Open in window", comment: "Popover: continues the quick answer in the main window"),
-            String(
-              localized: "Continue this answer in the main window", comment: "Tooltip of the popover's Open in window"))
-        )
-        .accessibilityIdentifier("mac.menu.ask.open")
-        Spacer()
-        Button(String(localized: "Done", comment: "Popover: dismisses the quick answer")) { root.dismissQuickAnswer() }
-          .macTip(
-            MacTip(
-              String(localized: "Done", comment: "Popover: dismisses the quick answer"),
-              String(
-                localized: "Dismiss this quick answer", comment: "Tooltip of the popover's Done on a quick answer"))
-          )
-          .accessibilityIdentifier("mac.menu.ask.dismiss")
-      }
-      .buttonStyle(.plain)
-      .themeFont(.footnote, weight: .semibold)
-      .foregroundStyle(Theme.Accent.tint)
-    }
-    .accessibilityIdentifier("mac.menu.ask.answer")
-  }
-}
-
-/// The turns of a quick answer, as tall as they are up to `maxHeight`, then scrolling: the popover and the ask panel draw it. It
-/// reloads when the popover's list hears the memo change, which is when the stored answer replaces the stream.
-struct MacQuickAnswerConversation: View {
-  let root: MacCompositionRoot
-  let answer: MacMemoDetailModel
-  let maxHeight: CGFloat
-  /// Neither surface has a reply bar for a question: "Own answer" continues in the window.
-  let onOwnAnswer: () -> Void
-
-  var body: some View {
-    ScrollView {
-      MacConversationView(
-        turns: answer.turnsSinceQuestion, onCopy: { answer.copyTurn($0) }, onOpenImage: { _ in },
-        asks: AskControls(
-          slot: { id in answer.memo(id: id).flatMap { answer.asks.slot(for: $0) } }, onOwnAnswer: onOwnAnswer),
-        onStop: { id in Task { await answer.stop(memoID: id) } }, stopping: answer.stopping)
-    }
-    .frame(maxHeight: maxHeight)
-    .fixedSize(horizontal: false, vertical: true)
-    .task(id: root.history.revision(of: answer.memoID) + root.reconnects) { await answer.load() }
   }
 }
