@@ -1,0 +1,38 @@
+{
+  "type": "board",
+  "title": "Zwei Listen",
+  "blocks": [
+    {
+      "type": "list",
+      "title": "Mit Ton",
+      "items": [
+        {
+          "text": "Sicherung geprüft",
+          "detail": "Alle Dateien vorhanden",
+          "value": "gut",
+          "tone": "success"
+        },
+        {
+          "text": "Zertifikat läuft bald ab",
+          "value": "12 Tage",
+          "tone": "warning"
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "title": "Ohne Ton",
+      "items": [
+        {
+          "text": "Sicherung geprüft",
+          "detail": "Alle Dateien vorhanden",
+          "value": "gut"
+        },
+        {
+          "text": "Zertifikat läuft bald ab",
+          "value": "12 Tage"
+        }
+      ]
+    }
+  ]
+}

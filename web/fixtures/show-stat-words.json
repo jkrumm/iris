@@ -1,0 +1,31 @@
+{
+  "type": "board",
+  "title": "Kennzahlen mit Ton",
+  "blocks": [
+    {
+      "type": "stat",
+      "items": [
+        {
+          "label": "Läufe",
+          "value": 128,
+          "tone": "success"
+        },
+        {
+          "label": "In Arbeit",
+          "value": 4,
+          "tone": "info"
+        },
+        {
+          "label": "Pausiert",
+          "value": 1,
+          "tone": "neutral"
+        },
+        {
+          "label": "Verspätet",
+          "value": 2,
+          "tone": "warning"
+        }
+      ]
+    }
+  ]
+}

@@ -33,6 +33,13 @@ export const fixtureLocales: Record<string, string> = {
   "list-plain": "de",
   usage: "de",
   factory: "de",
+  "list-single": "de",
+  "stat-words": "de",
+  "stat-row": "de",
+  "list-mixed": "de",
+  "percent-axis": "de",
+  "lines-same-tone": "de",
+  "board-columns": "de",
 };
 
 for (const [path, spec] of Object.entries(show)) {

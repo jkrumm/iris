@@ -1,0 +1,91 @@
+{
+  "type": "board",
+  "title": "Überblick",
+  "blocks": [
+    {
+      "type": "stat",
+      "title": "Heute",
+      "items": [
+        {
+          "label": "Erledigt",
+          "value": 12,
+          "tone": "success"
+        },
+        {
+          "label": "Offen",
+          "value": 3,
+          "tone": "warning"
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "title": "Als Nächstes",
+      "items": [
+        {
+          "text": "Bericht prüfen",
+          "value": "09:00"
+        },
+        {
+          "text": "Sicherung testen",
+          "value": "11:00"
+        },
+        {
+          "text": "Notizen sortieren",
+          "value": "14:00"
+        }
+      ]
+    },
+    {
+      "type": "meters",
+      "title": "Fortschritt",
+      "rows": [
+        {
+          "label": "Garten",
+          "cells": [
+            {
+              "value": 0.6,
+              "text": "6/10"
+            }
+          ]
+        },
+        {
+          "label": "Archiv",
+          "cells": [
+            {
+              "value": 0.3,
+              "text": "3/10"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "callout",
+      "tone": "info",
+      "body": "Der nächste Lauf beginnt heute Abend."
+    },
+    {
+      "type": "chart",
+      "kind": "bar",
+      "title": "Pro Tag",
+      "x": ["Mo", "Di", "Mi", "Do", "Fr"],
+      "series": [
+        {
+          "name": "Erledigt",
+          "values": [3, 5, 2, 6, 4]
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Läufe",
+      "columns": ["Name", "Dauer", "Stand"],
+      "columnKinds": ["text", "text", "status"],
+      "rows": [
+        ["Nachtlauf", "12 min", "success:fertig"],
+        ["Mittagslauf", "4 min", "info:läuft"]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "type": "board",
+  "title": "Auslastung",
+  "blocks": [
+    {
+      "type": "chart",
+      "kind": "line",
+      "title": "Anteil belegt",
+      "unit": "%",
+      "xKind": "time",
+      "x": [
+        "2026-12-10T18:00:00Z",
+        "2026-12-11T18:00:00Z",
+        "2026-12-12T18:00:00Z",
+        "2026-12-13T18:00:00Z",
+        "2026-12-14T18:00:00Z",
+        "2026-12-15T18:00:00Z",
+        "2026-12-16T18:00:00Z"
+      ],
+      "series": [
+        {
+          "name": "Speicher",
+          "values": [62, 70, 75, 84, 92, 100, 96]
+        }
+      ]
+    },
+    {
+      "type": "chart",
+      "kind": "bar",
+      "title": "Erledigt",
+      "unit": "%",
+      "x": ["Mo", "Di", "Mi"],
+      "series": [
+        {
+          "name": "Anteil",
+          "values": [40, 80, 96]
+        }
+      ]
+    },
+    {
+      "type": "chart",
+      "kind": "area",
+      "title": "Verlauf",
+      "unit": "%",
+      "x": ["Mo", "Di", "Mi", "Do"],
+      "series": [
+        {
+          "name": "Anteil",
+          "values": [55, 90, 100, 70]
+        }
+      ]
+    }
+  ]
+}

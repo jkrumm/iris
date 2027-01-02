@@ -23,6 +23,13 @@ export const BLOCK_FIXTURES = [
   "callouts",
   "usage",
   "factory",
+  "list-single",
+  "stat-words",
+  "stat-row",
+  "list-mixed",
+  "percent-axis",
+  "lines-same-tone",
+  "board-columns",
 ] as const;
 export const BLOCK_WIDTHS = [320, 390, 700] as const;
 export const ALL_FIXTURES = [

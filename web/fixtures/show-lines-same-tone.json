@@ -1,0 +1,43 @@
+{
+  "type": "board",
+  "title": "Linien mit gleichem Ton",
+  "blocks": [
+    {
+      "type": "chart",
+      "kind": "line",
+      "xKind": "time",
+      "unit": "%",
+      "x": [
+        "2026-12-10T18:00:00Z",
+        "2026-12-11T18:00:00Z",
+        "2026-12-12T18:00:00Z",
+        "2026-12-13T18:00:00Z",
+        "2026-12-14T18:00:00Z",
+        "2026-12-15T18:00:00Z",
+        "2026-12-16T18:00:00Z"
+      ],
+      "series": [
+        {
+          "name": "Alpha",
+          "tone": "info",
+          "values": [10, 20, 30, 45, 50, 60, 62]
+        },
+        {
+          "name": "Beta",
+          "tone": "info",
+          "values": [40, 42, 45, 40, 38, 30, 28]
+        },
+        {
+          "name": "Gamma",
+          "tone": "success",
+          "values": [70, 65, 66, 72, 80, 82, 85]
+        },
+        {
+          "name": "Delta",
+          "tone": "success",
+          "values": [90, 88, 80, 75, 70, 68, 66]
+        }
+      ]
+    }
+  ]
+}

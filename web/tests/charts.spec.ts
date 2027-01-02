@@ -94,3 +94,21 @@ test.describe("on a short touch page", () => {
     expect(box?.height).toBe(220);
   });
 });
+
+test("lines that share a tone each have their own colour, and a percent axis ends at 100", async ({
+  page,
+}) => {
+  await renderChart(page, {
+    kind: "line",
+    unit: "%",
+    x: ["a", "b", "c"],
+    series: [
+      { name: "one", tone: "info", values: [10, 40, 98] },
+      { name: "two", tone: "info", values: [20, 30, 60] },
+    ],
+  });
+  expect(new Set(await paints(page)).size).toBe(2);
+  const ticks = await page.locator(".chart svg text").allTextContents();
+  const numbers = ticks.map(Number).filter((tick) => !Number.isNaN(tick));
+  expect(Math.max(...numbers)).toBe(100);
+});

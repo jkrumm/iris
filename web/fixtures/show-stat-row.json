@@ -1,0 +1,27 @@
+{
+  "type": "board",
+  "title": "Drei Kennzahlen",
+  "blocks": [
+    {
+      "type": "stat",
+      "items": [
+        {
+          "label": "Fertig in 24 h",
+          "value": 309,
+          "tone": "success"
+        },
+        {
+          "label": "Laufen gerade",
+          "value": 16,
+          "tone": "info"
+        },
+        {
+          "label": "Arbeit reicht noch",
+          "value": 1,
+          "unit": "Std.",
+          "tone": "neutral"
+        }
+      ]
+    }
+  ]
+}

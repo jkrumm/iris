@@ -1,0 +1,37 @@
+{
+  "type": "board",
+  "title": "Einzelne Zeile",
+  "blocks": [
+    {
+      "type": "list",
+      "items": [
+        {
+          "text": "Nichts Neues seit gestern"
+        }
+      ]
+    },
+    {
+      "type": "callout",
+      "tone": "info",
+      "body": "Der nächste Lauf beginnt heute Abend."
+    },
+    {
+      "type": "list",
+      "title": "Als Nächstes",
+      "items": [
+        {
+          "text": "Bericht schreiben"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "items": [
+        {
+          "label": "Offen",
+          "value": 2
+        }
+      ]
+    }
+  ]
+}
