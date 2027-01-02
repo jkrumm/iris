@@ -45,6 +45,7 @@ struct IrisApp: App {
       artifacts: root.artifacts,
       settings: root.settings,
       diagnostics: root.diagnostics, micRules: root.micRules, spokenReplies: root.spokenReplies,
+      presetEditor: root.presetEditor,
       connectionForm: root.connectionForm, startsOnSettings: root.opensOnSettings, startsOn: root.launchSection,
       opens: root.launchScreen, makeDetail: root.detailModel(for:), makeComposer: root.composerModel(for:),
       makeThread: root.threadModel(for:), router: root.router, presence: root.presence,

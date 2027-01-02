@@ -154,7 +154,7 @@ private struct MacMemoDetailsPage: View {
     MemoDetailsContent(
       rows: model.rows(now: now), totalValue: model.totalValue(now: now) ?? "", copyRows: copyRows(memo),
       tools: memo.actions, memoID: memo.id, threadID: memo.threadId, device: memo.device,
-      segmentCount: memo.segmentCount, presetLabel: presets.catalog.name(of: memo.preset),
+      segmentCount: memo.segmentCount, presetLabel: presets.catalog.title(of: memo.preset),
       onRetry: { id in
         guard let row = MemoStep(rawValue: id), let detail = model.detail,
           let step = PipelineSteps.retryStep(onRowOf: row, in: detail)

@@ -13,9 +13,10 @@ import os
 
 /// The tabs of the Settings scene.
 enum MacSettingsTab: Hashable {
-  case connection
-  case recording
   case general
+  case models
+  case recording
+  case connection
 }
 
 /// The one place that decides which adapters the Mac app runs on. Launch arguments are read here, once.
@@ -130,7 +131,7 @@ final class MacCompositionRoot {
   /// Bumped to open the Settings scene.
   private(set) var settingsRequest = 0
   /// The Settings tab that shows (the snapshot run switches it).
-  var settingsTab = MacSettingsTab.connection
+  var settingsTab = MacSettingsTab.general
   /// Times the server came back after the stream had been down; an open detail reloads on each.
   private(set) var reconnects = 0
   /// A refresh the user asked for is running.
@@ -193,6 +194,8 @@ final class MacCompositionRoot {
   let textOutbox: OutboxService
   /// The model presets of the connected server, behind the chip of the recording panel and the composers.
   let presets: PresetStore
+  /// The Settings page's copy of the list; it outlives the window, so unsaved choices stay.
+  let presetEditor: PresetEditor
   /// The memos that outbox created on the server, the source of what History is told at once.
   private let createdLog: CreatedMemoLog
   /// The decoded Mermaid images of every reply on screen, shared by the conversation views.
@@ -349,6 +352,7 @@ final class MacCompositionRoot {
           }, downloader: .shared))
     }
     presets = PresetStore(client: client, cache: isFakeLaunch ? InMemoryPresetCache() : UserDefaultsPresetCache())
+    presetEditor = PresetEditor(store: presets)
     let registering = MacRegisteringClient(base: client)
     let tap = TappedConnection(base: registering)
     streamReady = tap.ready

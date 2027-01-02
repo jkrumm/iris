@@ -71,6 +71,10 @@ public protocol APIClient: Sendable {
   func pins() async throws -> PinList
   /// `GET /v1/presets`: the model presets a memo can ask for (`preset` on create and complete); empty when the server has none.
   func presets() async throws -> PresetList
+  /// `PUT /v1/presets`: replaces the list; 400 changes nothing, 503 while the server cannot check a model.
+  func replacePresets(_ request: ReplacePresetsRequest) async throws -> PresetList
+  /// `DELETE /v1/presets`: back to the configured list.
+  func resetPresets() async throws -> PresetList
   /// `GET /v1/pins/:key`: the pin with its content.
   func pin(key: String) async throws -> Pin
   /// `GET /v1/artifacts`: one page of the reply artifacts of the live memos, newest memo first.

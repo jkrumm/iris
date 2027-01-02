@@ -154,6 +154,14 @@ public struct URLSessionAPIClient: APIClient {
     try await decode(PresetList.self, from: makeRead(["v1", "presets"]))
   }
 
+  public func replacePresets(_ body: ReplacePresetsRequest) async throws -> PresetList {
+    try await decode(PresetList.self, from: makeJSONRequest("PUT", ["v1", "presets"], body: body))
+  }
+
+  public func resetPresets() async throws -> PresetList {
+    try await decode(PresetList.self, from: makeRequest("DELETE", ["v1", "presets"]))
+  }
+
   public func pin(key: String) async throws -> Pin {
     try await decode(Pin.self, from: makeRead(["v1", "pins", key]))
   }

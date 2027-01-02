@@ -78,6 +78,7 @@ let fixtureTypes: [String: RoundTrip] = [
   "pins.list.response": roundTrip(PinList.self),
   "pins.put.response": roundTrip(Pin.self),
   "presets.list.response": roundTrip(PresetList.self),
+  "presets.replace.request": roundTrip(ReplacePresetsRequest.self),
   "push.alert": roundTrip(PushAlert.self),
   "push.ask": roundTrip(PushAsk.self),
   "push.ask-closed": roundTrip(PushAskClosed.self),
@@ -99,13 +100,11 @@ let fixtureTypes: [String: RoundTrip] = [
 /// - `notify.*` (`POST /v1/notify`): server-only, sent by agents, never by an app.
 /// - `asks.create.request`, `asks.outcome.request` and `pins.put.request` (`POST /v1/asks`, `POST /v1/asks/:id/outcome`, `PUT /v1/pins/:key`):
 ///   sent by agents, never by an app. `asks.detail.query` is the agents' long poll; the app learns of an answer from `ask.updated`.
-/// - `presets.replace.request` (`PUT /v1/presets`): no app sends it yet.
 /// - `posts.create.*` (`POST /v1/posts`): sent by agents, never by an app; the app reads a post through the thread and memo routes.
 let decodedElsewhere: Set<String> = [
   "posts.create.request", "posts.create.response",
   "telemetry.request", "telemetry.response", "notify.request", "notify.response",
   "asks.create.request", "asks.detail.query", "asks.outcome.request", "pins.put.request",
-  "presets.replace.request",
 ]
 
 @Suite("Contract fixtures")

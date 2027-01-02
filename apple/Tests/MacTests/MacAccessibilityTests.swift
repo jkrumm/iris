@@ -83,11 +83,14 @@ struct MacAccessibilityTests {
   func settingsWalk() async throws {
     let root = await loadedRoot()
     let width = Theme.Spacing.macSettingsWidth
-    let height = Theme.Spacing.macSettingsHeight
+    let height: CGFloat = 500
     try await check(
       MacConnectionForm(root: root, model: root.connectionForm, tester: root.connectionTest),
       width: width, height: height)
     try await check(MacRecordingForm(root: root), width: width, height: height)
+    await root.fakeAPI?.setPresets(SampleData.presets)
+    await root.presetEditor.load()
+    try await check(MacModelsForm(editor: root.presetEditor), width: width, height: height)
     // Login refused by macOS is the state with the most controls: the switch, the note and the button.
     let general = MacGeneralForm(
       updater: root.updater, presence: root.presence, loginItem: InMemoryLoginItem(.requiresApproval))
@@ -201,7 +204,7 @@ struct MacAccessibilityTests {
       updater: root.updater, presence: root.presence, loginItem: InMemoryLoginItem(.requiresApproval))
     let hosted = HostedView(
       general.environment(\.basaltDensity, .desktop), width: Theme.Spacing.macSettingsWidth,
-      height: Theme.Spacing.macSettingsHeight)
+      height: 500)
     defer { hosted.close() }
     try await hosted.settle(for: .seconds(1))
     // Nothing in a Form takes the keyboard by itself; give it to the launch-at-login switch.

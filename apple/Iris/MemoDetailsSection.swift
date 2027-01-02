@@ -28,7 +28,7 @@ struct MemoDetailsSection: View {
       // Details collapse before the steps have loaded too: the line never goes away for want of a total.
       totalValue: model.totalValue(now: now) ?? "", copyRows: copyRows, tools: memo.actions, memoID: memo.id,
       threadID: memo.threadId, device: memo.device, segmentCount: memo.segmentCount,
-      presetLabel: (presets?.catalog ?? PresetCatalog()).name(of: memo.preset), callCost: model.callCostLines,
+      presetLabel: (presets?.catalog ?? PresetCatalog()).title(of: memo.preset), callCost: model.callCostLines,
       onRetry: model.retry(rowID:))
   }
 

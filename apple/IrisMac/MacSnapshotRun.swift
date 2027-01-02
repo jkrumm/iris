@@ -325,6 +325,44 @@
       await writeNewMemo()
     }
 
+    /// The composer's model pop-up, open: the window with the system's menu above it. Opening it tracks the mouse on this thread
+    /// until the menu closes, so a timer of the tracking loop takes the picture and closes it.
+    private func writeModelMenu(as name: String, appearance: NSAppearance.Name) async {
+      guard let window = NSApp.windows.first(where: { $0.title == Self.mainTitle && $0.isVisible }),
+        let content = window.contentView,
+        let button = Self.popUpButtons(in: content).first(where: { button in
+          (button.itemTitles + [button.title]).contains { $0.contains(" · ") }
+        })
+      else {
+        problems.add("\(name): no model pop-up in the main window")
+        return
+      }
+      let before = NSApp.appearance
+      NSApp.appearance = NSAppearance(named: appearance)
+      defer { NSApp.appearance = before }
+      window.orderFrontRegardless()
+      try? await Task.sleep(for: .seconds(1))
+      let file = directory.appending(path: "\(name).png")
+      let timer = Timer(timeInterval: 1.5, repeats: false) { _ in
+        MainActor.assumeIsolated {
+          if let image = MacWindowCapture.windowImage(window, includingSheet: true),
+            let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+          {
+            // swiftlint:disable:next silent_write - snapshot tooling: a missing picture fails the run that expects it
+            try? png.write(to: file)
+          }
+          button.menu?.cancelTracking()
+        }
+      }
+      RunLoop.main.add(timer, forMode: .common)
+      button.performClick(nil)
+    }
+
+    private static func popUpButtons(in view: NSView) -> [NSPopUpButton] {
+      if let button = view as? NSPopUpButton { return [button] }
+      return view.subviews.flatMap { popUpButtons(in: $0) }
+    }
+
     /// The main window at the widths below the full form: the list or the chat alone, both without the sidebar, and Agents.
     private func writeNarrowWindow() async {
       let height = Theme.Spacing.windowHeight
@@ -886,6 +924,9 @@
       composer.text = "Draft a short status update for the Friday release."
       try? await Task.sleep(for: .seconds(1))
       await write(windowTitled: Self.mainTitle, as: "window-composer")
+      await writeDark(windowTitled: Self.mainTitle, as: "window-composer-dark")
+      await writeModelMenu(as: "window-model-menu", appearance: .aqua)
+      await writeModelMenu(as: "window-model-menu-dark", appearance: .darkAqua)
       await root.sendTyped(composer, mode: .hermes)
       try? await Task.sleep(for: .seconds(1.6))
       await write(windowTitled: Self.mainTitle, as: "window-sent")
@@ -1043,14 +1084,20 @@
       await writeSettingsWindow(as: "settings-connection")
       await writeSettingsWindowDark(as: "settings-connection-dark")
       await writeKeychainUnreadable()
+      root.settingsTab = .models
+      try? await Task.sleep(for: .seconds(1))
+      await writeSettingsWindow(as: "settings-models")
+      await writeSettingsWindowDark(as: "settings-models-dark")
       root.settingsTab = .recording
       try? await Task.sleep(for: .seconds(1))
       await writeSettingsWindow(as: "settings-recording")
+      await writeSettingsWindowDark(as: "settings-recording-dark")
       await writeSpeechModelStates()
       root.settingsTab = .general
       updateEngine?.status = .upToDate
       try? await Task.sleep(for: .seconds(1))
       await writeSettingsWindow(as: "settings-general")
+      await writeSettingsWindowDark(as: "settings-general-dark")
       await setLoginItem(true)
       await writeSettingsWindow(as: "settings-general-approval")
       await setLoginItem(false)
@@ -1126,6 +1173,9 @@
       }
       try? await Task.sleep(for: .seconds(1.5))
       await write(windowTitled: RecordingPanelController.title, as: name, chrome: false)
+      if name == "recording" {
+        await writeDark(windowTitled: RecordingPanelController.title, as: "recording-dark", chrome: false)
+      }
       root.recording.cancel()
       await root.recording.settled()
     }
@@ -1188,6 +1238,7 @@
         String(localized: "Connection", comment: "Settings tab"),
         String(localized: "Recording", comment: "Settings tab"),
         String(localized: "General", comment: "Settings tab"),
+        String(localized: "Models", comment: "Settings tab and section"),
       ]
       let window = NSApp.windows.first(where: { titles.contains($0.title) && $0.isVisible })
       if window == nil { Self.logger.error("no visible Settings window: \(describeWindows(), privacy: .public)") }

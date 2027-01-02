@@ -4,24 +4,26 @@ import IrisUI
 import KeyboardShortcuts
 import SwiftUI
 
-/// The Settings scene (⌘,): a native tabbed window with grouped forms. Connection (server URL, device token, test and save),
-/// Recording (the global key) and General (launch at login, quit).
+/// The Settings scene (⌘,): a native tabbed window with grouped forms, each as tall as its content. General (launch at login,
+/// quit), Models (the model choices), Recording (the global key) and Connection (server URL, device token, test and save).
 struct MacSettingsView: View {
   @Bindable var root: MacCompositionRoot
 
   var body: some View {
     TabView(selection: $root.settingsTab) {
-      Tab(String(localized: "Connection", comment: "Settings tab"), systemImage: "network", value: .connection) {
-        MacConnectionForm(root: root, model: root.connectionForm, tester: root.connectionTest)
+      Tab(String(localized: "General", comment: "Settings tab"), systemImage: "gearshape", value: .general) {
+        MacGeneralForm(updater: root.updater, presence: root.presence, loginItem: root.loginItem)
+      }
+      Tab(String(localized: "Models", comment: "Settings tab and section"), systemImage: "sparkles", value: .models) {
+        MacModelsForm(editor: root.presetEditor)
       }
       Tab(String(localized: "Recording", comment: "Settings tab"), systemImage: "mic", value: .recording) {
         MacRecordingForm(root: root)
       }
-      Tab(String(localized: "General", comment: "Settings tab"), systemImage: "gearshape", value: .general) {
-        MacGeneralForm(updater: root.updater, presence: root.presence, loginItem: root.loginItem)
+      Tab(String(localized: "Connection", comment: "Settings tab"), systemImage: "network", value: .connection) {
+        MacConnectionForm(root: root, model: root.connectionForm, tester: root.connectionTest)
       }
     }
-    .frame(width: Theme.Spacing.macSettingsWidth, height: Theme.Spacing.macSettingsHeight)
     .onAppear { root.noteWindow("settings", "open") }
     .onDisappear { root.noteWindow("settings", "close") }
     .accessibilityIdentifier("mac.settings")

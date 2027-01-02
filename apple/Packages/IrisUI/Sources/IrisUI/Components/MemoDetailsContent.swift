@@ -62,7 +62,7 @@ public struct MemoDetailsContent: View {
   ///   - tools: The tools Hermes used, names as data; nothing is drawn when empty.
   ///   - threadID: Only when it differs from the memo's id (a memo in its own Hermes session has the memo's id as its thread id).
   ///   - segmentCount: The recording's uploaded segments, when known.
-  ///   - presetLabel: The model preset the memo's turn ran on, its label (or its id when the server no longer has it); nothing is
+  ///   - presetLabel: The model preset the memo's turn ran on, its label (nothing when the server no longer has it); nothing is
   ///     drawn when `nil`, which is every memo of a server without presets.
   ///   - callCost: A finished call's cost; nil for every other memo.
   ///   - onRetry: Called with the id of the step whose Retry was tapped.

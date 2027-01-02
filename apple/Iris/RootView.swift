@@ -22,6 +22,7 @@ struct RootView: View {
   let diagnostics: DiagnosticsModel
   let micRules: MicRulesModel
   let spokenReplies: SpokenReplies
+  let presetEditor: PresetEditor
   var connectionForm: ConnectionModel?
   let makeDetail: (Memo) -> MemoDetailModel
   let makeComposer: (ComposerRequest) -> ComposerModel
@@ -72,6 +73,7 @@ struct RootView: View {
     makeViewer: @escaping (ArtifactItem) async -> ArtifactViewerRequest?, artifacts: ArtifactStore,
     settings: SettingsModel,
     diagnostics: DiagnosticsModel, micRules: MicRulesModel, spokenReplies: SpokenReplies,
+    presetEditor: PresetEditor,
     connectionForm: ConnectionModel? = nil, startsOnSettings: Bool = false, startsOn: Section? = nil,
     opens: LaunchScreen? = nil, makeDetail: @escaping (Memo) -> MemoDetailModel,
     makeComposer: @escaping (ComposerRequest) -> ComposerModel,
@@ -93,6 +95,7 @@ struct RootView: View {
     self.diagnostics = diagnostics
     self.micRules = micRules
     self.spokenReplies = spokenReplies
+    self.presetEditor = presetEditor
     self.connectionForm = connectionForm
     self.makeDetail = makeDetail
     self.makeComposer = makeComposer
@@ -134,7 +137,8 @@ struct RootView: View {
       Tab(String(localized: "Settings", comment: "Tab title"), systemImage: "gearshape", value: Section.settings) {
         SettingsView(
           model: settings, history: history, diagnostics: diagnostics, micRules: micRules,
-          spokenReplies: spokenReplies, stats: stats, agents: agents, connectionForm: connectionForm)
+          spokenReplies: spokenReplies, stats: stats, agents: agents, presetEditor: presetEditor,
+          connectionForm: connectionForm)
       }
     }
     .tint(Theme.Accent.tint)

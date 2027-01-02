@@ -1,6 +1,193 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Low" : {
+      "comment" : "Reasoning effort of a model",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niedrig"
+          }
+        }
+      }
+    },
+    "Medium" : {
+      "comment" : "Reasoning effort of a model",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mittel"
+          }
+        }
+      }
+    },
+    "High" : {
+      "comment" : "Reasoning effort of a model",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoch"
+          }
+        }
+      }
+    },
+    "Very high" : {
+      "comment" : "Reasoning effort of a model",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sehr hoch"
+          }
+        }
+      }
+    },
+    "Maximum" : {
+      "comment" : "Reasoning effort of a model",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maximal"
+          }
+        }
+      }
+    },
+    "Effort" : {
+      "comment" : "How long a model thinks",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denkaufwand"
+          }
+        }
+      }
+    },
+    "Move up" : {
+      "comment" : "Reorders a model choice",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach oben"
+          }
+        }
+      }
+    },
+    "Move down" : {
+      "comment" : "Reorders a model choice",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach unten"
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "comment" : "Removes a model choice",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernen"
+          }
+        }
+      }
+    },
+    "The checked choice is used unless you pick another one. Both apps share this list." : {
+      "comment" : "Model settings: footer of the list",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die markierte Auswahl gilt, solange du keine andere wählst. iPhone und Mac nutzen dieselbe Liste."
+          }
+        }
+      }
+    },
+    "The server cannot be reached." : {
+      "comment" : "Model settings: no list",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server ist nicht erreichbar."
+          }
+        }
+      }
+    },
+    "The model list could not be read." : {
+      "comment" : "Model settings: no list",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Modellliste konnte nicht gelesen werden."
+          }
+        }
+      }
+    },
+    "This server offers no choice of model." : {
+      "comment" : "Model settings: no list",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Server bietet keine Modellauswahl."
+          }
+        }
+      }
+    },
+    "The server cannot read its models right now, so the list cannot be changed." : {
+      "comment" : "Model settings: the list is read-only",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server kann seine Modelle gerade nicht lesen, deshalb lässt sich die Liste nicht ändern."
+          }
+        }
+      }
+    },
+    "Not saved: the server cannot be reached. Your changes are still here." : {
+      "comment" : "Model settings: save failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht gesichert: Der Server ist nicht erreichbar. Deine Änderungen sind noch da."
+          }
+        }
+      }
+    },
+    "Not saved: the server refused the list. Your changes are still here." : {
+      "comment" : "Model settings: save failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht gesichert: Der Server hat die Liste abgelehnt. Deine Änderungen sind noch da."
+          }
+        }
+      }
+    },
+    "Not saved: the server cannot check the models right now. Your changes are still here." : {
+      "comment" : "Model settings: save failed",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht gesichert: Der Server kann die Modelle gerade nicht prüfen. Deine Änderungen sind noch da."
+          }
+        }
+      }
+    },
     "%@ is longer than 60 minutes." : {
       "comment" : "Share sheet: a shared recording is too long",
       "localizations" : {

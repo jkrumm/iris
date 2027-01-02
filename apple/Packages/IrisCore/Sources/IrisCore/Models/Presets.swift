@@ -36,6 +36,11 @@ public struct ModelPreset: Codable, Hashable, Sendable, Identifiable {
 public struct PresetModel: Codable, Hashable, Sendable, Identifiable {
   public var id: String
   public var name: String
+
+  public init(id: String, name: String) {
+    self.id = id
+    self.name = name
+  }
 }
 
 /// `GET /v1/presets`: the presets in the server's order, empty when it has none.
@@ -46,7 +51,41 @@ public struct PresetList: Codable, Hashable, Sendable {
   public var modelsUnavailable: Bool?
   public var efforts: [String]?
 
-  public init(items: [ModelPreset]) {
+  public init(
+    items: [ModelPreset], models: [PresetModel]? = nil, modelsUnavailable: Bool? = nil, efforts: [String]? = nil
+  ) {
+    self.items = items
+    self.models = models
+    self.modelsUnavailable = modelsUnavailable
+    self.efforts = efforts
+  }
+}
+
+/// One entry of a replaced list (`PUT /v1/presets`): no `id` makes a new entry.
+public struct PresetChoice: Codable, Hashable, Sendable {
+  public var id: String?
+  public var model: String
+  public var effort: String
+  public var isDefault: Bool?
+
+  public init(id: String? = nil, model: String, effort: String, isDefault: Bool = false) {
+    self.id = id
+    self.model = model
+    self.effort = effort
+    self.isDefault = isDefault ? true : nil
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case id, model, effort
+    case isDefault = "default"
+  }
+}
+
+/// The body of `PUT /v1/presets`.
+public struct ReplacePresetsRequest: Codable, Hashable, Sendable {
+  public var items: [PresetChoice]
+
+  public init(items: [PresetChoice]) {
     self.items = items
   }
 }
@@ -87,13 +126,6 @@ public struct PresetCatalog: Hashable, Sendable {
     if let chosen, let preset = preset(id: chosen) { return preset }
     if chosen == nil, let conversation, let preset = preset(id: conversation) { return preset }
     return defaultPreset
-  }
-
-  /// The words that name the preset a memo ran on: its label, or the id as the server kept it when the preset has left the
-  /// configuration. `nil` for a memo that has none (a server without presets, a memo from before them).
-  public func name(of id: String?) -> String? {
-    guard let id else { return nil }
-    return preset(id: id)?.label ?? id
   }
 
   /// Whether the preset sits after the default in the server's order: the stronger ones, which the chip tints.

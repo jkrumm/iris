@@ -38,6 +38,8 @@ public actor FakeAPIClient: APIClient {
     case pins
     case pin(key: String)
     case presets
+    case replacePresets(ReplacePresetsRequest)
+    case resetPresets
     case artifacts(ListArtifactsQuery)
     case startCall(StartCallRequest)
     case endCall(id: String)
@@ -98,6 +100,14 @@ public actor FakeAPIClient: APIClient {
   public var statsResponse = Stats(days: 30, from: "1970-01-01", to: "1970-01-30")
   /// What `presets()` answers; empty is a server without presets.
   public private(set) var presetItems: [ModelPreset] = []
+  /// The list `resetPresets()` returns to.
+  private var configuredPresets: [ModelPreset] = []
+  /// What can be chosen for a list; `nil` answers as a server that cannot read its models.
+  private var presetModels: [PresetModel]? = [
+    PresetModel(id: "claude-haiku-5-5", name: "Haiku 5.5"),
+    PresetModel(id: "claude-sonnet-5-6", name: "Sonnet 5.6"),
+    PresetModel(id: "claude-opus-5-6", name: "Opus 5.6"),
+  ]
   /// The calls the fake started, by id; at most one is live, as on the server.
   public private(set) var callRecords: [String: VoiceCall] = [:]
   /// What the owner and the voice said in each call, as a test or a preview scripts it with ``setCallMessages(_:for:)``.
@@ -169,6 +179,12 @@ public actor FakeAPIClient: APIClient {
   /// Sets the presets `presets()` answers; an empty list is a server without presets.
   public func setPresets(_ items: [ModelPreset]) {
     presetItems = items
+    configuredPresets = items
+  }
+
+  /// Sets the models a list can be given; `nil` is a server that cannot read them.
+  public func setPresetModels(_ models: [PresetModel]?) {
+    presetModels = models
   }
 
   /// Stores a memo as if the server already had it.
@@ -753,7 +769,38 @@ public actor FakeAPIClient: APIClient {
 
   public func presets() async throws -> PresetList {
     calls.append(.presets)
-    return try await respond(.presets) { PresetList(items: presetItems) }
+    return try await respond(.presets) { presetList() }
+  }
+
+  public func replacePresets(_ request: ReplacePresetsRequest) async throws -> PresetList {
+    calls.append(.replacePresets(request))
+    return try await respond(.presets) {
+      var taken = Set(presetItems.compactMap { Int($0.id.dropFirst("preset-".count)) })
+      presetItems = request.items.map { choice in
+        let number = (1...).first { !taken.contains($0) } ?? 0
+        if choice.id == nil { taken.insert(number) }
+        let name = presetModels?.first { $0.id == choice.model }?.name ?? choice.model
+        return ModelPreset(
+          id: choice.id ?? "preset-\(number)", label: name, detail: name, isDefault: choice.isDefault == true,
+          model: choice.model, modelName: name, effort: choice.effort)
+      }
+      return presetList()
+    }
+  }
+
+  public func resetPresets() async throws -> PresetList {
+    calls.append(.resetPresets)
+    return try await respond(.presets) {
+      presetItems = configuredPresets
+      return presetList()
+    }
+  }
+
+  private func presetList() -> PresetList {
+    guard !presetItems.isEmpty else { return PresetList(items: []) }
+    return PresetList(
+      items: presetItems, models: presetModels, modelsUnavailable: presetModels == nil ? true : nil,
+      efforts: ["low", "medium", "high", "xhigh", "max"])
   }
 
   public func pin(key: String) async throws -> Pin {

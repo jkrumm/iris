@@ -16,13 +16,17 @@ extension View {
   /// colors do not flip on the selection the way the system's semantic styles do).
   func macRowInk(_ color: Color) -> some View { modifier(MacRowInk(color: color)) }
 
-  /// A Settings pane: a grouped form on the window surface, its grouped sections on the panel surface.
+  /// A Settings pane: a grouped form on the window surface, its grouped sections on the panel surface. It is as tall as its
+  /// content, so the window takes each page's height and no page scrolls.
   func macSettingsPane() -> some View {
     formStyle(.grouped)
       .scrollContentBackground(.hidden)
       .background(Theme.Surface.background)
       .foregroundStyle(Theme.Ink.primary)
       .tint(Theme.Accent.fill)
+      .scrollDisabled(true)
+      .frame(width: Theme.Spacing.macSettingsWidth)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   /// A section of a ``macSettingsPane`` form.

@@ -76,6 +76,8 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
   let call: CallModel
   /// The model presets of the connected server, behind the chip of the take, the composer and the reply bar.
   let presets: PresetStore
+  /// The Settings tab's copy of the list, so unsaved choices stay across tabs.
+  let presetEditor: PresetEditor
   /// Deep links, notification taps and Live Activity buttons that open a conversation.
   let router = ConversationRouter()
   /// Memos whose words go to a chat of the software factory, recorded from `iris://record` or sent by hand.
@@ -162,6 +164,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       api = fake
       let presetStore = PresetStore(client: fake)
       presets = presetStore
+      presetEditor = PresetEditor(store: presetStore)
       askAnswers = InMemoryPendingAskAnswerStore()
       drafts = DraftStore()
       fakeAPI = fake
@@ -240,6 +243,7 @@ final class CompositionRoot: CaptureIntentHandler, PlaybackIntentHandler, CallIn
       api = client
       let presetStore = PresetStore(client: client, cache: UserDefaultsPresetCache())
       presets = presetStore
+      presetEditor = PresetEditor(store: presetStore)
       // The file a notification button writes too (`AskNotificationAnswerer`), through the same store instance.
       askAnswers = AskAnswerStorage.store(serverKey: { latest.credentials?.serverKey })
       fakeAPI = nil

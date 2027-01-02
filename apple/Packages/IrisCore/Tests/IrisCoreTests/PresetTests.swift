@@ -47,17 +47,14 @@ struct PresetCatalogTests {
     #expect(none.shown(chosen: "smart", conversation: "thorough") == nil)
     #expect(none.options().isEmpty)
     #expect(none.wireID(for: "smart") == nil)
-    #expect(none.name(of: nil) == nil)
   }
 
-  @Test("A preset the server removed shows as the default and is not sent; Details keeps its id")
+  @Test("A preset the server removed shows as the default and is not sent")
   func removedPreset() {
     #expect(catalog.shown(chosen: "gone") == standard)
     #expect(catalog.shown(conversation: "gone") == standard)
     #expect(catalog.options(chosen: "gone").map(\.isSelected) == [true, false, false])
     #expect(catalog.wireID(for: "gone") == nil)
-    #expect(catalog.name(of: "gone") == "gone")
-    #expect(catalog.name(of: "smart") == "Smart")
   }
 
   @Test("A list with no default marked falls back to its first preset")

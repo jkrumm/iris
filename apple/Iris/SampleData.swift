@@ -8,9 +8,15 @@ import IrisCore
 enum SampleData {
   /// The presets of a fake server started with `-IrisPresets`.
   static let presets = [
-    ModelPreset(id: "standard", label: "Standard", detail: "Fast and cheap, for everyday memos", isDefault: true),
-    ModelPreset(id: "smart", label: "Smart", detail: "A stronger model for a harder request"),
-    ModelPreset(id: "thorough", label: "Thorough", detail: "The stronger model, thinking longer"),
+    ModelPreset(
+      id: "standard", label: "Standard", detail: "Fast and cheap, for everyday memos", isDefault: true,
+      model: "claude-sonnet-5-6", modelName: "Sonnet 5.6", effort: "low"),
+    ModelPreset(
+      id: "smart", label: "Smart", detail: "A stronger model for a harder request", model: "claude-sonnet-5-6",
+      modelName: "Sonnet 5.6", effort: "medium"),
+    ModelPreset(
+      id: "thorough", label: "Thorough", detail: "The stronger model, thinking longer", model: "claude-opus-5-6",
+      modelName: "Opus 5.6", effort: "low"),
   ]
 
   static func details(now: Date = Date()) -> [MemoDetail] {

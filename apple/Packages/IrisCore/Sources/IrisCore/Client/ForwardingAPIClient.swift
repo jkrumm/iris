@@ -76,6 +76,10 @@ extension ForwardingAPIClient {
   }
   public func pin(key: String) async throws -> Pin { try await forwardingTarget().pin(key: key) }
   public func presets() async throws -> PresetList { try await forwardingTarget().presets() }
+  public func replacePresets(_ request: ReplacePresetsRequest) async throws -> PresetList {
+    try await forwardingTarget().replacePresets(request)
+  }
+  public func resetPresets() async throws -> PresetList { try await forwardingTarget().resetPresets() }
   public func events() -> AsyncThrowingStream<ServerEvent, any Error> {
     do {
       return try forwardingTarget().events()

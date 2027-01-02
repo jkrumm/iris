@@ -180,7 +180,7 @@ struct MacHomePage: View {
         localized: "Start a take that Hermes acts on", comment: "Tooltip of the popover's Hermes take button")
     }
     return String(
-      localized: "Start a take that Hermes acts on (model: \(preset.label))",
+      localized: "Start a take that Hermes acts on (model: \(preset.title))",
       comment: "Tooltip of the popover's Hermes take button; the argument is the model's name")
   }
 

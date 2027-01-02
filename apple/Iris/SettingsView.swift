@@ -12,6 +12,8 @@ struct SettingsView: View {
   let stats: StatsModel
   /// The pins hidden on this device, listed so they can be shown again.
   let agents: AgentsModel
+  /// The model choices of the chip, saved on the server.
+  let presetEditor: PresetEditor
   /// The editable URL and token; nil when the app runs on fakes and has no connection to edit.
   var connectionForm: ConnectionModel?
 
@@ -21,6 +23,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.gutter) {
           diagnosticsLink
           connection
+          ModelSettingsSection(editor: presetEditor)
           outbox
           setAside
           hiddenPins
@@ -43,6 +46,7 @@ struct SettingsView: View {
       .refreshable {
         await model.load()
         await micRules.load()
+        await presetEditor.load()
       }
     }
   }
