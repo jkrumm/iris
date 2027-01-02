@@ -54,7 +54,7 @@ packages:
   # The Mac takes `BasaltApp` (the login item) itself, IrisMacTests `BasaltUITesting`: the revision is the one of Packages/IrisUI/Package.swift.
   BasaltSwift:
     url: https://github.com/jkrumm/basalt-swift
-    revision: 830b201a4b29b4c2b898077259707bbbffba935c
+    revision: 8195e27378b2fe151376f12adb6501850d20e039
   # The Mac's updater (TDD §5 "Updates"). 2.9.6 fixed a local privilege escalation, so never below it. Pinned exactly: the release script runs tools beside the update key; it takes
   # `generate_appcast` / `sign_update` from this package's artifact bundle, so tools and framework always match.
   Sparkle:

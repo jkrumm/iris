@@ -20,7 +20,7 @@ struct MacSpeakerMenu: View {
             systemImage: "stop.circle.fill")
         }
         .macToolbarInk()
-        .macTip(MacMemoControl.stopReply.tip())
+        .macTooltip(MacMemoControl.stopReply.tip())
         .accessibilityIdentifier("mac.detail.play-reply")
       } else {
         Menu {
@@ -32,7 +32,7 @@ struct MacSpeakerMenu: View {
         }
         .menuIndicator(.hidden)
         .macToolbarInk()
-        .macTip(MacMemoControl.readReply.tip())
+        .macTooltip(MacMemoControl.readReply.tip())
         .accessibilityIdentifier("mac.detail.play-reply")
       }
     }
@@ -83,7 +83,7 @@ struct MacRecordingButton: View {
           systemImage: playing ? "stop.fill" : "waveform")
       }
       .macToolbarInk()
-      .macTip((playing ? MacMemoControl.stopRecording : .playRecording).tip())
+      .macTooltip((playing ? MacMemoControl.stopRecording : .playRecording).tip())
       .accessibilityIdentifier("mac.detail.play-recording")
     }
   }

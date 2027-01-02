@@ -470,16 +470,16 @@
     /// text that wraps at 260 pt. The tooltip is drawn in place (no hover on a host with no display); the panel, the delay and the
     /// placement are covered by the unit tests.
     private func writeTooltips() async {
-      let cases: [(name: String, symbol: String, tip: MacTip)] = [
+      let cases: [(name: String, symbol: String, tip: MacTooltip)] = [
         ("icon", "info.circle", MacMemoControl.details.tip()),
         ("disabled", "trash", MacMemoControl.delete.tip(disabledBecause: MacMemoControl.deleteRunning)),
         (
           "shortcut", "square.and.pencil",
-          MacTip("New memo", "Open the New memo page in the main window", shortcut: "⌘N")
+          MacTooltip("New memo", "Open the New memo page in the main window", shortcut: "⌘N")
         ),
         (
           "long-de", "doc.on.doc",
-          MacTip(
+          MacTooltip(
             "Transkript kopieren",
             "Kopiert das gesamte Transkript dieses Memos, auch jede später angehängte Aufnahme, als reinen Text in die Zwischenablage.",
             shortcut: "⇧⌘C")
@@ -493,7 +493,7 @@
                 .foregroundStyle(Theme.Ink.primary)
                 .frame(width: 28, height: 28)
                 .background(Theme.Surface.subtle, in: .rect(cornerRadius: Theme.Radius.control))
-              MacTooltipView(tip: tip)
+              MacTooltipView(tip)
             }
             .padding(Theme.Spacing.inset)
             .background(Theme.Surface.background))

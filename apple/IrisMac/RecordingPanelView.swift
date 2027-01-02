@@ -103,8 +103,8 @@ struct RecordingPanelView: View {
     }
     .buttonStyle(.plain)
     .keyboardShortcut(.defaultAction)
-    .macTip(
-      MacTip(
+    .macTooltip(
+      MacTooltip(
         String(localized: "Stop", comment: "Ends the running take and sends it"),
         String(localized: "Stop the take and send it", comment: "Tooltip of Stop on the recording panel"),
         shortcut: shortcut() ?? "↩")
@@ -127,8 +127,8 @@ struct RecordingPanelView: View {
         .contentShape(.circle)
     }
     .buttonStyle(.plain)
-    .macTip(
-      MacTip(
+    .macTooltip(
+      MacTooltip(
         String(localized: "Cancel", comment: "Drops the running take"),
         String(localized: "Drop the take; nothing is sent", comment: "Tooltip of Cancel on the recording panel"))
     )
@@ -169,8 +169,8 @@ struct RecordingPanelView: View {
     .buttonStyle(.plain)
     .menuIndicator(.hidden)
     .disabled(inputs.count < 2)
-    .macTip(
-      MacTip(
+    .macTooltip(
+      MacTooltip(
         String(localized: "Microphone", comment: "Recording panel microphone picker"),
         name.isEmpty
           ? ""
@@ -214,8 +214,8 @@ struct RecordingPanelView: View {
           Button(String(localized: "Open Settings", comment: "Opens the Microphone privacy settings")) {
             Self.openMicrophoneSettings()
           }
-          .macTip(
-            MacTip(
+          .macTooltip(
+            MacTooltip(
               String(localized: "Open Settings", comment: "Opens the Microphone privacy settings"),
               String(
                 localized: "Open the Microphone privacy settings in System Settings",
@@ -225,8 +225,8 @@ struct RecordingPanelView: View {
         }
         Button(String(localized: "Close", comment: "Closes the recording panel's message")) { model.cancel() }
           .keyboardShortcut(.cancelAction)
-          .macTip(
-            MacTip(
+          .macTooltip(
+            MacTooltip(
               String(localized: "Close", comment: "Closes the recording panel's message"),
               String(localized: "Close this message", comment: "Tooltip of Close on a recording panel message"),
               shortcut: "⎋")

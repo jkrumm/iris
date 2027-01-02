@@ -130,8 +130,8 @@ struct MacComposerBar: View {
     AttachmentMenu(size: Theme.Spacing.macComposerButtonSize, isEnabled: root.isConfigured && !model.isSending) {
       attachmentRequest = $0
     }
-    .macTip(
-      MacTip(
+    .macTooltip(
+      MacTooltip(
         String(localized: "Add a picture", comment: "Tooltip of the composer's plus button"),
         String(
           localized: "Attach a file, or the picture on the pasteboard",
@@ -160,8 +160,8 @@ struct MacComposerBar: View {
     }
     .buttonStyle(.plain)
     .disabled(!root.isConfigured)
-    .macTip(
-      MacTip(
+    .macTooltip(
+      MacTooltip(
         model.threadId == nil
           ? String(localized: "Talk to Hermes", comment: "Composer: starts a voice memo for Hermes")
           : String(localized: "Reply by voice", comment: "Composer: records a spoken reply in the conversation"),
@@ -224,7 +224,7 @@ struct MacComposerBar: View {
       }
     }
     .disabled(!model.canSend || !root.isConfigured)
-    .macTip(MacTip(sendTitle, sendSentence, shortcut: "↩", disabledBecause: sendUnavailableReason))
+    .macTooltip(MacTooltip(sendTitle, sendSentence, shortcut: "↩", disabledBecause: sendUnavailableReason))
     .accessibilityLabel(Text(verbatim: sendTitle))
     .accessibilityIdentifier("mac.composer.send")
     .background {

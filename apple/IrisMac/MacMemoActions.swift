@@ -216,7 +216,7 @@ struct MacRowCopyButton: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .macTip(MacMemoControl.copyTranscriptRow.tip())
+    .macTooltip(MacMemoControl.copyTranscriptRow.tip())
     .onHover { onHover($0) }
     // The confirmation runs in the view's task and goes with the button; the copy itself is the root's and happens anyway.
     .task(id: requests) {

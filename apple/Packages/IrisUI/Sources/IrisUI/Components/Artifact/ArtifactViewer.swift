@@ -90,7 +90,17 @@ public struct ArtifactViewer: View {
         }
       }
       .disabled(loadedData == nil)
-      .help(Text("Copy", bundle: #bundle, comment: "Copies an artifact's text in the artifact viewer"))
+      .viewerTooltip(
+        String(localized: "Copy", bundle: #bundle, comment: "Copies an artifact's text in the artifact viewer"),
+        String(
+          localized: "Copy the artifact's text", bundle: #bundle,
+          comment: "Tooltip sentence of the artifact viewer's Copy"),
+        disabledBecause: loadedData == nil
+          ? String(
+            localized: "The artifact has not loaded yet", bundle: #bundle,
+            comment: "Tooltip of the artifact viewer's disabled Copy")
+          : nil
+      )
       .accessibilityIdentifier("artifact.viewer.copy")
       if let shareFile {
         ShareLink(item: shareFile) {
@@ -100,7 +110,12 @@ public struct ArtifactViewer: View {
             Image(systemName: "square.and.arrow.up")
           }
         }
-        .help(Text("Share", bundle: #bundle, comment: "Shares an artifact's file from the artifact viewer"))
+        .viewerTooltip(
+          String(localized: "Share", bundle: #bundle, comment: "Shares an artifact's file from the artifact viewer"),
+          String(
+            localized: "Share the artifact as a file", bundle: #bundle,
+            comment: "Tooltip sentence of the artifact viewer's Share")
+        )
         .accessibilityIdentifier("artifact.viewer.share")
       }
       #if os(iOS)
@@ -129,7 +144,13 @@ public struct ArtifactViewer: View {
     } label: {
       Image(systemName: "textformat.size")
     }
-    .help(Text("Text size", bundle: #bundle, comment: "Menu in the artifact viewer: the size of a document's text"))
+    .viewerTooltip(
+      String(
+        localized: "Text size", bundle: #bundle, comment: "Menu in the artifact viewer: the size of a document's text"),
+      String(
+        localized: "Make the document text larger or smaller", bundle: #bundle,
+        comment: "Tooltip sentence of the artifact viewer's Text size menu")
+    )
     .accessibilityLabel(
       Text("Text size", bundle: #bundle, comment: "Menu in the artifact viewer: the size of a document's text")
     )
@@ -172,6 +193,19 @@ public struct ArtifactViewer: View {
       try? await Task.sleep(for: .seconds(2))
       copied = false
     }
+  }
+}
+
+extension View {
+  /// The tooltip of one of the viewer's icon buttons: the shared one on the Mac, the system help elsewhere.
+  @ViewBuilder fileprivate func viewerTooltip(
+    _ title: String, _ sentence: String, disabledBecause: String? = nil
+  ) -> some View {
+    #if os(macOS)
+      macTooltip(MacTooltip(title, sentence, disabledBecause: disabledBecause))
+    #else
+      help(Text(verbatim: title))
+    #endif
   }
 }
 

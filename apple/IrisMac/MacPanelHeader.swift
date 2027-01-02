@@ -60,8 +60,8 @@ struct MacPanelHeader: View {
         .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .macTip(
-      MacTip(
+    .macTooltip(
+      MacTooltip(
         title,
         waiting
           ?? String(localized: "Settings, updates and quit", comment: "Tooltip of the menu panel's gear"))

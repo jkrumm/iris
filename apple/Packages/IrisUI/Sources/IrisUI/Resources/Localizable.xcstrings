@@ -763,6 +763,74 @@
         }
       }
     },
+    "Copy the artifact's text" : {
+      "comment" : "Tooltip sentence of the artifact viewer's Copy",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text des Artefakts kopieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy the artifact's text"
+          }
+        }
+      }
+    },
+    "The artifact has not loaded yet" : {
+      "comment" : "Tooltip of the artifact viewer's disabled Copy",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Artefakt ist noch nicht geladen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The artifact has not loaded yet"
+          }
+        }
+      }
+    },
+    "Share the artifact as a file" : {
+      "comment" : "Tooltip sentence of the artifact viewer's Share",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artefakt als Datei teilen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share the artifact as a file"
+          }
+        }
+      }
+    },
+    "Make the document text larger or smaller" : {
+      "comment" : "Tooltip sentence of the artifact viewer's Text size menu",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text im Dokument vergrößern oder verkleinern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make the document text larger or smaller"
+          }
+        }
+      }
+    },
     "Text size" : {
       "comment" : "Menu in the artifact viewer: the size of a document's text",
       "localizations" : {

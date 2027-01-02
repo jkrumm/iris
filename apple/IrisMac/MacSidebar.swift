@@ -72,7 +72,7 @@ struct MacSidebar: View {
     .tag(scope)
     // The list reports no choice for the entry that is already selected.
     .simultaneousGesture(TapGesture().onEnded { root.choose(scope) }, isEnabled: isOver)
-    .macTip(MacTip(title, help))
+    .macTooltip(MacTooltip(title, help))
     .accessibilityIdentifier("mac.sidebar.\(String(describing: scope))")
   }
 
@@ -98,7 +98,7 @@ struct MacSidebar: View {
       Text(verbatim: status.title)
         .macFont(.caption)
         .foregroundStyle(Theme.Ink.muted)
-        .macTip(status.hint.map { MacTip(status.title, $0) })
+        .macTooltip(status.hint.map { MacTooltip(status.title, $0) })
       Spacer(minLength: 0)
     }
     .padding(.horizontal, Theme.Spacing.cozy)

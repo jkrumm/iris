@@ -43,7 +43,7 @@ struct MacDetailToolbar {
       systemImage: flagged.favorite ? "star.fill" : "star"
     ) { actions.toggleFavorite(flagged) }
     .macToolbarInk()
-    .macTip((flagged.favorite ? MacMemoControl.unfavorite : .favorite).tip())
+    .macTooltip((flagged.favorite ? MacMemoControl.unfavorite : .favorite).tip())
     Button(
       flagged.archived
         ? String(localized: "Unarchive", comment: "Context menu")
@@ -51,14 +51,14 @@ struct MacDetailToolbar {
       systemImage: flagged.archived ? "tray.and.arrow.up" : "archivebox"
     ) { actions.toggleArchived(flagged) }
     .macToolbarInk()
-    .macTip((flagged.archived ? MacMemoControl.unarchive : .archive).tip())
+    .macTooltip((flagged.archived ? MacMemoControl.unarchive : .archive).tip())
     if flagged.state.isDeletable {
       Button(String(localized: "Delete", comment: "Context menu"), systemImage: "trash") {
         actions.requestDelete(flagged)
       }
       .macToolbarInk()
       .disabled(root.deletingIDs.contains(flagged.id))
-      .macTip(
+      .macTooltip(
         MacMemoControl.delete.tip(
           disabledBecause: root.deletingIDs.contains(flagged.id) ? MacMemoControl.deleteRunning : nil)
       )
@@ -69,8 +69,8 @@ struct MacDetailToolbar {
     if root.factory.base != nil, memo.plainTranscript != nil, memo.to == nil, root.factory.send(of: memo.id) == nil {
       Button(FactoryWords.send, systemImage: "paperplane") { root.factoryRequest = memo }
         .macToolbarInk()
-        .macTip(
-          MacTip(
+        .macTooltip(
+          MacTooltip(
             FactoryWords.send,
             String(localized: "Its words go to a chat of the software factory.", comment: "Tooltip of the action"))
         )
@@ -83,7 +83,7 @@ struct MacDetailToolbar {
       String(localized: "Details", comment: "Detail toolbar: opens the memo's details"), systemImage: "info.circle"
     ) { model.isShowingDetails.toggle() }
     .macToolbarInk()
-    .macTip(MacMemoControl.details.tip())
+    .macTooltip(MacMemoControl.details.tip())
     .popover(isPresented: Bindable(model).isShowingDetails, arrowEdge: .bottom) {
       MacMemoDetailsPopover(root: root, model: model)
     }
@@ -98,7 +98,7 @@ struct MacDetailToolbar {
         systemImage: "text.alignleft"
       ) { root.recording.toggle(mode: .transcribe, threadID: target) }
       .macToolbarInk()
-      .macTip(MacMemoControl.continueRecording.tip())
+      .macTooltip(MacMemoControl.continueRecording.tip())
       .accessibilityIdentifier("mac.detail.continue")
     }
   }
@@ -113,7 +113,7 @@ struct MacDetailToolbar {
         copyLabel
       }
       .macToolbarInk()
-      .macTip((target == .transcript ? MacMemoControl.copyTranscriptNow : .copyReplyNow).tip())
+      .macTooltip((target == .transcript ? MacMemoControl.copyTranscriptNow : .copyReplyNow).tip())
       .accessibilityIdentifier("mac.detail.copy")
     } else if targets.count > 1 {
       Menu {
@@ -126,7 +126,7 @@ struct MacDetailToolbar {
       }
       .menuIndicator(.hidden)
       .macToolbarInk()
-      .macTip(MacMemoControl.copyMenu.tip())
+      .macTooltip(MacMemoControl.copyMenu.tip())
       .accessibilityIdentifier("mac.detail.copy")
     }
   }
@@ -147,7 +147,7 @@ struct MacDetailToolbar {
       ) { Task { await model.retry(from: step) } }
       .macToolbarInk()
       .disabled(model.isRetrying)
-      .macTip(
+      .macTooltip(
         MacMemoControl.retryTip(
           from: step.title, disabledBecause: model.isRetrying ? MacMemoControl.retryRunning : nil)
       )
@@ -162,7 +162,7 @@ struct MacDetailToolbar {
       .menuIndicator(.hidden)
       .macToolbarInk()
       .disabled(model.isRetrying)
-      .macTip(MacMemoControl.retryMenu.tip(disabledBecause: model.isRetrying ? MacMemoControl.retryRunning : nil))
+      .macTooltip(MacMemoControl.retryMenu.tip(disabledBecause: model.isRetrying ? MacMemoControl.retryRunning : nil))
       .accessibilityIdentifier("mac.detail.retry")
     }
   }

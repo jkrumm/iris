@@ -73,8 +73,8 @@ struct AskPanelView: View {
       AttachmentMenu(size: Theme.Spacing.macComposerButtonSize, isEnabled: isSetUp && !composer.isSending) {
         attachmentRequest = $0
       }
-      .macTip(
-        MacTip(
+      .macTooltip(
+        MacTooltip(
           String(localized: "Add a picture", comment: "Tooltip of the composer's plus button"),
           String(
             localized: "Attach a file, or the picture on the pasteboard",
@@ -109,8 +109,8 @@ struct AskPanelView: View {
     }
     .buttonStyle(.plain)
     .disabled(!isSetUp || root.recording.isVisible)
-    .macTip(
-      MacTip(
+    .macTooltip(
+      MacTooltip(
         model.continues == nil
           ? String(localized: "Talk to Hermes", comment: "Composer: starts a voice memo for Hermes")
           : String(localized: "Reply by voice", comment: "Composer: records a spoken reply in the conversation"),
@@ -150,8 +150,8 @@ struct AskPanelView: View {
     }
     .buttonStyle(.plain)
     .disabled(!ready)
-    .macTip(
-      MacTip(
+    .macTooltip(
+      MacTooltip(
         String(localized: "Send to Hermes", comment: "Composer: sends the text to Hermes"),
         model.continues == nil
           ? String(
@@ -197,8 +197,8 @@ struct AskPanelView: View {
     }
     .buttonStyle(.plain)
     .disabled(model.composer.isSending)
-    .macTip(
-      MacTip(
+    .macTooltip(
+      MacTooltip(
         String(localized: "Last chat", comment: "Tooltip title of the ask panel's Continue line"),
         isOn
           ? String(
@@ -249,8 +249,8 @@ struct AskPanelView: View {
         .buttonStyle(.borderedProminent)
         .padding(.vertical, Theme.Spacing.snug)
         .frame(maxWidth: .infinity)
-        .macTip(
-          MacTip(
+        .macTooltip(
+          MacTooltip(
             String(localized: "Set Up Iris", comment: "Opens the onboarding window"),
             String(
               localized: "Open the setup window to connect Iris to the server", comment: "Tooltip of Set Up Iris"))
