@@ -12,7 +12,8 @@
  * the voice model got a Hermes result and the conversation holds the call, the turn and the reply.
  *
  * `--live --interrupt` (`make smoke-call LIVE=1 INTERRUPT=1`) instead counts how often the voice speaks over a caller who pauses, or before a result is there (see the scenarios
- * below; `SMOKE_INTERRUPT_RUNS` sets the rounds of three calls), then asks a greeting and a general question and hands over a made-up
+ * below; `SMOKE_INTERRUPT_RUNS` sets the rounds of three calls, `SMOKE_FOLLOWUP_RUNS` adds calls of four requests in a row that
+ * print, per request, the delegation's timing and anything said before its result), then asks a greeting and a general question and hands over a made-up
  * list of five.
  *
  * `--live` opens a real session instead (it costs money) over a websocket, through `call-tap.ts`: three generated German questions go in
@@ -198,6 +199,14 @@ const SENTENCES: Said = {
   ],
   pauses: [5_000, 6_000, 5_000],
 };
+/** Plain whole questions, each asked once the one before it was answered aloud. */
+const FOLLOWUPS: readonly Said[] = [
+  { parts: ["Wie viele Issues warten gerade in der Software-Factory?"], pauses: [] },
+  { parts: ["Was ist diese Woche für Iris fertig geworden?"], pauses: [] },
+  { parts: [LATER_QUESTION], pauses: [] },
+  { parts: ["Und welche Aufgaben sind heute noch offen?"], pauses: [] },
+];
+const FOLLOWUP_CALLS = Number(process.env["SMOKE_FOLLOWUP_RUNS"] ?? 0);
 const GREETING: Said = { parts: ["Hallo, na, alles gut?"], pauses: [] };
 const GENERAL: Said = { parts: [SMALL_TALK], pauses: [] };
 const LISTING: Said = {
@@ -338,7 +347,48 @@ async function observedCall(api: Api, line: CallTap) {
     };
   };
 
-  return { say, settled, end, events };
+  /**
+   * The events between the end of each request and its result: when the delegation came, when the empty append that cancels the
+   * acknowledgement left and where the provider placed it, and what the voice said before the result. Returns the words said there.
+   */
+  const timeline = () => {
+    const early: string[] = [];
+    for (const [i, turn] of turns.entries()) {
+      const next = turns[i + 1]?.from ?? Number.POSITIVE_INFINITY;
+      const handed = commentary().find((e) => e.at > turn.to && e.at < next)?.at ?? next;
+      const at = (t: number | undefined) => (t === undefined ? "-" : seconds(t - turn.to));
+      const between = (type: string) =>
+        events(type, turn.from).filter((e) => e.at < Math.min(handed, next));
+      const words = between("session.output_transcript.delta").filter((e) => e.at > turn.to);
+      const said = words
+        .map((e) => e.delta)
+        .join("")
+        .trim();
+      if (said !== "") early.push(said);
+      const clock = between("session.input_transcript.delta").at(-1)?.clock;
+      out(
+        `request ${i + 1}: his last word at ${clock ?? "-"} ms; result handed ${at(handed === next ? undefined : handed)} s; ` +
+          `before it the voice said ${said === "" ? "nothing" : `"${said}" from ${at(words[0]?.at)} s (${words[0]?.clock} ms)`}`,
+      );
+      for (const e of events("error", turn.from).filter((e) => e.at < next)) {
+        out(`  error at ${at(e.at)} s: ${e.content}`);
+      }
+      for (const d of between("session.delegation.created")) {
+        const sent = events("session.thinking.append", d.at).find(
+          (e) => e.delegation === d.delegation,
+        );
+        // The confirmation names no delegation: the first one after the event is the empty append's.
+        const placed = events("session.thinking.appended", d.at)[0]?.clock;
+        const lag = placed == null || d.clock === null ? "-" : placed - d.clock;
+        out(
+          `  delegation at ${at(d.at)} s (${d.clock} ms); empty append sent +${sent ? sent.at - d.at : "-"} ms, placed +${lag} ms on the session's clock`,
+        );
+      }
+    }
+    return early;
+  };
+
+  return { say, settled, end, events, timeline };
 }
 
 const seconds = (ms: number) => (ms / 1000).toFixed(1);
@@ -368,6 +418,8 @@ async function interruptCalls(api: Api, line: CallTap) {
   const counts: string[] = [];
   const answers: string[] = [];
   let calls = 0;
+  let announced = 0;
+  let requests = 0;
   const report = async (
     name: string,
     call: Awaited<ReturnType<typeof observedCall>>,
@@ -387,6 +439,23 @@ async function interruptCalls(api: Api, line: CallTap) {
     return seen;
   };
 
+  const followups = await Promise.all(FOLLOWUPS.map(synthesize));
+  for (let run = 1; run <= FOLLOWUP_CALLS; run++) {
+    const name = `followups ${run}`;
+    out(`--- ${name} ---`);
+    const call = await observedCall(api, line);
+    for (const audio of followups) await call.settled((await call.say(audio)).to);
+    const early = call.timeline();
+    const seen = await report(name, call, true);
+    announced += early.length;
+    requests += followups.length;
+    if (early.length > 0) faults.push(`${name}: spoke before ${early.length} results`);
+    if (seen.unasked > 0) faults.push(`${name}: ${seen.unasked} unasked starts`);
+  }
+  out(
+    `followups: ${FOLLOWUP_CALLS} calls, ${requests} requests, ${announced} with words before the result`,
+  );
+
   for (let run = 1; run <= INTERRUPT_RUNS; run++) {
     for (const scenario of ["tasks", "thinking", "sentences"] as const) {
       const name = `${scenario} ${run}`;
@@ -405,6 +474,7 @@ async function interruptCalls(api: Api, line: CallTap) {
         asked = await call.say(scenario === "thinking" ? thinking : sentences);
       }
       await call.settled(asked.to);
+      call.timeline();
       const seen = await report(name, call, true);
       const handed = seen.commentary.find((e) => e.at > asked.to)?.at;
       // The first word as the transcript gives it, so the figure compares with an earlier run's.

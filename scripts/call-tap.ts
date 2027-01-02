@@ -18,6 +18,10 @@ export interface Tapped {
   type: string;
   delta: string;
   content: string;
+  /** The delegation the event names. */
+  delegation: string | null;
+  /** Where the event lies on the session's clock (`start_ms`, or a delegation's `offset_ms`). */
+  clock: number | null;
 }
 
 export interface Span {
@@ -54,7 +58,9 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
   const auth = { authorization: `Bearer ${opts.token}` };
   const events: Tapped[] = [];
   const creates: Record<string, unknown>[] = [];
-  let speaking: { audio: Uint8Array; offset: number; done: (at: number) => void } | undefined;
+  let speaking:
+    | { audio: Uint8Array; offset: number; done: (at: number) => void; fail: (err: Error) => void }
+    | undefined;
   let upstream: WebSocket | undefined;
   const voice: Span[] = [];
   let playedUntil = 0;
@@ -86,7 +92,13 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
       delta?: unknown;
       content?: unknown;
       error?: unknown;
+      delegation?: { id?: unknown };
+      delegation_id?: unknown;
+      start_ms?: unknown;
+      offset_ms?: unknown;
     };
+    const delegation = event.delegation?.id ?? event.delegation_id;
+    const clock = event.start_ms ?? event.offset_ms;
     const type = String(event.type);
     // The audio itself is not kept, only when it was audible.
     if (type === "session.output_audio.delta") {
@@ -104,6 +116,8 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
           : event.error === undefined
             ? ""
             : JSON.stringify(event.error),
+      delegation: typeof delegation === "string" ? delegation : null,
+      clock: typeof clock === "number" ? clock : null,
     });
   };
 
@@ -157,6 +171,9 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
       },
       close(ws) {
         upstream = undefined;
+        // The microphone is gone with the session: a sentence still being said would never finish.
+        speaking?.fail(new Error("the session ended while the caller was speaking"));
+        speaking = undefined;
         ws.data.upstream?.close();
       },
     },
@@ -199,8 +216,12 @@ export function createCallTap(opts: { door: string; token: string }): CallTap {
       return new Uint8Array(await res.arrayBuffer());
     },
     say(audio) {
-      return new Promise((done) => {
-        speaking = { audio, offset: 0, done };
+      return new Promise((done, fail) => {
+        if (upstream?.readyState !== WebSocket.OPEN) {
+          fail(new Error("there is no session to speak into"));
+          return;
+        }
+        speaking = { audio, offset: 0, done, fail };
       });
     },
     stop() {
