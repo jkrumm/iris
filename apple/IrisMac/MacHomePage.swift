@@ -3,109 +3,160 @@ import IrisCore
 import IrisUI
 import SwiftUI
 
-/// The popover's home (`mac.html` `.menu`): the title with the Hermes and Transcribe buttons, the most urgent question, the newest
-/// memos, the menu lines and the foot (connection line and refresh).
+/// The popover's home, top to bottom: the status line with the gear, the Transcribe and Hermes pair, the most urgent
+/// question, the newest memos and one quiet row of commands.
 struct MacHomePage: View {
   let root: MacCompositionRoot
+  /// What is chosen each time the popover opens: nothing, except in pictures and tests.
+  let initialSelection: MacPanelSelection
+  let quit: @MainActor () -> Void
+  @State private var selection: MacPanelSelection
   /// The mockup shows four rows; the newest five fit a popover.
   private static let recentCount = 5
   /// The symbol of the Hermes button.
   private static let hermesSymbol = "sparkles"
 
+  init(
+    root: MacCompositionRoot, initialSelection: MacPanelSelection = MacPanelSelection(),
+    quit: @escaping @MainActor () -> Void = { NSApplication.shared.terminate(nil) }
+  ) {
+    self.root = root
+    self.initialSelection = initialSelection
+    self.quit = quit
+    _selection = State(initialValue: initialSelection)
+  }
+
   var body: some View {
+    let content = content
     VStack(alignment: .leading, spacing: Theme.Spacing.menuGap) {
-      header
-      if root.isConfigured { MacMenuAskCard(root: root) }
+      MacPanelHeader(
+        verdict: MacPanelVerdict(
+          isRecording: content.isRecording, hasQuestion: content.askID != nil, unreadChats: root.history.unreadChats),
+        updater: root.updater, options: content.options, selection: selection, perform: perform)
+      takeButtons
+      if root.isConfigured { MacMenuAskCard(root: root, chosen: selection.chosen) }
       MacOutboxStrip(model: root.outbox)
       recent
+      status
       MacMenuDivider()
-      MacMenuLine(
-        title: String(localized: "Ask Iris…", comment: "Menu line: opens the ask panel"),
-        id: "mac.menu.ask",
+      foot
+    }
+    .padding(Theme.Spacing.menuInset)
+    .background { hiddenKeys }
+    .background {
+      MacPanelKeys(press: press, opened: { selection = initialSelection })
+    }
+    .onChange(of: content.items) { _, items in selection.keep(items) }
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("mac.home")
+  }
+
+  private var recentMemos: [Memo] { Array(root.history.listedMemos.prefix(Self.recentCount)) }
+
+  private var content: MacPanelContent {
+    let card = root.isConfigured ? MacMenuAskCard.card(of: root) : nil
+    let lists = root.isConfigured && !root.isKeychainUnreadable
+    var confirming = false
+    if case .confirming = card?.phase { confirming = true }
+    return MacPanelContent(
+      isGearOpen: selection.isGearOpen, hasUpdater: root.updater != nil, isRecording: root.recording.isRecording,
+      needsSetUp: !root.isConfigured && !root.isKeychainUnreadable,
+      isOffline: lists && root.history.offlineSince != nil, askID: card?.ask.id,
+      answers: card?.ask.options.map(\.id) ?? [], isConfirming: confirming,
+      memoIDs: lists ? recentMemos.map(\.rowID) : [])
+  }
+
+  private func press(_ key: MacPanelKey, in window: NSWindow) -> Bool {
+    switch key {
+    case .previous: selection.move(-1, over: content.items)
+    case .next: selection.move(1, over: content.items)
+    case .choose:
+      guard let chosen = selection.chosen else { return false }
+      perform(chosen)
+    case .escape:
+      if !selection.escape() { MacMenuPopover.dismiss(window) }
+    }
+    return true
+  }
+
+  private func perform(_ item: MacPanelItem) {
+    switch item {
+    case .gear: selection.toggleGear()
+    case .settings:
+      selection.closeGear()
+      root.showSettings()
+    case .update: root.updater?.checkForUpdates()
+    case .quit: quit()
+    case .stop, .hermes: root.recording.toggle(mode: .hermes)
+    case .transcribe: root.recording.toggle(mode: .transcribe)
+    case .setUp: root.showOnboarding()
+    case .retry: Task { await root.history.load() }
+    case .answer(let ask, let option): MacMenuAskCard.answer(option, to: ask, of: root)
+    case .cancelAnswer: MacMenuAskCard.card(of: root)?.cancelConfirmation()
+    case .openAgents: root.showAgents()
+    case .memo(let id): root.show(id)
+    case .ask: root.askFromMenu(closing: NSApp.keyWindow)
+    case .newMemo: root.newMemo()
+    case .openMain: root.showMainWindow()
+    }
+  }
+
+  /// The keys whose lines are out of sight: Settings and Quit behind the gear, Refresh while the connection is live.
+  private var hiddenKeys: some View {
+    Group {
+      Button(String(localized: "Settings…", comment: "Menu line: opens the settings window")) { perform(.settings) }
+        .keyboardShortcut(",")
+      Button(String(localized: "Quit Iris", comment: "Quits the menu-bar app")) { perform(.quit) }
+        .keyboardShortcut("q")
+      Button(String(localized: "Refresh", comment: "The refresh button")) { Task { await root.refresh() } }
+        .keyboardShortcut(MacCommand.refresh.key?.shortcut)
+    }
+    .opacity(0)
+    .frame(width: 0, height: 0)
+    .accessibilityHidden(true)
+  }
+
+  /// The connection line (only while not connected) and, while the live connection is down, how old the list is and the
+  /// refresh button.
+  private var status: some View {
+    HStack(spacing: 0) {
+      MacConnectionLine(root: root)
+      Spacer(minLength: 0)
+      if root.history.feed.downSince != nil {
+        MacRefreshControl(root: root, bindsKey: false)
+          .buttonStyle(.plain)
+          .foregroundStyle(Theme.Ink.muted)
+          .padding(.horizontal, Theme.Spacing.menuRowHorizontal)
+      }
+    }
+  }
+
+  private var foot: some View {
+    HStack(spacing: 0) {
+      MacPanelCommand(
+        title: String(localized: "Ask Iris…", comment: "Menu line: opens the ask panel"), id: "mac.menu.ask",
         help: String(
           localized: "Opens a panel for a typed question over any app.",
           comment: "Tooltip of the popover's Ask Iris line and the note under the ask key in Settings"),
-        hint: root.askKeyDescription ?? ""
-      ) { root.askFromMenu(closing: NSApp.keyWindow) }
-      MacMenuLine(
+        key: root.askKeyDescription ?? "", chosen: selection.chosen == .ask
+      ) { perform(.ask) }
+      Spacer(minLength: 0)
+      MacPanelCommand(
         title: String(localized: "New memo…", comment: "Menu line: opens the main window on the New memo page"),
         id: "mac.menu.new",
         help: String(
           localized: "Open the New memo page in the main window", comment: "Tooltip of the popover's New memo line"),
-        hint: "⌘N"  // l10n:ignore key hint
-      ) { root.newMemo() }
+        key: "⌘N", chosen: selection.chosen == .newMemo  // l10n:ignore key hint
+      ) { perform(.newMemo) }
       .keyboardShortcut("n")
-      MacMenuLine(
-        title: String(localized: "Open Iris", comment: "Menu line: opens the main window"),
-        id: "mac.menu.open",
-        help: String(localized: "Show the main window", comment: "Tooltip of the popover's Open Iris line"),
-        hint: "⌘O"  // l10n:ignore key hint
-      ) { root.showMainWindow() }
-      .keyboardShortcut("o")
-      MacMenuLine(
-        title: String(localized: "Settings…", comment: "Menu line: opens the settings window"),
-        id: "mac.menu.settings",
-        help: String(localized: "Open the Iris settings", comment: "Tooltip of the popover's Settings line"),
-        hint: "⌘,"  // l10n:ignore key hint
-      ) { root.showSettings() }
-      .keyboardShortcut(",")
-      // Absent under `-IrisFakeData` (the root has no updater): snapshots and tests never show it.
-      if let updater = root.updater {
-        MacMenuLine(
-          title: String(localized: "Check for Updates…", comment: "Menu line: looks for a new version of Iris"),
-          id: "mac.menu.update",
-          help: String(localized: "Look for a newer version of Iris", comment: "Tooltip of Check for Updates"),
-          hint: updater.availableVersion.map {
-            String(localized: "Version \($0) available", comment: "Update badge; the argument is the version number")
-          } ?? "",
-          emphasized: updater.availableVersion != nil,
-          disabledBecause: updater.canCheckForUpdates
-            ? nil
-            : String(
-              localized: "A check for updates is already running.",
-              comment: "Tooltip of Check for Updates while it runs")
-        ) { updater.checkForUpdates() }
-        .disabled(!updater.canCheckForUpdates)
-      }
-      MacMenuLine(
-        title: String(localized: "Quit Iris", comment: "Quits the menu-bar app"),
-        id: "mac.menu.quit",
-        help: String(localized: "Quit the Iris menu-bar app", comment: "Tooltip of Quit Iris"),
-        hint: "⌘Q"  // l10n:ignore key hint
-      ) { NSApplication.shared.terminate(nil) }
-      .keyboardShortcut("q")
-      footer
-    }
-    .padding(Theme.Spacing.menuInset)
-    .accessibilityIdentifier("mac.home")
-  }
-
-  /// The connection line (only while not connected) with the refresh button and the freshness line at the right: the header has
-  /// no room for them beside the two take buttons.
-  private var footer: some View {
-    HStack(alignment: .bottom, spacing: 0) {
-      MacConnectionLine(root: root)
       Spacer(minLength: 0)
-      MacRefreshControl(root: root)
-        .buttonStyle(.plain)
-        .foregroundStyle(Theme.Ink.muted)
-        .padding(.horizontal, Theme.Spacing.menuRowHorizontal)
-        .padding(.top, Theme.Spacing.menuFooterTop)
-        .padding(.bottom, Theme.Spacing.menuFooterBottom)
+      MacPanelCommand(
+        title: String(localized: "Open Iris", comment: "Menu line: opens the main window"), id: "mac.menu.open",
+        help: String(localized: "Show the main window", comment: "Tooltip of the popover's Open Iris line"),
+        key: "⌘O", chosen: selection.chosen == .openMain  // l10n:ignore key hint
+      ) { perform(.openMain) }
+      .keyboardShortcut("o")
     }
-  }
-
-  private var header: some View {
-    HStack {
-      Text(String(localized: "Iris", comment: "Menu bar panel title"))
-        .themeFont(.callout, weight: .semibold)
-        .foregroundStyle(Theme.Ink.primary)
-      Spacer()
-      takeButtons
-    }
-    .padding(.top, Theme.Spacing.menuHeaderTop)
-    .padding(.bottom, Theme.Spacing.menuHeaderBottom)
-    .padding(.horizontal, Theme.Spacing.menuHeaderSide)
   }
 
   /// Hermes (primary, with the global key's shortcut) and Transcribe start a take in their mode; while a take runs one Stop
@@ -113,13 +164,13 @@ struct MacHomePage: View {
   @ViewBuilder private var takeButtons: some View {
     if root.recording.isRecording {
       Button {
-        root.recording.toggle(mode: .hermes)
+        perform(.stop)
       } label: {
         HStack(spacing: Theme.Spacing.xs) {
           Image(systemName: "stop.fill").accessibilityHidden(true)
           Text(String(localized: "Stop", comment: "Stops the take"))
         }
-        .modifier(TakeButtonStyle(prominent: true))
+        .modifier(TakeButtonStyle(prominent: true, chosen: selection.chosen == .stop))
       }
       .buttonStyle(.plain)
       .macTip(
@@ -131,15 +182,15 @@ struct MacHomePage: View {
       )
       .accessibilityIdentifier("mac.record")
     } else {
-      HStack(spacing: Theme.Spacing.xs) {
+      HStack(spacing: Theme.Spacing.sm) {
         Button {
-          root.recording.toggle(mode: .transcribe)
+          perform(.transcribe)
         } label: {
           HStack(spacing: Theme.Spacing.xs) {
             Image(systemName: "text.alignleft").accessibilityHidden(true)
             Text(String(localized: "Transcribe", comment: "Starts a transcript-only take from the menu-bar panel"))
           }
-          .modifier(TakeButtonStyle(prominent: false))
+          .modifier(TakeButtonStyle(prominent: false, chosen: selection.chosen == .transcribe))
         }
         .buttonStyle(.plain)
         .macTip(
@@ -150,7 +201,7 @@ struct MacHomePage: View {
         )
         .accessibilityIdentifier("mac.record.transcribe")
         Button {
-          root.recording.toggle(mode: .hermes)
+          perform(.hermes)
         } label: {
           HStack(spacing: Theme.Spacing.xs) {
             Image(systemName: Self.hermesSymbol).accessibilityHidden(true)
@@ -159,7 +210,7 @@ struct MacHomePage: View {
               Text(verbatim: shortcut).fontWeight(.medium).opacity(0.7)
             }
           }
-          .modifier(TakeButtonStyle(prominent: true))
+          .modifier(TakeButtonStyle(prominent: true, chosen: selection.chosen == .hermes))
         }
         .buttonStyle(.plain)
         .macTip(
@@ -194,8 +245,9 @@ struct MacHomePage: View {
           .themeFont(.footnote)
           .foregroundStyle(Theme.Ink.muted)
           .multilineTextAlignment(.center)
-        Button(String(localized: "Set Up Iris", comment: "Opens the onboarding window")) { root.showOnboarding() }
+        Button(String(localized: "Set Up Iris", comment: "Opens the onboarding window")) { perform(.setUp) }
           .buttonStyle(.borderedProminent)
+          .modifier(ChosenRing(chosen: selection.chosen == .setUp))
           .macTip(
             MacTip(
               String(localized: "Set Up Iris", comment: "Opens the onboarding window"),
@@ -207,10 +259,11 @@ struct MacHomePage: View {
       .frame(maxWidth: .infinity)
       .padding(Theme.Spacing.menuInset)
     } else {
-      let memos = root.history.listedMemos.prefix(Self.recentCount)
+      let memos = recentMemos
       if let since = root.history.offlineSince {
-        HistoryNotice(text: HistoryModel.offlineText(since: since)) { Task { await root.history.load() } }
+        HistoryNotice(text: HistoryModel.offlineText(since: since)) { perform(.retry) }
           .accessibilityIdentifier("mac.menu.offline")
+          .modifier(ChosenRing(chosen: selection.chosen == .retry))
           .padding(.horizontal, Theme.Spacing.menuRowHorizontal)
           .padding(.vertical, Theme.Spacing.menuLineVertical)
       }
@@ -228,18 +281,20 @@ struct MacHomePage: View {
         .padding(Theme.Spacing.menuInset)
       }
       ForEach(memos) { memo in
-        MacMemoRow(root: root, model: root.history, memo: memo)
+        MacMemoRow(root: root, model: root.history, memo: memo, chosen: selection.chosen == .memo(memo.rowID))
       }
     }
   }
 }
 
-/// A line of the menu (`.menu .ln`): the title, its shortcut hint right in faint text, a hover highlight.
+/// A line of the gear's options (`.menu .ln`): the title, its shortcut hint right in faint text, a hover highlight.
 struct MacMenuLine: View {
   let title: String
   let id: String
   let help: String
   let hint: String
+  /// The keyboard is on this line.
+  var chosen = false
   /// The hint is a notice (an update is waiting), not a key: it shows in the accent colour.
   var emphasized = false
   /// Set while the line cannot be used: the tooltip says why.
@@ -256,28 +311,80 @@ struct MacMenuLine: View {
       }
       .padding(.horizontal, Theme.Spacing.menuRowHorizontal)
       .padding(.vertical, Theme.Spacing.menuLineVertical)
-      .background(hovering ? Theme.Surface.subtle : .clear, in: .rect(cornerRadius: Theme.Spacing.menuLineRadius))
+      .background(
+        hovering || chosen ? Theme.Surface.subtle : .clear, in: .rect(cornerRadius: Theme.Spacing.menuLineRadius)
+      )
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .macTip(MacTip(title, help, shortcut: emphasized || hint.isEmpty ? nil : hint, disabledBecause: disabledBecause))
     .onHover { hovering = $0 }
+    .accessibilityAddTraits(chosen ? .isSelected : [])
     .accessibilityIdentifier(id)
   }
 }
 
-/// A capsule button face of the popover's header: the accent one is the primary take, the muted one the secondary.
+/// A command of the foot row: quiet, with its key after it.
+private struct MacPanelCommand: View {
+  let title: String
+  let id: String
+  let help: String
+  let key: String
+  let chosen: Bool
+  let action: () -> Void
+  @State private var hovering = false
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: Theme.Spacing.xs) {
+        Text(verbatim: title).foregroundStyle(Theme.Ink.muted)
+        Text(verbatim: key).foregroundStyle(Theme.Ink.faint)
+      }
+      .themeFont(.caption)
+      .lineLimit(1)
+      .padding(.horizontal, Theme.Spacing.menuFootHorizontal)
+      .padding(.vertical, Theme.Spacing.menuLineVertical)
+      .background(
+        hovering || chosen ? Theme.Surface.subtle : .clear, in: .rect(cornerRadius: Theme.Spacing.menuLineRadius)
+      )
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .macTip(MacTip(title, help, shortcut: key.isEmpty ? nil : key))
+    .onHover { hovering = $0 }
+    .accessibilityAddTraits(chosen ? .isSelected : [])
+    .accessibilityIdentifier(id)
+  }
+}
+
+/// The keyboard's mark on a button that draws its own face.
+private struct ChosenRing: ViewModifier {
+  let chosen: Bool
+
+  func body(content: Content) -> some View {
+    content.overlay {
+      if chosen { Capsule().strokeBorder(Theme.Accent.tint, lineWidth: 1.5) }
+    }
+    .accessibilityAddTraits(chosen ? .isSelected : [])
+  }
+}
+
+/// A capsule button face of the take pair, each half the row: the accent one is the primary take, the muted one the
+/// secondary.
 private struct TakeButtonStyle: ViewModifier {
   let prominent: Bool
+  let chosen: Bool
 
   func body(content: Content) -> some View {
     let color = prominent ? Theme.Accent.tint : Theme.Ink.secondary
     content
       .themeFont(.footnote, weight: .semibold)
       .foregroundStyle(color)
+      .frame(maxWidth: .infinity)
       .padding(.horizontal, Theme.Spacing.menuButtonHorizontal)
       .padding(.vertical, Theme.Spacing.menuButtonVertical)
       .background(color.opacity(prominent ? 0.18 : 0.12), in: .capsule)
+      .modifier(ChosenRing(chosen: chosen))
       .contentShape(.capsule)
   }
 }

@@ -27,6 +27,9 @@ extension Theme.Spacing {
   /// `.menu .st`: padding 6 / 10 / 2.
   public static let menuFooterTop = snug
   public static let menuFooterBottom = hair
+  /// The gear's hit area, and a foot command's side padding (three of them share one row).
+  public static let menuGearSize: CGFloat = 26
+  public static let menuFootHorizontal = snug
   /// The Record button's padding (`.btn.sm`).
   public static let menuButtonVertical = snug
   public static let menuButtonHorizontal = cozy

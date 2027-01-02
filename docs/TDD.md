@@ -1179,11 +1179,10 @@ run shows nothing and never blocks or fails a take.
     records; otherwise production, with the iPhone's `ReconfigurableAPIClient`, `ConnectionModel` and `KeychainCredentialStore`
     (same sources, compiled into both targets). With nothing saved the panel opens on its home page with a connect prompt and nothing loads.
   - *Panel:* a 360 pt wide `.window` popover (`docs/design/mockups/mac.html`, variant `menu`), the quick-access surface and one page
-    (`MacHomePage`): the title with the Transcribe and Hermes buttons (Hermes is the hotkey's toggle; one Stop while a take runs), the open question,
+    (`MacHomePage`): a status line with a gear, the Transcribe and Hermes buttons (Hermes is the hotkey's toggle; one Stop while a take runs), the open question,
     the outbox strip, the newest five
     memos as compact rows (`MacMemoRow`: headline on one line, time, status dot, kind or state; a click opens the main window on that
-    memo, a context menu for done / favorite / archive / delete, the undo toast), the lines Ask Iris… (opens the ask panel), New memo…, Open Iris, Settings… and Quit Iris, and the
-    connection line (`MacConnectionStatus`, from `HistoryModel.link`); with nothing saved it shows a connect prompt that opens the
+    memo, a context menu for done / favorite / archive / delete, the undo toast), the connection line (`MacConnectionStatus`, from `HistoryModel.link`) and one row of three commands, Ask Iris… (opens the ask panel), New memo… and Open Iris; Settings…, Check for Updates… and Quit Iris are behind the gear; with nothing saved it shows a connect prompt that opens the
     onboarding window. Its list is always the unfiltered `root.history`.
   - *Desktop windows:* History, the memo detail and Settings are windows of a desktop app, not popover pages (the owner's review of the
     first version: an iOS view ported to the Mac reads oversized and boxed). The main window "Iris" is a `NavigationSplitView`: sidebar

@@ -8,6 +8,8 @@ struct MacMemoRow: View {
   let root: MacCompositionRoot
   let model: HistoryModel
   let memo: Memo
+  /// The keyboard is on this row.
+  var chosen = false
   @State private var hovering = false
   @State private var overCopy = false
 
@@ -57,7 +59,10 @@ struct MacMemoRow: View {
       .padding(.horizontal, Theme.Spacing.menuRowHorizontal)
       .padding(.vertical, Theme.Spacing.menuRowVertical)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(hovering ? Theme.Surface.subtle : .clear, in: .rect(cornerRadius: Theme.Spacing.menuRowRadius))
+      .background(
+        hovering || chosen ? Theme.Surface.subtle : .clear,
+        in: .rect(cornerRadius: Theme.Spacing.menuRowRadius)
+      )
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
@@ -79,6 +84,7 @@ struct MacMemoRow: View {
       hovering = $0
       if !$0 { overCopy = false }
     }
+    .accessibilityAddTraits(chosen ? .isSelected : [])
     .accessibilityIdentifier("mac.history.row")
     .contextMenu { MacMemoContextMenu(actions: MacMemoActions(root: root, model: model), memo: memo) }
   }

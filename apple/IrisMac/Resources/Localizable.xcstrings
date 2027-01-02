@@ -1,6 +1,39 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A new answer is in" : {
+      "comment" : "Menu panel status line while a post is unread",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine neue Antwort ist da"
+          }
+        }
+      }
+    },
+    "A question is open" : {
+      "comment" : "Menu panel status line while a question waits",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Frage ist offen"
+          }
+        }
+      }
+    },
+    "A take is running" : {
+      "comment" : "Menu panel status line while a take records",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Aufnahme läuft"
+          }
+        }
+      }
+    },
     "Download %@" : {
       "comment" : "Settings: fetches the speech model of a language",
       "localizations" : {
@@ -8,6 +41,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ laden"
+          }
+        }
+      }
+    },
+    "More" : {
+      "comment" : "The gear of the menu panel",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr"
           }
         }
       }
@@ -30,6 +74,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apples Sprachmodell. Es bleibt auf diesem Mac."
+          }
+        }
+      }
+    },
+    "Settings, updates and quit" : {
+      "comment" : "Tooltip of the menu panel's gear",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen, Updates und Beenden"
           }
         }
       }

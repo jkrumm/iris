@@ -85,6 +85,7 @@
       }
       try? await Task.sleep(for: .seconds(4))
       await writeMenuPictures()
+      await writeMenuGear()
       await writeMainWindow()
       await seedSampleLibrary()
       await writeLibrary()
@@ -102,6 +103,9 @@
       await writePanelWithoutPreview()
       await writeArtifactScreens()
       await writeAgents()
+      // With the sample questions asked, and no update left over from the Settings pictures.
+      updateEngine?.status = .upToDate
+      await writeHosted(as: "menu-question", size: nil) { MacMenuPanel(root: root) }
       await writeAskPanel()
       await writeReceiver()
       finish()
@@ -261,6 +265,16 @@
         await write(window, as: "menu\(suffix)", chrome: false)
         window.close()
       }
+    }
+
+    /// The popover with an update waiting: the marked gear, and the gear open.
+    private func writeMenuGear() async {
+      updateEngine?.status = .available(version: "0.3.2", build: "820")
+      await writeHosted(as: "menu-update", size: nil) { MacMenuPanel(root: root) }
+      var open = MacPanelSelection()
+      open.toggleGear()
+      await writeHosted(as: "menu-gear", size: nil) { MacMenuPanel(root: root, initialSelection: open) }
+      updateEngine?.status = .upToDate
     }
 
     /// The main window with a memo that has a reply and a chat thread selected.
@@ -643,6 +657,10 @@
       offline.begin()
       for _ in 0..<20 where offline.history.offlineSince == nil { try? await Task.sleep(for: .milliseconds(250)) }
       if offline.history.offlineSince == nil { problems.add("menu-offline: the popover has no saved rows") }
+      // The live connection drops too: the refresh button shows.
+      offline.fakeAPI?.finishEvents(throwing: URLError(.notConnectedToInternet))
+      for _ in 0..<20 where offline.history.feed.downSince == nil { try? await Task.sleep(for: .milliseconds(250)) }
+      if offline.history.feed.downSince == nil { problems.add("menu-offline: the live connection is still up") }
       await writeHosted(as: "menu-offline", size: nil) { MacMenuPanel(root: offline) }
     }
 
@@ -1126,6 +1144,11 @@
       }
       try? await Task.sleep(for: .seconds(1.5))
       await write(windowTitled: RecordingPanelController.title, as: name, chrome: false)
+      // The popover while the take runs.
+      if name == "recording" {
+        updateEngine?.status = .upToDate
+        await writeHosted(as: "menu-recording", size: nil) { MacMenuPanel(root: root) }
+      }
       root.recording.cancel()
       await root.recording.settled()
     }
