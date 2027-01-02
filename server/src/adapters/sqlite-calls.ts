@@ -74,26 +74,60 @@ export function createSqliteCallStore({ db }: { db: Database }): CallStore {
     const { id, at, reason, seconds, costUsd, headline, timing } = params;
     const result = db
       .query(
-        `UPDATE calls SET state = 'ended', reason = ?, seconds = ?, cost_usd = ?, ended_at = ?, timing_json = ?
+        `UPDATE calls SET state = 'ended', reason = ?, seconds = ?, cost_usd = ?, ended_at = ?, timing_json = ?, title_pending = 1
          WHERE memo_id = ? AND state = 'live'`,
       )
       .run(reason, seconds, costUsd, at, timing && JSON.stringify(timing), id);
     if (result.changes === 0) return null;
-    db.query("UPDATE memos SET summary_json = ?, updated_at = ? WHERE id = ?").run(
-      JSON.stringify({ headline, detail: "", spoken: "" }),
-      at,
-      id,
-    );
+    // `audio_seconds` is the length the rows show; a call has no recording behind it.
+    db.query(
+      "UPDATE memos SET summary_json = ?, audio_seconds = ?, updated_at = ? WHERE id = ?",
+    ).run(JSON.stringify({ headline, detail: "", spoken: "" }), seconds, at, id);
     db.query(
       "UPDATE threads SET updated_at = ? WHERE id = (SELECT thread_id FROM memos WHERE id = ?)",
     ).run(at, id);
     return get(id);
   });
 
+  const titleDone = (id: string) => {
+    db.query("UPDATE calls SET title_pending = 0 WHERE memo_id = ?").run(id);
+  };
+
+  const setTitle = db.transaction((params: Parameters<CallStore["setTitle"]>[0]): string[] => {
+    const { id, headline, at } = params;
+    titleDone(id);
+    db.query("UPDATE memos SET summary_json = ?, updated_at = ? WHERE id = ?").run(
+      JSON.stringify({ headline, detail: "", spoken: "" }),
+      at,
+      id,
+    );
+    // A conversation the call began has the call's id; one it only joined keeps its title. Its place in the list stays.
+    db.query("UPDATE threads SET title = ? WHERE id = ?").run(headline, id);
+    return db
+      .query<{ id: string }, [string, string]>(
+        `SELECT id FROM memos WHERE deleted_at IS NULL AND (id = ? OR id = (SELECT m.id FROM memos m
+           WHERE m.thread_id = (SELECT thread_id FROM memos WHERE id = ?) AND m.deleted_at IS NULL
+           ORDER BY m.seq DESC LIMIT 1))`,
+      )
+      .all(id, id)
+      .map((row) => row.id);
+  });
+
   return {
     begin,
     get,
     end,
+    setTitle,
+    titleDone,
+
+    titlePending() {
+      return db
+        .query<{ memo_id: string }, []>(
+          "SELECT memo_id FROM calls WHERE title_pending = 1 AND state = 'ended' ORDER BY started_at",
+        )
+        .all()
+        .map((row) => row.memo_id);
+    },
 
     timing(callId) {
       const row = db

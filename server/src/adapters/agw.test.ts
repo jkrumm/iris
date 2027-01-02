@@ -128,3 +128,21 @@ describe("agw gist", () => {
     await expect(summarizer.gist(gistParams)).rejects.toThrow("400");
   });
 });
+
+describe("agw title", () => {
+  const titleParams = { memoId: params.memoId, text: "Nutzer: Wann gieße ich die Blumen?" };
+  const answer = (title: string) => Response.json({ title }, { headers: { "agw-run-id": RUN_ID } });
+
+  it("posts the text to llm/title with a word bound and returns the one-line title", async () => {
+    const { calls, summarizer } = setup(() => answer("  Blumen\ngießen  "));
+    expect(await summarizer.title(titleParams)).toBe("Blumen gießen");
+    expect(calls).toEqual([
+      { url: "http://127.0.0.1:7791/llm/title", body: { text: titleParams.text, maxWords: 8 } },
+    ]);
+  });
+
+  it("refuses an empty title", async () => {
+    const { summarizer } = setup(() => answer("  "));
+    await expect(summarizer.title(titleParams)).rejects.toThrow("empty title");
+  });
+});

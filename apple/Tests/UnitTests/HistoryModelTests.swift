@@ -42,6 +42,22 @@ struct HistoryModelTests {
       "the open first memo finds its row")
   }
 
+  @Test("a call titled after the hang-up renames the conversation it began, under a newer turn's row")
+  func callTitleRenamesConversation() async {
+    func call(headline: String) -> Memo {
+      let summary = MemoSummary(headline: headline, detail: "d", spoken: "s")
+      return MemoFactory.memo("a", age: 30, summary: summary, kind: "call", threadId: "a")
+    }
+    await seed(call(headline: "Anruf, 2:15 Min."), MemoFactory.memo("b", age: 20, threadId: "a"))
+    await model.load()
+
+    await client.seed(MemoFactory.detail(call(headline: "Blumentöpfe umziehen")))
+    await model.handle(.memoUpdated(MemoEvent(id: "a", state: .notified, at: MemoFactory.now)))
+
+    #expect(model.memoIDs == ["b"])
+    #expect(model.memos[0].listHeadline == "Blumentöpfe umziehen")
+  }
+
   @Test("a search finds a conversation by a turn that is not its newest, as the one row")
   func searchFindsConversation() async {
     await seed(

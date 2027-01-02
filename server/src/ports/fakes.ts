@@ -197,20 +197,29 @@ export function scriptedDestination(inner: Destination): Destination {
 
 const DEFAULT_SUMMARY: Summary = { headline: "Headline", detail: "Detail", spoken: "Spoken." };
 
+export const DEFAULT_TITLE = "Fake title";
 const DEFAULT_GIST = "Gist.";
 
 /** `failWith` fails `summarize`, `gistFailWith` fails `gist`; `gistCalls` records `gist`. */
 export function fakeSummarizer(
-  options: Options<Summarization> & { gist?: string; gistFailWith?: Error } = {},
+  options: Options<Summarization> & {
+    gist?: string;
+    gistFailWith?: Error;
+    title?: string;
+    titleFailWith?: Error;
+  } = {},
 ): Summarizer &
   Calls<Parameters<Summarizer["summarize"]>[0]> & {
     gistCalls: Parameters<Summarizer["gist"]>[0][];
+    titleCalls: Parameters<Summarizer["title"]>[0][];
   } {
   const calls: Parameters<Summarizer["summarize"]>[0][] = [];
   const gistCalls: Parameters<Summarizer["gist"]>[0][] = [];
+  const titleCalls: Parameters<Summarizer["title"]>[0][] = [];
   return {
     calls,
     gistCalls,
+    titleCalls,
     async summarize(params) {
       calls.push(params);
       if (options.failWith) throw options.failWith;
@@ -220,6 +229,11 @@ export function fakeSummarizer(
       gistCalls.push(params);
       if (options.gistFailWith) throw options.gistFailWith;
       return options.gist ?? DEFAULT_GIST;
+    },
+    async title(params) {
+      titleCalls.push(params);
+      if (options.titleFailWith) throw options.titleFailWith;
+      return options.title ?? DEFAULT_TITLE;
     },
   };
 }

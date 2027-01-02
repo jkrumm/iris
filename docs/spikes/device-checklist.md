@@ -310,7 +310,7 @@ Needs the build on the phone (`make device`), a server whose audio door reaches 
 7. Anruf starten, von einem anderen Telefon anrufen und „Halten und annehmen“ wählen: Iris zeigt „Gehalten“, der Anruf bleibt stumm. Nach dem Auflegen des Telefonats geht es weiter (nach drei Minuten Stille beendet der Server den Anruf).
 8. Während eines Anrufs auf „Aufnahme“ tippen: eine Zeile „Du telefonierst gerade mit Hermes …“, keine Aufnahme.
 9. Flugmodus einschalten und anrufen: „Kein Netz …“. Mikrofon in den iPhone-Einstellungen für Iris ausschalten und anrufen: Zeile zum Mikrofon.
-10. Auflegen (roter Hörer): Iris zeigt die Unterhaltung mit dem Anruf als Eintrag „Anruf, m:ss Min.“ und dem Gesagten als Nachrichten.
+10. Auflegen (roter Hörer): Iris zeigt die Unterhaltung mit dem Anruf als Eintrag und dem Gesagten als Nachrichten. Der Eintrag heißt kurz „Anruf, m:ss Min.“, dann wie sein Thema, darunter „Anruf“ und die Länge.
 
 ## Handoff between iPhone and Mac (needs two real devices)
 

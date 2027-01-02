@@ -189,6 +189,9 @@ struct MemoPresentationTests {
     #expect(MemoFactory.memo("a", summary: summary).chatSecondary == "Montag PR-Review")
     let failed = MemoFactory.memo("a", state: .failed, failedStep: .act, replyText: "Antwort")
     #expect(failed.chatSecondary == failed.rowSecondary)
+    let call = MemoFactory.memo("a", audioSeconds: 135, kind: "call")
+    // The headline is the call's title, so the length is on this line.
+    #expect(call.chatSecondary == "\(call.kindLabel) · 2 min 15 s")
   }
 
   @Test("a take that has not ended reads as recording, and as processing once it ends")

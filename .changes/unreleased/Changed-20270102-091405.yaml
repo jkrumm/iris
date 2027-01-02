@@ -1,0 +1,3 @@
+kind: Changed
+body: Each call now gets a title saying what it was about shortly after you hang up, with its length underneath, and earlier calls get one too.
+time: 2027-01-02T09:14:05.489551+01:00

@@ -480,4 +480,12 @@ export const MIGRATIONS: readonly string[] = [
      updated_at TEXT NOT NULL
    );
    ALTER TABLE threads ADD COLUMN preset_run TEXT;`,
+  // 1 while an ended call still waits for its headline (`call/title.ts`): set at its end, cleared by the one attempt that is
+  // settled. The calls already ended wait too, which is their one pass; and their entry gets the length the rows show.
+  `
+  ALTER TABLE calls ADD COLUMN title_pending INTEGER NOT NULL DEFAULT 0;
+  UPDATE calls SET title_pending = 1 WHERE state = 'ended';
+  UPDATE memos SET audio_seconds = (SELECT c.seconds FROM calls c WHERE c.memo_id = memos.id)
+  WHERE id IN (SELECT memo_id FROM calls WHERE state = 'ended');
+  `,
 ];

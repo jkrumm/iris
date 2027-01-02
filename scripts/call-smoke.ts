@@ -605,8 +605,8 @@ async function replayCall(api: Api) {
   const asked = detail.messages.find((m) => m.role === "owner");
   const reply = thread.messages.find((m) => m.role === "assistant" && m.memoId !== call.id);
   if (!asked) fail("the call stored no question of the caller");
-  if (!entry?.summary?.headline.startsWith("Anruf, "))
-    fail("the call is not one entry with its length");
+  // "Anruf, m:ss Min." or, once made, its title: the title is not waited for.
+  if (!entry?.summary?.headline) fail("the call is not one entry with a headline");
   if (
     !reply ||
     !thread.messages.some(

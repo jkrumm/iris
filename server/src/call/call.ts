@@ -1,5 +1,5 @@
 import { extractFences } from "../memo/fences.js";
-import { clipCodePoints, type ThreadMessage } from "../memo/memo.js";
+import { clipCodePoints, HEADLINE_MAX, type ThreadMessage } from "../memo/memo.js";
 import { isDoc, type PinContent, type PinView } from "../pin/pin.js";
 
 // A call is a live voice session the server holds the sideband of: the voice model speaks, Hermes works and owns the facts.
@@ -96,6 +96,10 @@ const TEXT = {
       "Er telefoniert gerade mit dir; die Sprachstimme hat folgendes mit ihm besprochen. Die Mitschrift ist bruchstückhaft: korrigiere nichts davon, ohne dass er danach fragt. Die Aufgabe steht darunter.",
     prefaceTask: "## Die Aufgabe",
     title: "Anruf",
+    titleAsk:
+      "Benenne auf Deutsch das Thema dieses Gesprächs. Erwähne nicht, dass es ein Anruf oder Gespräch war.",
+    titleCaller: "Nutzer",
+    titleVoice: "Assistent",
     headline: (time: string | null) => (time === null ? "Anruf läuft" : `Anruf, ${time} Min.`),
   },
   en: {
@@ -151,6 +155,10 @@ const TEXT = {
       "He is on the phone with you; the voice model discussed this with him. The transcript is fragmentary: correct nothing in it unless he asks. The task follows below.",
     prefaceTask: "## The task",
     title: "Call",
+    titleAsk:
+      "Name the subject of this conversation in English. Do not mention that it was a call or a conversation.",
+    titleCaller: "User",
+    titleVoice: "Assistant",
     headline: (time: string | null) => (time === null ? "Call in progress" : `Call, ${time}`),
   },
 } as const;
@@ -391,6 +399,31 @@ export function callHeadline(language: CallLanguage, seconds: number | null): st
 
 /** The title of a conversation a call began: it names no length, which the entry's headline gets at the end. */
 export const callTitle = (language: CallLanguage): string => TEXT[language].title;
+
+/** What the title is asked about: the start of a long call, where its subject is set. */
+const TITLE_SOURCE_MAX = 6_000;
+
+/** What the summarizer names an ended call from; null when the caller said nothing but fillers. */
+export function titleSource(messages: readonly Exchange[], language: CallLanguage): string | null {
+  const said = (m: Exchange) =>
+    m.role === "owner" && m.content.trim() !== "" && !onlyFillers(m.content);
+  if (!messages.some(said)) return null;
+  const t = TEXT[language];
+  const lines = messages.map(
+    (m) => `${m.role === "owner" ? t.titleCaller : t.titleVoice}: ${m.content.trim()}`,
+  );
+  return clipCodePoints(`${t.titleAsk}\n\n${lines.join("\n")}`, TITLE_SOURCE_MAX);
+}
+
+/** A title on one line, at most `HEADLINE_MAX` characters, cut at a word with "…". */
+export function clipTitle(title: string): string {
+  const line = title.replace(/\s+/g, " ").trim();
+  const chars = Array.from(line);
+  if (chars.length <= HEADLINE_MAX) return line;
+  const head = chars.slice(0, HEADLINE_MAX).join("");
+  const space = head.lastIndexOf(" ");
+  return `${(space > HEADLINE_MAX / 2 ? head.slice(0, space) : head.slice(0, -1)).trimEnd()}…`;
+}
 
 const TASK_CUT = "… ";
 

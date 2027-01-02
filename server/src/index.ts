@@ -16,7 +16,7 @@ import { createSqliteDeviceStore } from "./adapters/sqlite-devices.js";
 import { createApp } from "./app.js";
 import { createAskService, createAskSweeper } from "./ask/service.js";
 import { compose } from "./compose.js";
-import { createMemoEvents } from "./memo/events.js";
+import { createMemoEvents, memoEvent } from "./memo/events.js";
 import { createPresets } from "./memo/presets.js";
 import { createReplyProgress } from "./memo/progress.js";
 import { createMemoMedia } from "./memo/media.js";
@@ -167,6 +167,11 @@ const server = await lifecycle.boot("composition", () => {
     memos,
     memoStore: store,
     agenda: ports.agenda,
+    summarizer: ports.summarizer,
+    memoChanged: (memoId) => {
+      const memo = store.getMemo(memoId);
+      if (memo) events.publish(memoEvent({ memo, step: null, clock, flagChange: true }));
+    },
     pins,
     progress,
     clock,

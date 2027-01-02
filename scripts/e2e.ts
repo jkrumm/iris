@@ -6,7 +6,7 @@
  *   make e2e
  */
 import { dirname } from "node:path";
-import { FAKE_ARTIFACTS, FAKE_CALL_QUESTION } from "../server/src/ports/fakes.js";
+import { DEFAULT_TITLE, FAKE_ARTIFACTS, FAKE_CALL_QUESTION } from "../server/src/ports/fakes.js";
 import { bootFakeServer, type FakeServer } from "./fake-server";
 
 const ROOT = dirname(import.meta.dir);
@@ -705,14 +705,22 @@ async function probeCall(base: string) {
   );
   assert(record.seconds !== null && record.seconds >= 0, "the call has a length");
 
-  const thread = (await (await call(`/threads/${started.conversationId}`)).json()) as {
-    memos: { kind?: string; state: string; summary: { headline: string } | null }[];
-    messages: { role: string; content: string }[];
-  };
-  const entry = thread.memos.find((memo) => memo.kind === "call");
+  const readThread = async () =>
+    (await (await call(`/threads/${started.conversationId}`)).json()) as {
+      memos: { kind?: string; state: string; summary: { headline: string } | null }[];
+      messages: { role: string; content: string }[];
+    };
+  const callEntry = () => thread.memos.find((memo) => memo.kind === "call");
+  let thread = await readThread();
+  // The title is made after the hang-up answered.
+  const titledBy = Date.now() + 20_000;
+  while (callEntry()?.summary?.headline !== DEFAULT_TITLE && Date.now() < titledBy) {
+    await Bun.sleep(100);
+    thread = await readThread();
+  }
   assert(
-    entry?.summary?.headline.startsWith("Anruf, "),
-    `the call is one entry with its length (got ${entry?.summary?.headline})`,
+    callEntry()?.summary?.headline === DEFAULT_TITLE,
+    `the call is one entry under its title (got ${callEntry()?.summary?.headline})`,
   );
   assert(
     thread.memos.length === 2,

@@ -12,7 +12,8 @@ import { createReplyAssets } from "../memo/reply-assets.js";
 import { createMemoryPresence } from "../adapters/presence-memory.js";
 import { createSqliteDeviceStore } from "../adapters/sqlite-devices.js";
 import { createSqliteStatsStore } from "../adapters/sqlite-stats.js";
-import { createMemoEvents, type MemoEvents } from "../memo/events.js";
+import { createMemoEvents, memoEvent, type MemoEvents } from "../memo/events.js";
+import type { Summarizer } from "../ports/summarizer.js";
 import type { Destination } from "../ports/destination.js";
 import { createRunner, type StepHandlers } from "../memo/runner.js";
 import { createMemoMedia } from "../memo/media.js";
@@ -112,6 +113,8 @@ export function testApp(
     callProgressGapMs?: number;
     /** What a call reads its appointments from; default none. */
     callAgenda?: Agenda;
+    /** Names an ended call; default none, as most tests end calls without looking at their headline. */
+    callSummarizer?: Pick<Summarizer, "title">;
   } = {},
 ) {
   const { store, clock, db } = testStore();
@@ -185,6 +188,11 @@ export function testApp(
     memos,
     memoStore: store,
     agenda: options.callAgenda,
+    summarizer: options.callSummarizer,
+    memoChanged: (memoId) => {
+      const memo = store.getMemo(memoId);
+      if (memo) events.publish(memoEvent({ memo, step: null, clock, flagChange: true }));
+    },
     pins,
     progress,
     clock,

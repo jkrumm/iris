@@ -37,7 +37,10 @@ function setup(
     destination?: FakeDestination | null;
     notifier?: ReturnType<typeof fakeNotifier>;
     /** `null` leaves the pipeline without agw: `summarize` fails and is skipped. */
-    summarizer?: Pick<ReturnType<typeof fakeSummarizer>, "calls" | "summarize" | "gist"> | null;
+    summarizer?: Pick<
+      ReturnType<typeof fakeSummarizer>,
+      "calls" | "summarize" | "gist" | "title"
+    > | null;
     replyAssets?: (store: MemoStore) => ReplyAssets;
     presets?: ReturnType<typeof testPresets>;
   } = {},
@@ -697,6 +700,7 @@ describe("pipeline end to end", () => {
         return inner.summarize(params);
       },
       gist: inner.gist,
+      title: inner.title,
     };
     const { store, runner, transcriber, destination, notifier } = setup({ summarizer });
     const { id } = seedWithSegments(store, [0]);
@@ -753,6 +757,7 @@ describe("pipeline end to end", () => {
             await gist.promise;
             return inner.gist(params);
           },
+          title: inner.title,
         },
       };
     }

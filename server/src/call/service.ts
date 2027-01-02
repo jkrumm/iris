@@ -6,6 +6,7 @@ import type { MemoStore } from "../memo/store.js";
 import type { PinService } from "../pin/service.js";
 import type { Agenda } from "../ports/agenda.js";
 import type { Destination } from "../ports/destination.js";
+import type { Summarizer } from "../ports/summarizer.js";
 import { systemTimer, type Clock, type Timer } from "../ports/clock.js";
 import {
   LiveDoorError,
@@ -40,6 +41,7 @@ import {
 import { type CallCost, callCost } from "./cost.js";
 import type { CallMessage, CallRecord, CallStore } from "./store.js";
 import { type CallTiming, createCallTimer, spanOf } from "./timing.js";
+import { createCallTitles } from "./title.js";
 
 /** The frame a client sees on `GET /events`: the call's state and, while Hermes works, the line of what it is doing. */
 export interface CallEvent {
@@ -224,6 +226,10 @@ export function createCallService(deps: {
   /** Absent: a call starts without the appointments, and every calendar question is Hermes'. */
   agenda?: Agenda | undefined;
   agendaTimeoutMs?: number;
+  /** Names an ended call; absent: it keeps its length as its headline. */
+  summarizer?: Pick<Summarizer, "title"> | undefined;
+  /** A memo changed without its pipeline moving (a call got its title): clients fetch it again. */
+  memoChanged?: ((memoId: string) => void) | undefined;
   /** Absent: a call starts without the pins. */
   pins?: Pick<PinService, "list"> | undefined;
   /** Pushes a reply the call never said: its `notify` step had left it to the voice. Absent: it stays in the conversation only. */
@@ -291,6 +297,24 @@ export function createCallService(deps: {
 
   const now = () => clock.now();
   const iso = () => now().toISOString();
+
+  const titles = createCallTitles({
+    store,
+    summarizer: deps.summarizer,
+    changed: (ids) => {
+      for (const id of ids) deps.memoChanged?.(id);
+    },
+    now: iso,
+  });
+  const titling = new Set<Promise<void>>();
+  /** Never awaited by a hang-up. A drain starts none and waits for none: the call stays pending for the next boot. */
+  const nameCall = (id: string) => {
+    if (stopping) return Promise.resolve();
+    const work = titles.make(id);
+    titling.add(work);
+    void work.finally(() => titling.delete(work));
+    return work;
+  };
 
   /** Today's and tomorrow's appointments as instructions; empty, and logged, when they cannot be read in time. */
   const agendaBlock = async (language: CallLanguage) => {
@@ -750,6 +774,7 @@ export function createCallService(deps: {
         }),
       });
       announce(call, record);
+      void nameCall(record.id);
       return record;
     })();
     lingering.add(call.ending);
@@ -948,7 +973,9 @@ export function createCallService(deps: {
       if (record.state === "ended") return record;
       if (active?.record.id === id) return finish(active, "client");
       // Live in the record but not in this process: a crash left it. Close it now.
-      return closeStale(record, "shutdown", null);
+      const closed = await closeStale(record, "shutdown", null);
+      void nameCall(id);
+      return closed;
     },
 
     get(id) {
@@ -988,6 +1015,8 @@ export function createCallService(deps: {
         if (active?.record.id === record.id) continue;
         await closeStale(record, "shutdown", sessionId);
       }
+      // The calls a drain, a crash or an unreachable summarizer left unnamed, and once those ended before titles existed.
+      for (const id of store.titlePending()) await nameCall(id);
     },
 
     async stop() {
@@ -997,7 +1026,8 @@ export function createCallService(deps: {
     },
 
     async idle() {
-      while (lingering.size > 0) await Promise.allSettled(lingering);
+      const open = () => [...lingering, ...(stopping ? [] : titling)];
+      for (let work = open(); work.length > 0; work = open()) await Promise.allSettled(work);
     },
   };
 

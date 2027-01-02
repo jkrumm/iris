@@ -909,7 +909,7 @@ final class HistoryModel {
   ///
   /// A row is its conversation's newest memo, so a memo of a thread the list already holds a row of takes that row's place: an update of
   /// the row's own memo keeps its conversation, a newer turn replaces the row (the title stays, the turn count and the time move, the
-  /// row re-sorts), an older turn changes nothing.
+  /// row re-sorts), an older turn changes nothing but the title a call gives its conversation (`retitle`).
   func place(_ memo: Memo, force: Bool = false) {
     if let index = items.firstIndex(where: { $0.id == memo.id }) {
       // A deleted conversation is no unread one.
@@ -918,6 +918,7 @@ final class HistoryModel {
       }
       var row = memo
       if row.conversation == nil { row.conversation = items[index].conversation }
+      Self.retitle(&row, from: memo)
       items.remove(at: index)
       guard !hidden.contains(row.id), filters.matches(row) else { return }
       Self.insert(row, into: &items)
@@ -925,7 +926,10 @@ final class HistoryModel {
     }
     if let threadId = memo.threadId, !memo.isDeleted, let index = items.firstIndex(where: { $0.threadId == threadId }) {
       let held = items[index]
-      guard Self.isNewer(memo, than: held) else { return }
+      guard Self.isNewer(memo, than: held) else {
+        Self.retitle(&items[index], from: memo)
+        return
+      }
       var row = memo
       row.conversation = MemoConversation(
         id: held.conversation?.id ?? held.id, title: held.conversation?.title ?? held.rowHeadline,
@@ -938,6 +942,13 @@ final class HistoryModel {
     guard !hidden.contains(memo.id), filters.matches(memo) else { return }
     if !force, nextCursor != nil, let tail = items.last, Self.isNewer(tail, than: memo) { return }
     Self.insert(memo, into: &items)
+  }
+
+  /// A call is titled after the hang-up, and the conversation it began is named by it. The memo an event brings carries no
+  /// conversation block, so the held row takes the title over from the call's headline.
+  private static func retitle(_ row: inout Memo, from memo: Memo) {
+    guard memo.isCall, row.conversation?.id == memo.id, let title = memo.summary?.headline else { return }
+    row.conversation?.title = title
   }
 
   private static func isNewer(_ lhs: Memo, than rhs: Memo) -> Bool {

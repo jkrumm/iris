@@ -200,9 +200,15 @@ extension Memo {
     return text.trimmingCharacters(in: .whitespaces)
   }
 
-  /// The grey line of a chat row: what went wrong, else the last answer's first line, else the summary's.
+  /// The grey line of a chat row: what went wrong, else a call's kind and length (its headline is its title), else the last answer's
+  /// first line, else the summary's.
   var chatSecondary: String? {
-    state == .failed ? rowSecondary : (answerLine ?? rowSecondary)
+    if state == .failed { return rowSecondary }
+    if isCall {
+      let length = audioSeconds.map(DurationText.string(seconds:))
+      return [kindLabel, length].compactMap { $0 }.joined(separator: " · ")
+    }
+    return answerLine ?? rowSecondary
   }
 
   /// "Chat" or "Transcript": the kind a search hit says it is.

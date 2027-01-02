@@ -20,6 +20,8 @@ import {
   type FakeLiveDoor,
 } from "../ports/fakes.js";
 import type { Agenda } from "../ports/agenda.js";
+import type { Summarizer } from "../ports/summarizer.js";
+import { TransientError } from "../ports/transient.js";
 import { LiveDoorError, type LiveEvent } from "../ports/live.js";
 import type { CallTiming } from "./timing.js";
 import type { Timer } from "../ports/clock.js";
@@ -86,6 +88,8 @@ function setup(
     progressGapMs?: number;
     agenda?: Agenda;
     warmUp?: Destination["warmUp"];
+    /** Names an ended call; default none. */
+    titler?: Pick<Summarizer, "title">;
   } = {},
 ) {
   const hermes = gatedHermes(options.steps, options.reads);
@@ -99,6 +103,7 @@ function setup(
     live,
     stopTurn: hermes.destination.stop,
     ...(options.warmUp && { warmUp: options.warmUp }),
+    ...(options.titler && { callSummarizer: options.titler }),
     ...(options.agenda && { callAgenda: options.agenda }),
     ...(options.flushMs !== undefined && { callFlushMs: options.flushMs }),
     ...(options.settleMs !== undefined && { callSettleMs: options.settleMs }),
@@ -1430,5 +1435,109 @@ describe("how calm and how fast a call was", () => {
     await end(ctx, body.id);
 
     expect(await detail(ctx, body.id)).not.toHaveProperty("timing");
+  });
+});
+
+describe("the title of an ended call", () => {
+  const TITLE = "Umzug der Blumentöpfe";
+
+  /** A call in which the caller says `words`, ended and waited for. */
+  async function ended(ctx: Setup, words: string | null, json = WEBSOCKET) {
+    const body = await started(ctx, json);
+    if (words !== null) hear(ctx, words);
+    await end(ctx, body.id);
+    await ctx.calls.idle();
+    return body;
+  }
+
+  const listed = async (ctx: Setup, query = "") =>
+    (await (await call(ctx.app, { path: `/v1/memos${query}` })).json()) as {
+      items: { id: string; audioSeconds: number | null; summary: { headline: string } | null }[];
+    };
+
+  it("is its headline in the list, the conversation and the search, and clients are told", async () => {
+    const titler = fakeSummarizer({ title: TITLE });
+    const ctx = setup({ titler });
+    const told: string[] = [];
+    ctx.events.subscribe((event) => told.push(event.id));
+    const body = await ended(ctx, "Wohin sollen die Blumentöpfe?");
+
+    const [row] = (await listed(ctx)).items;
+    expect(row).toMatchObject({ summary: { headline: TITLE }, audioSeconds: 0 });
+    expect((await thread(ctx, body.conversationId)).thread.title).toBe(TITLE);
+    expect((await listed(ctx, "?q=Blumen")).items.map((memo) => memo.id)).toEqual([body.id]);
+    expect(titler.titleCalls).toHaveLength(1);
+    expect(titler.titleCalls[0]?.text).toContain("Nutzer: Wohin sollen die Blumentöpfe?");
+    expect(told).toContain(body.id);
+  });
+
+  it("is not asked for a call in which the caller said nothing", async () => {
+    const titler = fakeSummarizer({ title: TITLE });
+    const ctx = setup({ titler });
+    const silent = await ended(ctx, null);
+    const fillers = await ended(ctx, "Ähm.");
+
+    expect(titler.titleCalls).toEqual([]);
+    for (const body of [silent, fillers]) {
+      expect((await thread(ctx, body.conversationId)).thread.title).toBe("Anruf");
+    }
+  });
+
+  it("leaves the title of a conversation the call only joined", async () => {
+    const ctx = setup({ titler: fakeSummarizer({ title: TITLE }) });
+    const first = await ended(ctx, null);
+    const second = await ended(ctx, "Noch etwas dazu.", {
+      ...WEBSOCKET,
+      conversationId: first.conversationId,
+    } as typeof WEBSOCKET);
+
+    const entry = await thread(ctx, first.conversationId);
+    expect(entry.thread.title).toBe("Anruf");
+    expect(entry.memos.map((memo) => memo.summary?.headline)).toEqual(["Anruf, 0:00 Min.", TITLE]);
+    expect(second.conversationId).toBe(first.conversationId);
+  });
+
+  it("never holds up the hang-up", async () => {
+    const answer = Promise.withResolvers<string>();
+    const ctx = setup({ titler: { title: () => answer.promise } });
+    const body = await started(ctx);
+    hear(ctx, "Wohin sollen die Blumentöpfe?");
+
+    expect((await end(ctx, body.id)).status).toBe(200);
+    expect((await thread(ctx, body.conversationId)).thread.title).toBe("Anruf");
+    answer.resolve(TITLE);
+    await ctx.calls.idle();
+    expect((await thread(ctx, body.conversationId)).thread.title).toBe(TITLE);
+  });
+
+  it("stays the length after a final failure, which no restart tries again", async () => {
+    const titler = fakeSummarizer({ titleFailWith: new Error("no title") });
+    const ctx = setup({ titler });
+    const body = await ended(ctx, "Wohin sollen die Blumentöpfe?");
+    await ctx.calls.recover();
+
+    expect((await listed(ctx)).items[0]?.summary?.headline).toBe("Anruf, 0:00 Min.");
+    expect((await thread(ctx, body.conversationId)).thread.title).toBe("Anruf");
+    expect(titler.titleCalls).toHaveLength(1);
+  });
+
+  it("is asked for again at the next start after a passing failure, and then only once", async () => {
+    let asked = 0;
+    const ctx = setup({
+      titler: {
+        title: async () => {
+          asked++;
+          if (asked === 1) throw new TransientError("unreachable", "before_send");
+          return TITLE;
+        },
+      },
+    });
+    const body = await ended(ctx, "Wohin sollen die Blumentöpfe?");
+    expect((await thread(ctx, body.conversationId)).thread.title).toBe("Anruf");
+
+    await ctx.calls.recover();
+    await ctx.calls.recover();
+    expect((await thread(ctx, body.conversationId)).thread.title).toBe(TITLE);
+    expect(asked).toBe(2);
   });
 });

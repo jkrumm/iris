@@ -66,6 +66,15 @@ export interface CallStore {
     headline: string;
     timing: CallTiming | null;
   }): CallRecord | null;
+  /** The ended calls whose headline is still to be made, oldest first. */
+  titlePending(): string[];
+  /**
+   * Gives an ended call its headline: its entry's and, when the call began the conversation, the conversation's title; the call no
+   * longer waits. Returns the live memos whose wire form changed (the entry, and the conversation's newest, which carries its title).
+   */
+  setTitle(params: { id: string; headline: string; at: string }): string[];
+  /** No headline will be made for the call. */
+  titleDone(id: string): void;
   /** The figures the call recorded when it ended; null when it has none. */
   timing(callId: string): CallTiming | null;
   /** What the call's cost is derived from; its Hermes turns oldest first. */
