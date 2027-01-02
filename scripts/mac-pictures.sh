@@ -7,7 +7,7 @@
 # `make proof-apple` runs it on the mini, apple.yml's check-apple job on a hand start with `pictures=true`. Every failure is a
 # "FAIL: <what>" line on stdout; exit 0 only when there is none: every expected PNG exists, no run reported a problem
 # (FAILED.txt), no picture is of one colour or byte-identical to another of its directory (scripts/proof-pictures.ts).
-# Env: MAC_TIMEOUT (seconds per language, default 240).
+# Env: MAC_TIMEOUT (seconds per language, default 600: one language took 267 s on the mini at a load of 24 to 38).
 set -uo pipefail
 
 (($# == 2)) || { echo "usage: scripts/mac-pictures.sh <IrisMac binary> <out directory>" >&2; exit 2; }
@@ -16,7 +16,7 @@ mkdir -p "$2/mac" "$2/mac-de" || exit 1
 out=$(cd "$2" && pwd)
 cd "$(dirname "$0")/.." || exit 1
 [[ -x "$bin" ]] || { echo "FAIL: no app binary at $bin"; exit 1; }
-MAC_TIMEOUT=${MAC_TIMEOUT:-240}
+MAC_TIMEOUT=${MAC_TIMEOUT:-600}
 # The same names are expected from both languages.
 MAC_EXPECTED=(menu menu-dark window-all window-all-dark window-shell window-shell-dark speaker-menu window-thread window-chat-mermaid window-details
   window-details-dark window-details-longest window-details-longest-dark window-details-failed window-delete-dialog window-details-thread window-running

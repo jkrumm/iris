@@ -15,14 +15,14 @@
 # (contact-ios.png, contact-mac.png, contact-mac-de.png, ImageMagick) shows every screen at once; a reader still looks at each picture.
 # This proves "it builds, launches and looks right"; the test suites stay CI's.
 # Env: SIM_NAME / SIM_OS (the pinned simulator in apple/Makefile.mk), IOS_ARGS (extra launch arguments for Iris), PROOF_MAC=0 / PROOF_IOS=0
-# (skip a half), UI_SETTLE (seconds before the UI tree, default 8), MAC_TIMEOUT (seconds for the Mac snapshot run, default 240).
+# (skip a half), UI_SETTLE (seconds before the UI tree, default 8), MAC_TIMEOUT (seconds per language of the Mac snapshot run, default 600).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 SIM_NAME=${SIM_NAME:-iPhone 17}
 SIM_OS=${SIM_OS:-27.0}
 UI_SETTLE=${UI_SETTLE:-8}
-MAC_TIMEOUT=${MAC_TIMEOUT:-240}
+MAC_TIMEOUT=${MAC_TIMEOUT:-600}
 APP_BUNDLE=com.jkrumm.iris
 # Absolute, so apple-prune.ts sees from the command line which worktree a build works in.
 DD="$PWD/apple/.dd.noindex"
