@@ -435,3 +435,5 @@ schemes:
       # The hosted app runs on the fake API and an in-memory credential store: no Keychain, no network, no permission prompt.
       commandLineArguments:
         "-IrisFakeData": true
+
+# pictures proof, deleted with the branch
