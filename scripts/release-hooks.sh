@@ -17,7 +17,7 @@
 # A due hook releases only a SHA whose Apple tests are green (apple.yml, not the check.yml the poller gates the deploy on): the newest SHA up to
 # the deployed one, not behind the marker, whose newest completed run is a success and that a successful full run (schedule or workflow_dispatch,
 # the factory's batch runs among them) on it or an ancestor covers with no red run in between (a PR run tests only what its branch touched, so it
-# clears nothing; a run cancelled with no job is neither). A batch run's SHA is the one its name states, not the tip of master GitHub files it
+# clears nothing; a run cancelled with no job is neither, and so is a nightly that chose no Mac job, which ends green but tested nothing). A batch run's SHA is the one its name states, not the tip of master GitHub files it
 # under. It may be older than
 # the deployed SHA, and the hook must still be due there. No answer from GitHub, or no such SHA: nothing starts; after 48 h of that, one factory Issue.
 # A due hook starts, at any hour, only when the automatic-release gate is open: the last release (the marker's mtime) is at least 24 h old, and a
@@ -155,9 +155,9 @@ apple_runs_request() {
   github_actions_get "workflows/apple.yml/runs?branch=master&status=completed&per_page=100"
 }
 
-# The jobs of one run's latest attempt (only the count is read).
+# The jobs of one run's latest attempt (their count, names and conclusions are read).
 apple_jobs_request() { # <run id>
-  github_actions_get "runs/$1/jobs?per_page=1"
+  github_actions_get "runs/$1/jobs?per_page=100"
 }
 
 github_actions_get() { # <path below actions/>
@@ -170,14 +170,14 @@ github_actions_get() { # <path below actions/>
     "https://api.github.com/repos/$CI_REPO/actions/$1"
 }
 
-# Fills APPLE_RUNS with "<tested sha> <event> <conclusion>" lines, newest run first, once per tick. A dropped run (cancelled, no job) is left out. APPLE_RUNS_STATE is "ok" or "unreadable".
+# Fills APPLE_RUNS with "<tested sha> <event> <conclusion>" lines, newest run first, once per tick. A dropped run (cancelled, no job) and a green nightly whose check-apple did not pass are left out. APPLE_RUNS_STATE is "ok" or "unreadable".
 # Called directly, never in $(...): the answer must outlive the call.
 APPLE_RUNS=''
 APPLE_RUNS_STATE=''
 fetch_apple_runs() {
   [[ -z "$APPLE_RUNS_STATE" ]] || return 0
   APPLE_RUNS_STATE=unreadable
-  local resp lines id sha event conclusion jobs count kept=''
+  local resp lines id sha event conclusion jobs count passed kept=''
   resp=$("$APPLE_RUNS_BIN") || return 0
   [[ -n "$resp" ]] || return 0  # jq reads an empty body as no error and no runs
   lines=$(print -r -- "$resp" | jq -r '
@@ -194,6 +194,10 @@ fetch_apple_runs() {
       jobs=$("$APPLE_JOBS_BIN" "$id") || return 0
       count=$(print -r -- "$jobs" | jq -er '.total_count | numbers') || return 0
       (( count > 0 )) || continue
+    elif [[ "$event" == schedule && "$conclusion" == success ]]; then
+      jobs=$("$APPLE_JOBS_BIN" "$id") || return 0
+      passed=$(print -r -- "$jobs" | jq -er '[.jobs[] | select(.name == "check-apple" and .conclusion == "success")] | length') || return 0
+      (( passed > 0 )) || continue
     fi
     kept+="$sha $event $conclusion"$'\n'
   done <<< "$lines"

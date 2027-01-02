@@ -1,6 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { Glob } from "bun";
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { matcher, parseConfig } from "../node_modules/basalt-config/src/changed/select";
@@ -278,8 +286,15 @@ describe("the selection step of apple.yml", () => {
 
   type Env = { EVENT: string; REF: string; FULL: string; PICTURES?: string };
 
+  /** What `gh` answers: the runs of apple.yml on master and the jobs of each; absent, every call fails. */
+  type GitHub = { runs: { id: number; event: string; hoursAgo: number }[]; checkApple: string };
+
   /** The `bun` and `bunx` calls the step makes for one event, and the job outputs it writes. */
-  const select = (env: Env, answer = "check-apple=true"): { calls: string[]; output: string } => {
+  const select = (
+    env: Env,
+    answer = "check-apple=true",
+    github?: GitHub,
+  ): { calls: string[]; output: string } => {
     const dir = mkdtempSync(join(tmpdir(), "apple-select-"));
     try {
       for (const name of ["bun", "bunx"]) {
@@ -289,9 +304,33 @@ describe("the selection step of apple.yml", () => {
         );
         chmodSync(join(dir, name), 0o755);
       }
+      if (github) {
+        writeFileSync(
+          join(dir, "runs.json"),
+          JSON.stringify({
+            workflow_runs: github.runs.map(({ id, event, hoursAgo }) => ({
+              id,
+              event,
+              updated_at: `${new Date(Date.now() - hoursAgo * 3_600_000).toISOString().slice(0, 19)}Z`,
+            })),
+          }),
+        );
+        writeFileSync(
+          join(dir, "jobs.json"),
+          JSON.stringify({ jobs: [{ name: "check-apple", conclusion: github.checkApple }] }),
+        );
+      }
+      writeFileSync(
+        join(dir, "gh"),
+        github
+          ? `#!/bin/sh\ncase "$2" in */jobs*) cat "${dir}/jobs.json" ;; *) cat "${dir}/runs.json" ;; esac\n`
+          : "#!/bin/sh\nexit 1\n",
+      );
+      chmodSync(join(dir, "gh"), 0o755);
       const run = Bun.spawnSync(["bash", "-e", "-c", script ?? "exit 1"], {
         env: {
           ...env,
+          GITHUB_REPOSITORY: "example/iris",
           PATH: `${dir}:/usr/bin:/bin`,
           GITHUB_OUTPUT: join(dir, "output"),
           GITHUB_STEP_SUMMARY: join(dir, "summary"),
@@ -300,7 +339,10 @@ describe("the selection step of apple.yml", () => {
       });
       expect(run.exitCode, run.stderr.toString()).toBe(0);
       return {
-        calls: readFileSync(join(dir, "calls"), "utf8").trim().split("\n"),
+        // no file when the step needed neither `bun` nor `bunx`
+        calls: existsSync(join(dir, "calls"))
+          ? readFileSync(join(dir, "calls"), "utf8").trim().split("\n")
+          : [],
         output: readFileSync(join(dir, "output"), "utf8"),
       };
     } finally {
@@ -322,11 +364,51 @@ describe("the selection step of apple.yml", () => {
     expect(calls({ EVENT: "workflow_dispatch", REF: branch, FULL: "false" })).toEqual(pr());
   });
 
-  it("runs check-apple when the pictures are asked for, though it saw no change", () => {
-    const env = { EVENT: "workflow_dispatch", REF: branch, FULL: "false" };
-    const unchanged = "check-apple=false";
-    expect(select(env, unchanged).output).toContain(unchanged);
-    expect(select({ ...env, PICTURES: "true" }, unchanged).output).toContain("check-apple=true");
+  const noMac = [
+    "uitest=false",
+    'matrix={"include":[]}',
+    "check-apple=false",
+    "snapshots=false",
+    "",
+  ].join("\n");
+
+  it("runs check-apple alone on a branch when the pictures are asked for", () => {
+    const env = { EVENT: "workflow_dispatch", REF: branch, FULL: "false", PICTURES: "true" };
+    expect(select(env)).toEqual({
+      calls: [],
+      output: noMac.replace("check-apple=false", "check-apple=true"),
+    });
+    for (const everything of [
+      { ...env, FULL: "true" },
+      { ...env, REF: master },
+    ])
+      expect(calls(everything)).toEqual(["bun scripts/uitest-select.ts --all --outputs"]);
+  });
+
+  const nightly = { EVENT: "schedule", REF: master, FULL: "" };
+  const ran = (hoursAgo: number, event = "workflow_dispatch", checkApple = "success") => ({
+    runs: [{ id: 7, event, hoursAgo }],
+    checkApple,
+  });
+
+  it("chooses no Mac job for the nightly after a green full run in the last 24 hours", () => {
+    for (const event of ["workflow_dispatch", "schedule"])
+      expect(select(nightly, "check-apple=true", ran(23, event)), event).toEqual({
+        calls: [],
+        output: noMac,
+      });
+  });
+
+  it.each([
+    ["the last full run is older", ran(25)],
+    ["the only run is a nightly that chose nothing", ran(2, "schedule", "skipped")],
+    ["the only run is a pull request's", ran(2, "pull_request")],
+    ["there is no green run", { runs: [], checkApple: "success" }],
+    ["GitHub cannot be read", undefined],
+  ])("runs everything on the nightly when %s", (_name, github) => {
+    expect(select(nightly, "check-apple=true", github).calls).toEqual([
+      "bun scripts/uitest-select.ts --all --outputs",
+    ]);
   });
 
   it.each([
@@ -335,7 +417,6 @@ describe("the selection step of apple.yml", () => {
       { EVENT: "workflow_dispatch", REF: master, FULL: "false" },
     ],
     ["a full hand start on a branch", { EVENT: "workflow_dispatch", REF: branch, FULL: "true" }],
-    ["the nightly", { EVENT: "schedule", REF: master, FULL: "" }],
   ])("runs everything on %s", (_name, env) => {
     expect(calls(env)).toEqual(["bun scripts/uitest-select.ts --all --outputs"]);
   });

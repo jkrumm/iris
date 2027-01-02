@@ -106,13 +106,21 @@ async function writeRunsStub(body: string) {
   await chmod(file, 0o755);
 }
 
-// A stand-in for the jobs request of one run: every run has `count` jobs.
+// A stand-in for the jobs request of one run: every run has `count` jobs and a passed check-apple.
 async function writeJobsStub(body: string) {
   const file = join(dir, "jobs-stub");
   await writeFile(file, `#!/bin/sh\n${body}\n`);
   await chmod(file, 0o755);
 }
-const jobCount = (count: number) => writeJobsStub(`printf '{"total_count":${count},"jobs":[]}'`);
+const jobCount = (count: number) =>
+  writeJobsStub(
+    `printf '{"total_count":${count},"jobs":[{"name":"check-apple","conclusion":"success"}]}'`,
+  );
+// A nightly that chose no Mac job: green, every Apple job skipped.
+const noMacJobs = () =>
+  writeJobsStub(
+    `printf '{"total_count":3,"jobs":[{"name":"uitest-select","conclusion":"success"},{"name":"check-apple","conclusion":"skipped"}]}'`,
+  );
 
 // The default: a green full run on the newest commit.
 const allGreen = () =>
@@ -141,6 +149,7 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     git("init", "-q");
     await writeFile(join(app, "Makefile"), "mac-release:\n\t@true\n");
     await writeStub(0);
+    await jobCount(3);
     await allGreen();
   });
   afterEach(() => rm(dir, { recursive: true, force: true }));
@@ -348,6 +357,25 @@ describe.skipIf(!ready)("release-hooks gate", () => {
     expect(decide(head)).toContain("no readable answer from GitHub");
   }, 30_000);
 
+  it("does not take a nightly that chose no Mac job as proof of a commit", async () => {
+    const { base, parent, head } = await markerGreenHead();
+    await writeRuns([head, "schedule", "success"]);
+    await noMacJobs();
+    const out = decide(head);
+    expect(starts(out, "testflight") + starts(out, "mac")).toBe(0);
+    expect(out).toContain("testflight due but no green Apple run");
+    // it clears no red run of its commit either
+    await writeRuns(
+      [base, "workflow_dispatch", "success"],
+      [parent, "push", "success"],
+      [head, "workflow_dispatch", "failure"],
+      [head, "schedule", "success"],
+    );
+    expect(startsAt(decide(head), "testflight", parent)).toBe(true);
+    await writeJobsStub("exit 22");
+    expect(decide(head)).toContain("no readable answer from GitHub");
+  }, 30_000);
+
   it("takes a batch run's commit from its name, not the tip GitHub files it under", async () => {
     const { base, parent, head } = await markerGreenHead();
     const title = (sha: string) => `CI full run of ${sha}`;
@@ -489,6 +517,7 @@ describe.skipIf(!ready || !Bun.which("perl"))("release-hooks start", () => {
       `#!/bin/sh\nprintf '%s' "$PATH" > "${dir}/jobrun-path"\n`,
     );
     await chmod(join(dir, "jobrun-stub"), 0o755);
+    await jobCount(3);
     await allGreen();
   });
   afterEach(() => rm(dir, { recursive: true, force: true }));
@@ -525,6 +554,7 @@ describe.skipIf(!ready || !Bun.which("perl"))("release-hooks start", () => {
           FACTORY_BIN: join(dir, "factory-stub"),
           JOBRUN_BIN: join(dir, "jobrun-stub"),
           APPLE_RUNS_BIN: join(dir, "runs-stub"),
+          APPLE_JOBS_BIN: join(dir, "jobs-stub"),
         },
       },
     );
