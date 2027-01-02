@@ -36,8 +36,8 @@ struct MacMainWindow: View {
             root.newMemo()
           }
           .macToolbarInk()
-          .macTip(
-            MacTip(
+          .macTooltip(
+            MacTooltip(
               String(localized: "New memo", comment: "Main window toolbar: opens the New memo page"),
               String(
                 localized: "Open the New memo page in the main window",
@@ -165,8 +165,8 @@ struct MacMainWindow: View {
     let title = MacCommand.toggleSidebar.title(in: MacCommandState())
     return Button(title, systemImage: "sidebar.leading") { root.toggleSidebar() }
       .macToolbarInk()
-      .macTip(
-        MacTip(
+      .macTooltip(
+        MacTooltip(
           title, String(localized: "Show or hide the sidebar", comment: "Tooltip of the toolbar's sidebar button"),
           shortcut: MacCommand.toggleSidebar.key?.symbol)
       )
@@ -184,8 +184,8 @@ struct MacMainWindow: View {
       .labelStyle(.titleAndIcon)
     }
     .macToolbarInk()
-    .macTip(
-      MacTip(
+    .macTooltip(
+      MacTooltip(
         MacCommand.backToChats.title(in: MacCommandState()),
         String(localized: "Show the list again", comment: "Tooltip of the toolbar's way back from a chat to the list"),
         shortcut: MacCommand.backToChats.key?.symbol)

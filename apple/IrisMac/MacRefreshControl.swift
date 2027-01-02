@@ -36,8 +36,8 @@ struct MacRefreshControl: View {
           .contentShape(.rect)
       }
       .keyboardShortcut(bindsKey ? MacCommand.refresh.key?.shortcut : nil)
-      .macTip(
-        MacTip(
+      .macTooltip(
+        MacTooltip(
           String(localized: "Refresh", comment: "The refresh button"), sentence,
           shortcut: MacCommand.refresh.key?.symbol)
       )

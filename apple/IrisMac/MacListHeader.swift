@@ -40,8 +40,8 @@ struct MacListHeader: View {
       picker.pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
     }
     .labelsHidden()
-    .macTip(
-      MacTip(
+    .macTooltip(
+      MacTooltip(
         title,
         String(
           localized: "List the chats, the transcripts or every memo", comment: "Tooltip of the list's switch"),
@@ -70,8 +70,8 @@ struct MacListHeader: View {
       MacListFilter(root: root).frame(width: Theme.Spacing.windowSidebarIdeal)
     }
     .onChange(of: isFilterOpen) { if !isFilterOpen { root.focus.returnToList() } }
-    .macTip(
-      MacTip(
+    .macTooltip(
+      MacTooltip(
         title, String(localized: "Narrow the list by kind and state", comment: "Tooltip of the list's filter button"))
     )
     .accessibilityLabel(title)

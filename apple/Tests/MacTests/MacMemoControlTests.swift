@@ -28,7 +28,7 @@ struct MacMemoControlTests {
       #expect(tip.disabledBecause == nil)
     }
     #expect(
-      MacMemoControl.delete.tip(disabledBecause: MacMemoControl.deleteRunning).explanation
+      MacMemoControl.delete.tip(disabledBecause: MacMemoControl.deleteRunning).disabledBecause
         == MacMemoControl.deleteRunning)
     #expect(MacMemoControl.retryTip(from: "Summarize").sentence == MacMemoControl.retry(from: "Summarize"))
   }

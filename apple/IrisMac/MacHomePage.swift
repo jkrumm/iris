@@ -122,8 +122,8 @@ struct MacHomePage: View {
         .modifier(TakeButtonStyle(prominent: true))
       }
       .buttonStyle(.plain)
-      .macTip(
-        MacTip(
+      .macTooltip(
+        MacTooltip(
           String(localized: "Stop", comment: "Stops the take"),
           String(
             localized: "Stop the running take and send it", comment: "Tooltip of the popover's Stop while a take runs"),
@@ -142,8 +142,8 @@ struct MacHomePage: View {
           .modifier(TakeButtonStyle(prominent: false))
         }
         .buttonStyle(.plain)
-        .macTip(
-          MacTip(
+        .macTooltip(
+          MacTooltip(
             String(localized: "Transcribe", comment: "Starts a transcript-only take from the menu-bar panel"),
             String(
               localized: "Start a take and get its transcript only", comment: "Tooltip of the popover's Transcribe"))
@@ -162,8 +162,8 @@ struct MacHomePage: View {
           .modifier(TakeButtonStyle(prominent: true))
         }
         .buttonStyle(.plain)
-        .macTip(
-          MacTip(
+        .macTooltip(
+          MacTooltip(
             String(localized: "Hermes", comment: "Starts a take Hermes acts on, from the menu-bar panel"),
             hermesSentence,
             shortcut: root.hotkey.shortcutDescription)
@@ -196,8 +196,8 @@ struct MacHomePage: View {
           .multilineTextAlignment(.center)
         Button(String(localized: "Set Up Iris", comment: "Opens the onboarding window")) { root.showOnboarding() }
           .buttonStyle(.borderedProminent)
-          .macTip(
-            MacTip(
+          .macTooltip(
+            MacTooltip(
               String(localized: "Set Up Iris", comment: "Opens the onboarding window"),
               String(
                 localized: "Open the setup window to connect Iris to the server", comment: "Tooltip of Set Up Iris"))
@@ -260,7 +260,9 @@ struct MacMenuLine: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .macTip(MacTip(title, help, shortcut: emphasized || hint.isEmpty ? nil : hint, disabledBecause: disabledBecause))
+    .macTooltip(
+      MacTooltip(title, help, shortcut: emphasized || hint.isEmpty ? nil : hint, disabledBecause: disabledBecause)
+    )
     .onHover { hovering = $0 }
     .accessibilityIdentifier(id)
   }

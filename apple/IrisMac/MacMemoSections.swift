@@ -60,7 +60,7 @@ struct MacMemoSections: View {
     }
     .buttonStyle(.borderless)
     .foregroundStyle(Theme.Ink.muted)
-    .macTip(MacMemoControl.copyTranscriptSection.tip())
+    .macTooltip(MacMemoControl.copyTranscriptSection.tip())
     .accessibilityIdentifier("mac.detail.transcript.copy")
   }
 

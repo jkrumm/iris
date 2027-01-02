@@ -23,8 +23,8 @@ struct MacListFilter: View {
           }
           .buttonStyle(.link)
           .macFont(.caption)
-          .macTip(
-            MacTip(
+          .macTooltip(
+            MacTooltip(
               String(localized: "Clear", comment: "Filter popover: removes the kind and state filter"),
               String(
                 localized: "Show all kinds and states again", comment: "Tooltip of Clear in the filter popover"))
@@ -103,7 +103,7 @@ struct MacFilterChip: View {
       .contentShape(.capsule)
     }
     .buttonStyle(.plain)
-    .macTip(MacTip(title, help))
+    .macTooltip(MacTooltip(title, help))
     .accessibilityAddTraits(isOn ? .isSelected : [])
   }
 }
@@ -126,15 +126,15 @@ struct MacTranscribeButton: View {
           systemImage: "text.alignleft")
       }
     }
-    .macTip(
+    .macTooltip(
       recording
-        ? MacTip(
+        ? MacTooltip(
           String(localized: "Stop", comment: "Stops the take"),
           String(
             localized: "Stop the take and transcribe it",
             comment: "Tooltip of the toolbar's Transcribe while a take runs"),
           shortcut: MacCommand.transcribe.key?.symbol)
-        : MacTip(
+        : MacTooltip(
           String(localized: "Transcribe", comment: "Starts a transcript-only take from the main window's toolbar"),
           String(
             localized: "Record a take and get its transcript only", comment: "Tooltip of the toolbar's Transcribe"),

@@ -1,8 +1,9 @@
 import Foundation
+import IrisUI
 
 /// Every control the Mac offers on a memo, in the detail toolbar and in the row's context menu, with the tooltip that says what it
 /// is (`title`), what it does and what it acts on (`help`, one sentence), the menu command that does the same
-/// (`command`) and its key (`shortcut`). One table, so a control cannot ship without its tooltip: the toolbar and the row's buttons read `tip` (`MacTip`), a context-menu entry reads
+/// (`command`) and its key (`shortcut`). One table, so a control cannot ship without its tooltip: the toolbar and the row's buttons read `tip` (`MacTooltip`), a context-menu entry reads
 /// `help` as the system tooltip, and a test walks `allCases`.
 enum MacMemoControl: CaseIterable {
   case readReply, stopReply, readSummary, readFull
@@ -132,13 +133,13 @@ enum MacMemoControl: CaseIterable {
   var shortcut: String? { command.key?.symbol }
 
   /// The rich tooltip; `disabledBecause` says why the control cannot be used right now.
-  func tip(disabledBecause: String? = nil) -> MacTip {
-    MacTip(title, help, shortcut: shortcut, disabledBecause: disabledBecause)
+  func tip(disabledBecause: String? = nil) -> MacTooltip {
+    MacTooltip(title, help, shortcut: shortcut, disabledBecause: disabledBecause)
   }
 
   /// The tooltip of a Retry of one failed step: it names the step.
-  static func retryTip(from step: String, disabledBecause: String? = nil) -> MacTip {
-    MacTip(retryMenu.title, retry(from: step), disabledBecause: disabledBecause)
+  static func retryTip(from step: String, disabledBecause: String? = nil) -> MacTooltip {
+    MacTooltip(retryMenu.title, retry(from: step), disabledBecause: disabledBecause)
   }
 
   /// Why Retry is off while one runs.
