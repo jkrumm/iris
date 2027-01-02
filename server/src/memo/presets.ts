@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { log } from "../telemetry/log.js";
+import { MemoError } from "./errors.js";
 
 /** Hermes's reasoning-effort ladder below `ultra`: what a preset may ask for. */
-const PRESET_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export const PRESET_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type PresetEffort = (typeof PRESET_EFFORTS)[number];
 
 /** The most presets one server offers: the picker is a short list, not a model catalogue. */
@@ -65,18 +67,57 @@ export interface PresetRequest {
   effort?: PresetEffort;
 }
 
-/** The wire shape of `GET /v1/presets`: never the provider, the model or a key name. */
+/** One preset as `GET /v1/presets` shows it: never the provider or a key name. */
 export interface PresetView {
   id: string;
   label: string;
   detail: string;
   default: boolean;
+  model?: string;
+  modelName?: string;
+  effort?: PresetEffort;
 }
 
-/** The configured presets: the one place an id becomes a Hermes request. */
+/** One entry of a replaced list (`PUT /v1/presets`): no `id` makes a new entry. */
+export interface PresetChoice {
+  id?: string | undefined;
+  model: string;
+  effort: PresetEffort;
+  default?: boolean | undefined;
+}
+
+/** What Hermes lists for the provider it runs on: the only models a preset may be given. */
+export interface ModelCatalog {
+  provider: string;
+  models: string[];
+}
+
+/** Where the replaced list survives a restart. */
+export interface PresetStore {
+  load(): string | null;
+  save(list: string): void;
+  clear(): void;
+}
+
+/** The name a client shows for a model id: `claude-sonnet-5-6` is "Sonnet 5.6"; an id of another shape is shown as it is. */
+export function modelName(model: string): string {
+  const parts = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(model);
+  if (!parts) return model;
+  const [, family = "", major, minor] = parts;
+  const version = minor === undefined ? major : `${major}.${minor}`;
+  return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${version}`;
+}
+
+/** The presets in force: the one place an id becomes a Hermes request. */
 export interface Presets {
   readonly default: ModelPreset;
   list(): PresetView[];
+  /** The preset `IRIS_MODEL_PRESETS` configured under `id` (none: its default): what a session from before the run was stored ran on. */
+  configured(id: string | null | undefined): ModelPreset | undefined;
+  /** Replaces the list; throws `bad_request` and changes nothing when a check fails. */
+  replace(choices: readonly PresetChoice[], catalog: ModelCatalog): void;
+  /** Back to `IRIS_MODEL_PRESETS`. */
+  reset(): void;
   /** The preset named `id`, else undefined. */
   get(id: string | null | undefined): ModelPreset | undefined;
   /** The preset named `id`; the default for none (`fellBack: false`) or for an unknown id (`fellBack: true`: log it). */
@@ -106,32 +147,115 @@ export function parsePresets(raw: string | undefined): readonly ModelPreset[] | 
   }
   const parsed = ModelPresetsConfig.safeParse(json);
   if (parsed.success) return parsed.data;
-  const problems = parsed.error.issues.map((issue) => {
-    const path = issue.path.join(".");
-    return path === "" ? issue.message : `${path}: ${issue.message}`;
-  });
-  throw new Error(`IRIS_MODEL_PRESETS is invalid: ${problems.join("; ")}`);
+  throw new Error(`IRIS_MODEL_PRESETS is invalid: ${problemsOf(parsed.error)}`);
 }
 
-export function createPresets(config: readonly ModelPreset[]): Presets {
-  const byId = new Map(config.map((preset) => [preset.id, preset]));
-  const fallback = config.find((preset) => preset.default === true) ?? config[0];
-  if (fallback === undefined) throw new Error("IRIS_MODEL_PRESETS has no preset");
-  const get = (id: string | null | undefined) => (id == null ? undefined : byId.get(id));
+function problemsOf(error: z.ZodError): string {
+  return error.issues
+    .map((issue) => {
+      const path = issue.path.join(".");
+      return path === "" ? issue.message : `${path}: ${issue.message}`;
+    })
+    .join("; ");
+}
+
+/** The stored list, else undefined: one that no longer passes the checks is dropped, never a failed boot. */
+function storedPresets(store: PresetStore | undefined): readonly ModelPreset[] | undefined {
+  const raw = store?.load();
+  if (raw == null) return undefined;
+  try {
+    return parsePresets(raw);
+  } catch {
+    log("presets.stored_invalid");
+    return undefined;
+  }
+}
+
+/** A changed entry is labelled by what it is; one whose model and effort stayed keeps its configured words. */
+function entryOf(
+  choice: PresetChoice,
+  known: ModelPreset | undefined,
+  provider: string,
+): ModelPreset {
+  const name = modelName(choice.model);
+  const kept = known?.model === choice.model && known.effort === choice.effort;
   return {
-    default: fallback,
-    list: () =>
-      config.map((preset) => ({
+    id: choice.id ?? `preset-${crypto.randomUUID().slice(0, 8)}`,
+    label: kept ? known.label : `${name} · ${choice.effort}`.slice(0, 20),
+    detail: kept ? known.detail : `${name}, effort ${choice.effort}`.slice(0, 60),
+    provider,
+    model: choice.model,
+    effort: choice.effort,
+    ...(choice.default === true && { default: true }),
+  };
+}
+
+export function createPresets(configured: readonly ModelPreset[], store?: PresetStore): Presets {
+  const defaultOf = (list: readonly ModelPreset[]) => {
+    const found = list.find((preset) => preset.default === true) ?? list[0];
+    if (found === undefined) throw new Error("IRIS_MODEL_PRESETS has no preset");
+    return found;
+  };
+  const find = (list: readonly ModelPreset[], id: string) =>
+    list.find((preset) => preset.id === id);
+  const configuredDefault = defaultOf(configured);
+  let current = storedPresets(store) ?? configured;
+  const get = (id: string | null | undefined) => (id == null ? undefined : find(current, id));
+  return {
+    get default() {
+      return defaultOf(current);
+    },
+    list() {
+      const fallback = defaultOf(current);
+      return current.map((preset) => ({
         id: preset.id,
         label: preset.label,
         detail: preset.detail,
         default: preset === fallback,
-      })),
+        ...(preset.model !== undefined && {
+          model: preset.model,
+          modelName: modelName(preset.model),
+        }),
+        ...(preset.effort !== undefined && { effort: preset.effort }),
+      }));
+    },
     get,
     resolve(id) {
       const found = get(id);
       if (found) return { preset: found, fellBack: false };
-      return { preset: fallback, fellBack: id != null };
+      return { preset: defaultOf(current), fellBack: id != null };
+    },
+    configured: (id) => (id == null ? configuredDefault : find(configured, id)),
+    replace(choices, catalog) {
+      const next = choices.map((choice) => {
+        if (!catalog.models.includes(choice.model)) {
+          throw new MemoError(
+            "bad_request",
+            `unknown model "${choice.model}"; Hermes offers: ${catalog.models.join(", ")}`,
+          );
+        }
+        const known =
+          choice.id === undefined
+            ? undefined
+            : (find(current, choice.id) ?? find(configured, choice.id));
+        if (choice.id !== undefined && !known) {
+          throw new MemoError(
+            "bad_request",
+            `unknown preset id "${choice.id}"; leave "id" out for a new entry`,
+          );
+        }
+        return entryOf(choice, known, catalog.provider);
+      });
+      const parsed = ModelPresetsConfig.safeParse(next);
+      if (!parsed.success) {
+        throw new MemoError("bad_request", problemsOf(parsed.error));
+      }
+      store?.save(JSON.stringify(parsed.data));
+      current = parsed.data;
+    },
+    reset() {
+      store?.clear();
+      current = configured;
     },
   };
 }

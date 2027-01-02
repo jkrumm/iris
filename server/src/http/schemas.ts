@@ -1,6 +1,7 @@
 import { CALL_REASONS } from "../call/call.js";
 import { POST_NOTIFY } from "../post/post.js";
 import { t } from "elysia";
+import { PRESET_EFFORTS } from "../memo/presets.js";
 import {
   ASK_ORIGINS,
   ASK_STATES,
@@ -376,15 +377,41 @@ export const CompleteBody = t.Object({
   to: t.Optional(RequestReceiver),
 });
 
-/** One model preset the owner can pick; never the provider, the model or a key name behind it. */
+/** One model preset the owner can pick; never the provider or a key name behind it. */
 export const PresetItem = t.Object({
   id: t.String(),
   label: t.String(),
   detail: t.String(),
   default: t.Boolean(),
+  // The model's id, the name to show for it and the reasoning effort; each omitted when the preset names none.
+  model: t.Optional(t.String()),
+  modelName: t.Optional(t.String()),
+  effort: t.Optional(t.String()),
 });
-/** `GET /presets`: the configured presets in their configured order, exactly one of them the default; empty when the server has none. */
-export const PresetList = t.Object({ items: t.Array(PresetItem) });
+export const PresetModel = t.Object({ id: t.String(), name: t.String() });
+/**
+ * `GET /presets`: the presets in force in their order, exactly one of them the default, with the models and efforts that can be chosen.
+ * `items` alone, empty, when the server has no presets; `modelsUnavailable` in place of `models` when Hermes's list cannot be read.
+ */
+export const PresetList = t.Object({
+  items: t.Array(PresetItem),
+  models: t.Optional(t.Array(PresetModel)),
+  modelsUnavailable: t.Optional(t.Literal(true)),
+  efforts: t.Optional(t.Array(t.String())),
+});
+// `PUT /presets` replaces the list: 1 to 5 entries, exactly one default (checked like `IRIS_MODEL_PRESETS`). `id` names the entry
+// being kept or edited; a new one leaves it out. `UnionEnum` would default a missing effort to its first member.
+export const PresetReplaceBody = t.Object({
+  items: t.Array(
+    t.Object({
+      id: t.Optional(t.String({ minLength: 1, maxLength: 32 })),
+      model: t.String({ minLength: 1, maxLength: 120 }),
+      effort: t.UnionEnum([...PRESET_EFFORTS], { default: undefined }),
+      default: t.Optional(t.Boolean()),
+    }),
+    { minItems: 1, maxItems: 5 },
+  ),
+});
 // `UnionEnum` defaults a missing value to its first member; a missing `from` must be a 400, not "ingest".
 export const RetryBody = t.Object({
   from: t.UnionEnum([...STEPS], {

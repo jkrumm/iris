@@ -167,6 +167,7 @@ export function createStepHandlers(deps: {
       let turn: ReturnType<ReplyProgress["begin"]> | undefined;
       // The preset the turn runs on; a memo with none (or one the configuration dropped) runs on the default.
       const asked = presets?.resolve(memo.preset).preset;
+      const onThread = asked && { preset: asked.id, presetRun: JSON.stringify(requestOf(asked)) };
       // Only this memo's own pictures: a turn that continues a conversation never repeats the earlier ones, Hermes keeps its history.
       const pictures: StoredImage[] = [];
       for (const { id } of memo.images) {
@@ -189,16 +190,18 @@ export function createStepHandlers(deps: {
               id: memo.id,
               kind: "hermes",
               title: threadTitle(transcript),
-              ...(asked && { preset: asked.id }),
+              ...onThread,
             },
           });
           if (opened) changed?.();
         }
-        // The session runs on the preset of its latest turn; a thread from before presets ran on the default. Read here, inside the
-        // thread's queue, so it is the turn ahead's.
-        // A stored id the configuration dropped names no known model, so it always locks.
-        const stored = threadId ? store.getThread(threadId)?.preset : undefined;
-        const running = stored == null ? presets?.default : presets?.get(stored);
+        // The session runs on what its latest turn asked for, under that turn's preset id; a thread from before this was stored ran
+        // on the configured preset of its id, one from before presets on the configured default. Read here, inside the thread's
+        // queue, so it is the turn ahead's. Another id or another request (an entry edited under its id) locks the model again.
+        const thread = threadId ? store.getThread(threadId) : undefined;
+        const configured = presets?.configured(thread?.preset);
+        const runningId = thread?.preset ?? configured?.id;
+        const running = thread?.presetRun ?? (configured && JSON.stringify(requestOf(configured)));
         const context = conversation();
         const posts = context && context.posts.length > 0 ? postsPreface(context.posts) : null;
         const chats = context && context.chats.length > 0 ? chatsPreface(context.chats) : null;
@@ -210,7 +213,9 @@ export function createStepHandlers(deps: {
         ].filter((part): part is string => part !== null);
         // A session still to be opened runs on whatever this turn names: there is nothing to switch.
         const switchModel =
-          !context?.openSession && Boolean(threadId && asked) && running?.id !== asked?.id;
+          !context?.openSession &&
+          Boolean(threadId && onThread) &&
+          (runningId !== onThread?.preset || running !== onThread?.presetRun);
         const answer = await destination.deliver({
           memoId: memo.id,
           transcript,
@@ -252,7 +257,7 @@ export function createStepHandlers(deps: {
             destinationRef: delivery.ref,
             replyText: delivery.replyText,
             ...(delivery.thread && {
-              thread: { ...delivery.thread, ...(asked && { preset: asked.id }) },
+              thread: { ...delivery.thread, ...onThread },
             }),
             // Always written, so a re-run of `act` replaces what the first run left.
             kind: delivery.meta?.kind ?? null,

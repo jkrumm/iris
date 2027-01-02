@@ -345,6 +345,8 @@ export interface Thread {
   title: string;
   /** The preset of the thread's latest turn, which the Hermes session runs on now; null before one ran on a preset. */
   preset: string | null;
+  /** What that session was asked to run on (`requestOf` as JSON); null from before it was stored. */
+  presetRun: string | null;
   createdAt: string;
   updatedAt: string;
   lastMemoId: string | null;
@@ -464,6 +466,8 @@ export interface ThreadUpsert {
   title: string;
   /** The preset the turn ran on: the thread's current one from now on. Absent leaves the stored one. */
   preset?: string | null;
+  /** That preset's request as JSON (`requestOf`). Absent leaves the stored one. */
+  presetRun?: string | null;
 }
 
 /**

@@ -1153,6 +1153,48 @@ describe("hermes destination, progress", () => {
   });
 });
 
+describe("hermes destination: the model list", () => {
+  const destinationAnswering = (body: unknown, status = 200) => {
+    const urls: string[] = [];
+    const destination = createHermesDestination({
+      baseUrl: BASE_URL,
+      token: "test-token",
+      fetch: (async (input: string | URL | Request) => {
+        urls.push(String(input));
+        return Response.json(body, { status });
+      }) as typeof fetch,
+    });
+    return { urls, destination };
+  };
+
+  it("is the models of the provider Hermes runs on", async () => {
+    const { urls, destination } = destinationAnswering({
+      provider: "gateway",
+      model: "large-model",
+      providers: [
+        { slug: "other", models: ["foreign-model"] },
+        { slug: "gateway", models: ["small-model", "large-model"] },
+      ],
+    });
+    expect(await destination.models?.()).toEqual({
+      provider: "gateway",
+      models: ["small-model", "large-model"],
+    });
+    expect(urls).toEqual([
+      `${new URL("/api/model/options", BASE_URL).href}?include_unconfigured=false`,
+    ]);
+  });
+
+  it.each([
+    ["a refusal", { error: "no" }, 401],
+    ["no row for its provider", { provider: "gateway", providers: [] }, 200],
+    ["a shape it does not know", { models: ["small-model"] }, 200],
+  ])("fails on %s instead of answering an empty list", async (_name, body, status) => {
+    const { destination } = destinationAnswering(body, status);
+    await expect(destination.models?.()).rejects.toThrow();
+  });
+});
+
 describe("hermes destination: model presets", () => {
   const ok = () => sseResponse([completed("ok"), done]);
   const bodyOf = (call: { init: RequestInit } | undefined) => JSON.parse(String(call?.init.body));

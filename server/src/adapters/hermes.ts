@@ -10,7 +10,7 @@ import {
 } from "../memo/memo.js";
 import { estimateTurnCostUsd, roundUsd } from "../memo/pricing.js";
 import { createStepTracker, type ToolLabelRule } from "../memo/step-label.js";
-import type { PresetRequest } from "../memo/presets.js";
+import type { ModelCatalog, PresetRequest } from "../memo/presets.js";
 import { visiblePrefix } from "../memo/progress.js";
 import type {
   Delivery,
@@ -28,6 +28,14 @@ import { SseIdleError, readSseFrames, type SseFrame } from "./sse.js";
 const DEFAULT_IDLE_MS = 300_000;
 // Plain request timeout for the quick session POST; the chat turn itself has no wall-clock cap.
 const SESSION_TIMEOUT_MS = 30_000;
+// The model list sits in front of a screen: a slow one is cut.
+const MODELS_TIMEOUT_MS = 5_000;
+// `GET /api/model/options` (hermes-agent `build_model_options_payload`, read live 2027-01-02): `provider` is the one Hermes runs
+// on, and its row among `providers` holds the models it offers.
+const ModelOptions = z.object({
+  provider: z.string(),
+  providers: z.array(z.object({ slug: z.string(), models: z.array(z.string()).default([]) })),
+});
 // One read of the session's counters is bookkeeping: a hung one is cut after this.
 const SESSION_READ_TIMEOUT_MS = 5_000;
 
@@ -621,6 +629,19 @@ export function createHermesDestination(opts: HermesDestinationOptions): Destina
   }
 
   return {
+    async models(): Promise<ModelCatalog> {
+      const url = new URL("/api/model/options?include_unconfigured=false", opts.baseUrl);
+      const res = await doFetch(url.toString(), {
+        headers: { authorization: `Bearer ${opts.token}` },
+        signal: AbortSignal.timeout(MODELS_TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`hermes model list failed: ${res.status}`);
+      const { provider, providers } = ModelOptions.parse(await res.json());
+      const models = providers.find((row) => row.slug === provider)?.models ?? [];
+      if (models.length === 0) throw new Error("hermes lists no model for its provider");
+      return { provider, models };
+    },
+
     async warmUp(signal) {
       const sessionId = crypto.randomUUID();
       const res = await doFetch(new URL("/api/sessions", opts.baseUrl).toString(), {

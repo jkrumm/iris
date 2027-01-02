@@ -6,6 +6,7 @@ import { createFsAudioStore } from "./adapters/audio-fs.js";
 import { createSqliteMemoStore, openDatabase } from "./adapters/sqlite.js";
 import { createSqliteAskStore } from "./adapters/sqlite-asks.js";
 import { createSqlitePinStore } from "./adapters/sqlite-pins.js";
+import { createSqlitePresetStore } from "./adapters/sqlite-presets.js";
 import { createPinService } from "./pin/service.js";
 import { createSqlitePostStore } from "./adapters/sqlite-posts.js";
 import { createSqliteCallStore } from "./adapters/sqlite-calls.js";
@@ -80,7 +81,9 @@ const server = await lifecycle.boot("composition", () => {
   const askSweeper = createAskSweeper({ asks });
   const pins = createPinService({ store: createSqlitePinStore({ db }), clock });
   const events = createMemoEvents();
-  const presets = env.IRIS_MODEL_PRESETS && createPresets(env.IRIS_MODEL_PRESETS);
+  const presets =
+    env.IRIS_MODEL_PRESETS &&
+    createPresets(env.IRIS_MODEL_PRESETS, createSqlitePresetStore({ db, clock }));
   const progress = createReplyProgress();
   const audio = createFsAudioStore(join(env.IRIS_DATA, "audio"));
 
@@ -218,6 +221,7 @@ const server = await lifecycle.boot("composition", () => {
     media,
     images,
     presets,
+    presetModels: ports.destination?.models,
     notifier,
     presence,
     telemetry: relay,

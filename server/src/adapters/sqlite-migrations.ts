@@ -472,4 +472,12 @@ export const MIGRATIONS: readonly string[] = [
    ALTER TABLE call_tasks ADD COLUMN retried_unknown INTEGER NOT NULL DEFAULT 0;`,
   // What the ended call recorded of its own timing (`CallTiming` as JSON); NULL: not timed, or older than this.
   `ALTER TABLE calls ADD COLUMN timing_json TEXT;`,
+  // The preset list set over the API (`memo/presets.ts`), which wins over `IRIS_MODEL_PRESETS`, and what a thread's Hermes session
+  // runs on (the request as JSON): an entry edited under the same id must still switch the model. NULL: from before this.
+  `CREATE TABLE preset_list (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     list_json TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   );
+   ALTER TABLE threads ADD COLUMN preset_run TEXT;`,
 ];

@@ -1231,6 +1231,16 @@ describe("act with model presets", () => {
     expect(ctx.destination.calls[1]).not.toHaveProperty("openSession");
   });
 
+  it("switches the model when the entry the thread runs on was edited under its id", async () => {
+    const ctx = setup({ presets: testPresets() });
+    const memo = memoOn(ctx, { preset: "smart", threadPreset: "smart" });
+    ctx.db
+      .query("UPDATE threads SET preset_run = ? WHERE id = ?")
+      .run(JSON.stringify({ ...SMALL, effort: "low" }), THREAD);
+    await ctx.handlers.act?.({ memo });
+    expect(ctx.destination.calls[0]).toMatchObject({ switchModel: true });
+  });
+
   it("records the preset it ran on as the thread's current one", async () => {
     const ctx = setup({ presets: testPresets() });
     const memo = memoOn(ctx, { preset: "thorough", threadPreset: "standard" });

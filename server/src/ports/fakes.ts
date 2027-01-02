@@ -100,6 +100,12 @@ export const FAKE_META: DeliveryMeta = {
   ],
 };
 
+/** The models `fakeDestination` lists; the ids are the shape Hermes lists them in. */
+export const FAKE_MODEL_CATALOG = {
+  provider: "gateway",
+  models: ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"],
+};
+
 /**
  * Stands for Hermes: every delivery names its thread (the ref, kind `hermes`) and carries `FAKE_META`. `sessionPerMemo` names the
  * session after the memo like Hermes does; otherwise every memo shares one session (`session-1`). `stream` makes a delivery
@@ -117,6 +123,9 @@ export function fakeDestination(
     calls,
     async stop() {
       return "not_running";
+    },
+    async models() {
+      return FAKE_MODEL_CATALOG;
     },
     async deliver(params) {
       calls.push(params);
@@ -163,6 +172,7 @@ export function scriptedDestination(inner: Destination): Destination {
   const scripted = new Set<string>();
   return {
     stop: (memoId) => inner.stop(memoId),
+    ...(inner.models && { models: inner.models }),
     async deliver(params) {
       // An answer to posts is echoed with what it carried, so a driver (`make e2e`) can read what the turn was told.
       if (params.preface !== undefined) {

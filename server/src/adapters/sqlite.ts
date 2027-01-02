@@ -565,11 +565,21 @@ export function createSqliteMemoStore({ db, clock }: { db: Database; clock: Cloc
   /** Creates the thread, or bumps `updated_at` and `last_memo_id` of an existing one (its kind and title stay). The memo's `thread_id` is a patched column. */
   const upsertThread = (memoId: string, at: string, thread: ThreadUpsert) => {
     db.query(
-      `INSERT INTO threads (id, kind, title, preset, created_at, updated_at, last_memo_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO threads (id, kind, title, preset, preset_run, created_at, updated_at, last_memo_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, last_memo_id = excluded.last_memo_id,
-         preset = COALESCE(excluded.preset, threads.preset)`,
-    ).run(thread.id, thread.kind, thread.title, thread.preset ?? null, at, at, memoId);
+         preset = COALESCE(excluded.preset, threads.preset),
+         preset_run = COALESCE(excluded.preset_run, threads.preset_run)`,
+    ).run(
+      thread.id,
+      thread.kind,
+      thread.title,
+      thread.preset ?? null,
+      thread.presetRun ?? null,
+      at,
+      at,
+      memoId,
+    );
   };
 
   const startTranscriptThread = db.transaction((params: { id: string; title: string }): boolean => {

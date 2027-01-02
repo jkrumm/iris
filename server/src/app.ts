@@ -9,7 +9,7 @@ import type { Images } from "./media/images.js";
 import type { PinService } from "./pin/service.js";
 import type { PostService } from "./post/service.js";
 import type { MemoMedia } from "./memo/media.js";
-import type { Presets } from "./memo/presets.js";
+import type { ModelCatalog, Presets } from "./memo/presets.js";
 import type { ReplyProgress } from "./memo/progress.js";
 import type { MemoService } from "./memo/service.js";
 import { artifactRoutes } from "./http/artifacts.js";
@@ -66,6 +66,8 @@ export interface AppDeps {
   images?: Images | undefined;
   /** The model presets (`IRIS_MODEL_PRESETS`); unset, `GET /v1/presets` lists none. */
   presets?: Presets | undefined;
+  /** The models a preset may be given (the destination's); unset, the list cannot be replaced. */
+  presetModels?: (() => Promise<ModelCatalog>) | undefined;
   /** Names of optional subsystems that are not configured; surfaced on /health. */
   degraded?: string[];
   /** The lifecycle's health (its version and drain state); unset is a build of unknown version. */
@@ -110,7 +112,7 @@ export function createApp(deps: AppDeps) {
           ...(deps.factoryChats && { chats: true as const }),
         }))
         .use(memoRoutes({ memos, auth, progress: deps.progress, images, closing: deps.closing }))
-        .use(presetRoutes({ presets, auth }))
+        .use(presetRoutes({ presets, models: deps.presetModels, auth }))
         .use(threadRoutes({ memos, posts, auth }))
         .use(postRoutes({ posts, auth }))
         .use(callRoutes({ calls, callsOn, auth }))

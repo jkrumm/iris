@@ -1,5 +1,5 @@
 import type { MemoMode, ThreadUpsert } from "../memo/memo.js";
-import type { PresetRequest } from "../memo/presets.js";
+import type { ModelCatalog, PresetRequest } from "../memo/presets.js";
 import type { ToolStep } from "../memo/step-label.js";
 import type { StoredImage } from "./images.js";
 
@@ -61,6 +61,9 @@ export interface Destination {
    * `openSession` says the session of `threadId` may not exist yet (a conversation that began with posts): it is created, an
    * existing one is fine, and the turn names the model like a first turn. `preface` goes in front of the message's text.
    */
+  /** The models of the provider the destination runs on; rejects when they cannot be read. Absent: none can be listed. */
+  models?(): Promise<ModelCatalog>;
+
   deliver(params: {
     memoId: string;
     transcript: string;

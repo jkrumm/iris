@@ -75,8 +75,8 @@ describe("parsePresets", () => {
 });
 
 describe("Presets", () => {
-  it("lists id, label, detail and default, never the provider, model or effort", () => {
-    expect(testPresets().list()).toEqual([
+  it("lists id, label, detail and default with the model and effort, never the provider", () => {
+    expect(testPresets().list()).toMatchObject([
       { id: "standard", label: "Standard", detail: "Fast, for everyday memos", default: true },
       { id: "smart", label: "Smart", detail: "A stronger model", default: false },
       {
@@ -107,6 +107,58 @@ describe("Presets", () => {
       model: "large-model",
       effort: "medium",
     });
+  });
+});
+
+describe("replacing the list", () => {
+  const catalog = {
+    provider: "gateway",
+    models: ["small-model", "large-model", "claude-opus-5-6"],
+  };
+  const store = (stored: string | null = null) => {
+    let list = stored;
+    return {
+      load: () => list,
+      save: (next: string) => {
+        list = next;
+      },
+      clear: () => {
+        list = null;
+      },
+    };
+  };
+  const configured = parsePresets(TEST_PRESETS_JSON) ?? [];
+
+  it("keeps the label of an unchanged entry and names a changed one from model and effort", () => {
+    const presets = createPresets(configured, store());
+    presets.replace(
+      [
+        { id: "standard", model: "small-model", effort: "high" },
+        { id: "smart", model: "claude-opus-5-6", effort: "max", default: true },
+      ],
+      catalog,
+    );
+    expect(presets.list().map((entry) => entry.label)).toEqual(["Standard", "Opus 5.6 · max"]);
+    expect(presets.default.id).toBe("smart");
+    expect(requestOf(presets.default)).toEqual({
+      provider: "gateway",
+      model: "claude-opus-5-6",
+      effort: "max",
+    });
+    // The configured default still says what a thread from before the replacement ran on.
+    expect(presets.configured(null)?.id).toBe("standard");
+  });
+
+  it("refuses the same id twice", () => {
+    const presets = createPresets(configured, store());
+    const entry = { id: "standard", model: "small-model", effort: "high" } as const;
+    expect(() => presets.replace([{ ...entry, default: true }, entry], catalog)).toThrow(
+      "duplicate id",
+    );
+  });
+
+  it("runs on the configured list when the stored one cannot be read", () => {
+    expect(createPresets(configured, store("{oops")).list()).toHaveLength(3);
   });
 });
 

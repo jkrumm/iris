@@ -21,12 +21,13 @@ import { documentReferrers } from "../media/referrers.js";
 import { ffmpegImageNormalizer } from "../adapters/image-ffmpeg.js";
 import { createReplyProgress, type ReplyProgress } from "../memo/progress.js";
 import { createReplyAsks, type ReplyAsks } from "../memo/reply-asks.js";
-import type { Presets } from "../memo/presets.js";
+import type { ModelCatalog, Presets } from "../memo/presets.js";
 import { createMemoService } from "../memo/service.js";
 import type { MemoStore } from "../memo/store.js";
 import { fakeAudio, testStore } from "../memo/test-support.js";
 import {
   fakeAssetStore,
+  fakeDestination,
   fakeCombiner,
   fakeDiagramRenderer,
   fakeImageStore,
@@ -89,6 +90,8 @@ export function testApp(
     warmUp?: Destination["warmUp"];
     /** The model presets; default none. */
     presets?: Presets;
+    /** The models a preset may be given; default the fake destination's. */
+    presetModels?: () => Promise<ModelCatalog>;
     /** The collector behind the telemetry relay; default a recording fake, `{down: true}` rejects. */
     otlp?: ReturnType<typeof fakeOtlpExporter>;
     /** `false` leaves the telemetry relay unconfigured (503). */
@@ -255,6 +258,7 @@ export function testApp(
     media,
     images,
     presets: options.presets,
+    presetModels: options.presetModels ?? fakeDestination().models,
     telemetry: options.telemetry === false ? undefined : telemetry,
     progress,
     sseKeepaliveMs: options.sseKeepaliveMs,

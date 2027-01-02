@@ -1,30 +1,50 @@
 import Foundation
 
-/// One model preset the owner can pick for a memo's turn (`GET /v1/presets`): a label and a detail to show, never the provider, the
-/// model or the effort behind it.
+/// One model preset the owner can pick for a memo's turn (`GET /v1/presets`): a label and a detail to show, with the model and
+/// effort behind it; never the provider.
 public struct ModelPreset: Codable, Hashable, Sendable, Identifiable {
   public var id: String
   public var label: String
   public var detail: String
   /// The preset a memo runs on when none is asked for; exactly one preset of a list has it.
   public var isDefault: Bool
+  /// The model's id, its name to show and the reasoning effort; `nil` when the preset names none or the server is older.
+  public var model: String?
+  public var modelName: String?
+  public var effort: String?
 
-  public init(id: String, label: String, detail: String, isDefault: Bool = false) {
+  public init(
+    id: String, label: String, detail: String, isDefault: Bool = false, model: String? = nil,
+    modelName: String? = nil, effort: String? = nil
+  ) {
     self.id = id
     self.label = label
     self.detail = detail
     self.isDefault = isDefault
+    self.model = model
+    self.modelName = modelName
+    self.effort = effort
   }
 
   private enum CodingKeys: String, CodingKey {
-    case id, label, detail
+    case id, label, detail, model, modelName, effort
     case isDefault = "default"
   }
+}
+
+/// A model a preset can be given.
+public struct PresetModel: Codable, Hashable, Sendable, Identifiable {
+  public var id: String
+  public var name: String
 }
 
 /// `GET /v1/presets`: the presets in the server's order, empty when it has none.
 public struct PresetList: Codable, Hashable, Sendable {
   public var items: [ModelPreset]
+  /// What can be chosen for a replaced list. `modelsUnavailable` stands in for `models` when the server cannot read them.
+  public var models: [PresetModel]?
+  public var modelsUnavailable: Bool?
+  public var efforts: [String]?
 
   public init(items: [ModelPreset]) {
     self.items = items

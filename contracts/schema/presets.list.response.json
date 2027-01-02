@@ -1,6 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "efforts": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "items": {
       "items": {
         "properties": {
@@ -10,10 +16,19 @@
           "detail": {
             "type": "string"
           },
+          "effort": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
           "label": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "modelName": {
             "type": "string"
           }
         },
@@ -26,6 +41,28 @@
         "type": "object"
       },
       "type": "array"
+    },
+    "models": {
+      "items": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "modelsUnavailable": {
+      "const": true,
+      "type": "boolean"
     }
   },
   "required": [
