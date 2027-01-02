@@ -80,8 +80,9 @@ struct MacCommandsTests {
     #expect(chatCommands.allSatisfy { !$0.isEnabled(in: root.commandState) })
 
     root.windowDidDisappear()
+    await root.call.refreshOffer()
     let closed = root.commandState
-    #expect(MacCommand.allCases.filter { $0.isEnabled(in: closed) } == [.newMemo, .askIris, .transcribe])
+    #expect(MacCommand.allCases.filter { $0.isEnabled(in: closed) } == [.newMemo, .askIris, .transcribe, .callHermes])
   }
 
   @Test("a search locks the list's scopes, and a text field keeps Command-Delete")

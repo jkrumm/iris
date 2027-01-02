@@ -101,7 +101,7 @@ public struct CallScreenLabels: Sendable {
   }
 
   /// The line under the title: who speaks, or what the line is doing.
-  func status(_ state: CallScreenState) -> String {
+  public func status(_ state: CallScreenState) -> String {
     switch state.phase {
     case .connecting: connecting
     case .held: held

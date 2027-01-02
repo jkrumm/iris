@@ -25,6 +25,7 @@ struct MacDetailToolbar {
   @ViewBuilder var primary: some View {
     // Sending a transcript on is its next step, so it leads there; a conversation keeps it further along.
     if !memo.isConversation { factoryControl }
+    callControl
     MacSpeakerMenu(root: root, player: player, memo: memo)
     continueButton
     copyControl
@@ -91,6 +92,20 @@ struct MacDetailToolbar {
   }
 
   /// Records another part of this transcript: a Transcribe take bound to its first part, stopped by the toolbar's Stop like any take.
+  /// A Hermes conversation is called about from here; drawn only while the server takes calls.
+  @ViewBuilder private var callControl: some View {
+    if root.call.isOffered, model.isChat, let thread = model.replyThreadID {
+      Button(
+        String(localized: "Call Hermes", comment: "Detail toolbar: a call that continues this conversation"),
+        systemImage: "phone"
+      ) { root.startCall(conversationID: thread) }
+      .macToolbarInk()
+      .disabled(root.call.isActive)
+      .macTooltip(MacMemoControl.call.tip(disabledBecause: root.call.isActive ? MacMemoControl.callRunning : nil))
+      .accessibilityIdentifier("mac.detail.call")
+    }
+  }
+
   @ViewBuilder private var continueButton: some View {
     if let target = model.continuationTarget, !root.recording.isRecording {
       Button(

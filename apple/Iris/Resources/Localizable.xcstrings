@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Iris needs the microphone to call Hermes. Allow it in System Settings › Privacy & Security › Microphone." : {
+      "comment" : "Calls on the Mac",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iris braucht das Mikrofon, um Hermes anzurufen. Erlaube es unter Systemeinstellungen › Datenschutz & Sicherheit › Mikrofon."
+          }
+        }
+      }
+    },
     "This language has no speech model." : {
       "comment" : "Why a speech model download failed",
       "localizations" : {

@@ -34,7 +34,7 @@ MAC_EXPECTED=(menu menu-dark menu-loading menu-loading-dark menu-offline menu-of
   window-toolbar-detail-conversation window-toolbar-detail-conversation-dark window-toolbar-detail-transcript window-toolbar-detail-transcript-dark
   window-transcript-pane window-transcript-pane-dark recording-longmic recording-nopreview agents agents-dark
   window-700 window-700-dark window-480-chat window-480-chat-dark window-480-list window-480-list-dark window-480-agents window-480-agents-dark
-  window-receiver window-receiver-dark ask-empty ask-continue ask-busy ask-answered ask-answered-dark ask-queued ask-failed ask-not-set-up)
+  window-receiver window-receiver-dark call menu-call ask-empty ask-continue ask-busy ask-answered ask-answered-dark ask-queued ask-failed ask-not-set-up)
 
 failures=0
 fail() { echo "FAIL: $*"; failures=$((failures + 1)); }

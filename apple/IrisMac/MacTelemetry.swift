@@ -174,6 +174,7 @@ extension RecordingPanelModel.Failure {
     case .nothingRecorded: "nothingRecorded"
     case .stoppedEarly: "stoppedEarly"
     case .lost: "lost"
+    case .callRunning: "callRunning"
     }
   }
 }

@@ -46,8 +46,9 @@ packages:
   KeyboardShortcuts:
     url: https://github.com/sindresorhus/KeyboardShortcuts
     exactVersion: 3.1.0
-  # The iPhone's voice calls: Google's libwebrtc as a checksummed binary xcframework, built unmodified (docs/apple-app.md §Calls).
-  # Pinned exactly: a call is the only code that links it, and a new major moves the audio unit under CallKit.
+  # The voice calls of the iPhone and the Mac: Google's libwebrtc as a checksummed binary xcframework, built unmodified
+  # (docs/apple-app.md §Calls, docs/mac-app.md §Calls). Pinned exactly: a call is the only code that links it, and a new major
+  # moves the audio unit under CallKit.
   WebRTC:
     url: https://github.com/stasel/WebRTC.git
     exactVersion: 159.0.0
@@ -234,6 +235,14 @@ targets:
       - Iris/HistorySnapshotStore.swift
       - Iris/HiddenMemoStore.swift
       - Iris/HistoryPreferences.swift
+      # The call: the iPhone's model, ports, offer store, tones, WebRTC media and words. The Mac has its own call system.
+      - Iris/CallModel.swift
+      - Iris/CallMedia.swift
+      - Iris/CallSystem.swift
+      - Iris/CallOfferStore.swift
+      - Iris/CallTones.swift
+      - Iris/WebRTCCallMedia.swift
+      - Iris/CallLabels.swift
       # The last place's "is the chat gone" check (the iPhone's).
       - Iris/LastPlaceRestore.swift
       - Iris/HistoryFilters.swift
@@ -359,6 +368,7 @@ targets:
       - package: IrisTelemetry
       - package: KeyboardShortcuts
       - package: Sparkle
+      - package: WebRTC
       - sdk: AppIntents.framework
 
   # Hosted in the app: `@testable import Iris` reaches the history model and filters.

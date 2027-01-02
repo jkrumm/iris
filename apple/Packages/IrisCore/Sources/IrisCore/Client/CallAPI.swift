@@ -11,4 +11,10 @@ public protocol CallAPI: Sendable {
   func endCall(id: String) async throws -> VoiceCall
   /// `GET /v1/calls/:id`: the call and its own speech.
   func call(id: String) async throws -> CallDetail
+  /// The client of the server calls go to now, for a caller that has to stay with that server.
+  func pinned() -> any CallAPI
+}
+
+extension CallAPI {
+  public func pinned() -> any CallAPI { self }
 }

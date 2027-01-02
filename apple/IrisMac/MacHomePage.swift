@@ -33,7 +33,7 @@ struct MacHomePage: View {
         verdict: MacPanelVerdict(
           isRecording: content.isRecording, hasQuestion: content.askID != nil, unreadChats: root.history.unreadChats),
         updater: root.updater, options: content.options, selection: selection, perform: perform)
-      takeButtons
+      controls
       if root.isConfigured { MacMenuAskCard(root: root, chosen: selection.chosen) }
       MacOutboxStrip(model: root.outbox)
       recent
@@ -60,7 +60,7 @@ struct MacHomePage: View {
     if case .confirming = card?.phase { confirming = true }
     return MacPanelContent(
       isGearOpen: selection.isGearOpen, hasUpdater: root.updater != nil, isRecording: root.recording.isRecording,
-      needsSetUp: !root.isConfigured && !root.isKeychainUnreadable,
+      offersCall: offersCall, needsSetUp: !root.isConfigured && !root.isKeychainUnreadable,
       isOffline: lists && root.history.offlineSince != nil, askID: card?.ask.id,
       answers: card?.ask.options.map(\.id) ?? [], isConfirming: confirming,
       memoIDs: lists ? recentMemos.map(\.rowID) : [])
@@ -89,6 +89,7 @@ struct MacHomePage: View {
     case .quit: quit()
     case .stop, .hermes: root.recording.toggle(mode: .hermes)
     case .transcribe: root.recording.toggle(mode: .transcribe)
+    case .call: root.toggleCall()
     case .setUp: root.showOnboarding()
     case .retry: Task { await root.history.load() }
     case .answer(let ask, let option): MacMenuAskCard.answer(option, to: ask, of: root)
@@ -157,6 +158,50 @@ struct MacHomePage: View {
       ) { perform(.openMain) }
       .keyboardShortcut("o")
     }
+  }
+
+  private var offersCall: Bool { root.call.isOffered || root.call.isActive }
+
+  /// The takes, and beside them the phone while the server takes calls.
+  private var controls: some View {
+    HStack(spacing: Theme.Spacing.sm) {
+      takeButtons
+      if offersCall { callButton }
+    }
+  }
+
+  /// Starts a new call; ends the running one.
+  private var callButton: some View {
+    let isActive = root.call.isActive
+    let title =
+      isActive
+      ? String(localized: "End call", comment: "Menu bar: hangs up the running call")
+      : String(localized: "Call Hermes", comment: "Menu bar: starts a call")
+    let color = isActive ? Theme.Status.bad : Theme.Accent.tint
+    return Button {
+      perform(.call)
+    } label: {
+      Image(systemName: isActive ? "phone.down.fill" : "phone.fill")
+        .accessibilityHidden(true)
+        .themeFont(.footnote, weight: .semibold)
+        .foregroundStyle(color)
+        .padding(.horizontal, Theme.Spacing.menuButtonHorizontal)
+        .padding(.vertical, Theme.Spacing.menuButtonVertical)
+        .background(color.opacity(0.18), in: .capsule)
+        .modifier(ChosenRing(chosen: selection.chosen == .call))
+        .contentShape(.capsule)
+    }
+    .buttonStyle(.plain)
+    .macTooltip(
+      MacTooltip(
+        title,
+        isActive
+          ? String(localized: "Hang up", comment: "Tooltip of End call on the call panel")
+          : String(localized: "Start a new call with Hermes", comment: "Tooltip of the popover's phone button"),
+        shortcut: MacCommand.callHermes.key?.symbol)
+    )
+    .accessibilityLabel(title)
+    .accessibilityIdentifier("mac.menu.call")
   }
 
   /// Hermes (primary, with the global key's shortcut) and Transcribe start a take in their mode; while a take runs one Stop

@@ -168,6 +168,12 @@ final class MacCompositionRoot {
   private var keyRevision = 0
   /// The ask panel, made when it is first asked for.
   @ObservationIgnored private var madeAskPanel: AskPanelController?
+  /// The call, its panel and the client of its routes, made when first asked for (`MacCall.swift`).
+  @ObservationIgnored var madeCall: CallModel?
+  @ObservationIgnored var callPanel: CallPanelController?
+  @ObservationIgnored var madeCallClient: ReconfigurableAPIClient?
+  /// The microphone's permission, the one a take asks too.
+  let recordingPermission: any MicrophonePermission
   @ObservationIgnored private var services: MacServices?
   /// The stalled-upload panel: the outbox's queue, Retry now and Discard.
   let outbox: MacOutboxModel
@@ -221,7 +227,7 @@ final class MacCompositionRoot {
   private var memoStates: AsyncStream<MemoEvent>
   /// The client of the current connection. Each connection gets its own, so a task that started on the old server can never
   /// reach the new one.
-  private var api: any APIClient
+  private(set) var api: any APIClient
   /// Answers to a reply's question the server has not confirmed; on disk in production, so a relaunch keeps them.
   private let askAnswers: any PendingAskAnswerStore
   /// The saved connection, read at start and held: nothing here reads the Keychain per access.
@@ -377,8 +383,11 @@ final class MacCompositionRoot {
     let engine: any TakeEngine = takeEngine ?? capture?.engine ?? FakeTakeEngine()
     fakeTake = engine as? FakeTakeEngine
     factory = Self.makeFactory(connection: connection.latest, fake: fakeAPI)
+    let microphone: any MicrophonePermission =
+      permission ?? (isFake ? FakeMicrophonePermission() : SystemMicrophonePermission())
+    recordingPermission = microphone
     recording = RecordingPanelModel(
-      engine: engine, permission: permission ?? (isFake ? FakeMicrophonePermission() : SystemMicrophonePermission()),
+      engine: engine, permission: microphone,
       isConfigured: { isFake || connection.credentials != nil }, isUnreadable: { connection.isUnreadable },
       presets: presets, preview: capture?.preview ?? fakeTake?.previewSource, log: log)
     let takeHotkey: any TakeHotkey = hotkey ?? (isFake ? FakeTakeHotkey() : KeyboardShortcutsHotkey())
@@ -408,6 +417,8 @@ final class MacCompositionRoot {
     dropDraftsOfDeleted()
     keepPlaceOfSwitch()
     restorePlace()
+    // Made now, so no view's body makes it, and a take refuses from the start while a call runs.
+    _ = call
   }
 
   // MARK: Last place
@@ -761,6 +772,7 @@ final class MacCompositionRoot {
     guard isConfigured else { return }
     // Off to the side: the chip works on the cached presets meanwhile, and a failed fetch keeps them.
     Task { await presets.refresh() }
+    Task { await call.refreshOffer() }
     let lists = [history, windowHistory]
     // Opens the outbox and sends what an earlier run left in it (a take made offline, or cut short by a quit). Then the hidden
     // ids of discarded takes whose server `DELETE` is no longer queued are let go (an outbox that cannot be opened says nothing).
@@ -838,6 +850,7 @@ final class MacCompositionRoot {
       for await _ in triggers {
         self?.retryConnection()
         self?.history.feed.reconnect()
+        await self?.call.refreshOffer()
       }
     }
   }
@@ -860,6 +873,7 @@ final class MacCompositionRoot {
       guard !Task.isCancelled else { return }
       reconnects += 1
       Task { await dropRestoredIfGone() }
+      Task { await call.refreshOffer() }
       // Items that waited out a backoff go now: the server being back is the moment they can succeed.
       Task { [textOutbox] in await textOutbox.resume() }
       // An answer kept while the server was away goes out on every connect, whether or not its conversation is open.
@@ -1516,6 +1530,8 @@ final class MacCompositionRoot {
       guard !Task.isCancelled else { return }
       // The questions follow the stream whether or not the window is open: the dot and the banners depend on them.
       followAgents(event)
+      // A call outlives the window: its state and what Hermes does follow the stream either way.
+      if case .callUpdated(let update) = event { call.handle(update) }
       guard isWindowOpen else { continue }
       await windowHistory.handle(event)
     }
@@ -1681,6 +1697,7 @@ final class MacCompositionRoot {
     baseAPI = base
     presets.use(client: base)
     let server = saved?.serverKey
+    moveCall(to: saved, serverChanged: serverBox.value != server)
     // The Keychain was unreadable at launch and only now answers: what was opened meanwhile stays. No saved server is not
     // that case, so a first save or a switch clears the selection as ever.
     let adopts = isSnapshotServerUnknown

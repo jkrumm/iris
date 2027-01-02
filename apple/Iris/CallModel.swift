@@ -83,6 +83,8 @@ final class CallModel: CallSystemHandler {
   /// session reaches the server first and the call is recorded as the provider's.
   @ObservationIgnored private var leavingMedia: (any CallMedia)?
   @ObservationIgnored private var call: VoiceCall?
+  /// The server the call started on. A connection saved during it gets none of its requests and opens none of its words.
+  @ObservationIgnored private var origin: Origin?
   @ObservationIgnored private var limits: CallLimits?
   @ObservationIgnored private var callUUID: UUID?
   @ObservationIgnored private var systemStarted = false
@@ -234,14 +236,16 @@ final class CallModel: CallSystemHandler {
       return
     }
     systemStarted = true
+    let server = api.pinned()
+    origin = (server, serverKey())
     do {
       let offer = try await media.makeOffer()
       // A mute set before the offer had no track to reach.
       applyMute()
-      let response = try await api.startCall(
+      let response = try await server.startCall(
         StartCallRequest(offer: offer, conversationId: conversationID, language: language()))
       guard epoch == self.epoch else {
-        _ = try? await api.endCall(id: response.call.id)
+        _ = try? await server.endCall(id: response.call.id)
         return
       }
       call = response.call
@@ -416,7 +420,7 @@ final class CallModel: CallSystemHandler {
 
   /// The last sentence, from the server's record; calls that overlap share one read.
   private func refreshDetail() async {
-    guard let id = call?.id else { return }
+    guard let id = call?.id, let server = origin?.api else { return }
     if refreshing {
       refreshAgain = true
       return
@@ -425,7 +429,7 @@ final class CallModel: CallSystemHandler {
     defer { refreshing = false }
     repeat {
       refreshAgain = false
-      if let detail = try? await api.call(id: id), let last = detail.messages.last, call?.id == id {
+      if let detail = try? await server.call(id: id), let last = detail.messages.last, call?.id == id {
         sentence = CallSentence(speaker: last.role == .owner ? .you : .hermes, text: last.content)
       }
     } while refreshAgain
@@ -461,6 +465,7 @@ final class CallModel: CallSystemHandler {
       }
     }
     let started = call
+    let origin = origin ?? (api, serverKey())
     let claim = audioClaim
     switch ending {
     case .failure(let message): failure = message
@@ -472,12 +477,15 @@ final class CallModel: CallSystemHandler {
     showsFull = false
     let ended = epoch
     // A task of its own: `finish` runs inside the tasks it has just cancelled, which would cancel what follows.
-    Task { await settle(started, ending: ending, claim: claim, endedAt: ended) }
+    Task { await settle(started, of: origin, ending: ending, claim: claim, endedAt: ended) }
   }
 
   /// What follows an end: the claim is released, the server is told and the conversation opens, unless a newer call owns the
   /// screen by then.
-  private func settle(_ started: VoiceCall?, ending: Ending, claim: Int?, endedAt ended: Int) async {
+  /// The client of the server a call is on, and that server's key.
+  private typealias Origin = (api: any CallAPI, key: String?)
+
+  private func settle(_ started: VoiceCall?, of origin: Origin, ending: Ending, claim: Int?, endedAt ended: Int) async {
     if let claim { await releaseAudio(claim) }
     var record = started
     switch ending {
@@ -487,7 +495,7 @@ final class CallModel: CallSystemHandler {
     case .user, .system, .failure:
       if let started {
         let leaving = leavingMedia
-        record = await endOnServer(started)
+        record = await endOnServer(started, on: origin.api)
         // A newer call has closed it already, and closing it again would switch that call's audio off.
         if leaving === leavingMedia { closeLeaving() }
       }
@@ -498,7 +506,10 @@ final class CallModel: CallSystemHandler {
     switch ending {
     case .failure: break
     case .user, .system, .server:
-      if let record { await openConversation(record.conversationId) { [weak self] in self?.epoch == ended } }
+      // Another server has no conversation of this call.
+      if let record, serverKey() == origin.key {
+        await openConversation(record.conversationId) { [weak self] in self?.epoch == ended }
+      }
     }
   }
 
@@ -510,9 +521,9 @@ final class CallModel: CallSystemHandler {
   /// Tells the server the call is over and waits at most `endTimeout` for its record, for the conversation's sake (its entry
   /// gets its length and its speech). The request is never cancelled by the wait: it goes on until it answers or the network
   /// gives it up, and a call whose end is lost is closed by the server's idle cap.
-  private func endOnServer(_ call: VoiceCall) async -> VoiceCall {
+  private func endOnServer(_ call: VoiceCall, on server: any CallAPI) async -> VoiceCall {
     let (answers, answer) = AsyncStream<VoiceCall?>.makeStream()
-    Task { [api] in answer.yield(try? await api.endCall(id: call.id)) }
+    Task { answer.yield(try? await server.endCall(id: call.id)) }
     let timer = Task { [endTimeout] in
       try? await Task.sleep(for: endTimeout)
       answer.yield(nil)
@@ -534,6 +545,7 @@ final class CallModel: CallSystemHandler {
   private func reset() {
     media = nil
     call = nil
+    origin = nil
     limits = nil
     callUUID = nil
     systemStarted = false
@@ -574,9 +586,16 @@ enum CallWords {
   }
 
   static var microphone: String {
-    String(
-      localized: "Iris needs the microphone to call Hermes. Allow it in Settings.",
-      comment: "Call failure: microphone access refused")
+    #if os(macOS)
+      String(
+        localized:
+          "Iris needs the microphone to call Hermes. Allow it in System Settings › Privacy & Security › Microphone.",
+        comment: "Call failure on the Mac: microphone access refused")
+    #else
+      String(
+        localized: "Iris needs the microphone to call Hermes. Allow it in Settings.",
+        comment: "Call failure: microphone access refused")
+    #endif
   }
 
   static var audio: String {

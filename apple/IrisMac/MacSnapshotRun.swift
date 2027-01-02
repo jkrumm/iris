@@ -108,7 +108,18 @@
       await writeHosted(as: "menu-question", size: nil) { MacMenuPanel(root: root) }
       await writeAskPanel()
       await writeReceiver()
+      await writeCall()
       finish()
+    }
+
+    /// The floating panel of a running call, and the popover while it runs. Last, because hanging up opens its conversation.
+    private func writeCall() async {
+      await root.call.start()
+      // The fake media connects after a moment.
+      try? await Task.sleep(for: .seconds(1))
+      await write(windowTitled: CallPanelController.title, as: "call", chrome: false)
+      await writeHosted(as: "menu-call", size: nil) { MacMenuPanel(root: root) }
+      await root.call.end()
     }
 
     /// The conversation pane of a conversation that came from a factory chat, light and dark: the composer's first line says who

@@ -4,7 +4,7 @@ import Foundation
 /// question's answers, the memos and the foot's commands.
 enum MacPanelItem: Hashable {
   case gear, settings, update, quit
-  case stop, transcribe, hermes
+  case stop, transcribe, hermes, call
   case setUp, retry
   /// Named with its question: another question with the same options is not the chosen one.
   case answer(ask: String, option: String)
@@ -19,6 +19,8 @@ struct MacPanelContent {
   var isGearOpen = false
   var hasUpdater = false
   var isRecording = false
+  /// The server takes calls, or one runs: the phone button is drawn.
+  var offersCall = false
   var needsSetUp = false
   var isOffline = false
   var askID: String?
@@ -33,6 +35,7 @@ struct MacPanelContent {
     var items: [MacPanelItem] = [.gear]
     if isGearOpen { items += options }
     items += isRecording ? [.stop] : [.transcribe, .hermes]
+    if offersCall { items.append(.call) }
     if let askID {
       items += answers.map { .answer(ask: askID, option: $0) }
       items.append(isConfirming ? .cancelAnswer(ask: askID) : .openAgents)

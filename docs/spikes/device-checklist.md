@@ -312,6 +312,16 @@ Needs the build on the phone (`make device`), a server whose audio door reaches 
 9. Flugmodus einschalten und anrufen: „Kein Netz …“. Mikrofon in den iPhone-Einstellungen für Iris ausschalten und anrufen: Zeile zum Mikrofon.
 10. Auflegen (roter Hörer): Iris zeigt die Unterhaltung mit dem Anruf als Eintrag und dem Gesagten als Nachrichten. Der Eintrag heißt kurz „Anruf, m:ss Min.“, dann wie sein Thema, darunter „Anruf“ und die Länge.
 
+## Voice call with Hermes on the Mac (hands-on pending)
+
+Tests run the Mac's call on fakes. The real audio, echo cancellation on the built-in speakers, the macOS microphone prompt and a real sleep are unproven: they need the released Mac app on a Mac and a server whose audio door reaches the voice provider.
+
+| Row | Step | Expected | Status |
+|-|-|-|-|
+| MC-1 | On built-in speakers and microphone, without headphones, click the phone button in the menu bar panel and talk for a minute, also while Hermes speaks | The call connects, Hermes does not hear itself or interrupt itself, the other side understands you | **UNVERIFIED** |
+| MC-2 | Start a call with the microphone not yet allowed for Iris (System Settings, Privacy & Security), once allowing and once refusing | Allowing connects; refusing says so in words and starts no call | **UNVERIFIED** |
+| MC-3 | Lock the screen during a call, unlock, then put the Mac to sleep | The call goes on while locked and ends when the Mac sleeps | **UNVERIFIED** |
+
 ## Handoff between iPhone and Mac (needs two real devices)
 
 Tests prove what each app writes into the activity and does with one it is handed. The hop itself, and whether the Dock offers a menu bar app at all, are unproven: both need the owner's iPhone and Mac on one Apple account with Handoff and Bluetooth on.

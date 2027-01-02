@@ -52,6 +52,8 @@ final class RecordingPanelModel {
     case stoppedEarly
     /// Stopping did not keep the audio.
     case lost
+    /// A call holds the microphone.
+    case callRunning
   }
 
   private(set) var phase = Phase.idle {
@@ -83,6 +85,15 @@ final class RecordingPanelModel {
   private(set) var receiverName: String?
   /// The take names a factory chat, which runs no model.
   private(set) var isToChat = false
+  /// A call runs, so no take starts.
+  @ObservationIgnored var isCallRunning: () -> Bool = { false }
+  /// A take is coming up, running or stopping: no call starts.
+  var holdsMicrophone: Bool {
+    switch phase {
+    case .starting, .recording, .stopping: true
+    case .idle, .failed: false
+    }
+  }
   /// Told the id of a take that was discarded.
   @ObservationIgnored var onDiscard: ((String) -> Void)?
 
@@ -313,6 +324,10 @@ final class RecordingPanelModel {
   private func begin(mode: MemoMode, threadID: String?, to: OutboxReceiver? = nil) async {
     guard isConfigured() else {
       phase = .failed(isUnreadable() ? .keychainUnreadable : .notConfigured)
+      return
+    }
+    guard !isCallRunning() else {
+      phase = .failed(.callRunning)
       return
     }
     cancelRequested = false

@@ -54,17 +54,31 @@ final class WebRTCCallMedia: CallMedia {
     (events, continuation) = AsyncStream.makeStream(of: CallMediaEvent.self)
   }
 
+  /// The Mac has no audio session: libwebrtc takes the system's default microphone and output, and its own processing module
+  /// cancels the echo.
   func configureAudioSession() throws {
-    let session = RTCAudioSession.sharedInstance()
-    session.useManualAudio = true
-    session.isAudioEnabled = false
-    session.lockForConfiguration()
-    defer { session.unlockForConfiguration() }
-    do {
-      try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .allowBluetoothA2DP])
-    } catch {
-      throw CallMediaError.audioSession(String(describing: error))
-    }
+    #if os(iOS)
+      let session = RTCAudioSession.sharedInstance()
+      session.useManualAudio = true
+      session.isAudioEnabled = false
+      session.lockForConfiguration()
+      defer { session.unlockForConfiguration() }
+      do {
+        try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .allowBluetoothA2DP])
+      } catch {
+        throw CallMediaError.audioSession(String(describing: error))
+      }
+    #endif
+  }
+
+  private static var microphoneConstraints: RTCMediaConstraints {
+    #if os(macOS)
+      // No voice-processing unit on the Mac: WebRTC's own module has to cancel what the speakers play, so ask for it by name.
+      let processing = ["googEchoCancellation": "true", "googNoiseSuppression": "true", "googAutoGainControl": "true"]
+    #else
+      let processing: [String: String]? = nil
+    #endif
+    return RTCMediaConstraints(mandatoryConstraints: processing, optionalConstraints: nil)
   }
 
   func makeOffer() async throws -> String {
@@ -80,7 +94,7 @@ final class WebRTCCallMedia: CallMedia {
     self.observer = observer
     self.connection = connection
 
-    let source = factory.audioSource(with: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
+    let source = factory.audioSource(with: Self.microphoneConstraints)
     let track = factory.audioTrack(with: source, trackId: "iris-audio")
     self.track = track
     connection.add(track, streamIds: ["iris"])
@@ -119,21 +133,25 @@ final class WebRTCCallMedia: CallMedia {
   }
 
   func setSpeaker(_ on: Bool) {
-    let session = RTCAudioSession.sharedInstance()
-    session.lockForConfiguration()
-    defer { session.unlockForConfiguration() }
-    try? session.overrideOutputAudioPort(on ? .speaker : .none)
+    #if os(iOS)
+      let session = RTCAudioSession.sharedInstance()
+      session.lockForConfiguration()
+      defer { session.unlockForConfiguration() }
+      try? session.overrideOutputAudioPort(on ? .speaker : .none)
+    #endif
   }
 
   func setAudioEnabled(_ enabled: Bool) {
-    let session = RTCAudioSession.sharedInstance()
-    if enabled {
-      session.audioSessionDidActivate(AVAudioSession.sharedInstance())
-      session.isAudioEnabled = true
-    } else {
-      session.isAudioEnabled = false
-      session.audioSessionDidDeactivate(AVAudioSession.sharedInstance())
-    }
+    #if os(iOS)
+      let session = RTCAudioSession.sharedInstance()
+      if enabled {
+        session.audioSessionDidActivate(AVAudioSession.sharedInstance())
+        session.isAudioEnabled = true
+      } else {
+        session.isAudioEnabled = false
+        session.audioSessionDidDeactivate(AVAudioSession.sharedInstance())
+      }
+    #endif
   }
 
   /// The loudness of the microphone (`media-source`) and of the voice coming in (`inbound-rtp`), from the connection's statistics.
@@ -169,8 +187,9 @@ final class WebRTCCallMedia: CallMedia {
     connection = nil
     track = nil
     channel = nil
-    let session = RTCAudioSession.sharedInstance()
-    session.isAudioEnabled = false
+    #if os(iOS)
+      RTCAudioSession.sharedInstance().isAudioEnabled = false
+    #endif
     continuation.finish()
   }
 }

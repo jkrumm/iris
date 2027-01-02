@@ -9,6 +9,7 @@ enum MacMemoControl: CaseIterable {
   case readReply, stopReply, readSummary, readFull
   case playRecording, stopRecording
   case continueRecording
+  case call
   case copyMenu, copyTranscript, copyReply, copyTranscriptNow, copyReplyNow, copyTranscriptSection, copyTranscriptRow
   case retryMenu, details
   case favorite, unfavorite, archive, unarchive, delete
@@ -34,6 +35,8 @@ enum MacMemoControl: CaseIterable {
     case .continueRecording:
       String(
         localized: "Record more and add it to this transcript", comment: "Tooltip of the toolbar's Continue recording")
+    case .call:
+      String(localized: "Call Hermes and talk about this conversation", comment: "Tooltip of the toolbar's Call Hermes")
     case .copyMenu:
       String(localized: "Copy the transcript or the reply", comment: "Tooltip of the toolbar's Copy menu")
     case .copyTranscript:
@@ -85,6 +88,8 @@ enum MacMemoControl: CaseIterable {
       String(localized: "Stop recording", comment: "Tooltip title: stops the user's recording")
     case .continueRecording:
       String(localized: "Continue recording", comment: "Tooltip title of the toolbar's Continue recording")
+    case .call:
+      String(localized: "Call Hermes", comment: "Tooltip title of the toolbar's Call Hermes")
     case .copyMenu:
       String(localized: "Copy", comment: "Tooltip title of the toolbar's Copy menu")
     case .copyTranscript, .copyTranscriptNow, .copyTranscriptSection, .copyTranscriptRow:
@@ -118,6 +123,7 @@ enum MacMemoControl: CaseIterable {
     case .readReply, .stopReply, .readSummary, .readFull: .playReply
     case .playRecording, .stopRecording: .playRecording
     case .continueRecording: .continueRecording
+    case .call: .callInChat
     case .copyMenu, .copyTranscript, .copyTranscriptNow, .copyTranscriptSection, .copyTranscriptRow: .copyTranscript
     case .copyReply, .copyReplyNow: .copyReply
     case .retryMenu: .retry
@@ -145,6 +151,11 @@ enum MacMemoControl: CaseIterable {
   /// Why Retry is off while one runs.
   static var retryRunning: String {
     String(localized: "A retry is already running.", comment: "Tooltip of Retry while a retry runs")
+  }
+
+  /// Why Call Hermes is off during a call.
+  static var callRunning: String {
+    String(localized: "A call is already running.", comment: "Tooltip of Call Hermes while a call runs")
   }
 
   /// Why Delete is off while the memo is being deleted.

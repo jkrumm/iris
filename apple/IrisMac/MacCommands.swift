@@ -58,6 +58,10 @@ struct MacCommandState: Equatable {
   var isWindowOpen = false
   var isSearching = false
   var isRecording = false
+  /// The server takes calls; without that no call entry is drawn.
+  var isCallOffered = false
+  /// A call is coming up, running or ending.
+  var isCalling = false
   var isRefreshing = false
   /// A text field of the key window has the keyboard: Command-Delete is the field's.
   var isEditingText = false
@@ -70,12 +74,12 @@ struct MacCommandState: Equatable {
 /// Every command of the menu bar, in menu order: its menu, title, key and when it can be used. The menus and the tests read this list,
 /// and each ``MacMemoControl`` names the command that does the same.
 enum MacCommand: CaseIterable {
-  case newMemo, askIris, transcribe
+  case newMemo, askIris, transcribe, callHermes
   case find
   case chats, transcripts, all, agents, refresh
   case backToChats, toggleSidebar
   case biggerText, smallerText, actualTextSize
-  case reply, replyByVoice, switchReceiver
+  case reply, replyByVoice, switchReceiver, callInChat
   case playReply, playRecording, continueRecording
   case copyReply, copyTranscript, sendToFactory
   case favorite, done, archive
@@ -83,7 +87,7 @@ enum MacCommand: CaseIterable {
 
   var menu: MacCommandMenu {
     switch self {
-    case .newMemo, .askIris, .transcribe: .file
+    case .newMemo, .askIris, .transcribe, .callHermes: .file
     case .find: .edit
     case .chats, .transcripts, .all, .agents, .refresh, .backToChats, .toggleSidebar, .biggerText, .smallerText,
       .actualTextSize:
@@ -95,8 +99,9 @@ enum MacCommand: CaseIterable {
   /// The group within its menu; a divider separates two groups.
   var group: Int {
     switch self {
-    case .newMemo, .askIris, .transcribe, .find, .chats, .transcripts, .all, .agents, .reply, .replyByVoice,
-      .switchReceiver:
+    case .newMemo, .askIris, .transcribe, .callHermes, .find, .chats, .transcripts, .all, .agents, .reply,
+      .replyByVoice,
+      .switchReceiver, .callInChat:
       0
     case .refresh, .playReply, .playRecording, .continueRecording: 1
     case .copyReply, .copyTranscript, .sendToFactory, .backToChats, .toggleSidebar: 2
@@ -109,6 +114,8 @@ enum MacCommand: CaseIterable {
     switch self {
     case .newMemo: MacCommandKey(character: "n")
     case .transcribe: MacCommandKey(character: "t", modifiers: [.command, .shift])
+    case .callHermes: MacCommandKey(character: "n", modifiers: [.command, .shift])
+    case .callInChat: MacCommandKey(character: "l", modifiers: [.command, .shift])
     case .find: MacCommandKey(character: "f")
     case .chats: MacCommandKey(character: "1")
     case .transcripts: MacCommandKey(character: "2")
@@ -133,6 +140,15 @@ enum MacCommand: CaseIterable {
     }
   }
 
+  /// A call entry is not drawn while the server offers no calls.
+  func isHidden(in state: MacCommandState) -> Bool {
+    switch self {
+    case .callHermes: !state.isCallOffered && !state.isCalling
+    case .callInChat: !state.isCallOffered
+    default: false
+    }
+  }
+
   func title(in state: MacCommandState) -> String {
     // swiftlint:disable:previous function_body_length - one sequence, a split for the number alone hides it
     let chat = state.chat
@@ -144,6 +160,13 @@ enum MacCommand: CaseIterable {
         // swiftlint:disable:next void_function_in_ternary - the ternary gives a value, the rule misreads an implicit return
         ? String(localized: "Stop", comment: "Stops the take")
         : String(localized: "Transcribe", comment: "Starts a transcript-only take from the main window's toolbar")
+    case .callHermes:
+      state.isCalling
+        // swiftlint:disable:next void_function_in_ternary - the ternary gives a value, the rule misreads an implicit return
+        ? String(localized: "End call", comment: "Menu bar: hangs up the running call")
+        : String(localized: "Call Hermes", comment: "Menu bar: starts a call")
+    case .callInChat:
+      String(localized: "Call About This Chat", comment: "Menu bar: a call that continues the open conversation")
     case .find: String(localized: "Find", comment: "Menu bar: puts the keyboard into the list's search")
     case .chats: HistoryScope.chats.title
     case .transcripts: HistoryScope.transcripts.title
@@ -200,6 +223,7 @@ enum MacCommand: CaseIterable {
   func isEnabled(in state: MacCommandState) -> Bool {
     switch self {
     case .newMemo, .askIris, .transcribe: return true
+    case .callHermes: return state.isCallOffered || state.isCalling
     case .find, .agents: return state.isConfigured && state.isWindowOpen
     case .chats, .transcripts, .all: return state.isConfigured && state.isWindowOpen && !state.isSearching
     case .refresh: return state.isConfigured && state.isWindowOpen && !state.isRefreshing
@@ -214,6 +238,7 @@ enum MacCommand: CaseIterable {
     return switch self {
     case .reply, .replyByVoice: chat.canReply
     case .switchReceiver: chat.canSwitchReceiver
+    case .callInChat: state.isCallOffered && !state.isCalling && chat.canReply
     case .playReply: chat.canReadReply
     case .playRecording: chat.hasRecording
     case .continueRecording: chat.canContinue && !state.isRecording
@@ -242,7 +267,8 @@ extension MacCompositionRoot {
   var commandState: MacCommandState {
     var state = MacCommandState(
       isConfigured: isConfigured, isWindowOpen: isWindowOpen, isSearching: windowHistory.filters.isSearching,
-      isRecording: recording.isRecording, isRefreshing: isRefreshing, isEditingText: focus.isEditingText,
+      isRecording: recording.isRecording, isCallOffered: call.isOffered, isCalling: call.isActive,
+      isRefreshing: isRefreshing, isEditingText: focus.isEditingText,
       canGoBack: canGoBackToChats, textStep: textSize.step)
     guard let (model, memo, row) = openChat else { return state }
     let canReply = model.isChat && model.replyThreadID != nil
@@ -274,6 +300,7 @@ extension MacCompositionRoot {
     case .transcribe:
       if !isWindowOpen { showMainWindow(source: "command") }
       toggleTranscribe()
+    case .callHermes: toggleCall()
     case .find:
       leaveAgents()
       columns.showList()
@@ -288,7 +315,8 @@ extension MacCompositionRoot {
     case .biggerText: textSize.set(textSize.step + 1)
     case .smallerText: textSize.set(textSize.step - 1)
     case .actualTextSize: textSize.set(MacTextScale.standardStep)
-    case .reply, .replyByVoice, .switchReceiver, .playReply, .playRecording, .continueRecording, .copyReply,
+    case .reply, .replyByVoice, .switchReceiver, .callInChat, .playReply, .playRecording, .continueRecording,
+      .copyReply,
       .copyTranscript, .sendToFactory, .favorite, .done, .archive, .details, .retry, .delete:
       performOnChat(command)
     }
@@ -311,6 +339,7 @@ extension MacCompositionRoot {
     case .reply: focusComposer()
     case .replyByVoice: talk(in: model.replyThreadID)
     case .switchReceiver: model.choseHermes.toggle()
+    case .callInChat: startCall(conversationID: model.replyThreadID)
     case .playReply:
       if windowPlayer.isReplyCurrent(memo.id) {
         windowPlayer.stop()
@@ -333,7 +362,8 @@ extension MacCompositionRoot {
       // As a plain tap on the iPhone: from the step that failed.
       if let step = model.retrySteps.last { Task { await model.retry(from: step) } }
     case .delete: actions.requestDelete(row)
-    case .newMemo, .askIris, .transcribe, .find, .chats, .transcripts, .all, .agents, .refresh, .backToChats,
+    case .newMemo, .askIris, .transcribe, .callHermes, .find, .chats, .transcripts, .all, .agents, .refresh,
+      .backToChats,
       .toggleSidebar, .biggerText, .smallerText, .actualTextSize:
       break
     }
@@ -374,7 +404,7 @@ private struct MacCommandItems: View {
 
   var body: some View {
     let state = root.commandState
-    let commands = MacCommand.allCases.filter { $0.menu == menu }
+    let commands = MacCommand.allCases.filter { $0.menu == menu && !$0.isHidden(in: state) }
     ForEach(commands, id: \.self) { command in
       if let previous = commands.prefix(while: { $0 != command }).last, previous.group != command.group {
         Divider()

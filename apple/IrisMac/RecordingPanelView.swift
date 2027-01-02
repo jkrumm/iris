@@ -248,6 +248,10 @@ struct RecordingPanelView: View {
       String(
         localized: "Iris may not use the microphone. Allow it in System Settings › Privacy & Security › Microphone.",
         comment: "Recording panel: microphone permission refused")
+    case .callRunning:
+      String(
+        localized: "A call is running. Hang up before you record.",
+        comment: "Recording panel: a take is refused during a call")
     case .couldNotStart:
       String(localized: "The recording could not start.", comment: "Recording panel: engine failed to start")
     case .nothingRecorded:
@@ -261,7 +265,7 @@ struct RecordingPanelView: View {
     }
   }
 
-  private static func openMicrophoneSettings() {
+  static func openMicrophoneSettings() {
     guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") else {
       return
     }

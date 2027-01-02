@@ -52,6 +52,11 @@ nonisolated extension ReconfigurableAPIClient: CallAPI {
     return client
   }
 
+  /// Without a connection it is this client, which refuses.
+  func pinned() -> any CallAPI {
+    target.withLock { $0?.client as? any CallAPI } ?? self
+  }
+
   func capabilities() async throws -> Capabilities { try await callClient().capabilities() }
 
   func startCall(_ request: StartCallRequest) async throws -> StartCallResponse {
